@@ -48,7 +48,10 @@ dependencies:
   flutter_rust_bridge: 2.13.0
   flutter_riverpod: ^3.4.3
   shared_preferences: ^2.3.0
-  flutter_secure_storage: ^9.0.0
+  # 2026-12-02：9.x 的 flutter_secure_storage_windows 走 win32 ^5，与
+  # share_plus 13.3.0 的 win32 ^6.0.1 硬互斥（干净环境重新解依赖必挂）；
+  # 升 11.x 后 _windows 走 ^4.2.2（win32 ^6），API 仅用 read/write，无改动。
+  flutter_secure_storage: ^11.2.0
   flutter_lucide: 1.59.0
   # 鸿蒙 legado 批（用户 2026-12-01 令支持阅读书源）：引擎 HTML 规则
   # 求值依赖；原为传递依赖（lock 0.15.7），此为提升直依、版本与凡人
