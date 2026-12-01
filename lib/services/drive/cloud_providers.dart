@@ -27,6 +27,12 @@ import 'cloud_drive_types.dart';
 import 'cloud_m115_crypto.dart';
 import 'cloud_provider_139.dart';
 
+part 'cloud_provider_115.dart';
+part 'cloud_provider_115_upload.dart';
+part 'cloud_provider_quark.dart';
+part 'cloud_provider_baidu.dart';
+part 'cloud_provider_aliyun.dart';
+
 /// 网盘侧的错误（面向用户的中文消息，由引擎转成 AppFailure）。
 class CloudDriveException implements Exception {
   CloudDriveException(this.message);
@@ -573,8 +579,3 @@ String? normalizePan115Cookie(String cookie) {
   ].join('; ');
 }
 
-part 'cloud_provider_115.dart';
-part 'cloud_provider_115_upload.dart';
-part 'cloud_provider_quark.dart';
-part 'cloud_provider_baidu.dart';
-part 'cloud_provider_aliyun.dart';

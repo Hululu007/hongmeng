@@ -22,7 +22,6 @@ import 'package:ds_player/services/actress/actress_db_import.dart';
 import 'package:ds_player/services/actress/actress_db_kind.dart';
 import 'package:ds_player/services/actress/actress_generic_db.dart';
 import 'package:ds_player/services/actress/actress_library_db.dart';
-import 'package:ds_player/services/actress/actress_models.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/actress/actress_offline_port.dart';
 import 'package:ds_player/services/actress/actress_online_service.dart';
@@ -497,10 +496,10 @@ void main() {
 
   group('通用分类器与播放拆分（纯函数）', () {
     test('列角色判定：封面/播放/标题/番号', () {
-      expect(roleForColumn('videos', 'pic_url'), GenericDbRole.cover);
-      expect(roleForColumn('videos', 'play_url'), GenericDbRole.playUrl);
-      expect(roleForColumn('videos', 'title'), GenericDbRole.title);
-      expect(roleForColumn('videos', 'vod_id'), GenericDbRole.code);
+      expect(roleForColumn('pic_url')?.$1, GenericDbRole.cover);
+      expect(roleForColumn('play_url')?.$1, GenericDbRole.playUrl);
+      expect(roleForColumn('title')?.$1, GenericDbRole.title);
+      expect(roleForColumn('vod_id')?.$1, GenericDbRole.code);
     });
 
     test('通用表分类：认出作品表与演员表', () {
@@ -673,7 +672,7 @@ void main() {
     });
 
     tearDown(() async {
-      await Get.reset();
+      Get.reset();
       await GStorage.site.clear();
       await GStorage.setting.clear();
       PySourceStore.unregisterExternalLocalPaths(
@@ -762,7 +761,7 @@ void main() {
         ],
       );
       expect(
-        () => parseFxpManifest(Uint8List.fromList(bytes)),
+        () => peekFxpManifest(Uint8List.fromList(bytes)),
         throwsFormatException,
       );
     });

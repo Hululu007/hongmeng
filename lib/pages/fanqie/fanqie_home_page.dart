@@ -152,7 +152,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
             headline: '加载失败',
             message: '番茄服务暂时连不上',
             detail: state.error!,
-            onRetry: () => unawaited(notifier.load(manualRefresh: true)),
+            onRetry: () => notifier.load(manualRefresh: true),
           ),
         ),
       ];
@@ -164,7 +164,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
       if (carousel.isNotEmpty) {
         slivers.add(
           SliverToBoxAdapter(
-            child: MoyiHomeCarousel(items: carousel, onOpen: _openItem),
+            child: MoyiHeroCarousel(items: carousel, onOpen: _openItem),
           ),
         );
       }
@@ -182,7 +182,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
             title: '暂无内容',
             message: '这个分类暂时没有拉到内容，下拉刷新再试',
             actionLabel: '刷新',
-            onRefresh: () => unawaited(notifier.load(manualRefresh: true)),
+            onRefresh: () => notifier.load(manualRefresh: true),
           ),
         ),
       );

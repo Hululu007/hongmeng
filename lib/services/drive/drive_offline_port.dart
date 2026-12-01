@@ -2,9 +2,10 @@ import 'package:ds_player/services/actress/actress_offline_port.dart';
 
 import 'auto_offline.dart';
 import 'cloud_115_offline.dart';
+import 'cloud_drive_engine.dart';
 import 'cloud_drive_factory.dart';
 import 'cloud_drive_settings.dart';
-import 'cloud_drive_types.dart';
+import 'cloud_providers.dart';
 import 'magnet_offline.dart';
 
 /// 演员库磁力 → 115 离线提交口的真实现（网盘批件2 接真）：
@@ -30,7 +31,7 @@ class DriveActressOfflinePort implements ActressOfflinePort {
       submit: (url) async {
         final client = engine.pan115OfflineClient();
         if (client == null) {
-          throw const CloudDriveException('115 还没登录');
+          throw CloudDriveException('115 还没登录');
         }
         return client.submitOffline(url);
       },
@@ -119,7 +120,7 @@ ActressAutoOffline buildActressAutoOffline() {
       final engine = await CloudDriveFactory.engine();
       final client = engine.pan115OfflineClient();
       if (client == null) {
-        throw const CloudDriveException('未登录 115 网盘');
+        throw CloudDriveException('未登录 115 网盘');
       }
       return client.submitOffline(url);
     },

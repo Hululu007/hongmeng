@@ -35,9 +35,10 @@ import 'cloud_credential_store.dart';
 import 'cloud_drive_types.dart';
 import 'cloud_filename.dart';
 
+import 'cloud_providers.dart';
+
 part 'cloud_drive_engine_catalog.dart';
 part 'cloud_drive_engine_resolve.dart';
-import 'cloud_providers.dart';
 
 /// “全部”聚合视图的遍历上限（与 TVBox_Web 的 maxDepth 3 口径一致，
 /// 再加文件夹数与条数上限，避免大网盘一次遍历拖垮界面）。

@@ -14,7 +14,7 @@ extension Pan115Upload on Pan115Provider {
     final cookieUsed = credentials.fields['cookie'] ?? '';
     final response = await _get(
       client,
-      Uri.parse(_uploadInfoUrl),
+      Uri.parse(Pan115Provider._uploadInfoUrl),
       headers: _authHeaders(credentials),
     );
     _throwIfRateLimited(response, '115 上传信息获取失败');
@@ -79,7 +79,7 @@ extension Pan115Upload on Pan115Provider {
           timestampSeconds ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
     );
     final uri = Uri.parse(
-      '$_initUploadUrl?k_ec=${Uri.encodeQueryComponent(payload.kEc)}',
+      '${Pan115Provider._initUploadUrl}?k_ec=${Uri.encodeQueryComponent(payload.kEc)}',
     );
     final headers = {
       'User-Agent': pan115UploadUserAgent,
@@ -130,7 +130,7 @@ extension Pan115Upload on Pan115Provider {
   /// 有效期约 1 小时，上传会话里现取现用、403 时刷新。
   Future<Pan115OssToken> fetchOssToken(http.Client client) async {
     final response = await client
-        .get(Uri.parse(_ossTokenUrl))
+        .get(Uri.parse(Pan115Provider._ossTokenUrl))
         .timeout(_requestTimeout);
     if (response.statusCode != 200) {
       throw CloudDriveException('115 上传凭证获取失败（HTTP ${response.statusCode}）');

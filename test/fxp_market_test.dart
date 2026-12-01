@@ -55,7 +55,7 @@ void main() {
   });
 
   tearDown(() async {
-    await Get.reset();
+    Get.reset();
     await GStorage.site.clear();
     await GStorage.setting.delete('market_fxp_uninstalled');
     PySourceStore.unregisterExternalLocalPaths(

@@ -37,6 +37,8 @@ import 'cloud_credential_store.dart';
 import 'cloud_drive_types.dart';
 import 'cloud_providers.dart';
 
+part 'cloud_provider_139_provider.dart';
+
 // ---------------------------------------------------------------------------
 // 常量：接口地址与协议参数（源头 new139 配置的事实值）
 // ---------------------------------------------------------------------------
@@ -488,4 +490,3 @@ bool _isRisk(Map<String, dynamic> json) {
 // Provider
 // ---------------------------------------------------------------------------
 
-part 'cloud_provider_139_provider.dart';

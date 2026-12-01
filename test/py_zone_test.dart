@@ -83,7 +83,7 @@ void main() {
 
   tearDown(() async {
     PyZoneProbe.debugReset();
-    await Get.reset();
+    Get.reset();
     await GStorage.site.clear();
   });
 
@@ -157,7 +157,7 @@ void main() {
       );
     });
 
-    test('firstEpisodeOf：多线路多集取首集与 flag、无 $ 段跳过', () {
+    test('firstEpisodeOf：多线路多集取首集与 flag、无 \$ 段跳过', () {
       final vod = T4Vod(
         vodId: '1',
         vodName: 'x',
@@ -306,7 +306,7 @@ void main() {
       sites.setPyZoneOverride(site.key, '漫画');
       expect(sites.sites.firstWhere((s) => s.key == site.key).category, '漫画');
       expect(sites.readPyZoneOverridesFromBox()[site.key], '漫画');
-      await Get.reset();
+      Get.reset();
       final reloaded = Get.put(SiteController());
       expect(reloaded.pyZoneOverrideOf(site.key), '漫画');
     });

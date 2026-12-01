@@ -96,7 +96,7 @@ extension CloudDriveEngineResolve on CloudDriveEngine {
       tags: tags,
     );
     DramaDetail mainFeature(CloudDriveFile file, String warning) {
-      _remember(dramaId(disc.providerId, file.id), file, CloudCoverSource.placeholder);
+      _remember(CloudDriveEngine.dramaId(disc.providerId, file.id), file, CloudCoverSource.placeholder);
       return DramaDetail(
         drama,
         [
@@ -169,7 +169,7 @@ extension CloudDriveEngineResolve on CloudDriveEngine {
   // -------------------------------------------------------------------------
 
   Future<PlaybackPlan> resolve(Drama drama, Episode episode) async {
-    final providerId = providerIdOf(drama.source);
+    final providerId = CloudDriveEngine.providerIdOf(drama.source);
     final provider = _provider(providerId);
     if (provider == null) throw AppFailure('未知的网盘：$providerId');
     // 加密蓝光纵深拦截：详情已零集，正常流程到不了这里；万一到了
@@ -178,8 +178,8 @@ extension CloudDriveEngineResolve on CloudDriveEngine {
     if (disc != null && disc.encrypted) {
       throw AppFailure('该蓝光盘带 AACS 加密，无法播放');
     }
-    final fileId = episode.id.isNotEmpty ? episode.id : fileIdOf(drama.id);
-    final key = dramaId(providerId, fileId);
+    final fileId = episode.id.isNotEmpty ? episode.id : CloudDriveEngine.fileIdOf(drama.id);
+    final key = CloudDriveEngine.dramaId(providerId, fileId);
     final entry = _cache[key] ?? _cache[drama.id];
     if (entry == null) {
       throw AppFailure('文件信息已过期，请返回列表重新打开');
@@ -302,7 +302,7 @@ extension CloudDriveEngineResolve on CloudDriveEngine {
     http.StreamedResponse streamed;
     try {
       final request = http.Request('GET', uri)..headers.addAll(link.headers);
-      streamed = await _httpClient.send(request).timeout(_strmTimeout);
+      streamed = await _httpClient.send(request).timeout(CloudDriveEngine._strmTimeout);
     } catch (_) {
       throw AppFailure('STRM 文件读取失败，请检查网络后重试');
     }
@@ -314,7 +314,7 @@ extension CloudDriveEngineResolve on CloudDriveEngine {
       final bytes = <int>[];
       await for (final chunk in streamed.stream) {
         bytes.addAll(chunk);
-        if (bytes.length >= _strmMaxBytes) break;
+        if (bytes.length >= CloudDriveEngine._strmMaxBytes) break;
       }
       return parseStrmContent(utf8.decode(bytes, allowMalformed: true));
     } catch (_) {

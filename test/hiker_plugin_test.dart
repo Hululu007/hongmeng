@@ -75,7 +75,7 @@ void main() {
   });
 
   tearDown(() async {
-    await Get.reset();
+    Get.reset();
     await GStorage.site.clear();
     SiteThumbService.instance.setLockedKeys(const []);
     for (final name in ['fxp_plugins', 'hiker_rules', 'hiker_files']) {

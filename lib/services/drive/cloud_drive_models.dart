@@ -140,6 +140,8 @@ class Drama {
   /// JSON 打开对应界面（见 action_protocol.dart）。
   final String kind;
   final String folderId;
+  /// 下钻用的夹 id：文件夹卡取 [folderId]，其余回落到自身 id。
+  String get drillId => folderId.isNotEmpty ? folderId : id;
   bool get isFolder => kind == 'folder';
   bool get isAction => kind == 'action';
   bool get isTagFolder => isFolder && folderId.startsWith('tag:');

@@ -280,7 +280,7 @@ bool panIsContainerFolderName(String name) {
   var text = name.trim();
   if (text.isEmpty) return false;
   text = text
-      .replaceAll(RegExp(r'[\s._\-－—/\\|·、,，:：;；()（）\[\]【】{}<>《》#~!！?？*+&^%$@`"\']'), '')
+      .replaceAll(RegExp(r'''[\s._\-－—/\\|·、,，:：;；()（）\[\]【】{}<>《》#~!！?？*+&^%$@`"']'''), '')
       .replaceAll(RegExp(r'\d+'), '');
   if (text.isEmpty) return false;
   if (panContainerWords.contains(text)) return true;

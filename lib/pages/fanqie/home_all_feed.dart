@@ -175,7 +175,7 @@ extension _AllFeed on HomeNotifier {
   /// after the first.
   Future<_AllManjuGroup> _loadAllManju() async {
     try {
-      final page = await _fetchHomepage(tabType: tabTypes['漫剧']!);
+      final page = await _fetchHomepage(tabType: HomeNotifier.tabTypes['漫剧']!);
       final items = _forceKind(page.items, 'manju');
       if (items.isNotEmpty) {
         return (

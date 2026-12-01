@@ -418,7 +418,7 @@ class T4Client {
     if (site.isQjs) return qjs.action(action);
     if (site.isDrpy3) return drpy3.action(action, value: value);
     // legado 书源无 action 协议（源内动作不适用），回 null 走通用空处理
-    if (site.isLegado) return null;
+    if (site.isLegado) return Future<dynamic>.value(null);
     // idj 插件无 action 协议（源内动作不适用），同 legado 回 null
     if (site.isIdj) return idj.action(action);
     // 海阔规则无 action 协议，同 idj 回 null
@@ -426,7 +426,7 @@ class T4Client {
     // jar 桥未暴露 Spider.action，同 idj 回 null
     if (site.isJar) return jar.action(action: action, value: value);
     // 番茄官方源无 action 协议（源内动作不适用），同 legado 回 null
-    if (site.isFanqie) return null;
+    if (site.isFanqie) return Future<dynamic>.value(null);
     return T4Request.get(_uri({'ac': 'action', 'action': action, 'value': value}).toString());
   }
 

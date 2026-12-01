@@ -29,7 +29,7 @@ void openFanqieItem(BuildContext context, MediaItem item) {
         vodId: item.id,
         vodName: item.title,
         vodPic: item.cover,
-        vodRemarks: item.status,
+        vodRemarks: item.ep,
       ),
     ),
   );

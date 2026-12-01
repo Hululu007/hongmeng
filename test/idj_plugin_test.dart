@@ -15,7 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 
-import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/fxp_plugin/idj_pending_store.dart';
 import 'package:ds_player/services/idj_plugin/idj_engine_client.dart';
 import 'package:ds_player/services/idj_plugin/idj_manifest.dart';
@@ -102,7 +101,7 @@ void main() {
   });
 
   tearDown(() async {
-    await Get.reset();
+    Get.reset();
     await GStorage.site.clear();
     for (final name in ['idj_plugins', 'idj', 'idj_pending']) {
       final dir = Directory('${support.path}/$name');

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:hive_ce/hive.dart';
 
 import 'encrypted_hive.dart';
 

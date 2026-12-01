@@ -50,7 +50,7 @@ void main() {
   });
 
   tearDown(() async {
-    await Get.reset();
+    Get.reset();
     await GStorage.site.clear();
     PySourceStore.unregisterExternalLocalPaths(
       PySourceStore.externalLocalPaths.keys.toList(),

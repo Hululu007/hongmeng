@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ds_player/utils/breakpoints.dart';
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/models/t4/t4.dart';

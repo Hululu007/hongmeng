@@ -7,6 +7,8 @@ library;
 
 import 'dart:isolate';
 
+part 'media_item_search.dart';
+
 bool isVideoKind(String kind) =>
     kind == 'video' || kind == 'manju' || kind == 'film';
 
@@ -807,4 +809,3 @@ class Episode {
 }
 
 
-part 'media_item_search.dart';

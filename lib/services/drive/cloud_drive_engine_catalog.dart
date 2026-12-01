@@ -13,7 +13,7 @@ extension CloudDriveEngineCatalog on CloudDriveEngine {
     required String category,
     bool force = false,
   }) async {
-    final providerId = providerIdOf(source);
+    final providerId = CloudDriveEngine.providerIdOf(source);
     final provider = _provider(providerId);
     if (provider == null) throw AppFailure('未知的网盘：$providerId');
     final credentials = _credentials(providerId);
@@ -286,7 +286,7 @@ extension CloudDriveEngineCatalog on CloudDriveEngine {
       // 虚拟文件夹卡“全部”：点进去是跨文件夹聚合视图。
       items.add(
         Drama(
-          id: dramaId(providerId, cloudDriveAllCategory),
+          id: CloudDriveEngine.dramaId(providerId, cloudDriveAllCategory),
           source: 'cloud:$providerId',
           title: '全部',
           description: '跨文件夹汇总全部视频',
@@ -302,7 +302,7 @@ extension CloudDriveEngineCatalog on CloudDriveEngine {
       if (discType != null) {
         // 光盘文件夹归成一个光盘条目，不再是可下钻的文件夹卡；
         // 详情时现取夹内内容找正片文件。
-        final key = dramaId(providerId, 'disc:${folder.id}');
+        final key = CloudDriveEngine.dramaId(providerId, 'disc:${folder.id}');
         _rememberDisc(
           key,
           _DiscEntry(
@@ -325,7 +325,7 @@ extension CloudDriveEngineCatalog on CloudDriveEngine {
         );
         continue;
       }
-      final key = dramaId(providerId, folder.id);
+      final key = CloudDriveEngine.dramaId(providerId, folder.id);
       _remember(key, folder, CloudCoverSource.placeholder);
       items.add(
         Drama(
@@ -375,7 +375,7 @@ extension CloudDriveEngineCatalog on CloudDriveEngine {
     );
     for (final file in singles) {
       final cover = _coverFor(file, imageThumbs);
-      final key = dramaId(providerId, file.id);
+      final key = CloudDriveEngine.dramaId(providerId, file.id);
       _remember(key, file, cover.source);
       items.add(
         Drama(
@@ -416,11 +416,11 @@ extension CloudDriveEngineCatalog on CloudDriveEngine {
     final main = sorted.first;
     final cover = _coverFor(main, imageThumbs);
     final sortedIds = vobs.map((f) => f.id).toList()..sort();
-    final key = dramaId(
+    final key = CloudDriveEngine.dramaId(
       providerId,
       'vobgroup:${_fnv1aHex(sortedIds.join('|'))}',
     );
-    _remember(dramaId(providerId, main.id), main, cover.source);
+    _remember(CloudDriveEngine.dramaId(providerId, main.id), main, cover.source);
     _rememberGroup(
       key,
       _GroupedEntry(

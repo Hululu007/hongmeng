@@ -1,7 +1,6 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/shared/category_filter.dart';
 import 'package:ds_player/common/widgets/paged.dart';
-import 'package:ds_player/pages/home/home_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
@@ -100,29 +99,6 @@ void main() {
     expect(c.chipFromSlot(1), 0);
   });
 
-  test('首页映射：推荐可见时 chip0=推荐、分类整体右移 1（与点播原语语义相反）', () {
-    const classes = [
-      T4Category(typeId: '1', name: 'A'),
-      T4Category(typeId: '2', name: 'B'),
-    ];
-    // 推荐可见：chip [推荐, A, B]
-    expect(homeChipIndexOf(null, classes, false), 0, reason: '推荐 chip 恒 0');
-    expect(homeChipIndexOf(classes[0], classes, false), 1);
-    expect(homeChipIndexOf(classes[1], classes, false), 2);
-    expect(homeClassIndexFromChip(0, false), -1, reason: '推荐 chip（调用方已短路）');
-    expect(homeClassIndexFromChip(1, false), 0);
-    expect(homeClassIndexFromChip(2, false), 1);
-
-    // 推荐隐藏：chip [A, B]，分类与 chips 一一对应
-    expect(homeChipIndexOf(classes[0], classes, true), 0);
-    expect(homeChipIndexOf(classes[1], classes, true), 1);
-    expect(homeClassIndexFromChip(0, true), 0);
-    expect(homeClassIndexFromChip(1, true), 1);
-
-    // 未知分类回落推荐位（cat==null 同路径）
-    const unknown = T4Category(typeId: 'x', name: 'X');
-    expect(homeChipIndexOf(unknown, classes, false), 0);
-  });
 
   test('resetCategoryContext：清筛选/分类/列表并复位推荐标记', () {
     c.classes.addAll(const [

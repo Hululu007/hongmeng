@@ -18,7 +18,6 @@ import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_all_files_prompt.dart';
 import 'actress_mounted_pages.dart';
-import 'actress_widgets.dart';
 
 /// 演员库数据库管理页（模块内入口与设置→数据页的「数据库
 /// 导入 / 挂载 DB」共用同一实现，就是本页）：
@@ -96,8 +95,8 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
 
   Future<String?> _pickDbFile() async {
     final res = await FilePicker.pickFiles(type: FileType.any);
-    if (res == null || res.files.isEmpty) return null;
-    return res.files.first.path;
+    if (res.isEmpty) return null;
+    return res.first.path;
   }
 
   Future<void> _import() async {

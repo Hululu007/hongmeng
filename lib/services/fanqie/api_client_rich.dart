@@ -2,6 +2,13 @@ part of 'api_client.dart';
 
 /// 富详情/评论/排行/系列等装饰性端点（一期非闭环必需，随接口层一并
 /// 移植备二期详情装饰与短剧详情消费；与主类同 library，私有基建共用）。
+/// 已经回落到 `req_type=3` 的章节（`itemId|toneId`）。只在内存里记，
+/// 进程重启后重新探测一次没有代价。
+///
+/// extension 不能声明实例字段，故提到库级共享；键是 `itemId|toneId`，
+/// 不同书/音色互不影响。
+final Set<String> _timePointFallbacks = <String>{};
+
 extension ApiClientRich on ApiClient {
   Future<BookCommentPage> bookComments(
     String bookId, {
@@ -106,10 +113,6 @@ extension ApiClientRich on ApiClient {
     _timePointFallbacks.add(fallbackKey);
     return _chapterTimePoints(bookId, itemId, toneId, 3);
   }
-
-  /// 已经回落到 `req_type=3` 的章节（`itemId|toneId`）。只在内存里记，
-  /// 进程重启后重新探测一次没有代价。
-  final Set<String> _timePointFallbacks = {};
 
   Future<AudioTimeTrack> _chapterTimePoints(
     String bookId,

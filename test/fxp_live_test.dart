@@ -52,7 +52,7 @@ void main() {
   });
 
   tearDown(() async {
-    await Get.reset();
+    Get.reset();
     await GStorage.site.clear();
     await GStorage.setting.clear();
     final root = Directory('${support.path}/fxp_plugins');

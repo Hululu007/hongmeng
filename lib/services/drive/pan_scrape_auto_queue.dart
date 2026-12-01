@@ -24,9 +24,10 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+
+import 'package:ds_player/utils/json_utils.dart';
 import 'drive_prefs.dart';
 
 import 'tmdb/tmdb_config.dart';

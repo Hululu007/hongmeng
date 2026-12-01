@@ -108,6 +108,9 @@ abstract final class AppColors {
   static Color get bgHover => isFanrenSkin
       ? (isDark ? _bgHoverFD : _bgHoverFL)
       : (isDark ? _bgHoverD : _bgHoverL);
+  /// 低对比容器底（封面缺图占位等）：语义等同 Material 的 surfaceVariant，
+  /// 复用 hover 档，双轨与凡人轨都跟着走，不新增色值。
+  static Color get surfaceVariant => bgHover;
   static Color get border => isFanrenSkin
       ? (isDark ? _borderFD : _borderFL)
       : (isDark ? _borderD : _borderL);

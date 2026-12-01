@@ -86,7 +86,7 @@ class _SiteThumbImageState extends State<SiteThumbImage> {
 
   ScrollPosition? _scrollPosition() {
     try {
-      return Scrollable.of(context);
+      return Scrollable.of(context).position;
     } catch (_) {
       return null;
     }
