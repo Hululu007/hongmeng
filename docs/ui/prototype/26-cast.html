@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原型 26：DLNA 投屏</title>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-06 -->
+<!-- 配套设计稿：docs/player/DLNA-CAST-DESIGN.md（纯 Dart SSDP+SOAP，复用 /mediaProxy 转发） -->
+<style>
+:root{
+  --bg:#f7f6f3; --paper:#ffffff; --hover:#efedea; --line:#e5e3de;
+  --ink:#16161a; --ink2:#5c5f66; --ink3:#9b9ea6;
+  --primary:#ff512f; --primary-ink:#ffffff; --primary-soft:rgba(255,81,47,.06);
+  --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+  --shadow:0 8px 24px rgba(22,22,26,.06);
+  --scrim:rgba(22,22,26,.6);
+}
+html[data-theme="dark"]{
+  --bg:#151417; --paper:#1e1e23; --hover:#26262c; --line:#2e2e35;
+  --ink:#eceae6; --ink2:#a8abb3; --ink3:#6b6e76;
+  --primary:#f56347; --primary-ink:#1a0d0a; --primary-soft:rgba(245,99,71,.1);
+  --ok:#4ade80; --warn:#fbbf24; --danger:#f87171;
+  --shadow:none; --scrim:rgba(0,0,0,.55);
+}
+*{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+body{background:var(--bg); font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; color:var(--ink); padding:28px 32px 60px; transition:background .3s;}
+.topbar{max-width:1560px; margin:0 auto 8px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;}
+.topbar h1{font-size:22px; font-weight:700;}
+.topbar .sub{font-size:13px; color:var(--ink2);}
+.topbar .sp{flex:1;}
+.theme-btn{border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:20px; padding:7px 16px; font-size:13px; cursor:pointer;}
+.theme-btn:hover{border-color:var(--primary); color:var(--primary);}
+/* 设计要点条 */
+.notes{max-width:1560px; margin:0 auto 24px; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:10px;}
+.note{background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:11px 14px; font-size:12.5px; line-height:1.7; color:var(--ink2);}
+.note b{color:var(--ink);}
+.note .n{color:var(--primary); font-weight:700; margin-right:6px;}
+code{background:var(--hover); border-radius:5px; padding:1px 6px; font-size:11.5px; color:var(--ink);}
+
+/* ===== 手机框 ===== */
+.gallery{max-width:1560px; margin:0 auto; display:flex; flex-wrap:wrap; gap:36px; align-items:flex-start;}
+.stage{display:flex; flex-direction:column; gap:10px;}
+.stage>.cap{font-size:13px; color:var(--ink2); text-align:center; line-height:1.5;}
+.phone{width:390px; height:844px; background:var(--paper); border-radius:38px; border:10px solid #211B16; overflow:hidden; box-shadow:var(--shadow); display:flex; flex-direction:column; position:relative;}
+
+/* ===== 播放器区（竖屏详情页上 16:9） ===== */
+.vid{width:100%; aspect-ratio:16/9; background:linear-gradient(135deg,#2a2530 0%,#3a3340 55%,#241f2b 100%); position:relative; overflow:hidden; flex:none;}
+.vid .vtitle{position:absolute; top:0; left:0; right:0; padding:26px 14px 30px; background:linear-gradient(rgba(0,0,0,.55),transparent); color:#fff; display:flex; align-items:center; gap:10px;}
+.vid .vtitle .bk{font-size:17px;}
+.vid .vtitle .tt{flex:1; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.95;}
+.vid .vtitle .tt small{display:block; font-size:10px; opacity:.65; margin-top:2px;}
+.vtitle .tbtn{width:17px; height:17px; opacity:.85; flex:none;}
+.castbtn{position:relative; color:var(--primary); display:flex; align-items:center; flex:none; margin-right:2px;}
+.castbtn svg{width:19px; height:19px;}
+.castbtn .newdot{position:absolute; top:-8px; right:-11px; background:var(--primary); color:#fff; font-size:8px; padding:1px 4px; border-radius:5px; font-weight:700; font-style:normal; line-height:1.4;}
+.vid .center{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;}
+.vid .center .pl{width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,.14); border:1.5px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; color:#fff;}
+/* 控制底栏（贴 kernel_bottom_bar 结构：图标+小字） */
+.cbar{position:absolute; bottom:0; left:0; right:0; padding:10px 10px 14px; background:linear-gradient(transparent,rgba(0,0,0,.72)); display:flex; align-items:flex-end; gap:2px;}
+.cb{flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; color:#fff; font-size:9.5px; opacity:.92;}
+.cb svg{width:19px; height:19px;}
+.cb .txt{font-size:10.5px; letter-spacing:.5px;}
+.pbar{position:absolute; bottom:76px; left:0; right:0; height:14px; display:flex; align-items:center; padding:0 12px; gap:8px; color:#fff; font-size:9.5px;}
+.pbar .track{flex:1; height:3px; background:rgba(255,255,255,.25); border-radius:2px; position:relative;}
+.pbar .track .fill{position:absolute; left:0; top:0; bottom:0; width:22%; background:var(--primary); border-radius:2px;}
+.pbar .track .knob{position:absolute; left:22%; top:50%; transform:translate(-50%,-50%); width:9px; height:9px; border-radius:50%; background:var(--primary);}
+
+/* ===== 底部弹层 sheet（贴 app_sheet：拖柄 + 圆角面板） ===== */
+.scrim{position:absolute; inset:0; background:var(--scrim);}
+.sheet{position:absolute; left:0; right:0; bottom:0; background:var(--paper); border-radius:22px 22px 0 0; padding:10px 16px 22px; box-shadow:0 -8px 30px rgba(0,0,0,.18);}
+.grab{width:36px; height:4px; border-radius:3px; background:var(--line); margin:0 auto 12px;}
+.shead{display:flex; align-items:center; gap:10px; margin-bottom:12px;}
+.shead .t{font-size:16.5px; font-weight:700; flex:1;}
+.shead .s{font-size:11px; color:var(--ink2); font-weight:400; margin-top:2px;}
+.rbtn{width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--paper); color:var(--ink2); display:flex; align-items:center; justify-content:center; cursor:pointer;}
+.rbtn svg{width:16px; height:16px;}
+.rbtn.spin svg{animation:rot 1s linear infinite;}
+@keyframes rot{to{transform:rotate(360deg)}}
+.scanline{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink2); padding:2px 2px 10px;}
+.spin2{width:13px; height:13px; border:2px solid var(--primary-soft); border-top-color:var(--primary); border-radius:50%; animation:rot 1s linear infinite; flex:none;}
+/* 设备卡 */
+.dev{display:flex; align-items:center; gap:12px; background:var(--hover); border:1px solid var(--line); border-radius:14px; padding:13px 14px; margin-bottom:9px; cursor:pointer;}
+.dev:active{border-color:var(--primary);}
+.dev .tvic{width:40px; height:40px; border-radius:11px; background:var(--primary-soft); color:var(--primary); display:flex; align-items:center; justify-content:center; flex:none;}
+.dev .tvic svg{width:21px; height:21px;}
+.dev .inf{flex:1; min-width:0;}
+.dev .nm{font-size:14.5px; font-weight:600; display:flex; align-items:center; gap:7px;}
+.dev .meta{font-size:11px; color:var(--ink3); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.dev .go{color:var(--ink3); font-size:16px;}
+.badge{display:inline-block; font-size:9px; padding:1.5px 6px; border-radius:6px; font-weight:600; background:var(--primary-soft); color:var(--primary);}
+.badge.g{background:rgba(34,197,94,.12); color:var(--ok);}
+.foot{margin-top:10px; text-align:center; font-size:11px; color:var(--ink3); line-height:1.7;}
+.foot b{color:var(--ink2); font-weight:600;}
+
+/* 控制面板态 */
+.casting{background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:16px 14px 18px; text-align:center;}
+.casting .hd{display:flex; align-items:center; gap:10px;}
+.casting .hd .inf{flex:1; text-align:left;}
+.casting .hd .nm{font-size:14.5px; font-weight:700;}
+.casting .hd .st{font-size:11px; color:var(--ok); margin-top:2px; display:flex; align-items:center; gap:5px;}
+.dotg{width:6px; height:6px; border-radius:50%; background:var(--ok); animation:blink 1.4s ease infinite;}
+@keyframes blink{50%{opacity:.25}}
+.pwr{width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:var(--paper); color:var(--danger); display:flex; align-items:center; justify-content:center; cursor:pointer;}
+.pwr svg{width:17px; height:17px;}
+.cbar2{display:flex; align-items:center; gap:9px; margin:20px 2px 6px; font-size:11px; color:var(--ink2); font-variant-numeric:tabular-nums;}
+.cbar2 .track{flex:1; height:4px; background:var(--hover); border-radius:3px; position:relative;}
+.cbar2 .fill{position:absolute; left:0; top:0; bottom:0; width:18%; background:var(--primary); border-radius:3px;}
+.cbar2 .knob{position:absolute; left:18%; top:50%; transform:translate(-50%,-50%); width:13px; height:13px; border-radius:50%; background:var(--primary); box-shadow:0 1px 4px rgba(0,0,0,.25);}
+.pill{margin:16px auto 0; width:250px; height:64px; border-radius:34px; background:var(--hover); display:flex; align-items:center; justify-content:space-around;}
+.pill .k{width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--ink); cursor:pointer; font-size:22px; font-weight:600;}
+.pill .k.main{width:54px; height:54px; background:var(--paper); box-shadow:0 2px 8px rgba(0,0,0,.1);}
+.pill .k svg{width:21px; height:21px;}
+.pill .k.main svg{width:24px; height:24px;}
+.pill .k.dim{color:var(--ink3);}
+.casting .row2{display:flex; align-items:center; justify-content:center; gap:14px; margin-top:14px; font-size:11px; color:var(--ink3);}
+.casting .row2 .b{padding:4px 12px; border-radius:14px; border:1px solid var(--line); font-size:11px; color:var(--ink2); cursor:pointer;}
+.hintp1{font-size:9.5px; color:var(--ink3); margin-top:8px;}
+
+/* 空态 */
+.empty{padding:26px 10px 8px; text-align:center;}
+.empty .big{width:74px; height:74px; margin:0 auto 14px; border-radius:50%; background:var(--hover); color:var(--ink3); display:flex; align-items:center; justify-content:center;}
+.empty .big svg{width:34px; height:34px;}
+.empty .t1{font-size:15px; font-weight:700;}
+.empty .t2{font-size:12px; color:var(--ink2); margin:8px 0 4px; line-height:1.8;}
+.empty .t2 li{text-align:left; margin:0 0 0 18px;}
+.rescan{display:inline-block; margin-top:16px; padding:10px 30px; border-radius:22px; background:var(--primary); color:var(--primary-ink); font-size:13.5px; font-weight:600; cursor:pointer;}
+
+/* 底部说明卡 */
+.legend{max-width:1560px; margin:34px auto 0; background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px 20px; font-size:12.5px; color:var(--ink2); line-height:2;}
+.legend h3{font-size:14px; color:var(--ink); margin-bottom:6px;}
+.legend code{margin:0 2px;}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>原型 26：DLNA 投屏</h1>
+  <span class="sub">配套 docs/player/DLNA-CAST-DESIGN.md · 手机控制点 → 盒子 MediaRenderer</span>
+  <span class="sp"></span>
+  <button class="theme-btn" onclick="const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'">日 / 夜切换</button>
+</div>
+
+<div class="notes">
+  <div class="note"><span class="n">①</span><b>入口</b>：播放器<b>顶栏右上角</b>新增「投屏」钮（PiP 与三点之间——输出目标类动作相邻；主流定式：YouTube/爱奇艺/腾讯视频/EasyBox 均顶栏右上），<code>Icons.cast</code>，id <code>player.cast</code>；投屏中高亮主题色。判定 <code>isMobile && !isTv</code>（TV/盒子自己就是被投目标；<b>勿照抄 PiP 的 isMobile 单条件</b>——TV 是 Android 恒 true）。</div>
+  <div class="note"><span class="n">②</span><b>两态 Sheet</b>：点入口弹底部弹层（app_sheet 基座）——设备列表态 ⇄ 控制面板态。选中即 <code>SetAVTransportURI+Play</code> 投出，本地内核 <code>stop()</code>。</div>
+  <div class="note"><span class="n">③</span><b>状态同步</b>：1.5s 轮询 <code>GetPositionInfo/GetTransportInfo</code> 驱动进度与播放态（不做 GENA 订阅）；拖进度条释放发 <code>Seek(REL_TIME)</code>。</div>
+  <div class="note"><span class="n">④</span><b>流可达</b>：无 headers 直链直填原链；带防盗链 headers / 127.0.0.1 直链走手机网关 <code>/mediaProxy</code>（302 间接层），盒子经手机拉流。</div>
+</div>
+
+<div class="gallery">
+
+  <!-- ================ 屏 A：控制栏入口 ================ -->
+  <div class="stage">
+    <div class="phone" style="background:#241f2b;">
+      <div class="vid" style="aspect-ratio:auto; flex:1;">
+        <div class="vtitle"><span class="bk">‹</span><div class="tt">朕手绘世界地图，你们慌什么<small>第1集 · 线路① 枫林 · EXO</small></div><svg class="tbtn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.4 6h15.2v12H4.4zM8 14.4h3.2M13.2 14.4H16"/></svg><svg class="tbtn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4.4 6h15.2v12H4.4zM12.6 12h5.2v4h-5.2z"/></svg><span class="castbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 5.6h14.8v10.8h-6.2M4.6 16.4v2h2M4.6 13.2a5.2 5.2 0 0 1 5.2 5.2M4.6 9.8a8.6 8.6 0 0 1 8.6 8.6"/></svg><i class="newdot">新增</i></span><span style="font-size:13px;opacity:.85">☰</span></div>
+        <div class="center"><div class="pl">▶</div></div>
+        <div class="pbar"><span>03:12</span><div class="track"><div class="fill" style="width:7%"></div><div class="knob" style="left:7%"></div></div><span>45:00</span></div>
+        <div class="cbar">
+          <div class="cb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16.6 5.6v12.8L8 12zM6.6 5.6v12.8"/></svg><span>上一集</span></div>
+          <div class="cb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.4 6.6h10M4.4 11.4h10M4.4 16.2h6M16.4 12.6v6.2l5-3.1z"/></svg><span>选集</span></div>
+          <div class="cb"><span class="txt" style="font-size:11.5px">解析</span></div>
+          <div class="cb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.6 9V4.6H9M15 4.6h4.4V9M19.4 15v4.4H15M9 19.4H4.6V15"/></svg><span>全屏</span></div>
+          <div class="cb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 12a7.6 7.6 0 1 1 2.2 5.4M4.4 12V7.6M4.4 12h4.4"/></svg><span>循环</span></div>
+          <div class="cb"><span class="txt" style="font-size:10px;background:rgba(255,255,255,.16);padding:2px 6px;border-radius:6px;color:#7ab8ff">EXO</span><span style="opacity:.7">内核</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap">A · 播放器顶栏右上角新增「投屏」钮（PiP 与三点之间）<br>「新增」角标仅为原型示意 · 投屏中高亮主题色 · id <code>player.cast</code> · TV/盒子形态不显示</div>
+  </div>
+
+  <!-- ================ 屏 B：设备列表态 ================ -->
+  <div class="stage">
+    <div class="phone" style="background:#241f2b;">
+      <div class="vid" style="aspect-ratio:auto; flex:1; filter:brightness(.8);">
+        <div class="vtitle"><span class="bk">‹</span><div class="tt">朕手绘世界地图，你们慌什么<small>第1集</small></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet" id="sheetB">
+        <div class="grab"></div>
+        <div class="shead">
+          <div class="t">投屏到设备<div class="s">DLNA / UPnP · MediaRenderer</div></div>
+          <div class="rbtn spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.6h-4.6"/></svg></div>
+        </div>
+        <div class="scanline"><span class="spin2"></span>正在扫描局域网设备…</div>
+        <div class="dev">
+          <div class="tvic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 5.4h16.8v11.4H3.6zM9.4 20.4h5.2M12 16.8v3.6"/></svg></div>
+          <div class="inf">
+            <div class="nm">当贝投屏 J1 <span class="badge g">可达</span></div>
+            <div class="meta">192.0.2.10 · DLNA/1.0 · MediaRenderer:1</div>
+          </div>
+          <span class="go">›</span>
+        </div>
+        <div class="dev">
+          <div class="tvic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 5.4h16.8v11.4H3.6zM9.4 20.4h5.2M12 16.8v3.6"/></svg></div>
+          <div class="inf">
+            <div class="nm">客厅的小米电视 <span class="badge">DLNA</span></div>
+            <div class="meta">192.0.2.14 · UPnP/1.0 · MediaRenderer:1</div>
+          </div>
+          <span class="go">›</span>
+        </div>
+        <div class="foot">选择设备后，当前视频将<b>投至设备播放</b>，本机停止解码<br>请确保手机与设备连接<b>同一 Wi-Fi</b></div>
+      </div>
+    </div>
+    <div class="cap">B · 设备列表态：SSDP 扫描中（刷新钮可手动重扫）<br>点击设备 → 投出并切换到面板态</div>
+  </div>
+
+  <!-- ================ 屏 C：控制面板态 ================ -->
+  <div class="stage">
+    <div class="phone" style="background:#241f2b;">
+      <div class="vid" style="aspect-ratio:auto; flex:1; filter:brightness(.8);">
+        <div class="vtitle"><span class="bk">‹</span><div class="tt">朕手绘世界地图，你们慌什么<small>第1集 · 已投到 当贝投屏 J1</small></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet" id="sheetC">
+        <div class="grab"></div>
+        <div class="casting">
+          <div class="hd">
+            <div class="inf">
+              <div class="nm">连接设备：当贝投屏 J1</div>
+              <div class="st"><span class="dotg"></span>投屏中 · 电视正在播放</div>
+            </div>
+            <div class="pwr" title="断开投屏（发 Stop）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3.6v7.2M6.2 6.6a8 8 0 1 0 11.6 0"/></svg></div>
+          </div>
+          <div class="cbar2"><span>14:22</span><div class="track"><div class="fill"></div><div class="knob"></div></div><span>1:22:36</span></div>
+          <div class="pill">
+            <div class="k dim">−</div>
+            <div class="k main"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="8.2" y="5.6" width="2.6" height="12.8" rx="1"/><rect x="13.2" y="5.6" width="2.6" height="12.8" rx="1"/></svg></div>
+            <div class="k dim">＋</div>
+          </div>
+          <div class="row2"><span class="b">上一集</span><span class="b">下一集</span><span class="b">回本地播放</span></div>
+          <div class="hintp1">− / ＋ 音量（RenderingControl）、上一集 / 下一集换投、回本地续播 均为 P1 · 面板切集 P0 用详情页选集换投替代</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap">C · 控制面板态：轮询驱动进度与播放态<br>电源钮断开（发 Stop）· 拖进度条 = Seek(REL_TIME)</div>
+  </div>
+
+  <!-- ================ 屏 D：空态引导 ================ -->
+  <div class="stage">
+    <div class="phone" style="background:#241f2b;">
+      <div class="vid" style="aspect-ratio:auto; flex:1; filter:brightness(.8);">
+        <div class="vtitle"><span class="bk">‹</span><div class="tt">朕手绘世界地图，你们慌什么<small>第1集</small></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="shead">
+          <div class="t">投屏到设备</div>
+          <div class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.6h-4.6"/></svg></div>
+        </div>
+        <div class="empty">
+          <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 5.4h16.8v11.4H3.6zM9.4 20.4h5.2M12 16.8v3.6"/><path d="M8.2 9.2h7.6"/></svg></div>
+          <div class="t1">未发现可投屏设备</div>
+          <div class="t2">
+            <li>确认手机与电视 / 盒子连接<b>同一个 Wi-Fi</b></li>
+            <li>确认设备已开启投屏服务（如当贝「当贝投屏」）</li>
+            <li>若路由器开启了 <b>AP 隔离</b>，请关闭后重试</li>
+          </div>
+          <div class="rescan">重新扫描</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap">D · 空态引导：两条主因 + AP 隔离提示<br>手动重扫兜底（SSDP 偶发丢包）</div>
+  </div>
+</div>
+
+<div class="legend">
+  <h3>实施口径（对齐 DLNA-CAST-DESIGN.md）</h3>
+  <b>UiActions</b>：<code>player.cast</code>（顶栏投屏入口，绘于 kernel_top_bar、id 注册于 kernel_control_layer bindScope，与 player.pip 同模式）· <code>cast.refresh</code> · <code>cast.device.&lt;n&gt;</code> · <code>cast.toggle</code> · <code>cast.seek</code> · <code>cast.disconnect</code>（+ P1 <code>cast.volume.up|down</code>）——sheet 内祖先查找一律用 builder context；入口函数体加并发守卫。<br>
+  <b>投屏中行为</b>：本地内核停止（对齐 FongMi onCasted）；详情页切集/换线路 → 解析成功后直接换投（<code>SetAVTransportURI</code> 重设）；<b>本地另播新片 → 自动断投防双播</b>；会话 active 再点投屏钮直达面板态；退出详情页会话不销毁（CastService 常驻）；播完自动连投下一集（P1）。<br>
+  <b>布局合规</b>：sheet 长内容走 <code>sheetScrollBody()</code>（横屏 342dp 视口防溢出）；设备数多时限高滚动；日夜双轨只用令牌，不手写颜色。
+</div>
+</body>
+</html>

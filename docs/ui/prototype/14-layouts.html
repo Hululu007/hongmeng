@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 14 · 卡片布局七档画廊</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  .wrap { max-width: 1240px; width: 100%; }
+  .switcher { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+  .sw {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--r-full);
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-2);
+    font-size: 13px; cursor: pointer; transition: all var(--fast) var(--ease-out);
+  }
+  .sw:hover { border-color: var(--primary); color: var(--primary); }
+  .sw.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .sw .k { font-size: 10.5px; opacity: .7; font-family: ui-monospace, Consolas, monospace; }
+  .row2 { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th, .tbl td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .tbl th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .tbl td code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: rgba(22,22,26,.06); padding: 1px 6px; border-radius: 5px; }
+  [data-theme='night'] .tbl td code { background: rgba(255,255,255,.09); }
+  .panel { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: 18px; padding: 20px 22px; }
+  .cur { font-size: 12px; color: var(--text-3); margin-bottom: 10px; }
+  .cur b { color: var(--primary); font-size: 13px; }
+  .frame-note { font-size: 11.5px; color: var(--text-3); text-align: center; padding: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="switcher" id="sw"></div>
+
+  <div class="row2">
+    <!-- 1:1 手机框（390）实时渲染 -->
+    <div>
+      <div class="phone" style="height:760px">
+        <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+        <div class="screen">
+          <div class="appbar" style="padding:var(--space-2) var(--space-4)">
+            <div class="title" style="font-size:15px">布局画廊</div>
+            <div class="spacer"></div>
+            <div class="cur" style="margin:0">当前 <b id="curName">海报网格</b></div>
+          </div>
+          <div class="scroll">
+            <div data-vod-list data-layout="grid" id="gal" data-keyword="庆余年"></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame-note">390 宽 1:1 · 列数由 <code>vodGridColumns</code> 算出</div>
+    </div>
+
+    <!-- 规格表 -->
+    <div style="flex:1;min-width:520px">
+      <div class="panel">
+        <h3 style="margin:0 0 12px;font-size:15px">七档规格（与 <code>vod_card.dart</code> 逐条对应）</h3>
+        <table class="tbl">
+          <tr><th>档位</th><th>实现类</th><th>规格</th><th>列数 / 行高规则</th></tr>
+          <tr><td>海报网格 <code>grid</code></td><td>VodCard</td><td>封面 <code>kPosterAspectRatio=0.72</code> + 单行片名（+副标题）</td><td><code>vodGridColumns</code>：≤600→3 / 600–900→4 / &gt;900→<code>(w/170).clamp(4,10)</code></td></tr>
+          <tr><td>大海报 <code>posterLarge</code></td><td>VodCard</td><td>同上，卡片更大、片名 13.5 w600</td><td>宽屏 3 列，否则 2 列</td></tr>
+          <tr><td>横向剧照 <code>still</code></td><td>VodCardStillItem</td><td>16:9 横图 + 底部一行「片名 + 备注」</td><td>宽屏 3 列，否则 2 列；行高 = 图高 + 24</td></tr>
+          <tr><td>图文列表 <code>list</code></td><td>VodCardListItem</td><td>左 69×92 海报（圆角 14）+ 右列片名 / 副标题；支持关键词高亮 spans</td><td>行高 <code>108</code>，padding 8</td></tr>
+          <tr><td>紧凑列表 <code>compact</code></td><td>VodCardCompactItem</td><td>44×58 小图（圆角 8）+ 片名 + 右侧备注</td><td>行高 ≈74（内容 58 + padding 16）</td></tr>
+          <tr><td>无图文字 <code>text</code></td><td>VodCardTextItem</td><td>6px 主题色圆点 + 片名（支持高亮）+ 右侧备注</td><td>padding 20/16，最密</td></tr>
+          <tr><td>宽幅卡片 <code>wide</code></td><td>VodCardWideItem</td><td>全宽 16:9 + 底部一行片名 / 备注，卡片带纸白底与柔影</td><td>一行一张</td></tr>
+          <tr><td>标签云 <code>tag</code></td><td>_hotTags</td><td><b>仅热搜可用</b>：关键词胶囊流（热搜是搜索词，不是影片）</td><td>—</td></tr>
+        </table>
+
+        <h3 style="margin:22px 0 10px;font-size:15px">各页布局键（互不干扰，各记各的）</h3>
+        <table class="tbl">
+          <tr><th>页面</th><th>Pref 键</th><th>默认</th><th>档位</th></tr>
+          <tr><td>点播 / 首页</td><td><code>vodCardLayout</code></td><td>grid</td><td>7 档</td></tr>
+          <tr><td>搜索结果</td><td><code>searchResultLayout</code></td><td>grid</td><td>7 档</td></tr>
+          <tr><td>热搜</td><td><code>hotSearchLayout</code></td><td><b>list</b></td><td><b>7 档 + 标签云 = 8 档</b></td></tr>
+          <tr><td>收藏</td><td><code>favCardLayout</code></td><td>grid</td><td>7 档</td></tr>
+          <tr><td>历史</td><td><code>historyCardLayout</code></td><td>grid</td><td>7 档</td></tr>
+          <tr><td>书架</td><td><code>shelfCardLayout</code></td><td>grid</td><td>7 档</td></tr>
+          <tr><td>换源弹层</td><td><code>sitePickerLayout</code></td><td>list</td><td>4 档（list / grid / compact / icons）</td></tr>
+        </table>
+
+        <p class="t3" style="font-size:12px;line-height:1.8;margin:16px 0 0">
+          面板交互与 <code>showVodLayoutPicker</code> 一致：<b>一次选中</b>（不是循环点），选中项图标与标题着主色 + trailing 对勾，
+          调用方可追加自有条目（热搜的「标签云」走 <code>extraEntries</code>）。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="proto.js"></script>
+<script src="layouts.js"></script>
+<script>
+  const L = window.DSLayouts.LAYOUTS;
+  const box = document.getElementById('gal');
+  const sw = document.getElementById('sw');
+  sw.innerHTML = L.map(([k, n, i]) =>
+    `<span class="sw ${k === 'grid' ? 'on' : ''}" data-k="${k}">
+       <span class="ic-slot" style="display:grid;place-items:center;width:16px;height:16px">${DS.icon(i, 16)}</span>${n}<span class="k">${k}</span>
+     </span>`).join('');
+  sw.onclick = e => {
+    const el = e.target.closest('.sw');
+    if (!el) return;
+    sw.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === el));
+    box.dataset.layout = el.dataset.k;
+    DSLayouts.render(box);
+    document.getElementById('curName').textContent = (L.find(x => x[0] === el.dataset.k) || [, ''])[1];
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:test/test.dart';
+import 'package:tvbox_core/tvbox_core.dart';
+import 'package:tvbox_native/tvbox_native.dart';
+
+/// DartSyncHttpClient 测试。
+///
+/// 离线用例（本地 HttpServer）总是执行；真实网络用例（baidu/httpbin）
+/// 两种跳过方式：
+/// - 显式：环境变量 `TVBOX_SKIP_NET=1`
+/// - 自动：启动时探测连通性失败（断网/代理抖动）也会跳过。
+final bool skipNet = Platform.environment.containsKey('TVBOX_SKIP_NET');
+
+/// 启动时探测一次，供所有网络用例共享。
+final Future<bool> _netOk = skipNet
+    ? Future.value(false)
+    : _probe('www.baidu.com', 443);
+
+Future<bool> _probe(String host, int port) async {
+  // 必须做完整 HTTPS 请求：本机若有透明代理，TCP 可通但 TLS 失败，
+  // 只测 Socket 会产生"探测通过、请求失败"的假结果。
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 5);
+  try {
+    final req = await client
+        .headUrl(Uri.https(host, '/'))
+        .timeout(const Duration(seconds: 6));
+    await req.close().timeout(const Duration(seconds: 6));
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// 测试服务器必须跑在独立 isolate：`execute()` 期间主 isolate 的
+/// 事件循环被 `sleep` 忙等完全阻塞，服务器若在主 isolate 内将无法
+/// 响应连接（worker 等服务器、主 isolate 等 worker，死锁超时）。
+Future<void> _serverMain(SendPort sp) async {
+  final server = await HttpServer.bind('127.0.0.1', 0);
+  sp.send(server.port);
+  server.listen((req) async {
+    final path = req.uri.path;
+    if (path == '/echo') {
+      final body = await utf8.decoder.bind(req).join();
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode({
+        'method': req.method,
+        'content-type': req.headers.value('content-type') ?? '',
+        'body': body,
+      }));
+      await req.response.close();
+    } else if (path == '/redirect') {
+      req.response.redirect(
+          Uri.parse('http://127.0.0.1:${server.port}/hello'),
+          status: HttpStatus.movedTemporarily);
+      await req.response.close();
+    } else if (path == '/hello') {
+      req.response.write('hello tvbox');
+      await req.response.close();
+    } else if (path == '/binary') {
+      req.response.add(List.generate(256, (i) => i));
+      await req.response.close();
+    } else if (path == '/gbk-header') {
+      req.response.headers.set('content-type', 'text/html; charset=gbk');
+      req.response.write('ok');
+      await req.response.close();
+    } else {
+      req.response.statusCode = 404;
+      await req.response.close();
+    }
+  });
+}
+
+Future<void> main() async {
+  final netOk = await _netOk;
+
+  // ---- 本地测试服务器（独立 isolate，见 _serverMain 注释） ----
+  final portReady = ReceivePort();
+  await Isolate.spawn(_serverMain, portReady.sendPort);
+  final serverPort = await portReady.first as int;
+  final base = 'http://127.0.0.1:$serverPort';
+
+  test('离线：POST form 数据（含中文）', () async {
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo',
+      method: 'post',
+      postType: HttpPostType.form,
+      data: {'name': 'tvbox', 'value': '你好'},
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final body = jsonDecode(res.contentAsString) as Map;
+    expect(body['method'], 'POST');
+    expect(body['content-type'], 'application/x-www-form-urlencoded');
+    expect(Uri.splitQueryString(body['body'] as String)['name'], 'tvbox');
+    expect(Uri.splitQueryString(body['body'] as String)['value'], '你好');
+    client.dispose();
+  });
+
+  test('离线：POST JSON 数据', () async {
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo',
+      method: 'post',
+      postType: HttpPostType.json,
+      data: {'site': 'csp_test', 'page': 1},
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final body = jsonDecode(res.contentAsString) as Map;
+    expect(body['content-type'], 'application/json');
+    final json = jsonDecode(body['body'] as String) as Map;
+    expect(json['site'], 'csp_test');
+    expect(json['page'], 1);
+    client.dispose();
+  });
+
+  test('离线：重定向默认跟随', () async {
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/redirect',
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    expect(res.contentAsString, 'hello tvbox');
+    client.dispose();
+  });
+
+  test('离线：bytes 模式返回原始字节', () async {
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/binary',
+      buffer: HttpBufferMode.bytes,
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    expect(res.content, isA<List<int>>());
+    expect((res.content as List<int>).length, 256);
+    client.dispose();
+  });
+
+  test('离线：HEAD 请求不返回 body', () async {
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/hello',
+      method: 'header',
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    expect(res.contentAsString, isEmpty);
+    expect(res.headers, isNotEmpty);
+    client.dispose();
+  });
+
+  test('离线：连接失败返回空响应不抛异常', () async {
+    final client = DartSyncHttpClient();
+    final res = client.execute(
+      const SyncHttpRequest(
+        url: 'http://127.0.0.1:1/',
+        timeoutMs: 2000,
+      ),
+    );
+    expect(res.status, 0);
+    expect(res.contentAsString, isEmpty);
+    expect(res.headers, isEmpty);
+    client.dispose();
+  });
+
+  group('DartSyncHttpClient（真实网络）', () {
+    test('同步 GET（https + 重定向 + header 解析）', () {
+      if (skipNet) return markTestSkipped('TVBOX_SKIP_NET=1');
+      if (!netOk) return markTestSkipped('网络不可达（探测失败）');
+      final client = DartSyncHttpClient();
+      final res = client.execute(
+        const SyncHttpRequest(
+          url: 'http://baidu.com/',
+          headers: {'User-Agent': 'tvbox-test/0.1'},
+          timeoutMs: 15000,
+        ),
+      );
+      final text = res.contentAsString;
+      expect(text, isNotEmpty, reason: 'baidu.com 应 301 到 www 并返回页面');
+      expect(res.headers, isNotEmpty);
+      expect(
+        res.headers.keys.any((k) => k.toLowerCase() == 'content-type'),
+        isTrue,
+      );
+      client.dispose();
+    });
+
+    test('HEAD 请求（外网）', () {
+      if (skipNet) return markTestSkipped('TVBOX_SKIP_NET=1');
+      if (!netOk) return markTestSkipped('网络不可达（探测失败）');
+      final client = DartSyncHttpClient();
+      final res = client.execute(
+        const SyncHttpRequest(
+          url: 'https://www.baidu.com/',
+          method: 'header',
+          timeoutMs: 15000,
+        ),
+      );
+      expect(res.contentAsString, isEmpty);
+      expect(res.headers, isNotEmpty);
+      client.dispose();
+    });
+
+    test('POST JSON（外网 httpbin）', () {
+      if (skipNet) return markTestSkipped('TVBOX_SKIP_NET=1');
+      if (!netOk) return markTestSkipped('网络不可达（探测失败）');
+      final client = DartSyncHttpClient();
+      final res = client.execute(
+        SyncHttpRequest(
+          url: 'https://httpbin.org/post',
+          method: 'post',
+          postType: HttpPostType.json,
+          data: {'site': 'csp_test', 'page': 1},
+          timeoutMs: 20000,
+        ),
+      );
+      final body = jsonDecode(res.contentAsString) as Map;
+      expect((body['json'] as Map)['site'], 'csp_test');
+      client.dispose();
+    });
+
+    test('base64 响应模式（外网二进制资源）', () {
+      if (skipNet) return markTestSkipped('TVBOX_SKIP_NET=1');
+      if (!netOk) return markTestSkipped('网络不可达（探测失败）');
+      final client = DartSyncHttpClient();
+      final res = client.execute(
+        const SyncHttpRequest(
+          url: 'https://www.baidu.com/favicon.ico',
+          buffer: HttpBufferMode.base64,
+          timeoutMs: 15000,
+        ),
+      );
+      final decoded = base64Decode(res.contentAsString);
+      expect(decoded, isNotEmpty);
+      client.dispose();
+    });
+
+    test('超时生效（不可路由地址）', () {
+      final client = DartSyncHttpClient();
+      final sw = Stopwatch()..start();
+      final res = client.execute(
+        const SyncHttpRequest(
+          url: 'https://10.255.255.1/', // 不可路由地址，必然超时
+          timeoutMs: 1000,
+          connectTimeoutMs: 1000,
+        ),
+      );
+      sw.stop();
+      expect(res.contentAsString, isEmpty);
+      expect(
+        sw.elapsed.inMilliseconds,
+        lessThan(15000),
+        reason: '应在超时附近返回而不是挂死',
+      );
+      client.dispose();
+    });
+  });
+}

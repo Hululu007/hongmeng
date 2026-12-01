@@ -1,0 +1,27 @@
+name: media_kit_libs_windows_video
+description: >-
+  空壳包（PC 拆包 P2，docs/plugin/PC-NATIVE-PLUGIN-SPLIT-DESIGN.md §六）：
+  顶掉官方包的 CMake libmpv 下载链——release 本体不含 libmpv-2.dll，
+  MPV 内核改由市场插件 mpv-win 提供（SetDllDirectoryW 注入加载）。
+  声明为零插件（无 flutter.plugin 段）= 构建工具完全忽略，零产物。
+  media_kit / media_kit_video / media_kit_native_event_loop 本体 dll 不受影响。
+version: 1.0.10
+publish_to: "none"
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+# 必须保持 windows plugin 声明：进 generated_plugins 才会执行本包 CMake——
+# 设置 MEDIA_KIT_LIBS_AVAILABLE + 提供 libmpv/ANGLE 链接材料（media_kit_video
+# 完整视频输出构建的前提）。bundled 清单已剔 libmpv-2.dll（运行期归 mpv-win
+# 市场插件 + 应用层 /DELAYLOAD）。
+flutter:
+  plugin:
+    platforms:
+      windows:
+        pluginClass: MediaKitLibsWindowsVideoPluginCApi

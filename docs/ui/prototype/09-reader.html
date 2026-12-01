@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 09 · 阅读器 / 漫画 / 书架</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     阅读纸面：1:1 对齐 lib/utils/reader_theme.dart
+       kReaderPalettes   paper F7F2E9/2B2620 · parchment EFE3C8/4A3B26
+                         green CBE6D0/24382B · night 141414/B8B2A6
+       adaptiveReaderPalette  「默认」= 壳子纸面/墨夜底 + 壳子主题色做强调色
+     正文底与 chrome 是两层：chrome（顶/底栏）取 AppColors.bgSurface@92%。
+     字号/行高/边距由设置面板写 CSS 变量（--r-fs / --r-lh / --r-mg），即改即生效。
+     ============================================================ */
+  .paper { background:#F7F2E9; color:#2B2620; --r-sub:#8A8272; --r-accent:#C0392B; }
+  .paper[data-paper='parchment'] { background:#EFE3C8; color:#4A3B26; --r-sub:#96865A; --r-accent:#B4552D; }
+  .paper[data-paper='green'] { background:#CBE6D0; color:#24382B; --r-sub:#6F8A79; --r-accent:#3D7A52; }
+  .paper[data-paper='night'] { background:#141414; color:#B8B2A6; --r-sub:#6B665E; --r-accent:#E06550; }
+  .paper[data-paper='adaptive'] { background:var(--bg-app); color:var(--text-1); --r-sub:var(--text-3); --r-accent:var(--primary); }
+
+  /* 沉浸态：系统状态栏浮在正文底上（不隐藏系统栏），故状态栏行跟随纸面配色 */
+  .paper-phone .statusbar { background:var(--pc-bg,#F7F2E9); color:var(--pc-fg,#2B2620); transition:background var(--norm) var(--ease-out); }
+
+  /* ---- 固定章题（不随滚动；朱红竖线 3×14 + 章名次要色） ---- */
+  .r-chead { flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:16px var(--r-mg,24px) 8px; }
+  .r-chead .bar { width:3px; height:14px; flex:0 0 3px; background:var(--r-accent); }
+  .r-chead .t { font-size:calc(var(--r-fs,18px) - 2px); color:var(--r-sub); line-height:1.35;
+                display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+
+  /* ---- 正文（原样输出段落：无首行缩进、无两端对齐） ---- */
+  .r-body { max-width:640px; margin:0 auto; padding:8px var(--r-mg,24px) 0; }
+  .r-body p { margin:0; font-size:var(--r-fs,18px); line-height:var(--r-lh,1.8);
+              padding-bottom:calc(var(--r-fs,18px) * .6); }
+  .r-body p.blank { padding-bottom:0; height:calc(var(--r-fs,18px) * .6); }
+  .r-flip { display:flex; gap:16px; padding:32px 0 24px; }
+  .r-flip .rbtn { flex:1; text-align:center; padding:9px 0; border-radius:var(--r-1);
+                  border:1px solid var(--r-accent); color:var(--r-accent); font-size:14px; cursor:pointer; }
+  .r-flip .rbtn:active { transform:scale(.98); }
+  .r-flip .rbtn.off { border-color:color-mix(in srgb, var(--r-sub) 40%, transparent); color:var(--r-sub); cursor:default; }
+
+  /* ---- chrome（点正文区显隐；各 slide 300ms easeInOut） ---- */
+  .r-topbar, .r-botbar {
+    position:absolute; left:0; right:0; z-index:12; display:flex; align-items:center;
+    background:color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    transition:transform 300ms cubic-bezier(.4,0,.2,1);
+  }
+  .r-topbar { top:0; height:48px; gap:var(--space-2); padding:0 var(--space-2); border-bottom:1px solid var(--border); }
+  .r-topbar .t { flex:1; min-width:0; font-size:15px; color:var(--text-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .r-topbar .ic-btn, .r-topbar .ic-btn .ic { color:var(--text-1); }
+  .r-botbar { bottom:0; height:48px; border-top:1px solid var(--border); }
+  .r-botbar .b { flex:1; text-align:center; font-size:14px; color:var(--text-1); cursor:pointer; }
+  .r-botbar .b.off { color:var(--text-2); cursor:default; }
+  .r-botbar .b:active { opacity:.6; }
+  .r-botbar .idx { font-size:13px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+  .screen.chrome-off .r-topbar { transform:translateY(-100%); }
+  .screen.chrome-off .r-botbar { transform:translateY(100%); }
+
+  /* 续滑翻章提示胶囊（底部续上滑 72px 触发翻章，2s 冷却） */
+  .r-capsule { position:absolute; left:50%; bottom:64px; z-index:11; transform:translate(-50%,6px);
+    background:rgba(0,0,0,.54); color:rgba(255,255,255,.9); font-size:12px; padding:7px 14px;
+    border-radius:var(--r-full); opacity:0; pointer-events:none;
+    transition:opacity var(--norm) var(--ease-out), transform var(--norm) var(--ease-out); }
+  .r-capsule.on { opacity:1; transform:translate(-50%,0); }
+
+  /* ---- 阅读设置面板（主题 5 色卡 + 三条滑条 + 恢复默认） ---- */
+  .rset { padding:0 var(--space-5); }
+  .rset .row { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3) 0; }
+  .rset .row + .row { border-top:1px solid var(--border); }
+  .rset .row .lb { width:40px; flex:0 0 40px; font-size:13px; color:var(--text-2); }
+  .rset .row .vv { width:34px; flex:0 0 34px; text-align:right; font-size:13px; color:var(--text-1); font-variant-numeric:tabular-nums; }
+  .rset-foot { display:flex; justify-content:center; padding:var(--space-2) 0 var(--space-1); }
+  .swat { display:flex; flex:1; min-width:0; }
+  .swat .sc { flex:1; min-width:0; margin:0 4px; padding:8px; border-radius:var(--r-1);
+              border:1px solid var(--border); text-align:center; font-size:12px; cursor:pointer;
+              transition:border-color var(--fast) var(--ease-out); }
+  .swat .sc.on { border-width:2px; border-color:var(--primary); padding:7px; }
+  /* 「默认」色卡：底色/字色运行时取自壳子主题色（renderTheme 里赋 var(--primary)） */
+
+  /* ---- 章节列表面板 / 选章下载面板 ---- */
+  .csheet { display:flex; flex-direction:column; height:560px; }
+  .csheet .chead { display:flex; align-items:baseline; gap:var(--space-2); padding:12px 16px 4px; }
+  .csheet .chead b { font-size:15px; }
+  .csheet .chead .n { margin-left:auto; font-size:13px; color:var(--text-2); }
+  .csearch { display:flex; align-items:center; gap:var(--space-2); margin:6px 16px; padding:0 var(--space-3);
+             height:40px; border-radius:var(--r-1); background:var(--bg-surface); border:1px solid var(--border); color:var(--text-3); }
+  .csearch input { flex:1; min-width:0; border:0; outline:0; background:transparent; font:inherit; font-size:13.5px; color:var(--text-1); }
+  .csearch input::placeholder { color:var(--text-3); }
+  .clist { flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
+  .clist::-webkit-scrollbar { display:none; }
+  .citem { display:flex; align-items:center; gap:8px; height:48px; padding:0 16px; cursor:pointer; font-size:14px; color:var(--text-1); }
+  .citem:hover { background:var(--bg-hover); }
+  .citem .bar { width:3px; height:14px; flex:0 0 3px; background:var(--primary); }
+  .citem.on { color:var(--primary); }
+  .citem .bm { margin-left:auto; color:var(--primary); }
+
+  /* 选章下载：三段模式 + 逐章状态 */
+  .seg3 { display:flex; margin:10px 16px; border:1px solid var(--border); border-radius:var(--r-full); overflow:hidden; }
+  .seg3 .sg { flex:1; text-align:center; padding:7px 0; font-size:13px; color:var(--text-2); cursor:pointer; }
+  .seg3 .sg + .sg { border-left:1px solid var(--border); }
+  .seg3 .sg.on { background:var(--primary-soft); color:var(--primary); font-weight:700; }
+  .dlinput { display:flex; align-items:center; gap:8px; padding:0 16px 4px; }
+  .dlinput .ip { flex:1; min-width:0; padding:8px 10px; border-radius:var(--r-1); border:1px solid var(--border);
+                 background:var(--bg-surface); font-size:13px; color:var(--text-1); }
+  .dlinput .ip .ph { color:var(--text-3); }
+  .dltools { display:flex; align-items:center; gap:var(--space-1); padding:0 12px 2px; }
+  .dltools .tb { font-size:12.5px; color:var(--primary); padding:8px 10px; border-radius:var(--r-1); cursor:pointer; }
+  .dltools .tb:hover { background:var(--primary-soft); }
+  .dltools .cnt { margin-left:auto; font-size:12px; color:var(--text-2); }
+  .dlrow { display:flex; align-items:center; gap:10px; height:44px; padding:0 16px; font-size:13px; color:var(--text-1); cursor:pointer; }
+  .dlrow:hover { background:var(--bg-hover); }
+  .dlrow.done { color:var(--text-2); }
+  .dlrow .no { width:44px; flex:0 0 44px; font-size:12px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+  .dlrow .nm { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dlrow .ck { width:18px; height:18px; flex:0 0 18px; border-radius:5px; border:1.6px solid var(--border);
+               display:grid; place-items:center; color:transparent; }
+  .dlrow .ck.on { background:var(--primary); border-color:var(--primary); color:var(--primary-ink); }
+  .dlrow .sti.done { color:var(--primary); }
+  .dlrow .sti.fail { color:var(--danger); }
+  .dlfoot { padding:6px 16px 10px; }
+  .dlfoot .btn { display:block; text-align:center; padding:11px 0; border-radius:var(--r-full);
+                 background:var(--primary); color:var(--primary-ink); font-size:14px; font-weight:600; cursor:pointer; }
+  .dlfoot .btn:active { opacity:.9; }
+  .dlmode.hidden { display:none !important; }
+
+  /* ---- 漫画（深色底 + 顶部渐变 scrim） ---- */
+  .comic { flex:1; min-height:0; background:#101010; display:flex; flex-direction:column; position:relative; }
+  .comic .scrim { position:absolute; left:0; right:0; top:0; height:72px; z-index:2; pointer-events:none;
+                  background:linear-gradient(180deg, rgba(0,0,0,.38), transparent); }
+  .comic .pages { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; padding:8px; }
+  .comic .pg { border-radius:8px; flex:1; }
+  .comic .capsule { position:absolute; right:12px; bottom:12px; z-index:3; padding:5px 10px; border-radius:14px;
+                    background:rgba(0,0,0,.54); color:#fff; font-size:12px; opacity:1;
+                    transition:opacity 300ms var(--ease-out); }
+  .comic .capsule.hide { opacity:0; }
+  .comic .topbar, .comic .botbar { background:rgba(0,0,0,.55); border-color:rgba(255,255,255,.1); }
+  .comic .topbar .t, .comic .botbar .b, .comic .topbar .ic-btn { color:rgba(255,255,255,.94); }
+  .comic .botbar .idx { color:rgba(255,255,255,.7); }
+  .comic .botbar .b.off { color:rgba(255,255,255,.38); }
+
+  /* 漫画设置：三档组按钮 */
+  .cgroup { position:relative; padding:var(--space-3) 0 var(--space-2); }
+  .cgroup + .cgroup { border-top:1px solid var(--border); }
+  .cgroup .gl { font-size:13px; color:var(--text-2); }
+  .cgroup .gr { display:flex; gap:8px; margin-top:8px; }
+  .cgroup .gr .gb { flex:1; text-align:center; padding:8px 0; border-radius:var(--r-1); font-size:12px;
+                    border:1px solid var(--border); color:var(--text-2); cursor:pointer; }
+  .cgroup .gr .gb.on { border-color:var(--primary); color:var(--primary); }
+  .cset { padding:0 var(--space-5) var(--space-2); }
+
+  /* ---- 状态稿（非独立屏：仅把代码里的加载/错误/边界态摆出来） ---- */
+  .scap { display:flex; align-items:center; gap:8px; padding:9px 12px; font-size:11.5px; color:var(--text-3);
+          background:var(--bg-surface); border-bottom:1px solid var(--border); }
+  .scap b { color:var(--text-1); font-size:12.5px; }
+  .scap code { font-family:ui-monospace, Consolas, monospace; font-size:10.5px; }
+  .stbox { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
+           min-height:150px; padding:26px 20px; text-align:center; }
+  .rspin { width:32px; height:32px; border-radius:50%; border:3px solid var(--border); border-top-color:var(--primary); animation:spin 800ms linear infinite; }
+  .stbox .msg { font-size:14px; }
+  .stbox .retry { font-size:14px; color:var(--primary); cursor:pointer; }
+  .stbox.dark { background:#101010; color:rgba(255,255,255,.7); }
+  .stbox.dark .msg { color:rgba(255,255,255,.7); }
+  .stbox.dark .retry { color:#fff; }
+  .stbox.dark .rspin { border-color:rgba(255,255,255,.24); border-top-color:#fff; }
+
+  /* ---- 书架 ---- */
+  .shelf-search { flex:1; min-width:0; border:0; outline:0; background:transparent; font:inherit;
+                  font-size:15px; color:var(--text-1); }
+  .shelf-search::placeholder { color:var(--text-3); }
+  .fbar { flex:0 0 auto; }
+  .frow { display:flex; gap:6px; padding:0 var(--space-3) 6px; overflow-x:auto; scrollbar-width:none; }
+  .frow::-webkit-scrollbar { display:none; }
+  .frow .chip { height:30px; padding:0 11px; font-size:12px; }
+  .note-line { padding:0 var(--space-4) var(--space-3); font-size:11px; color:var(--text-3); line-height:1.7; }
+  .bmhead { display:flex; align-items:baseline; gap:var(--space-2); padding:0 var(--space-5) var(--space-2); }
+  .bmhead b { font-size:14px; }
+  .bmrow { display:flex; align-items:center; gap:var(--space-3); padding:12px var(--space-5); font-size:13px; cursor:pointer; }
+  .bmrow:hover { background:var(--bg-hover); }
+  .bmrow .cond { margin-left:auto; font-size:10.5px; color:var(--text-3); }
+  .bmrow.danger { color:var(--danger); }
+  .statrow { display:flex; align-items:center; padding:5px 0; font-size:13px; }
+  .statrow .v { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; }
+  .toast { position:absolute; left:50%; bottom:96px; transform:translateX(-50%); z-index:60;
+           background:var(--text-1); color:var(--bg-app); font-size:12px; padding:7px 14px;
+           border-radius:var(--r-full); box-shadow:0 8px 20px rgba(0,0,0,.2); white-space:nowrap; }
+  /* 书架卡：角标（remarks 位）+ 行尾 ⋮（仅列表族，代码当前只有长按入口） */
+  .vcard .vmore, .vrow .vmore { flex:0 0 auto; margin-left:auto; color:var(--text-3); cursor:pointer;
+                                align-self:center; padding:4px; border-radius:var(--r-full); }
+  .vcard .vmore:hover, .vrow .vmore:hover { background:var(--bg-hover); color:var(--text-1); }
+</style>
+</head>
+<body>
+
+<!-- ================================================================
+     A · 小说阅读器（沉浸全屏形态）
+     ================================================================ -->
+<div class="phone paper-phone" id="phoneReader" style="--pc-bg:#F7F2E9;--pc-fg:#2B2620">
+  <div class="statusbar" id="readerSb"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen paper" id="reader" data-paper="paper">
+    <!-- 固定章题（不随滚动） -->
+    <div class="r-chead"><span class="bar"></span><span class="t">第十二章 · 春闱</span></div>
+
+    <!-- 正文（原样 split('\n') 输出：无缩进、无两端对齐） -->
+    <div class="scroll" id="rScroll">
+      <div class="r-body">
+        <p>范闲站在鉴查院的石阶下，看着檐角的雨水一串串落下来。今年的春闱来得比往年早，礼部的文书三天前就贴满了京城的告示墙。</p>
+        <p>他伸手接了一捧雨水，凉的。身后传来脚步声，是王启年，气喘吁吁地抱着一摞卷宗，身上的官服都被雨浇透了。</p>
+        <p>「大人，礼部那边又递了帖子过来。」王启年把卷宗放在廊下的石凳上，压低了声音，「说是主考的人选还没定，想让您去说句话。」</p>
+        <p>范闲笑了笑，没有接那摞卷宗。他知道这句话背后的意思——春闱是三年一次的棋局，谁坐主考的位置，谁就能在接下来的十年里握住半个朝堂。</p>
+        <p>雨渐渐小了。院墙外头有卖糖人的吆喝声传进来，一声长一声短，像是什么信号。</p>
+        <p>「先放着吧。」范闲转过身，「我去趟内库。」</p>
+        <!-- 章末常驻双按钮（末章时右钮转「已是最后一章」） -->
+        <div class="r-flip">
+          <div class="rbtn" id="flipPrev">上一章</div>
+          <div class="rbtn" id="flipNext">下一章</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 续滑翻章提示（滚到底部续上滑累计 72px 才出现） -->
+    <div class="r-capsule" id="rCapsule">继续上滑翻到下一章</div>
+
+    <!-- chrome 顶栏：返回（仅沉浸态）/ 章名 / 章节列表 / 阅读设置 / 下载整本 -->
+    <div class="r-topbar" id="rTop">
+      <div class="ic-btn" data-ic="back" title="退出沉浸阅读"></div>
+      <div class="t">第十二章 · 春闱</div>
+      <div class="ic-btn" data-sheet="sheet-chap" title="章节列表"><span data-ic="chapters" data-sz="19"></span></div>
+      <div class="ic-btn" data-sheet="sheet-rset" title="阅读设置"><span data-ic="font" data-sz="19"></span></div>
+      <div class="ic-btn" data-sheet="sheet-dl" title="下载整本"><span data-ic="download" data-sz="19"></span></div>
+    </div>
+
+    <!-- chrome 底栏：上一章 ｜ 12 / 3702 ｜ 下一章 -->
+    <div class="r-botbar" id="rBot">
+      <div class="b" id="barPrev">上一章</div>
+      <div class="idx">12 / 3702</div>
+      <div class="b" id="barNext">下一章</div>
+    </div>
+
+    <!-- 阅读设置面板 -->
+    <div class="sheet-mask hidden" id="sheet-rset">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3>阅读设置</h3>
+        <div class="rset">
+          <div class="row">
+            <div class="lb">主题</div>
+            <div class="swat" id="rSwat">
+              <div class="sc on" data-paper="paper" style="background:#F7F2E9;color:#2B2620">纸白</div>
+              <div class="sc" data-paper="parchment" style="background:#EFE3C8;color:#4A3B26">羊皮纸</div>
+              <div class="sc" data-paper="green" style="background:#CBE6D0;color:#24382B">护眼绿</div>
+              <div class="sc" data-paper="night" style="background:#141414;color:#B8B2A6">夜间</div>
+              <div class="sc" data-paper="adaptive" style="background:var(--primary-soft);color:var(--primary)">默认</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lb">字号</div>
+            <div class="slider" data-min="14" data-max="24" data-step="1" data-val="18" data-fmt="int" data-out="vFont"><span class="fill"></span><span class="knob"></span></div>
+            <div class="vv" id="vFont">18</div>
+          </div>
+          <div class="row">
+            <div class="lb">行距</div>
+            <div class="slider" data-min="1.4" data-max="2.2" data-step="0.1" data-val="1.8" data-fmt="one" data-out="vLine"><span class="fill"></span><span class="knob"></span></div>
+            <div class="vv" id="vLine">1.8</div>
+          </div>
+          <div class="row">
+            <div class="lb">边距</div>
+            <div class="slider" data-min="16" data-max="48" data-step="1" data-val="24" data-fmt="int" data-out="vMargin"><span class="fill"></span><span class="knob"></span></div>
+            <div class="vv" id="vMargin">24</div>
+          </div>
+        </div>
+        <div class="rset-foot"><span class="pill ghost" id="rReset"><span data-ic="refresh" data-sz="16"></span>恢复默认</span></div>
+      </div>
+    </div>
+
+    <!-- 章节列表面板 -->
+    <div class="sheet-mask hidden" id="sheet-chap">
+      <div class="sheet" style="padding-left:0;padding-right:0">
+        <div class="handle"></div>
+        <div class="csheet">
+          <div class="chead"><b>章节列表</b><span class="n">3702 章</span></div>
+          <div class="csearch"><span data-ic="search" data-sz="18"></span><input id="chapQ" placeholder="搜索章节名"></div>
+          <div class="clist" id="chapList"></div>
+          <div class="empty-state hidden" id="chapEmpty" style="padding:34px 20px">
+            <div class="t">没有匹配的章节</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 选章下载面板（全部 / 区间 / 自选） -->
+    <div class="sheet-mask hidden" id="sheet-dl">
+      <div class="sheet" style="padding-left:0;padding-right:0">
+        <div class="handle"></div>
+        <div class="csheet">
+          <div class="chead"><b>选择下载章节</b><span class="n">3702 章</span></div>
+          <div class="seg3" id="dlSeg">
+            <div class="sg on" data-mode="0">全部</div>
+            <div class="sg" data-mode="1">区间</div>
+            <div class="sg" data-mode="2">自选</div>
+          </div>
+          <!-- 区间模式 -->
+          <div class="dlmode hidden" id="dlRange">
+            <div class="dlinput">
+              <div class="ip">起始章（1 起）：<span>1</span></div>
+              <span class="t3 fs-12">—</span>
+              <div class="ip">结束章：<span>3702</span></div>
+            </div>
+          </div>
+          <!-- 自选模式 -->
+          <div class="dlmode hidden" id="dlPick">
+            <div class="csearch" style="margin-top:0"><span data-ic="search" data-sz="18"></span><input id="dlQ" placeholder="搜索章节名"></div>
+            <div class="dltools">
+              <span class="tb" id="dlAll">全选</span>
+              <span class="tb" id="dlClear">反选清空</span>
+              <span class="cnt" id="dlCount">已勾选 0 章</span>
+            </div>
+          </div>
+          <div class="clist" id="dlList" style="padding:0 0 4px"></div>
+          <div class="empty-state hidden" id="dlEmpty" style="padding:30px 20px"><div class="t">没有匹配的章节</div></div>
+          <div class="dlfoot"><div class="btn" id="dlBtn">下载全部 3702 章</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     B · 小说 · 状态稿（加载 / 错误重试 / 章末边界）
+     ================================================================ -->
+<div class="phone">
+  <div class="screen">
+    <div class="scap"><b>小说 · 状态稿</b><code>非独立屏：把代码里的三态摆出来</code></div>
+    <div class="scroll">
+      <div class="scap" style="border-top:0"><b>① 章节加载中</b><code>loading.value == true</code></div>
+      <div class="paper stbox"><div class="rspin"></div></div>
+
+      <div class="scap"><b>② 加载失败 + 重试</b><code>error.value / 无正文</code></div>
+      <div class="paper stbox">
+        <div class="msg" style="color:#8A8272">加载失败：SocketException: 连接超时</div>
+        <div class="retry" style="color:#C0392B">重试</div>
+      </div>
+
+      <div class="scap"><b>③ 章末双按钮（章中）</b><code>_FlipButtons</code></div>
+      <div class="paper" style="padding:0 20px 6px">
+        <div class="r-flip" style="padding:14px 0 16px">
+          <div class="rbtn">上一章</div>
+          <div class="rbtn">下一章</div>
+        </div>
+      </div>
+
+      <div class="scap"><b>④ 章末双按钮（末章）</b><code>cur == total - 1</code></div>
+      <div class="paper" style="padding:0 20px 20px">
+        <div class="r-flip" style="padding:14px 0 0">
+          <div class="rbtn">上一章</div>
+          <div class="rbtn off">已是最后一章</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     C · 漫画阅读器（上下滚动形态 + 沉浸 scrim + 页码胶囊）
+     ================================================================ -->
+<div class="phone">
+  <div class="statusbar" style="background:#101010;color:#fff"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen" style="background:#101010">
+    <div class="comic" id="comicPane">
+      <div class="scrim"></div>
+      <div class="pages" id="comicPages">
+        <div class="pg" style="flex:1.1;background:linear-gradient(160deg,#2b3a4a,#131a22)"></div>
+        <div class="pg" style="flex:1.4;background:linear-gradient(160deg,#4a3a2b,#221a13)"></div>
+        <div class="pg" style="flex:1;background:linear-gradient(160deg,#3a2b4a,#1a1322)"></div>
+      </div>
+      <div class="capsule" id="comicCap">3 / 28</div>
+
+      <!-- chrome 顶栏（漫画同款，无「下载整本」） -->
+      <div class="r-topbar topbar" id="cTop">
+        <div class="ic-btn" data-ic="back" title="退出沉浸阅读"></div>
+        <div class="t">第 12 话</div>
+        <div class="ic-btn" data-sheet="sheet-cchap" title="章节列表"><span data-ic="chapters" data-sz="19"></span></div>
+        <div class="ic-btn" data-sheet="sheet-cset" title="阅读设置"><span data-ic="font" data-sz="19"></span></div>
+      </div>
+      <div class="r-botbar botbar" id="cBot">
+        <div class="b" id="cPrev">上一话</div>
+        <div class="idx">12 / 96</div>
+        <div class="b" id="cNext">下一话</div>
+      </div>
+    </div>
+
+    <!-- 漫画设置面板（方向 3 档 / 适应 3 档 / 预加载滑条 1-10） -->
+    <div class="sheet-mask hidden" id="sheet-cset">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3>阅读设置</h3>
+        <div class="cset">
+          <div class="cgroup">
+            <div class="gl">阅读方向</div>
+            <div class="gr" data-group="dir">
+              <div class="gb on" data-v="vertical">上下滚动</div>
+              <div class="gb" data-v="ltr">左到右</div>
+              <div class="gb" data-v="rtl">右到左（日漫）</div>
+            </div>
+          </div>
+          <div class="cgroup">
+            <div class="gl">图片适应</div>
+            <div class="gr" data-group="fit">
+              <div class="gb on" data-v="width">适应宽</div>
+              <div class="gb" data-v="height">适应高</div>
+              <div class="gb" data-v="original">原始</div>
+            </div>
+          </div>
+          <div class="cgroup">
+            <div class="gl" style="display:flex;align-items:center">预加载张数</div>
+            <div style="display:flex;align-items:center;gap:var(--space-3);margin-top:8px">
+              <div class="slider" data-min="1" data-max="10" data-step="1" data-val="3" data-fmt="int" data-out="vPre"><span class="fill"></span><span class="knob"></span></div>
+              <div class="vv" id="vPre" style="width:24px;flex:0 0 24px;text-align:right;font-size:13px;color:var(--text-1)">3</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 章节列表（小说/漫画共用一个面板实现） -->
+    <div class="sheet-mask hidden" id="sheet-cchap">
+      <div class="sheet" style="padding-left:0;padding-right:0">
+        <div class="handle"></div>
+        <div class="csheet">
+          <div class="chead"><b>章节列表</b><span class="n">96 话</span></div>
+          <div class="csearch"><span data-ic="search" data-sz="18"></span><input id="comicQ" placeholder="搜索章节名"></div>
+          <div class="clist">
+            <div class="citem">第 10 话 · 罗天大醮</div>
+            <div class="citem">第 11 话 · 风后奇门</div>
+            <div class="citem on"><span class="bar"></span>第 12 话 · 通天箓<span class="bm"><i data-ic="bookmark" data-sz="16"></i></span></div>
+            <div class="citem">第 13 话 · 龙虎山</div>
+            <div class="citem">第 14 话 · 全性</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     D · 漫画 · 状态稿（哨兵页两态 + 图片加载失败）
+     ================================================================ -->
+<div class="phone">
+  <div class="screen" style="background:#101010">
+    <div class="scap" style="background:#1a1a1c;border-color:#2a2a2e;color:#8a8a92"><b style="color:#e8e8ea">漫画 · 状态稿</b><code>非独立屏</code></div>
+    <div class="scroll">
+      <div class="scap" style="background:#1a1a1c;border-color:#2a2a2e;color:#8a8a92"><b style="color:#e8e8ea">① 哨兵页 · 首页</b><code>PageView index 0</code></div>
+      <div class="stbox dark" style="min-height:130px"><div class="msg" style="color:rgba(255,255,255,.38);font-size:14px">继续滑动：返回上一话</div></div>
+
+      <div class="scap" style="background:#1a1a1c;border-color:#2a2a2e;color:#8a8a92"><b style="color:#e8e8ea">② 哨兵页 · 末页</b><code>index == n + 1</code></div>
+      <div class="stbox dark" style="min-height:130px"><div class="msg" style="color:rgba(255,255,255,.38);font-size:14px">继续滑动：进入下一话</div></div>
+
+      <div class="scap" style="background:#1a1a1c;border-color:#2a2a2e;color:#8a8a92"><b style="color:#e8e8ea">③ 图片加载失败</b><code>T4ImageCache.fetch == null</code></div>
+      <div class="stbox dark" style="min-height:160px">
+        <div style="display:flex;align-items:center;gap:6px;color:rgba(255,255,255,.7);font-size:14px">
+          <span data-ic="refresh" data-sz="18"></span>加载失败，点击重试
+        </div>
+      </div>
+
+      <div class="scap" style="background:#1a1a1c;border-color:#2a2a2e;color:#8a8a92"><b style="color:#e8e8ea">④ 页码胶囊 · 2s 淡出</b><code>_PageCapsule</code></div>
+      <div class="stbox dark" style="min-height:110px">
+        <div style="padding:5px 10px;border-radius:14px;background:rgba(0,0,0,.54);color:#fff;font-size:12px">3 / 28</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     E · 书架（shell tab：无返回键）
+     ================================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="title" id="shelfTitle">书架</div>
+      <input class="shelf-search hidden" id="shelfSearch" placeholder="搜索书名/作者">
+      <div class="spacer"></div>
+      <div class="ic-btn" id="btnSearch" title="搜索"><span data-ic="search" data-sz="20"></span></div>
+      <div class="ic-btn" data-sheet="sheet-shelflayout" data-layout-trigger="#shelfList" data-icon-size="20" title="布局">
+        <span class="ic-slot"><span data-ic="grid" data-sz="20"></span></span>
+      </div>
+      <div class="ic-btn" id="btnImport" title="导入本地txt"><span data-ic="upload" data-sz="20"></span></div>
+      <div class="ic-btn" data-sheet="dlg-storage" title="存储统计"><span data-ic="storage" data-sz="20"></span></div>
+      <div class="ic-btn" id="btnDownloads" title="下载管理"><span data-ic="download" data-sz="20"></span></div>
+      <div class="ic-btn" id="btnClear" data-sheet="dlg-clear" title="清空书架"><span data-ic="trash" data-sz="20"></span></div>
+    </div>
+    <div class="note-line">AppBar 六项（<b>无返回键</b>——书架是 shell tab）：搜索切换 / 布局 / 导入本地 txt / 存储统计 / 下载管理 / 清空（<b>仅书架非空时渲染</b>）。</div>
+
+    <!-- 双维正交筛选（形态 × 来源，各带计数） -->
+    <div class="fbar">
+      <div class="frow chips" id="kindRow">
+        <span class="chip on" data-k="0">全部 6</span>
+        <span class="chip" data-k="1">小说 5</span>
+        <span class="chip" data-k="2">漫画 1</span>
+      </div>
+      <div class="frow chips" id="srcRow">
+        <span class="chip on" data-s="0">全部 6</span>
+        <span class="chip" data-s="1">离线 4</span>
+        <span class="chip" data-s="2">在线 2</span>
+        <span class="chip" data-s="3">本地导入 1</span>
+      </div>
+    </div>
+
+    <div class="scroll" id="shelfView">
+      <div data-vod-list data-layout="grid" data-set="book" id="shelfList"></div>
+    </div>
+
+    <!-- 空态两则（代码 EmptyState：图标 42 + 文案） -->
+    <div class="scroll hidden" id="shelfEmptyAll">
+      <div class="empty-state">
+        <span class="ic-slot" data-ic="book" data-sz="42"></span>
+        <div class="t">书架还是空的——在小说源详情页点「下载」，或点上方「导入本地txt」收书进来</div>
+      </div>
+    </div>
+    <div class="scroll hidden" id="shelfEmptyFilter">
+      <div class="empty-state">
+        <span class="ic-slot" data-ic="funnel" data-sz="42"></span>
+        <div class="t">该筛选下没有书</div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="shelfToast">已导入 3 本到书架</div>
+
+    <!-- 布局面板（shelfCardLayout 七档，页内独立键） -->
+    <div class="sheet-mask hidden" id="sheet-shelflayout">
+      <div class="sheet" data-layout-picker data-target="#shelfList" data-current="grid" style="max-height:78%"></div>
+    </div>
+
+    <!-- 长按 / ⋮ 菜单（_bookMenu：4 项，按条目类型动态渲染） -->
+    <div class="sheet-mask hidden" id="sheet-bookmenu">
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="bmhead"><b>剑来</b><span class="t3 fs-12">下载书 · 已下 88/1400</span></div>
+        <div class="bmrow"><span data-ic="send" data-sz="18"></span>导出 TXT<span class="cond">需已下 &gt; 0</span></div>
+        <div class="bmrow"><span data-ic="download" data-sz="18"></span>去下载（选章）<span class="cond">仅在线条目</span></div>
+        <div class="bmrow"><span data-ic="refresh" data-sz="18"></span>检查章节更新<span class="cond">仅下载书</span></div>
+        <div class="bmrow danger"><span data-ic="trash" data-sz="18"></span>从书架移除 / 删除<span class="cond">含二次确认</span></div>
+      </div>
+    </div>
+
+    <!-- 存储统计弹窗 -->
+    <div class="dialog-mask hidden" id="dlg-storage">
+      <div class="dialog">
+        <div class="dt">存储占用</div>
+        <div class="dd">
+          <div class="statrow">书籍正文<span class="v">128.4 MB</span></div>
+          <div class="statrow">图片缓存<span class="v">62.7 MB</span></div>
+        </div>
+        <div style="margin-top:10px;display:flex;align-items:center;gap:6px;color:var(--primary);font-size:13px;cursor:pointer" id="cleanCache">
+          <span data-ic="storage" data-sz="18"></span>清理图片缓存
+        </div>
+        <div class="da"><span class="pill" data-close>关闭</span></div>
+      </div>
+    </div>
+
+    <!-- 清空书架确认 -->
+    <div class="dialog-mask hidden" id="dlg-clear">
+      <div class="dialog">
+        <div class="dt">清空书架</div>
+        <div class="dd">确定清空全部书架？已下载正文与本地导入书将一并删除</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" id="clearYes">清空</span></div>
+      </div>
+    </div>
+
+    <div class="navbar">
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>09 · 阅读器 / 漫画 / 书架</h1>
+  <p class="t2">本页按代码（<code>lib/pages/reader/</code> + <code>lib/pages/shelf/shelf_page.dart</code>）逐条重画，核对表见 <a href="UI-POLISH-PROTOTYPE-AUDIT.md">UI-POLISH-PROTOTYPE-AUDIT.md</a> §二·附「09 阅读器 / 书架 / 下载」。上一版有 19 处缺、11 处自造，本版把缺项补齐、自造项删除或降级为建议项。</p>
+
+  <h2>删掉的自造项（代码里没有）</h2>
+  <ul>
+    <li><b>顶栏上方「今日 21:04 ｜ 42 分钟」阅读时长行</b>——代码无任何阅读时长采集。</li>
+    <li><b>右缘亮度滑条</b>——代码无亮度控制（<code>READER-DESIGN</code> 列为待办，非已实现）。</li>
+    <li><b>底栏 5 入口 tapbar</b>（目录/主题/亮度/缓存/更多）——代码底栏是「上一章 ｜ 12 / 3702 ｜ 下一章」。</li>
+    <li><b>阅读设置里的「翻页三式」与「朗读跟读高亮」</b>——均未实现。</li>
+    <li><b>目录行的字数与「已读 42」</b>——代码的章节列表只有章名（+ 当前章标记）。</li>
+    <li><b>正文首行缩进 2em 与两端对齐</b>——代码原样 <code>Text(para)</code> 输出，无 <code>textIndent</code>、无 <code>TextAlign.justify</code>。</li>
+    <li><b>书架顶部三格统计卡</b>——代码无此组件（书籍/已读/导入三格是原型自造）。</li>
+    <li><b>书架卡 2.5px 进度条</b>——<code>VodCard*/ListItem</code> 全系无进度条，进度只在副标题的百分比里（旧原型 <code>.vprog</code> 已从书架渲染中移除）。</li>
+    <li><b>书架 AppBar 的返回键</b>——书架是 shell tab，无返回。</li>
+    <li><b>漫画屏底部「右滑上一页 · 左滑下一页」提示行</b>——代码只有底栏（上一话 ｜ N/M ｜ 下一话）。</li>
+  </ul>
+
+  <h2>补上的（代码有、上一版缺）</h2>
+  <ul>
+    <li><b>小说顶栏 5 个动作</b>：返回（<b>仅沉浸态</b>）/ 章名 / 章节列表 / 阅读设置 / <b>下载整本</b>（<b>仅在线书</b>，离线书 <code>isOffline</code> 时不渲染）。内嵌形态无返回、多一枚「沉浸阅读」全屏钮。</li>
+    <li><b>底栏 = 上一章 ｜ 12 / 3702 ｜ 下一章</b>（<code>ReaderBottomBar</code>；首/末章按钮转灰不可点）。</li>
+    <li><b>正文顶部固定章题</b>：朱红竖线 <code>3×14</code> + 章名（次要色，字号 = 正文字号 − 2），<b>不随滚动</b>（Column 结构，滚动只发生在正文 Sliver 里）。</li>
+    <li><b>续滑翻章</b>：正文滚到底后继续上滑累计 <b>72px</b> 触发下一章（<b>2s 冷却</b>），期间出提示胶囊「继续上滑翻到下一章」；<b>章末常驻「上一章 / 下一章」双按钮</b>（末章右钮转「已是最后一章」并置灰）。</li>
+    <li><b>加载 / 失败 + 重试</b>：加载中 = 居中转圈；失败 = 错误文案 + 主色「重试」（见第 2 屏状态稿）。</li>
+    <li><b>阅读设置面板</b>：<b>5 色卡</b>（纸白 / 羊皮纸 / 护眼绿 / 夜间 / <b>默认</b>=跟随壳子主题色）+ <b>字号滑条 14–24</b> + <b>行距滑条 1.4–2.2</b> + <b>边距滑条 16–48</b> + <b>恢复默认</b>（<code>NovelReaderSettings</code> 默认 theme=默认 / 18 / 1.8 / 24）。<b>是滑条不是档位按钮</b>。</li>
+    <li><b>章节列表面板</b>：标题「章节列表」+「N 章」+ <b>搜索框（hint「搜索章节名」）</b> + 当前章标记（左竖线 + 主色 + bookmark）+ 空态「没有匹配的章节」。<b>无字数、无已读</b>。</li>
+    <li><b>选章下载面板</b>：全部 / 区间 / 自选三档 + 区间起止输入（默认 1 与总章数）+ 自选搜索与全选 / 反选清空 + 「已勾选 N 章」+ 逐章状态图标（已下 ✓ 主色 / 失败 ! 危险色）+ 三种主按钮文案（下载全部 N 章 / 下载区间章节 / 下载已选 N 章）。</li>
+    <li><b>漫画</b>：同款顶栏（<b>无下载整本</b>）+ 底栏「上一话 ｜ N / M ｜ 下一话」+ <b>漫画设置面板</b>（阅读方向 3 档 / 图片适应 3 档 / 预加载 1–10 滑条）+ <b>页码胶囊</b>（滚动停止 <b>2s 淡出</b>）+ <b>哨兵页两态</b>（「继续滑动：返回上一话 / 进入下一话」）+ 图片加载失败重试 + 沉浸态顶部 <b>status bar 渐变 scrim</b>（<code>black38 → transparent</code>，高 <code>topInset + 28</code>）。</li>
+    <li><b>书架 AppBar 六项</b>：搜索切换 / 布局 / <b>导入本地 txt</b> / <b>存储统计</b> / <b>下载管理</b> / <b>清空（仅非空）</b>。</li>
+    <li><b>筛选改双维正交两行</b>：形态（全部/小说/漫画）× 来源（全部/离线/在线/本地导入），<b>各带计数</b>；两维 <b>AND</b> 组合（本原型真过滤：选「漫画 × 本地导入」即出「该筛选下没有书」）。注：来源维的「离线」= <code>kind != online</code>，<b>含本地导入项</b>（本地导入是子集，故 4 + 1 与总数 6 不重合）。</li>
+    <li><b>条目卡</b>：封面角标（<code>_remarksOf</code>：在线 / 下载中 X/Y / 失败 N 章 / 本地 · N 章 / 已下 X/Y，<b>优先级即此序</b>）+ 行尾 <b>⋮</b> + <b>长按菜单 4 项</b>（导出 TXT / 去下载（选章）/ 检查章节更新 / 从书架移除或删除（红），末项带确认框「删除《名》？已下载正文将一并删除」）；副标题改「<b>读到 X/Y 章 · Z%</b>」（<code>lastReadChapter + 1</code> 口径）。</li>
+    <li><b>存储统计弹窗</b>（书籍正文 / 图片缓存 + 清理图片缓存 + 关闭）、<b>导入本地 txt 流程说明与 toast</b>（多选 .txt → <code>decodeTxtBytes</code> 编码检测 → <code>ChapterParser</code> 智能断章 → 按章切文件落盘；成功 toast「已导入 N 本到书架」，失败 toast「《x.txt》导入失败：…」）、<b>清空书架确认</b>（「确定清空全部书架？已下载正文与本地导入书将一并删除」）、<b>两种空态</b>（空书架 / 该筛选下没有书）。</li>
+  </ul>
+
+  <h2>条件即功能（不画成恒显）</h2>
+  <ul>
+    <li>顶栏返回钮：<b>仅沉浸路由</b>（<code>immersive == true</code>）——内嵌在详情页时无返回。</li>
+    <li>顶栏「下载整本」：<b>仅在线书</b>（<code>onDownload: reader.isOffline ? null : _download</code>）。</li>
+    <li>封面角标：<b>只在网格族</b>（grid / posterLarge / still 走 <code>CoverBadge</code>）；列表族里 <code>sub</code> 优先取副标题，角标文案被顶掉——列表档只显示「读到 X/Y 章 · Z%」。</li>
+    <li>书架「清空」：书架非空才渲染；空态下 AppBar 只剩 5 项。</li>
+    <li>长篇：<b>3702 章级</b>目录与选章列表走 <code>ListView.builder</code> 懒加载，本原型只放前 12 章做样本（真实章数见「3702 章」计数）。</li>
+  </ul>
+
+  <h2>仍待实施（代码未实现）</h2>
+  <ul>
+    <li><b>建议项 · 亮度 / 字号手势调节</b>：阅读器无屏幕亮度控制与手势调字号，需另开工单（<code>READER-DESIGN</code> 待办）。</li>
+    <li><b>建议项 · 翻页模式</b>（左右覆盖 / 仿真翻页）与<b>朗读跟读高亮</b>：均未实现，本版已从面板删除。</li>
+    <li><b>建议项 · 阅读时长统计</b>（今日 X 分钟）：需新增采集与存储，未实现。</li>
+    <li><s><b>待同步改代码 · 书架行尾 ⋮</b>：代码当前只有<b>长按</b>入口，⋮ 需补（建议列表族行尾 24px 按钮）。</s> <b>2026-09-21 已补</b>：列表族行尾 28px ⋮（Stack 叠加，长按入口保留），网格族维持长按入口。</li>
+    <li><b>待同步改代码 · 书架卡进度条</b>：旧原型的 2.5px 进度条已删（代码无）；若要保留，应作为<b>改进项</b>同步补 <code>VodCard</code>。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li>点正文区 → chrome 顶/底栏滑入滑出（300ms）；顶栏 3 个图标分别开<b>章节列表</b> / <b>阅读设置</b> / <b>选章下载</b>。</li>
+    <li>阅读设置：5 色卡即时改纸面（含「默认」跟随壳子）；<b>三条滑条可拖</b>，字号/行距/边距实时作用于正文与版心（改边距看正文左右留白）；「恢复默认」一键回 默认/18/1.8/24。</li>
+    <li>章节列表：搜索框输入即过滤，无匹配出「没有匹配的章节」；当前章有左竖线与 bookmark。</li>
+    <li>选章下载：三档切换（区间出起止输入、自选出搜索+勾选）；勾选/全选/反选清空实时联动「已勾选 N 章」与底部按钮文案；搜索无匹配出空态。</li>
+    <li>正文滚到底 → 出「继续上滑翻到下一章」胶囊。</li>
+    <li>漫画屏：点画面 → chrome 显隐；点画面再次显示页码胶囊并在 2s 后淡出；漫画设置三档组按钮可切、预加载滑条可拖。</li>
+    <li>书架：两行筛选真过滤（含空态）、搜索切换（标题变输入框，输入即过滤书名/作者）、布局面板七档真重排、<b>长按或点 ⋮</b> 出 4 项菜单、存储统计弹窗、清空 → 确认 → 书架变空态、导入本地 txt → toast。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/reader/novel_reader_view.dart</code> · <code>novel_reader_page.dart</code> · <code>reader_controller.dart</code></li>
+    <li><code>lib/pages/reader/widgets/</code>：<code>reader_top_bar.dart</code> · <code>reader_bottom_bar.dart</code> · <code>reader_settings_sheet.dart</code> · <code>reader_chapter_sheet.dart</code> · <code>chapter_picker_sheet.dart</code> · <code>comic_settings_sheet.dart</code></li>
+    <li><code>lib/pages/reader/comic_reader_view.dart</code> · <code>lib/utils/reader_theme.dart</code>（纸面调色板）</li>
+    <li><code>lib/pages/shelf/shelf_page.dart</code> · <code>lib/services/novel_download_service.dart</code>（<code>NovelShelfItem</code> / <code>ShelfKind</code> / <code>ChapterStatus</code>）· <code>lib/services/txt_export.dart</code></li>
+    <li><code>lib/pages/common/states.dart</code>（EmptyState）· <code>confirm.dart</code>（二次确认）· <code>vod_card.dart</code> / <code>vod_layout_sheet.dart</code>（书架卡与布局）</li>
+    <li>下载管理的整页原型见 <a href="16-downloads.html">16-downloads.html</a></li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script src="layouts.js"></script>
+<script>
+(function () {
+  const I = (n, sz) => '<i data-ic="' + n + '" data-sz="' + (sz || 20) + '"></i>';
+
+  /* ============ 小说：纸面主题（kReaderPalettes + adaptive） ============ */
+  const reader = document.getElementById('reader');
+  const readerSb = document.getElementById('readerSb');
+  const phoneReader = document.getElementById('phoneReader');
+  const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const PAPERS = {
+    paper: ['#F7F2E9', '#2B2620'],
+    parchment: ['#EFE3C8', '#4A3B26'],
+    green: ['#CBE6D0', '#24382B'],
+    night: ['#141414', '#B8B2A6'],
+    adaptive: () => [cssVar('--bg-app'), cssVar('--text-1')],
+  };
+  function applyPaper(key) {
+    reader.dataset.paper = key;
+    const p = PAPERS[key];
+    const [bg, fg] = typeof p === 'function' ? p() : p;
+    phoneReader.style.setProperty('--pc-bg', bg);
+    phoneReader.style.setProperty('--pc-fg', fg);
+    readerSb.style.background = bg;
+    readerSb.style.color = fg;
+    document.querySelectorAll('#rSwat .sc').forEach(s => s.classList.toggle('on', s.dataset.paper === key));
+  }
+  document.querySelectorAll('#rSwat .sc').forEach(s => {
+    s.onclick = () => applyPaper(s.dataset.paper);
+  });
+
+  /* ============ 小说：chrome 显隐 ============ */
+  document.getElementById('rScroll').onclick = () => reader.classList.toggle('chrome-off');
+
+  /* ============ 小说：滚到底出续滑胶囊 ============ */
+  const rScroll = document.getElementById('rScroll');
+  const rCapsule = document.getElementById('rCapsule');
+  rScroll.addEventListener('scroll', () => {
+    const atBottom = rScroll.scrollTop + rScroll.clientHeight >= rScroll.scrollHeight - 2;
+    rCapsule.classList.toggle('on', atBottom);
+  });
+
+  /* ============ 通用：滑条（点击 / 拖动 → 填充 + 回显） ============ */
+  function bindSliders(scope, onSet) {
+    (scope || document).querySelectorAll('.slider').forEach(s => {
+      if (s.dataset.bound) return;
+      s.dataset.bound = '1';
+      const min = +s.dataset.min, max = +s.dataset.max;
+      const step = +(s.dataset.step || 0.01), fmt = s.dataset.fmt || 'one';
+      const fill = s.querySelector('.fill'), knob = s.querySelector('.knob');
+      function paint(v) {
+        const p = (v - min) / (max - min);
+        if (fill) fill.style.width = (p * 100) + '%';
+        if (knob) knob.style.left = (p * 100) + '%';
+        const out = s.dataset.out && document.getElementById(s.dataset.out);
+        if (out) out.textContent = fmt === 'int' ? String(Math.round(v)) : v.toFixed(1);
+        s.dataset.val = v;
+        if (onSet) onSet(s, v);
+      }
+      function setFromX(clientX) {
+        const r = s.getBoundingClientRect();
+        const p = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+        paint(Math.round((min + p * (max - min)) / step) * step);
+      }
+      let dragging = false;
+      s.addEventListener('pointerdown', e => { dragging = true; s.setPointerCapture(e.pointerId); setFromX(e.clientX); });
+      s.addEventListener('pointermove', e => { if (dragging) setFromX(e.clientX); });
+      s.addEventListener('pointerup', () => { dragging = false; });
+      // 初始化：按 data-val 摆正填充与回显
+      paint(+s.dataset.val);
+    });
+  }
+  // 阅读设置：字号/行距/边距实时作用于正文（CSS 变量）
+  bindSliders(document.getElementById('sheet-rset'), (s, v) => {
+    if (s.dataset.out === 'vFont') reader.style.setProperty('--r-fs', v + 'px');
+    else if (s.dataset.out === 'vLine') reader.style.setProperty('--r-lh', v);
+    else if (s.dataset.out === 'vMargin') reader.style.setProperty('--r-mg', v + 'px');
+  });
+  bindSliders(document.getElementById('sheet-cset'));
+  document.getElementById('rReset').onclick = () => {
+    document.querySelectorAll('#sheet-rset .slider').forEach(s => {
+      const def = { vFont: '18', vLine: '1.8', vMargin: '24' }[s.dataset.out];
+      s.querySelector('.fill').style.width = ((def - s.dataset.min) / (s.dataset.max - s.dataset.min) * 100) + '%';
+      s.querySelector('.knob').style.left = ((def - s.dataset.min) / (s.dataset.max - s.dataset.min) * 100) + '%';
+      document.getElementById(s.dataset.out).textContent = def;
+      s.dataset.val = def;
+    });
+    reader.style.setProperty('--r-fs', '18px');
+    reader.style.setProperty('--r-lh', '1.8');
+    reader.style.setProperty('--r-mg', '24px');
+    applyPaper('adaptive');   // 默认主题 = 跟随壳子
+  };
+
+  /* ============ 书架样本（与 layouts.js 的 BOOKS 同源，仅用于过滤计数演示） ============ */
+  const CHAPS = ['第一章 · 澹州', '第二章 · 五竹', '第三章 · 夜宴', '第四章 · 入京', '第五章 · 鉴查院',
+    '第六章 · 王启年', '第七章 · 内库', '第八章 · 使团', '第九章 · 密信', '第十章 · 北齐',
+    '第十一章 · 暗涌', '第十二章 · 春闱'];
+  // 逐章状态：1 已下 / 2 失败 / 0 待下 / 3 未选（ChapterStatus.done/failed/pending/excluded）
+  const ST = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 0];
+  const stIcon = s => s === 1 ? '<span class="sti done">' + I('check_circle', 16) + '</span>'
+    : s === 2 ? '<span class="sti fail">' + I('error', 16) + '</span>' : '';
+
+  /* ============ 章节列表面板（搜索 + 当前章标记 + 空态） ============ */
+  const chapList = document.getElementById('chapList');
+  const chapEmpty = document.getElementById('chapEmpty');
+  function renderChap(q) {
+    const hit = CHAPS.map((n, i) => [n, i]).filter(([n]) => !q || n.indexOf(q) >= 0);
+    // 当前章 = 第 12 章（index 11）；样本外章序用右侧数字占位
+    chapList.innerHTML = hit.length
+      ? hit.map(([n, i]) => i === 11
+        ? `<div class="citem on" data-chap="${i}"><span class="bar"></span>${n}<span class="bm">${I('bookmark', 16)}</span></div>`
+        : `<div class="citem" data-chap="${i}">${n}</div>`).join('')
+      : '';
+    chapEmpty.classList.toggle('hidden', hit.length > 0);
+    DS.renderIcons(chapList);
+    // 当前章定位：代码用 initialScrollOffset = index * itemExtent 直接滚到当前章
+    if (!q) chapList.scrollTop = 11 * 48;
+  }
+  renderChap('');
+  document.getElementById('chapQ').addEventListener('input', e => renderChap(e.target.value.trim()));
+  // 面板打开时再定位一次：render 时面板还 hidden（clientHeight=0），scrollTop 会被夹成 0
+  document.querySelectorAll('[data-sheet="sheet-chap"], [data-sheet="sheet-cchap"]').forEach(b =>
+    b.addEventListener('click', () => {
+      const jump = () => { chapList.scrollTop = 11 * 48; };
+      requestAnimationFrame(jump);
+      setTimeout(jump, 60);
+    }));
+
+  /* ============ 选章下载面板：三模式 + 搜索 + 勾选 + 状态图标 ============ */
+  const dlSeg = document.getElementById('dlSeg');
+  const dlList = document.getElementById('dlList');
+  const dlEmpty = document.getElementById('dlEmpty');
+  const dlBtn = document.getElementById('dlBtn');
+  const dlCount = document.getElementById('dlCount');
+  let dlMode = 0, checked = new Set();
+  function renderDl() {
+    document.getElementById('dlRange').classList.toggle('hidden', dlMode !== 1);
+    document.getElementById('dlPick').classList.toggle('hidden', dlMode !== 2);
+    const q = (document.getElementById('dlQ').value || '').trim();
+    const rows = CHAPS.map((n, i) => [n, i]).filter(([n]) => dlMode !== 2 || !q || n.indexOf(q) >= 0);
+    if (dlMode === 2) {
+      dlList.innerHTML = rows.map(([n, i]) =>
+        `<div class="dlrow${ST[i] === 1 ? ' done' : ''}" data-i="${i}">
+           <span class="ck${checked.has(i) ? ' on' : ''}">${I('check', 12)}</span>${n}${stIcon(ST[i])}
+         </div>`).join('');
+    } else {
+      // 全部 / 区间：浏览列表（序号 + 章名 + 状态图标）
+      dlList.innerHTML = rows.map(([n, i]) =>
+        `<div class="dlrow${ST[i] === 1 ? ' done' : ''}"><span class="no">${i + 1}</span>${n}${stIcon(ST[i])}</div>`).join('');
+    }
+    dlEmpty.classList.toggle('hidden', rows.length > 0);
+    dlCount.textContent = '已勾选 ' + checked.size + ' 章';
+    dlBtn.textContent = dlMode === 0 ? '下载全部 3702 章' : dlMode === 1 ? '下载区间章节' : '下载已选 ' + checked.size + ' 章';
+    DS.renderIcons(dlList);
+  }
+  dlSeg.addEventListener('click', e => {
+    const sg = e.target.closest('.sg');
+    if (!sg) return;
+    dlSeg.querySelectorAll('.sg').forEach(x => x.classList.remove('on'));
+    sg.classList.add('on');
+    dlMode = +sg.dataset.mode;
+    renderDl();
+  });
+  dlList.addEventListener('click', e => {
+    const row = e.target.closest('.dlrow[data-i]');
+    if (!row) return;
+    const i = +row.dataset.i;
+    checked.has(i) ? checked.delete(i) : checked.add(i);
+    renderDl();
+  });
+  document.getElementById('dlQ').addEventListener('input', renderDl);
+  document.getElementById('dlAll').onclick = () => {
+    const q = (document.getElementById('dlQ').value || '').trim();
+    CHAPS.forEach((n, i) => { if (!q || n.indexOf(q) >= 0) checked.add(i); });
+    renderDl();
+  };
+  document.getElementById('dlClear').onclick = () => { checked.clear(); renderDl(); };
+  renderDl();
+
+  /* ============ 漫画：页码胶囊（点画面显示，2s 后淡出） ============ */
+  const comicCap = document.getElementById('comicCap');
+  let capTimer = null;
+  document.getElementById('comicPages').addEventListener('click', () => {
+    comicCap.classList.remove('hide');
+    clearTimeout(capTimer);
+    capTimer = setTimeout(() => comicCap.classList.add('hide'), 2000);
+  });
+  // 漫画 chrome 显隐
+  document.querySelectorAll('.comic .pg').forEach(p => {
+    p.addEventListener('dblclick', () => document.getElementById('comicPane').classList.toggle('chrome-off'));
+  });
+  /* ============ 漫画设置：三档组按钮 ============ */
+  document.querySelectorAll('#sheet-cset .gr').forEach(g => {
+    g.addEventListener('click', e => {
+      const b = e.target.closest('.gb');
+      if (!b) return;
+      g.querySelectorAll('.gb').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    });
+  });
+
+  /* ============ 书架：双维筛选真过滤 + 搜索 + 空态 ============ */
+  const shelfList = document.getElementById('shelfList');
+  const shelfView = document.getElementById('shelfView');
+  const emptyAll = document.getElementById('shelfEmptyAll');
+  const emptyFilter = document.getElementById('shelfEmptyFilter');
+  const toast = document.getElementById('shelfToast');
+  const F = { kind: 0, src: 0, q: '' };
+  let cleared = false;
+  function shelfFilter(b) {
+    if (F.kind === 1 && b.sk === 'comic') return false;
+    if (F.kind === 2 && b.sk !== 'comic') return false;
+    if (F.src === 1 && b.kind === 'online') return false;
+    if (F.src === 2 && b.kind !== 'online') return false;
+    if (F.src === 3 && b.kind !== 'local') return false;
+    if (F.q && b.n.toLowerCase().indexOf(F.q) < 0 && (b.a || '').toLowerCase().indexOf(F.q) < 0) return false;
+    return true;
+  }
+  function refreshShelf() {
+    if (cleared) {
+      shelfView.classList.add('hidden');
+      emptyAll.classList.remove('hidden');
+      emptyFilter.classList.add('hidden');
+      document.getElementById('btnClear').classList.add('hidden');
+      return;
+    }
+    const n = DSLayouts.setBookFilter(shelfFilter);
+    shelfView.classList.toggle('hidden', n === 0);
+    emptyFilter.classList.toggle('hidden', n !== 0);
+    emptyAll.classList.add('hidden');
+  }
+  document.getElementById('kindRow').addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    F.kind = +c.dataset.k; setTimeout(refreshShelf, 0);
+  });
+  document.getElementById('srcRow').addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    F.src = +c.dataset.s; setTimeout(refreshShelf, 0);
+  });
+  document.getElementById('btnSearch').onclick = () => {
+    const on = document.getElementById('shelfSearch').classList.toggle('hidden');
+    document.getElementById('shelfTitle').classList.toggle('hidden', !on);
+    if (!on) { document.getElementById('shelfSearch').value = ''; F.q = ''; refreshShelf(); }
+    else document.getElementById('shelfSearch').focus();
+  };
+  document.getElementById('shelfSearch').addEventListener('input', e => {
+    F.q = e.target.value.trim().toLowerCase();
+    refreshShelf();
+  });
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toast.classList.add('hidden'), 2200);
+  }
+  document.getElementById('btnImport').onclick = () => showToast('已导入 3 本到书架');
+  document.getElementById('cleanCache').onclick = () => {
+    document.getElementById('dlg-storage').classList.add('hidden');
+    showToast('图片缓存已清理');
+  };
+  document.getElementById('clearYes').onclick = () => {
+    document.getElementById('dlg-clear').classList.add('hidden');
+    cleared = true;
+    refreshShelf();
+    showToast('书架已清空');
+  };
+
+  /* ============ 书架：长按 / ⋮ → 4 项菜单 ============ */
+  const bookMenu = document.getElementById('sheet-bookmenu');
+  function openMenu() { bookMenu.classList.remove('hidden'); }
+  shelfList.addEventListener('contextmenu', e => {
+    if (!e.target.closest('.vcard, .vrow')) return;
+    e.preventDefault();
+    openMenu();
+  });
+  shelfList.addEventListener('click', e => { if (e.target.closest('.vmore')) openMenu(); });
+  let lpTimer = null;
+  shelfList.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.vcard, .vrow') || e.target.closest('.vmore')) return;
+    lpTimer = setTimeout(openMenu, 500);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+    shelfList.addEventListener(ev, () => clearTimeout(lpTimer)));
+
+  /* 主题切换后「默认」纸面跟随壳子 */
+  document.querySelectorAll('.theme-toggle button').forEach(b => b.addEventListener('click', () => {
+    if (reader.dataset.paper === 'adaptive') applyPaper('adaptive');
+  }));
+})();
+</script>
+</body>
+</html>

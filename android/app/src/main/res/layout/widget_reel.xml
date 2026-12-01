@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 鸿蒙桌面小部件：单张整图（八卦胶片卷预合成帧），Provider 步进换帧。 -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/reel_image"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="鸿蒙"
+    android:scaleType="centerCrop"
+    android:src="@drawable/reel_frame_00" />

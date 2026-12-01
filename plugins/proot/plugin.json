@@ -1,0 +1,11 @@
+{
+  "name": "proot",
+  "title": "Linux 沙盒运行时（PRoot）",
+  "version": "1.0.0",
+  "desc": "实验室·Linux 沙盒的运行时载体（Termux PRoot 5.1.107.92，免 root 用户态沙盒）。安装后在 实验室 → Linux 沙盒 里安装 Alpine/Ubuntu 环境并自由部署服务。仅 Android arm64。",
+  "author": "DsPlayer",
+  "runtime": "binary-runtime",
+  "binaries": {
+    "android": "libproot_exec.so"
+  }
+}

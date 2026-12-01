@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 11 · 动效与间距规范</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  .spec { max-width: 1180px; width: 100%; }
+  .sec { margin-bottom: 30px; }
+  .sec > h2 { font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-3); font-weight: 700; margin: 0 0 14px; }
+  .panel { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: 18px; padding: 22px; }
+  .demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .demo {
+    border: 1px solid var(--border); border-radius: 14px; padding: 16px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 12px; background: var(--bg-app);
+    transition: border-color var(--fast) var(--ease-out);
+  }
+  .demo:hover { border-color: var(--primary); }
+  .demo .lb { display: flex; align-items: baseline; gap: 8px; }
+  .demo .lb b { font-size: 13.5px; }
+  .demo .lb code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--text-3); }
+  .demo .stage { height: 72px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; position: relative; }
+  .demo .hint { font-size: 11px; color: var(--text-3); }
+
+  .ball { width: 34px; height: 34px; border-radius: 50%; background: var(--primary); }
+  .boxm { width: 56px; height: 34px; border-radius: 9px; background: var(--primary); }
+  .demo.play-a .ball { animation: m-a var(--slow) var(--ease-back) infinite alternate; }
+  @keyframes m-a { from { transform: translateY(-14px); } to { transform: translateY(14px); } }
+  .demo.play-b .boxm { animation: m-b var(--norm) var(--ease-out) infinite alternate; }
+  @keyframes m-b { from { transform: scale(.7); opacity: .5; } to { transform: none; opacity: 1; } }
+  .demo.play-c .ball { animation: m-c 900ms cubic-bezier(.4,0,.6,1) infinite; }
+  @keyframes m-c { 0%,100% { transform: scale(1); } 50% { transform: scale(1.4); background: var(--gold); } }
+
+  table.tk { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.tk th, table.tk td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  table.tk th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); font-weight: 700; }
+  table.tk td code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: rgba(22,22,26,.06); padding: 1px 6px; border-radius: 5px; }
+  [data-theme='night'] table.tk td code { background: rgba(255,255,255,.09); }
+  table.tk tr:hover td { background: var(--bg-hover); }
+
+  .space-row { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .space-row .nm { width: 96px; font-size: 12.5px; }
+  .space-row .bar { height: 16px; border-radius: 3px; background: var(--primary); opacity: .85; }
+  .space-row .val { font-size: 11.5px; color: var(--text-3); font-family: ui-monospace, Consolas, monospace; }
+  .space-row .use { font-size: 11.5px; color: var(--text-3); margin-left: auto; }
+
+  .rrow { display: flex; align-items: center; gap: 18px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .rrow .rs { width: 70px; height: 52px; background: var(--bg-hover); border: 1px solid var(--border); }
+  .rrow .r3 { border-radius: 14px; } .rrow .r4 { border-radius: 20px; } .rrow .rf { border-radius: 999px; }
+  .rrow .info b { font-size: 13px; }
+  .rrow .info div { font-size: 11.5px; color: var(--text-3); }
+
+  .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; }
+  .icon-cell {
+    display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--bg-app); color: var(--text-1);
+  }
+  .icon-cell span { font-size: 10px; color: var(--text-3); font-family: ui-monospace, Consolas, monospace; }
+
+  .type-row { display: flex; align-items: baseline; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+  .type-row .meta { width: 150px; font-size: 11.5px; color: var(--text-3); font-family: ui-monospace, Consolas, monospace; }
+  .press-demo { display: flex; gap: 14px; }
+  .pv {
+    width: 116px; height: 116px; border-radius: 14px; background: var(--bg-surface);
+    border: var(--card-border); box-shadow: var(--shadow-card);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    font-size: 11px; color: var(--text-3);
+  }
+  .pv .dotb { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); }
+  .pv.a1:active { transform: scale(.98); transition: transform 120ms var(--ease-out); }
+  .pv.a2:active { transform: scale(.94); transition: transform 150ms var(--ease-back); }
+  .pv.a3:active { filter: brightness(.95); transition: filter 150ms var(--ease-out); }
+</style>
+</head>
+<body>
+<div class="spec">
+  <div class="sec">
+    <h2>动效常量 · Motion</h2>
+    <div class="panel">
+      <div class="demo-grid">
+        <div class="demo play-a" onclick="document.querySelectorAll('.demo').forEach(d=>d.classList.toggle('play-a',d.classList.contains('play-a')===false))">
+          <div class="lb"><b>慢 · 弹性</b><code>slow 350ms · easeOutBack</code></div>
+          <div class="stage"><div class="ball"></div></div>
+          <div class="hint">用于 morph / 大容器进场 —— 底部弹层、形体切换。点卡片可暂停/播放。</div>
+        </div>
+        <div class="demo play-b">
+          <div class="lb"><b>常 · 标准</b><code>norm 220ms · easeOutCubic</code></div>
+          <div class="stage"><div class="boxm"></div></div>
+          <div class="hint">页面转场、面板显隐、tab 指示条。这是默认值——不确定就用它。</div>
+        </div>
+        <div class="demo play-c">
+          <div class="lb"><b>快 · 反馈</b><code>fast 150ms · easeOut</code></div>
+          <div class="stage"><div class="ball"></div></div>
+          <div class="hint">按压、chip、hover。瞬间响应，用户感知不到「等待」。</div>
+        </div>
+      </div>
+      <div style="margin-top:18px">
+        <table class="tk">
+          <tr><th>曲线</th><th>值</th><th>语义</th><th>用在哪</th></tr>
+          <tr><td>进场</td><td><code>cubic-bezier(.22,.61,.36,1)</code></td><td>easeOutCubic</td><td>元素从外部进入（弹层升起、卡片淡入）</td></tr>
+          <tr><td>退场</td><td><code>easeInCubic</code></td><td>加速离场</td><td>元素消失（比进场快一档，减少等待感）</td></tr>
+          <tr><td>弹性</td><td><code>cubic-bezier(.34,1.35,.64,1)</code></td><td>easeOutBack</td><td>需要「活」的地方：播放键、开关、morph</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>间距档位 · Space</h2>
+    <div class="panel">
+      <div class="space-row"><span class="nm">space-1</span><span class="bar" style="width:4px"></span><span class="val">4px</span><span class="use">图标与文字间隙</span></div>
+      <div class="space-row"><span class="nm">space-2</span><span class="bar" style="width:8px"></span><span class="val">8px</span><span class="use">chip 之间、行内元素</span></div>
+      <div class="space-row"><span class="nm">space-3</span><span class="bar" style="width:12px"></span><span class="val">12px</span><span class="use">卡片间距、列表行内边距</span></div>
+      <div class="space-row"><span class="nm">space-4</span><span class="bar" style="width:16px"></span><span class="val">16px</span><span class="use">页面左右边距（全站统一这一档）</span></div>
+      <div class="space-row"><span class="nm">space-5</span><span class="bar" style="width:20px"></span><span class="val">20px</span><span class="use">弹层内边距、大区块分隔</span></div>
+      <div class="space-row"><span class="nm">space-6</span><span class="bar" style="width:24px"></span><span class="val">24px</span><span class="use">页面底部留白、分组标题间距</span></div>
+      <p class="t3" style="font-size:12px;margin:14px 0 0">规则：页面级边距与区块间距<b>只能取档</b>；卡片内部允许 ±2px 微调，但不新增档位（防止又长出 13/14/18 这些数）。</p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>圆角分级 · Radius</h2>
+    <div class="panel">
+      <div class="rrow"><div class="rs r3" style="border-radius:8px"></div><div class="info"><b>8px · r-1</b><div>小元件：进度条容器、内嵌块</div></div></div>
+      <div class="rrow"><div class="rs r3" style="border-radius:12px"></div><div class="info"><b>12px · r-2</b><div>次级容器：宫格、设置项图标底</div></div></div>
+      <div class="rrow"><div class="rs r3"></div><div class="info"><b>14px · r-3</b><div><b>卡片默认</b>：海报、列表行、悬浮条</div></div></div>
+      <div class="rrow"><div class="rs r4"></div><div class="info"><b>20px · r-4</b><div>面板：设置卡、底部弹层、品牌卡</div></div></div>
+      <div class="rrow"><div class="rs rf"></div><div class="info"><b>全圆 · r-full</b><div>胶囊：chip、按钮、开关、悬浮球</div></div></div>
+      <p class="t3" style="font-size:12px;margin:14px 0 0">全站只用这五级。旧代码里散落的 13/15/16/18 全部归到最近一级。</p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>字阶 · Typography</h2>
+    <div class="panel">
+      <div class="type-row"><span class="meta">21 / 800 · 页面主标题</span><span style="font-size:21px;font-weight:800;letter-spacing:-.02em">观看历史</span></div>
+      <div class="type-row"><span class="meta">17 / 700 · 区块标题</span><span style="font-size:17px;font-weight:700">为你推荐</span></div>
+      <div class="type-row"><span class="meta">15 / 700 · 卡片标题</span><span style="font-size:15px;font-weight:700">庆余年 第二季</span></div>
+      <div class="type-row"><span class="meta">14 / 500 · 列表正文</span><span style="font-size:14px;font-weight:500">清理图片缓存</span></div>
+      <div class="type-row"><span class="meta">12.5 / 400 · 说明文字</span><span style="font-size:12.5px">已缓存 412 MB · 1,286 张</span></div>
+      <div class="type-row"><span class="meta">11 / 400 · 辅助信息</span><span style="font-size:11px;color:var(--text-3)">1,284 部内容 · 点击站源名切换站源</span></div>
+      <p class="t3" style="font-size:12px;margin:14px 0 0">
+        字体栈：<code>MiSans → HarmonyOS Sans SC → PingFang SC → 系统默认</code>（离线优先，不用 GoogleFonts）。
+        数字一律 <code>font-variant-numeric: tabular-nums</code>，让进度、计数、时长不跳动。
+      </p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>图标栅格 · Icons</h2>
+    <div class="panel">
+      <div class="icon-grid" id="icons"></div>
+      <p class="t3" style="font-size:12px;margin:14px 0 0">统一 24 栅格 / 1.9px 描边 / 圆角端点 / 线性风格。三种尺寸：20（常规）、18（次级）、26（播放控制）。填充色只用于「播放、收藏、闪电动效」三类语义。</p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>按压反馈 · Press Feedback</h2>
+    <div class="panel">
+      <div class="press-demo">
+        <div class="pv a1"><div class="dotb"></div>卡片 scale .98</div>
+        <div class="pv a2"><div class="dotb" style="border-radius:12px"></div>按钮 scale .94</div>
+        <div class="pv a3"><div class="dotb" style="border-radius:12px"></div>整行 brightness</div>
+      </div>
+      <p class="t3" style="font-size:12px;margin:14px 0 0">
+        <b>按住看效果</b>。三档：大卡片轻缩（.98）、按钮重缩（.94）、整行只能变暗（不能缩，会露出底下的背景）。
+        所有按压反馈 120–150ms，松手回弹用 easeOutBack。
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="proto.js"></script>
+<script>
+  const NAMES = ['home','movie','live','book','person','search','heart','history','cog','refresh','grid','funnel',
+    'download','link','play','pause','next','prev','fs','more','playlist','dm','pip','palette','lock','info',
+    'storage','receipt','folder','swap','close','check','add','edit','trash','shield','bolt','sparkle','chapters',
+    'font','brightness','send','tv','cast','qr','drag','cloud','bookmark','upload','check_circle','error'];
+  document.getElementById('icons').innerHTML = NAMES.map(n =>
+    `<div class="icon-cell"><i class="ic" data-ic="${n}" data-sz="22"></i><span>${n}</span></div>`).join('');
+  DS.renderIcons();
+</script>
+</body>
+</html>

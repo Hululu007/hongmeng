@@ -1,0 +1,324 @@
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/common/widgets/vod_card.dart' show VodCardLayout, vodCardLayoutFromPref;
+import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/pages/shared/home_site_feed.dart';
+import 'package:ds_player/services/t4/t4_client.dart';
+import 'package:ds_player/utils/storage.dart';
+import 'package:ds_player/utils/storage_pref.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+
+/// 单个源的搜索会话状态。翻页防御与 PagedController 同口径
+/// （docs/ui/VOD-PAGING-DESIGN.md；AUDIT §H4：新页零新增判底 + 失败可重试）
+class SiteSearchState {
+  final T4Site site;
+  final T4Client client;
+  final results = <T4Vod>[].obs;
+  final status = 0.obs; // 0=idle 1=loading 2=done 3=error
+  final errorMsg = ''.obs;
+  bool hasNext = false;
+  bool _loadingMore = false;
+  int page = 0;
+  /// 旧搜索轮取消标记（PERF B1-3）：改词重搜后旧 state 的结果丢弃、
+  /// 排队任务不再发出
+  bool cancelled = false;
+
+  /// 触底翻页状态：0 空闲 / 1 加载中 / 2 失败（footer 可重试，分页不判死）
+  final loadMoreState = 0.obs;
+
+  SiteSearchState(this.site) : client = T4Client(site);
+
+  /// 翻页防御三件套（对齐 PagedController.loadMore）：
+  /// - 空页 / 新页零新增（脏源重复页、恒回第一页）→ 判定翻页到底；
+  /// - 失败置 [loadMoreState]=2。失败态一律 no-op：LoadMoreGate 在短列表
+  ///   恒触底，放行自动触发就是无限循环（2026-09-25 真机 932 连呼实锤）；
+  ///   聚合搜索无 footer 重试，恢复 = 改词重搜或进单源错误态重试
+  Future<void> loadMore(String keyword) async {
+    if (_loadingMore || !hasNext || loadMoreState.value != 0) return;
+    _loadingMore = true;
+    loadMoreState.value = 1;
+    try {
+      final res = await client.search(keyword, pg: page + 1);
+      if (res.list.isEmpty) {
+        hasNext = false;
+        loadMoreState.value = 0;
+        return;
+      }
+      final known = results.map((e) => e.vodId).toSet();
+      final fresh = res.list.where((e) => !known.contains(e.vodId)).toList();
+      if (fresh.isEmpty) {
+        // 新页零新增 = 脏源重复页：视为翻页到底（不 page++，保持位置可诊断）
+        hasNext = false;
+        loadMoreState.value = 0;
+        return;
+      }
+      results.addAll(fresh);
+      hasNext = res.hasNext;
+      page++;
+      loadMoreState.value = 0;
+    } catch (_) {
+      loadMoreState.value = 2;
+    } finally {
+      _loadingMore = false;
+    }
+  }
+}
+
+/// 聚合搜索控制器：并发对生效源执行，并发上限 6；
+/// py 源（本地引擎 CPU 重活）额外钳 ≤2、按源轮流（docs/
+/// IMAGE-PY-PERF-DEV-PLAN.md T17）
+/// ponytail: 简单信号量（数组队列 + 计数）即可
+class SearchController extends GetxController {
+  final keyword = ''.obs;
+  final states = <SiteSearchState>[].obs;
+
+  /// 结果视图：-1 = 全部聚合，>=0 = states 下标
+  final selectedIndex = (-1).obs;
+
+  final searchHistory = <String>[].obs;
+
+  /// 指定搜索源勾选（站点 key），持久化；空 = 全不选
+  final selectedKeys = RxList<String>();
+
+  /// 只搜默认源（当前站点），持久化；开启时无视勾选
+  final onlyDefault = false.obs;
+
+  /// 结果布局：七档点播卡片布局族（按钮+弹窗选择，与热搜/点播同方式；
+  /// 网格类=grid/posterLarge/still 走 GridView，其余走 ListView），持久化
+  final resultLayout =
+      vodCardLayoutFromPref(Pref.searchResultLayout).obs;
+
+  /// 切换结果布局并持久化
+  void setResultLayout(VodCardLayout v) {
+    if (resultLayout.value == v) return;
+    resultLayout.value = v;
+    Pref.setSearchResultLayout(v.name);
+  }
+
+  /// 热搜布局：list = 横卡列表 / grid = 海报网格 / tag = 热词标签
+  final hotLayout = Pref.getHotSearchLayout().obs;
+
+  /// 热搜推荐：首页源的 home 推荐内容（取不到时回退静态热词）。
+  /// 注意来源是「首页源」而非点播当前源（首页内容与点播分离）。
+  final hot = <T4Vod>[].obs;
+
+  /// 热搜内容所属源（卡片跳详情要带对 site）
+  final hotSite = Rxn<T4Site>();
+
+  int _active = 0;
+  int _pyActive = 0;
+  var _qjsActive = 0;
+  var _drpy3Active = 0;
+  final List<SiteSearchState> _queue = [];
+
+  /// 可搜索源（勾选面板与生效源计算共用）。
+  /// api 空否只约束 http 源；引擎类源（py-local 的 api 恒空串）不消费 api，
+  /// 不得因此挡出聚合搜索。基集 = activeSites：禁用源不参与聚合搜索、
+  /// 不出现在指定搜索源面板（SOURCE-CHECK-DESIGN §五消费点 3/4，
+  /// msearch 条目跳全局搜索同链覆盖）
+  List<T4Site> get searchable => SiteController.to.activeSites
+      .where((s) => s.canSearch && (!s.usesHttpApi || s.api.isNotEmpty))
+      .toList();
+
+  @override
+  void onInit() {
+    super.onInit();
+    searchHistory.value = GStorage.getSearchHistory();
+    selectedKeys.value =
+        GStorage.getSearchSiteKeys() ?? searchable.map((s) => s.key).toList();
+    onlyDefault.value = GStorage.getSearchOnlyDefault();
+    loadHot();
+    // 热搜跟随首页源：首页源变更（含跟随模式下的点播换源）后重拉
+    // （ever 监听统一走 HomeSiteFeed，AUDIT §N2）
+    HomeSiteFeed.instance.listen(() => loadHot(force: true));
+  }
+
+  /// 本次搜索实际生效的源
+  List<T4Site> _effectiveSites() {
+    final all = searchable;
+    if (onlyDefault.value) {
+      final cur = SiteController.to.current.value;
+      if (cur != null) return [cur];
+    }
+    // 控制器创建可能早于站点配置加载：从未持久化过勾选时不该停在「全不选」
+    if (selectedKeys.isEmpty && GStorage.getSearchSiteKeys() == null) {
+      selectedKeys.value = all.map((s) => s.key).toList();
+    }
+    return all.where((s) => selectedKeys.contains(s.key)).toList();
+  }
+
+  void search(String kw) {
+    kw = kw.trim();
+    if (kw.isEmpty) return;
+    final sites = _effectiveSites();
+    if (sites.isEmpty) {
+      SmartDialog.showToast('未勾选搜索源，请在「指定搜索源」里选择');
+      return;
+    }
+    keyword.value = kw;
+    GStorage.addSearchHistory(kw);
+    searchHistory.value = GStorage.getSearchHistory();
+
+    // 旧轮取消（PERF B1-3）：排队任务清空、在途标记取消——孤儿请求不再
+    // 占并发槽空烧（py/qjs 名额尤其宝贵）
+    _queue.clear();
+    for (final s in states) {
+      s.cancelled = true;
+    }
+    states.value = sites.map(SiteSearchState.new).toList();
+    selectedIndex.value = -1;
+
+    for (final state in states) {
+      _queue.add(state);
+    }
+    _pump();
+  }
+
+  void setSiteSelected(T4Site site, bool selected) {
+    selectedKeys.remove(site.key);
+    if (selected) selectedKeys.add(site.key);
+    GStorage.setSearchSiteKeys(selectedKeys.toList());
+  }
+
+  void selectAllSites() {
+    selectedKeys.value = searchable.map((s) => s.key).toList();
+    GStorage.setSearchSiteKeys(selectedKeys.toList());
+  }
+
+  void deselectAllSites() {
+    selectedKeys.clear();
+    GStorage.setSearchSiteKeys(selectedKeys.toList());
+  }
+
+  void setOnlyDefault(bool value) {
+    onlyDefault.value = value;
+    GStorage.setSearchOnlyDefault(value);
+  }
+
+  /// 首页源推荐内容做热搜榜（失败静默，UI 回退静态热词）。
+  /// force = 首页源切换后重拉；否则同一源且已有数据时跳过（页面每次进入都调用）
+  Future<void> loadHot({bool force = false}) async {
+    final site = SiteController.to.homeSite;
+    if (site == null) return;
+    if (!force &&
+        hotSite.value?.key == site.key &&
+        hot.isNotEmpty) {
+      return;
+    }
+    hotSite.value = site;
+    hot.value = [];
+    try {
+      // TTL 快照（HomeSiteFeed）：与首页共享同一份 home 数据，不再重复打接口
+      final res = await HomeSiteFeed.instance.snapshot(site, force: force);
+      // 请求期间首页源又切走了：丢弃过期结果
+      if (hotSite.value?.key != site.key) return;
+      hot.value = res?.list ?? [];
+    } catch (_) {}
+  }
+
+  void setHotLayout(String mode) {
+    hotLayout.value = mode;
+    Pref.setHotSearchLayout(mode);
+  }
+
+  void clearKeyword() {
+    keyword.value = '';
+    states.clear();
+  }
+
+  void _pump() {
+    // 引擎并发可配（2026-10-14 用户需求：插件卡操作列滑块 0-32 默认 8；
+    // 0 视为 1 串行）。总闸 8 = 单类上限默认值，dr3 仍结构性串行
+    const maxConcurrency = 8;
+    final maxPyConcurrency = Pref.pyEngineConcurrency;
+    final maxQjsConcurrency = Pref.qjsEngineConcurrency;
+    // drpy3 维持 1：Drpy3Service 是单 worker isolate（内含多 host 池），
+    // 同步消息循环天然串行——多源涌入即排队超时（多 worker 化是二期）
+    const maxDrpy3Concurrency = 1;
+    while (_active < maxConcurrency && _queue.isNotEmpty) {
+      // 名额已满的源跳过，让后续可跑的源先行；全部满则等待下次 _pump
+      var idx = 0;
+      while (idx < _queue.length &&
+          !_canRun(_queue[idx].site, maxPyConcurrency, maxQjsConcurrency, maxDrpy3Concurrency)) {
+        idx++;
+      }
+      if (idx >= _queue.length) break;
+      final state = _queue.removeAt(idx);
+      if (state.site.isPy) _pyActive++;
+      if (state.site.isQjs) _qjsActive++;
+      if (state.site.isDrpy3) _drpy3Active++;
+      _active++;
+      _run(state);
+    }
+  }
+
+  bool _canRun(T4Site site, int maxPy, int maxQjs, int maxDrpy3) {
+    if (site.isPy && _pyActive >= maxPy) return false;
+    if (site.isQjs && _qjsActive >= maxQjs) return false;
+    if (site.isDrpy3 && _drpy3Active >= maxDrpy3) return false;
+    return true;
+  }
+
+  Future<void> _run(SiteSearchState state) async {
+    if (state.cancelled) {
+      _release(state);
+      return;
+    }
+    state.status.value = 1;
+    try {
+      final page = await state.client.search(keyword.value, pg: 1);
+      if (state.cancelled) return; // 旧轮结果丢弃（新轮已接管 UI）
+      state
+        ..results.value = page.list
+        ..hasNext = page.hasNext && page.list.isNotEmpty
+        ..page = 1
+        ..status.value = 2;
+    } catch (e) {
+      if (state.cancelled) return;
+      state.errorMsg.value = '$e';
+      state.status.value = 3;
+    } finally {
+      _release(state);
+    }
+  }
+
+  void _release(SiteSearchState state) {
+    _active--;
+    // py 名额归还（顺手修真 bug：原 finally 只还 qjs 名额——py 源搜索两次
+    // 后 _pyActive 恒 >=2，后续 py 源永远排队死等）
+    if (state.site.isPy) _pyActive--;
+    if (state.site.isQjs) _qjsActive--;
+    if (state.site.isDrpy3) _drpy3Active--;
+    _pump();
+  }
+
+  Future<void> retry(SiteSearchState state) async {
+    _queue.add(state);
+    _pump();
+  }
+
+  Future<void> loadMore(SiteSearchState state) =>
+      state.loadMore(keyword.value);
+
+  void removeHistory(String kw) {
+    GStorage.removeSearchHistory(kw);
+    searchHistory.value = GStorage.getSearchHistory();
+  }
+
+  void clearHistory() {
+    GStorage.clearSearchHistory();
+    searchHistory.clear();
+  }
+}
+
+/// 热搜推荐兜底词（当前源推荐取不到时展示）
+const List<String> kHotSearchWords = [
+  '凡人修仙传',
+  '庆余年',
+  '三体',
+  '哪吒',
+  '狂飙',
+  '甄嬛传',
+  '流浪地球',
+  '新闻联播',
+];

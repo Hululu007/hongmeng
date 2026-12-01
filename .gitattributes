@@ -1,0 +1,26 @@
+# 统一换行符为 LF：跨平台一致性（部分测试按 \n 做文本匹配，CRLF 会误报）
+* text=auto eol=lf
+
+# pre-commit 钩子必须保持 LF——CRLF 会让 Git for Windows 的 sh 解析不了 shebang
+.githooks/** text eol=lf
+
+# 二进制文件不做换行符转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.so binary
+*.dll binary
+*.aar binary
+*.jar binary
+*.zip binary
+*.7z binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.mp4 binary
+*.mp3 binary
+*.wav binary

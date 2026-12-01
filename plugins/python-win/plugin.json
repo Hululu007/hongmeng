@@ -1,0 +1,20 @@
+{
+  "name": "python-win",
+  "title": "Python 运行时（Windows）",
+  "version": "1.2.1",
+  "desc": "Python 3.12 运行时（Windows x64 官方 embeddable 发行版 + 预置 pip 与爬虫依赖 requests/lxml/pycryptodome/pyquery/bs4/jsonpath/json5/jinja2/cachetools）：PC 端 hipy/py 源本地执行引擎（常驻 worker 复用移动端同款引擎，init 带缓存），兼作 PyT4 服务、drpys 服务端（PYTHON_PATH）与编程调试通道。插件卡「依赖管理」支持 pip 安装/卸载（走 python -m pip）。",
+  "author": "DsPlayer",
+  "runtime": "binary-runtime",
+  "binaries": {
+    "win32": "bin/python.exe"
+  },
+  "pyRuntime": {
+    "pythonBin": "bin/python.exe",
+    "siteDir": "bin/Lib/site-packages",
+    "shimFile": "bin/Lib/site-packages/sitecustomize.py",
+    "examples": "examples",
+    "env": {
+      "PYTHONPATH": "__plugin:python-win__/bin/Lib/site-packages"
+    }
+  }
+}

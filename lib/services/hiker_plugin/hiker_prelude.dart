@@ -1,0 +1,723 @@
+// 海阔垫片·宿主 API 层（L3 垫片材料，hiker_runtime 组装进驱动脚本）。
+//
+// 在 DS qjs 底座之上实现海阔视界的 JS 宿主 API 子集。运行前提
+// （由 hiker_eval worker + 驱动脚本保证）：
+// - JsHostApi 已装：req/http/local 全局在场（同步 HTTP、KV 存储）；
+// - kIdjNativeShimJs 已装：pdfa/pdfh/pd 纯 JS HTML 解析在场；
+// - 驱动注入 __hikerPages（pages 页 path→规则代码）、__hikerNs
+//   （规则存储命名空间=ruleId）、__hikerFilesDir（文件桥落盘根）、
+//   MY_*/MOBILE_UA/PC_UA 与 __hikerCapture 原生捕获函数。
+//
+// 覆盖口径以真样本实测触达面 + 海阔帮助文档为准，逐项登记在
+// REPORT_HIKER.md 的垫片覆盖面清单；未实现项（xpath、动态条目
+// UI、loadJavaClass 等）给明确的空实现/抛错，不静默乱跑。
+const String hikerPreludeJs = r'''
+// ============ 函数序列化修正（对齐 Hikerurl.js 的 __toString__） ============
+(function () {
+  var orig = Function.prototype.toString;
+  if (typeof Function.prototype.__toString__ !== 'function') {
+    Function.prototype.__toString__ = function () {
+      var s = orig.call(this);
+      var t = s.replace(/^\s+/, '');
+      // Rhino 口径：简写方法 toString 丢函数名只剩 (args){...}，
+      // 补回 'function' 使其成为可调用表达式。
+      if (t.charAt(0) === '(' && this.name && this.prototype === undefined) {
+        return 'function ' + t;
+      }
+      return s;
+    };
+  }
+})();
+function __hkFnExpr(fn) {
+  var s = (fn.__toString__ ? fn.__toString__()
+    : Function.prototype.toString.call(fn)).replace(/^\s+/, '');
+  if (/^function\b/.test(s)) return s;
+  if (/^\(/.test(s) && s.indexOf('=>') > 0) return s; // (args) => ...
+  if (/^[A-Za-z_$][\w$]*\s*=>/.test(s)) return s;    // arg => ...
+  var m = /^([A-Za-z_$][\w$]*)\s*(\([\s\S]*)$/.exec(s);
+  if (m) return 'function ' + m[1] + m[2]; // 简写方法 name(args){...}
+  return s;
+}
+
+// ============ 日志 ============
+function log(msg) {
+  var s = (typeof msg === 'string') ? msg : $.stringify(msg);
+  if (typeof console !== 'undefined' && console.log) console.log(s);
+}
+
+// ============ 网络（fetch 家族，同步语义对齐海阔） ============
+function __hkReqRaw(url, o) {
+  var r = req(String(url), o || {});
+  if (!r) return { code: 0, headers: {}, content: '' };
+  return {
+    code: (r.code === undefined || r.code === null) ? 200 : r.code,
+    headers: r.headers || {},
+    content: (r.content === undefined || r.content === null) ? '' : String(r.content),
+  };
+}
+function __hkFetchRaw(url, options, pc) {
+  options = options || {};
+  var headers = {};
+  var hasUA = false;
+  if (options.headers) {
+    for (var k in options.headers) {
+      headers[k] = String(options.headers[k]);
+      if (k.toLowerCase() === 'user-agent') hasUA = true;
+    }
+  }
+  if (!hasUA) headers['User-Agent'] = pc ? PC_UA : MOBILE_UA;
+  var method = String(options.method ||
+    (options.body !== undefined && options.body !== null ? 'POST' : 'GET')).toUpperCase();
+  var o = { method: method, headers: headers };
+  var body = options.body;
+  if (body !== undefined && body !== null) {
+    if (typeof body === 'string') {
+      o.body = body;
+    } else if (typeof body === 'object') {
+      var ct = String(headers['Content-Type'] || headers['content-type'] || '');
+      if (ct.indexOf('json') >= 0) o.body = JSON.stringify(body);
+      else if (ct.indexOf('multipart') >= 0) { o.data = body; o.postType = 'form-data'; }
+      else { o.data = body; o.postType = 'form'; }
+    }
+  }
+  if (options.timeout) o.timeout = options.timeout;
+  if (options.redirect === false) o.redirect = 0;
+  return __hkReqRaw(url, o);
+}
+function __hkFetchShape(r, options) {
+  options = options || {};
+  if (options.onlyHeaders) return JSON.stringify(r.headers);
+  if (options.withHeaders) return JSON.stringify({ headers: r.headers, body: r.content });
+  if (options.withStatusCode) {
+    return JSON.stringify({ headers: r.headers, body: r.content, statusCode: r.code });
+  }
+  if (options.toHex) return __hkBytesToHex(__hkStrToBytes(r.content));
+  return r.content;
+}
+function fetch(url, options) { return __hkFetchShape(__hkFetchRaw(url, options, false), options); }
+function fetchPC(url, options) { return __hkFetchShape(__hkFetchRaw(url, options, true), options); }
+function request(url, options) { return fetch(url, options); }
+function post(url, data, options) {
+  options = options || {};
+  var o = {};
+  for (var k in options) o[k] = options[k];
+  o.method = 'POST';
+  o.body = data;
+  return fetch(url, o);
+}
+function fetchCookie(url, options) {
+  var r = __hkFetchRaw(url, options || {}, false);
+  var cookie = '';
+  for (var k in r.headers) {
+    if (k.toLowerCase() === 'set-cookie') { cookie = String(r.headers[k]); break; }
+  }
+  return JSON.stringify({ cookie: cookie, body: r.content });
+}
+function batchFetch(requests) {
+  var out = [];
+  var list = Array.isArray(requests) ? requests : [];
+  for (var i = 0; i < list.length; i++) {
+    var item = list[i] || {};
+    try {
+      out.push(fetch(item.url, item.options || {}));
+    } catch (e) {
+      out.push('');
+    }
+  }
+  return out;
+}
+function convertBase64Image(url) {
+  var r = __hkReqRaw(url, { buffer: 2 });
+  if (!r.content) return '';
+  var ct = 'image/jpeg';
+  for (var k in r.headers) {
+    if (k.toLowerCase() === 'content-type') { ct = String(r.headers[k]); break; }
+  }
+  return 'data:' + ct + ';base64,' + r.content;
+}
+
+// ============ 存储四套（local 之上分命名空间） ============
+function __hkStoreGet(fullKey) {
+  try {
+    var v = local.get('hiker', fullKey);
+    return (v === undefined || v === null) ? '' : String(v);
+  } catch (e) { return ''; }
+}
+function __hkStoreSet(fullKey, value) {
+  try { local.set('hiker', fullKey, String(value)); } catch (e) {}
+}
+function __hkStoreDel(fullKey) {
+  try { local.delete('hiker', fullKey); } catch (e) {}
+}
+function putVar(key, value) {
+  __hkStoreSet('var:' + key, (value === undefined || value === null) ? '' : value);
+}
+function getVar(key, defaultValue) {
+  var v = __hkStoreGet('var:' + key);
+  return (v === '' && defaultValue !== undefined) ? defaultValue : v;
+}
+function clearVar(key) { __hkStoreDel('var:' + key); }
+function putMyVar(key, value) {
+  __hkStoreSet('my:' + __hikerNs + ':' + key,
+    (value === undefined || value === null) ? '' : value);
+}
+function getMyVar(key, defaultValue) {
+  var v = __hkStoreGet('my:' + __hikerNs + ':' + key);
+  return (v === '' && defaultValue !== undefined) ? defaultValue : v;
+}
+function clearMyVar(key) { __hkStoreDel('my:' + __hikerNs + ':' + key); }
+function setItem(key, value) {
+  __hkStoreSet('item:' + __hikerNs + ':' + key,
+    (value === undefined || value === null) ? '' : value);
+}
+function getItem(key, defaultValue) {
+  var v = __hkStoreGet('item:' + __hikerNs + ':' + key);
+  return (v === '' && defaultValue !== undefined) ? defaultValue : v;
+}
+function clearItem(key) { __hkStoreDel('item:' + __hikerNs + ':' + key); }
+var storage0 = {
+  putVar: function (key, obj) {
+    __hkStoreSet('s0:' + key, JSON.stringify(obj === undefined ? null : obj));
+  },
+  getVar: function (key, def) {
+    var v = __hkStoreGet('s0:' + key);
+    if (!v) return def;
+    try { return JSON.parse(v); } catch (e) { return def; }
+  },
+  putMyVar: function (key, obj) {
+    __hkStoreSet('s0m:' + __hikerNs + ':' + key,
+      JSON.stringify(obj === undefined ? null : obj));
+  },
+  getMyVar: function (key, def) {
+    var v = __hkStoreGet('s0m:' + __hikerNs + ':' + key);
+    if (!v) return def;
+    try { return JSON.parse(v); } catch (e) { return def; }
+  },
+};
+
+// ============ 结果回传 ============
+function setResult(items) {
+  __hikerCapture('result', JSON.stringify(items || []));
+}
+function setHomeResult(items) { setResult(items); }
+function setSearchResult(items) { setResult(items); }
+function setPreResult(items) {
+  __hikerCapture('preresult', JSON.stringify(items || []));
+}
+function setError(msg) { throw new Error(String(msg || '规则报错')); }
+
+// ============ HTML 解析（parseDom 家族，转调原生垫片 pdfa/pdfh/pd） ============
+function parseDom(html, rule) {
+  var base = (typeof MY_URL !== 'undefined' && /^https?:/.test(MY_URL || '')) ? MY_URL : undefined;
+  return pd(html, rule, base);
+}
+function parseDomForHtml(html, rule) { return pdfh(html, rule); }
+function parseDomForArray(html, rule) { return pdfa(html, rule); }
+var __hkResCodeCache = null;
+function getResCode() {
+  if (__hkResCodeCache !== null) return __hkResCodeCache;
+  var url = (typeof MY_URL !== 'undefined' && MY_URL) ? String(MY_URL) : '';
+  url = url.replace(/##/g, ''); // ##fyclass## 分段标记去掉才是真实地址
+  if (!url || url.indexOf('http') !== 0) { __hkResCodeCache = ''; return ''; }
+  try { __hkResCodeCache = fetch(url); } catch (e) { __hkResCodeCache = ''; }
+  return __hkResCodeCache;
+}
+
+// ============ $ 工具与链接构造（对齐 Hikerurl.js 语义） ============
+var __hkHead = {
+  empty: 'hiker://empty', lazyRule: '@lazyRule=', rule: '@rule=',
+  x5: 'x5WebView://', input: 'input://', confirm: 'confirm://',
+  x5Lazy: 'x5Rule://', select: 'select://', webLazy: 'webRule://',
+};
+function __hkStringify(Data) {
+  switch (Object.prototype.toString.call(Data)) {
+    case '[object Undefined]': return 'undefined';
+    case '[object Null]': return 'null';
+    case '[object Function]': return __hkFnExpr(Data);
+    case '[object Array]':
+      return '[' + Data.map(function (item) { return __hkStringify(item); }).join(',') + ']';
+    case '[object Object]':
+      return '{' + Object.keys(Data).map(function (item) {
+        return '"' + item + '":' + __hkStringify(Data[item]);
+      }).join(',') + '}';
+    default: return JSON.stringify(Data);
+  }
+}
+function __hkToStringFun(arr) {
+  var args = [];
+  for (var i = 1; i < arr.length; i++) args.push(__hkStringify(arr[i]));
+  if (typeof arr[0] === 'function') {
+    return '(' + __hkFnExpr(arr[0]) + ')(' + args.join(',') + ')';
+  }
+  return '';
+}
+function __hkBase64Func(tg, funcStr) {
+  if (tg.isbase64) {
+    var q = tg.base64quote || '"';
+    return 'eval(base64Decode(' + q + base64Encode(funcStr) + q + '));';
+  }
+  return funcStr;
+}
+function HikerUrl(param1, param2, param3, param4) {
+  this.param = param1 || '';
+  this.param1 = param1 === '' ? '' : (param1 || __hkHead.empty);
+  this.param2 = param2 || '';
+  this.param3 = param3;
+  this.param4 = param4;
+  this.isbase64 = false;
+  this.url = this.param1;
+  this.ruleOrdinary = this.param2;
+}
+function $(param1, param2, param3, param4) {
+  return new HikerUrl(param1, param2, param3, param4);
+}
+$.fn = {
+  constructor: HikerUrl,
+  b64: function (quote) {
+    this.base64quote = quote || '"';
+    this.isbase64 = !this.isbase64;
+    return this;
+  },
+  rule: function () {
+    return this.param1 + __hkHead.rule +
+      (this.param2 || ('js:' + __hkBase64Func(this, __hkToStringFun(arguments))));
+  },
+  lazyRule: function () {
+    return this.param1 + __hkHead.lazyRule + this.param2 + '.js:' +
+      __hkBase64Func(this, __hkToStringFun(arguments));
+  },
+  x5Rule: function () {
+    return (this.param === '' ? '' : __hkHead.x5) + 'javascript:var input=' +
+      JSON.stringify(this.param) + ';' + __hkToStringFun(arguments);
+  },
+  input: function () {
+    return __hkHead.input + JSON.stringify({
+      value: this.param, hint: this.param2, js: __hkToStringFun(arguments),
+    });
+  },
+  confirm: function () {
+    return __hkHead.confirm + this.param + '.js:' +
+      __hkBase64Func(this, __hkToStringFun(arguments));
+  },
+  x5Lazy: function () {
+    return __hkHead.x5Lazy + this.param + '@' + __hkToStringFun(arguments);
+  },
+  webLazy: function () {
+    return __hkHead.webLazy + this.param + '@' + __hkToStringFun(arguments);
+  },
+  select: function () {
+    return __hkHead.select + JSON.stringify({
+      title: this.param3,
+      selectedIndex: this.param4,
+      options: Array.isArray(this.param) ? this.param : [],
+      col: this.param2 || 1,
+      js: __hkToStringFun(arguments),
+    });
+  },
+  image: function (f) {
+    var result = '';
+    if ($.type(this.param) === 'object') {
+      result += '@headers=' + JSON.stringify(this.param);
+    } else {
+      result = this.param || '';
+      if ($.type(this.param2) === 'object') {
+        result += '@headers=' + JSON.stringify(this.param2);
+      }
+    }
+    if ($.type(f) === 'function') {
+      result += '@js=$.hiker.MY_TITLE = ' +
+        $.stringify((typeof MY_RULE !== 'undefined' && MY_RULE) ? MY_RULE.title : undefined) +
+        ';' + __hkToStringFun(arguments);
+    }
+    return result;
+  },
+};
+HikerUrl.prototype = $.fn;
+$.hiker = globalThis;
+$.exports = {};
+$.importParam = null;
+$.stringify = __hkStringify;
+$.toString = function () {
+  if (arguments.length === 0) return '$';
+  return __hkToStringFun(arguments);
+};
+$.type = function (obj) {
+  if (obj === null || obj === undefined) return String(obj);
+  var t = typeof obj;
+  if (t === 'object' || t === 'function') {
+    var m = /\[object (\w+)\]/.exec(Object.prototype.toString.call(obj));
+    return m ? m[1].toLowerCase() : 'object';
+  }
+  return t;
+};
+$.log = function (logX) {
+  log(typeof logX === 'string' ? logX : $.stringify(logX));
+  return logX;
+};
+$.dateFormat = function (date, text) {
+  var d = (typeof date === 'number') ? new Date(date) : date;
+  if (!(d instanceof Date)) throw new Error('Cannot format given Object as a Date');
+  function pad(n, l) {
+    var s = String(n);
+    while (s.length < (l || 2)) s = '0' + s;
+    return s;
+  }
+  return String(text)
+    .replace(/yyyy/g, String(d.getFullYear()))
+    .replace(/MM/g, pad(d.getMonth() + 1))
+    .replace(/dd/g, pad(d.getDate()))
+    .replace(/HH/g, pad(d.getHours()))
+    .replace(/mm/g, pad(d.getMinutes()))
+    .replace(/ss/g, pad(d.getSeconds()))
+    .replace(/SSS/g, pad(d.getMilliseconds(), 3));
+};
+$.extend = function (o) {
+  if (!o) return $;
+  Object.assign($, o);
+  return $;
+};
+var __hkModuleCache = {};
+$.require = function (path, importParam) {
+  var key = String(path || '');
+  var lookup = key.replace(/^hiker:\/\/page\//, '');
+  if (__hkModuleCache[lookup] !== undefined) return __hkModuleCache[lookup];
+  var code;
+  if (typeof __hikerPages !== 'undefined' && __hikerPages &&
+      __hikerPages[lookup] !== undefined) {
+    code = __hikerPages[lookup];
+  } else if (/^https?:\/\//.test(key)) {
+    code = fetch(key);
+  }
+  if (code === undefined || code === null) {
+    throw new Error('Module "' + key + '" cannot be found.');
+  }
+  code = String(code);
+  if (code.indexOf('js:') === 0) code = code.slice(3);
+  var module = { exports: {} };
+  var initial = module.exports;
+  var prevExports = $.exports;
+  var prevParam = $.importParam;
+  $.exports = initial;
+  $.importParam = (importParam === undefined) ? null : importParam;
+  try {
+    var fn = new Function('module', 'exports', code);
+    fn.call(initial, module, initial);
+  } finally {
+    var result = ($.exports !== initial) ? $.exports : module.exports;
+    $.exports = prevExports;
+    $.importParam = prevParam;
+    __hkModuleCache[lookup] = result;
+  }
+  return __hkModuleCache[lookup];
+};
+$.importRequire = function (path, importParam, scope) {
+  var code;
+  if ($.type(path) === 'object') {
+    code = path;
+    scope = importParam || $.hiker;
+  } else {
+    code = $.require(path, importParam);
+    if ($.type(code) !== 'object') return code;
+    scope = scope || $.hiker;
+  }
+  Object.keys(code).forEach(function (k) { scope[k] = code[k]; });
+  return code;
+};
+globalThis.$ = $;
+''';
+
+// 海阔垫片·宿主 API 层（第二段：文件、m3u8、CryptoJS 子集、杂项与
+// 声明式规则辅助）。与第一段同属 [hikerPreludeJs] 的组成部分——两段
+// 在运行时由 hiker_runtime 拼成一份垫片脚本（第一段在前）。
+const String hikerPreludePart2Js = r'''
+// ============ 文件（saveFile 家族，走 eval 端口的文件桥） ============
+function __hkFilePath(name) {
+  var n = String(name || '');
+  n = n.replace(/^hiker:\/\/files\//, '');
+  if (n.indexOf('hiker://') === 0) n = n.slice('hiker://'.length);
+  return __hikerFilesDir + '/' + n.replace(/^\/+/, '');
+}
+function saveFile(name, content) {
+  try { return !!__hikerWriteFile(__hkFilePath(name), String(content)); }
+  catch (e) { return false; }
+}
+function readFile(name) {
+  try {
+    var v = __hikerReadFile(__hkFilePath(name));
+    return (v === null || v === undefined) ? '' : String(v);
+  } catch (e) { return ''; }
+}
+function fileExist(name) {
+  try { return !!__hikerFileExist(__hkFilePath(name)); } catch (e) { return false; }
+}
+function deleteFile(name) {
+  try { return !!__hikerDeleteFile(__hkFilePath(name)); } catch (e) { return false; }
+}
+function getPath(name) { return 'file://' + __hkFilePath(name); }
+function downloadFile(url, path, headers) {
+  try {
+    var r = __hkReqRaw(url, { headers: headers || {}, buffer: 2 });
+    if (!r.content) return false;
+    return !!__hikerWriteFileBytes(__hkFilePath(path), r.content);
+  } catch (e) { return false; }
+}
+function saveImage(urls, path) {
+  var list = Array.isArray(urls) ? urls : [urls];
+  for (var i = 0; i < list.length; i++) {
+    if (downloadFile(list[i], path)) return true;
+  }
+  return false;
+}
+
+// ============ m3u8 处理 ============
+function __hkAbsolutize(base, rel) {
+  try { return urljoin(base, rel); } catch (e) { return rel; }
+}
+function __hkFixM3u8(baseUrl, content) {
+  return String(content).split('\n').map(function (line) {
+    var t = line.replace(/\s+$/, '');
+    if (!t) return t;
+    if (t.charAt(0) === '#') {
+      return t.replace(/URI="([^"]+)"/g, function (m, u) {
+        return 'URI="' + __hkAbsolutize(baseUrl, u) + '"';
+      });
+    }
+    return __hkAbsolutize(baseUrl, t);
+  }).join('\n');
+}
+function cacheM3u8(url, options, fileName) {
+  var content = fetch(url, options || {});
+  if (!content) throw new Error('m3u8 拉取失败');
+  var name = 'cache/' + (fileName || 'video.m3u8');
+  saveFile(name, __hkFixM3u8(url, content));
+  return getPath(name) + '##' + url;
+}
+function clearM3u8Ad(m3u8Url, options) {
+  // 近似实现：拉取+相对地址绝对化+落盘缓存；广告段判定剔除未做
+  // （覆盖面清单登记为部分覆盖，播放不受影响）。
+  return cacheM3u8(m3u8Url, options || {});
+}
+function clearM3u8AdLazy(url, options, fileName) {
+  return $().lazyRule(function (u, o, f) {
+    return clearM3u8Ad(u, o || {}, f || undefined);
+  }, String(url), options || {}, fileName || '');
+}
+
+// ============ CryptoJS 子集（词组数组/AES/MD5/SHA/HMAC） ============
+var CryptoJS = (function () {
+  function waFromBytes(bytes) {
+    var words = [];
+    for (var i = 0; i < bytes.length; i++) {
+      var wi = i >> 2;
+      words[wi] = (words[wi] || 0) | (bytes[i] << (24 - (i % 4) * 8));
+    }
+    return {
+      __bytes: bytes.slice(),
+      words: words,
+      sigBytes: bytes.length,
+      toString: function (enc) {
+        if (enc === CJ.enc.Base64) return __hkBytesToB64(this.__bytes);
+        if (enc === CJ.enc.Latin1) {
+          return this.__bytes.map(function (b) { return String.fromCharCode(b); }).join('');
+        }
+        if (enc === CJ.enc.Utf8) return __hkBytesToStr(this.__bytes);
+        return __hkBytesToHex(this.__bytes); // CryptoJS 默认 Hex
+      },
+    };
+  }
+  function bytesOf(v) {
+    if (v && v.__bytes) return v.__bytes.slice();
+    return __hkStrToBytes(String(v));
+  }
+  var CJ = {
+    lib: { WordArray: { create: function (b) { return waFromBytes(bytesOf(b || [])); } } },
+    enc: {
+      Utf8: {
+        parse: function (s) { return waFromBytes(__hkStrToBytes(String(s))); },
+        stringify: function (wa) { return __hkBytesToStr(bytesOf(wa)); },
+      },
+      Hex: {
+        parse: function (s) { return waFromBytes(__hkHexToBytes(String(s))); },
+        stringify: function (wa) { return __hkBytesToHex(bytesOf(wa)); },
+      },
+      Base64: {
+        parse: function (s) { return waFromBytes(__hkB64ToBytes(String(s))); },
+        stringify: function (wa) { return __hkBytesToB64(bytesOf(wa)); },
+      },
+      Latin1: {
+        parse: function (s) {
+          var b = [];
+          for (var i = 0; i < String(s).length; i++) b.push(String(s).charCodeAt(i) & 0xff);
+          return waFromBytes(b);
+        },
+        stringify: function (wa) {
+          return bytesOf(wa).map(function (b) { return String.fromCharCode(b); }).join('');
+        },
+      },
+    },
+    mode: { ECB: { __ecb: true }, CBC: { __cbc: true } },
+    pad: { Pkcs7: {} },
+    MD5: function (x) { return waFromBytes(__hkMd5Bytes(bytesOf(x))); },
+    SHA1: function (x) { return waFromBytes(__hkSha1Bytes(bytesOf(x))); },
+    SHA256: function (x) { return waFromBytes(__hkSha256Bytes(bytesOf(x))); },
+    HmacMD5: function (m, k) { return waFromBytes(__hkHmacBytes('md5', bytesOf(k), bytesOf(m))); },
+    HmacSHA1: function (m, k) { return waFromBytes(__hkHmacBytes('sha1', bytesOf(k), bytesOf(m))); },
+    HmacSHA256: function (m, k) { return waFromBytes(__hkHmacBytes('sha256', bytesOf(k), bytesOf(m))); },
+    AES: {
+      encrypt: function (msg, key, opts) {
+        opts = opts || {};
+        var ecb = !!(opts.mode && opts.mode.__ecb);
+        var out = __hkAesRunBytes(bytesOf(msg), bytesOf(key),
+          ecb ? null : bytesOf(opts.iv || ''), ecb ? 'ecb' : 'cbc', true);
+        var cp = {
+          ciphertext: waFromBytes(out),
+          key: opts.key || null,
+          iv: opts.iv || null,
+          toString: function () { return __hkBytesToB64(out); },
+        };
+        return cp;
+      },
+      decrypt: function (cipher, key, opts) {
+        opts = opts || {};
+        var bytes;
+        if (cipher && cipher.ciphertext) bytes = bytesOf(cipher.ciphertext);
+        else if (cipher && cipher.__bytes) bytes = bytesOf(cipher);
+        else bytes = __hkB64ToBytes(String(cipher).replace(/\s+/g, ''));
+        var ecb = !!(opts.mode && opts.mode.__ecb);
+        var out = __hkAesRunBytes(bytes, bytesOf(key),
+          ecb ? null : bytesOf(opts.iv || ''), ecb ? 'ecb' : 'cbc', false);
+        return waFromBytes(out);
+      },
+    },
+  };
+  return CJ;
+})();
+function getCryptoJS() {
+  // CryptoJS 子集已由垫片直接装好，本函数按海阔口径返回空串
+  // （规则 eval(getCryptoJS()) 后直接用全局 CryptoJS 不受影响）。
+  return '';
+}
+
+// ============ 页面/交互杂项 ============
+function toast(msg) { log('[toast] ' + msg); }
+function showLoading(msg) {}
+function hideLoading() {}
+function refreshPage() {}
+function back() {}
+function copy(text) {}
+function getAppVersion() { return 0; }
+var __hkPageTitle = '';
+function setPageTitle(t) { __hkPageTitle = String(t || ''); }
+function getPageTitle() { return __hkPageTitle; }
+function setPagePicUrl(u) {}
+function setPageParams(obj) {
+  if (obj && typeof MY_PARAMS !== 'undefined' && MY_PARAMS) {
+    for (var k in obj) MY_PARAMS[k] = obj[k];
+  }
+}
+function getParam(param, defaultValue) {
+  if (typeof MY_PARAMS !== 'undefined' && MY_PARAMS &&
+      MY_PARAMS[param] !== undefined) {
+    return MY_PARAMS[param];
+  }
+  return defaultValue;
+}
+function getSearchMode() { return 0; }
+function setSearchMode(m) {}
+function searchContains(text, key, ignoreCase) {
+  var t = String(text || '');
+  var k = String(key || '');
+  if (ignoreCase) { t = t.toLowerCase(); k = k.toLowerCase(); }
+  var parts = k.split(/\s+/).filter(function (p) { return p.length > 0; });
+  for (var i = 0; i < parts.length; i++) {
+    if (t.indexOf(parts[i]) < 0) return false;
+  }
+  return true;
+}
+function buildUrl(url, params) {
+  var qs = [];
+  if (params) {
+    for (var k in params) {
+      qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k])));
+    }
+  }
+  if (!qs.length) return String(url);
+  return String(url) + (String(url).indexOf('?') >= 0 ? '&' : '?') + qs.join('&');
+}
+function getHome(url) {
+  var m = /^(https?:\/\/[^\/]+)/.exec(String(url || ''));
+  return m ? m[1] : '';
+}
+function evalPrivateJS(code) { return eval(String(code)); }
+function initConfig(obj) {
+  globalThis.config = Object.assign({}, globalThis.config || {}, obj || {});
+}
+// 动态条目 UI（updateItem/addItem* 等）：鸿蒙消费走 T4 列表契约、
+// 无海阔的动态页模型，给空实现使规则不因缺函数中断（覆盖面登记）。
+function updateItem(item) {}
+function deleteItem(id) {}
+function addItemAfter(anchor, items) {}
+function addItemBefore(anchor, items) {}
+function findItem(id) { return null; }
+function findItemsByCls(cls) { return []; }
+function deleteItemByCls(cls) {}
+function xpath(html, rule) { return ''; }
+function xpathArray(html, rule) { return []; }
+function ipping(ip) { return false; }
+function findReachableIP(ips, port) {
+  return (Array.isArray(ips) && ips.length) ? String(ips[0]) : '';
+}
+function registerDNS(dns) {}
+function fetchCodeByWebView(url, options) { return fetch(url, options); }
+function startProxyServer(port) { throw new Error('鸿蒙暂不支持 startProxyServer'); }
+function loadJavaClass(classPath) { throw new Error('鸿蒙暂不支持 loadJavaClass'); }
+function registerTask(id, obj) {}
+function unRegisterTask(id) {}
+
+// ============ preRule 的 @include 引入处理（对齐 Hikerurl goPreRule） ============
+function __hkRunIncludes(preRuleText) {
+  var pre = String(preRuleText || '');
+  var s = pre.indexOf('@include start');
+  if (s < 0) return;
+  var e = pre.indexOf('@include end');
+  var body = pre.slice(s + '@include start'.length, e < 0 ? undefined : e);
+  var lines = body.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (!line) continue;
+    var parts = line.split('=>');
+    if (parts.length > 1) {
+      $.hiker[parts[1].trim()] = $.require(parts[0].trim());
+    } else {
+      $.importRequire(parts[0].trim());
+    }
+  }
+}
+
+// ============ 声明式列表规则（一级/搜索基础形态） ============
+// 形态：列表选择器;标题规则;图片规则;描述规则;链接规则[;详情规则]
+// 列表段是 && 链（转 CSS 后代选择），字段段是 pdfh 口径 && 规则。
+function __hkParseListRule(html, ruleStr, baseUrl) {
+  var segs = String(ruleStr || '').split(';');
+  var listSel = (segs[0] || '').split('&&').map(function (x) { return x.trim(); })
+    .filter(function (x) { return x.length > 0; }).join(' ');
+  var nodes = [];
+  try { nodes = JSON.parse(pdfa(html, listSel) || '[]'); } catch (e) { nodes = []; }
+  function field(nodeHtml, r, isUrl) {
+    if (!r || !String(r).trim()) return '';
+    var v = pdfh(nodeHtml, String(r).trim());
+    if (isUrl && v) v = __hkAbsolutize(baseUrl || '', v);
+    return v || '';
+  }
+  return nodes.map(function (nh) {
+    var link = field(nh, segs[4], true);
+    var detail = field(nh, segs[5], true);
+    return {
+      title: field(nh, segs[1], false),
+      img: field(nh, segs[2], true),
+      desc: field(nh, segs[3], false),
+      url: detail || link,
+    };
+  });
+}
+''';

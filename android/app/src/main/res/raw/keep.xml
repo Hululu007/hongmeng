@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 资源收缩（isShrinkResources）保留白名单：仅经 getIdentifier 字符串反射
+     引用的资源，收缩器判不出引用会误删（release 实锤：audio_service 媒体
+     通知按钮图标 audio_service_* 被清 → 通知构建失败 → 媒体控制栏/灵动岛
+     全缺；debug 无收缩正常）。新增同类「字符串引用资源」在此登记。 -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*,@layout/audio_service_*" />

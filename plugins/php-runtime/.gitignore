@@ -1,0 +1,2 @@
+# 二进制材料不入仓库（打包时从 tmp/binary/php7/php 取）
+bin/

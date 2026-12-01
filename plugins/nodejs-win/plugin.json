@@ -1,0 +1,11 @@
+{
+  "name": "nodejs-win",
+  "title": "Node.js 运行时（Windows）",
+  "version": "1.0.0",
+  "desc": "Node.js 24 运行时（Windows x64 官方发行版，与 Android 侧 node24 同大版本）：本身不启动服务，作为运行时供「服务」页引用——drpys（drpyS 源服务）与编程调试 node 通道，可同时拉起多个服务实例。官方构建静态链接 CRT，无需 VC++ 运行库。",
+  "author": "DsPlayer",
+  "runtime": "binary-runtime",
+  "binaries": {
+    "win32": "bin/node.exe"
+  }
+}

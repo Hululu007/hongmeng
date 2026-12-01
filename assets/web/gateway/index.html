@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 网关控制台</title>
+<style>
+/* ============================================================
+   DsPlayer 网关控制台（SaaS 后台风格）——DIY 美化直接改本文件
+   数据占位符：{{MODEL}} {{VERSION}} {{UPTIME}} {{PORT}} {{PLAYING}}
+              {{SITES}} {{TOOLS}} {{CTRL}} {{TIME}} {{CLAUDE_JSON}} {{TOKEN_HINT}}
+   （由 GatewayHome.render() 渲染时替换；CLAUDE_JSON 为 JSON 字符串字面量，
+     其中 LOCATION 由页面 JS 按 location.origin 运行时替换）
+   零外部依赖：无任何外链字体/脚本，局域网断外网也完整可用
+   ============================================================ */
+:root{
+  --bg:#F7F6F2;--card:#FFFFFF;--card2:#FCFBF8;--border:#E7E3DA;--border2:#DDD8CC;
+  --t1:#1F1E24;--t2:#6B6860;--t3:#A29D92;
+  --pri:#FF512F;--pri2:#F09819;--pri-soft:rgba(255,81,47,.08);--pri-line:rgba(255,81,47,.35);
+  --ok:#1F9D55;--ok-soft:rgba(31,157,85,.1);
+  --grid:rgba(34,34,38,.032);
+  --shadow:0 1px 2px rgba(31,30,36,.04),0 2px 8px rgba(31,30,36,.05);
+  --shadow-hi:0 4px 10px rgba(31,30,36,.07),0 10px 28px rgba(31,30,36,.09);
+  --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Consolas,monospace;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#121216;--card:#1A1A21;--card2:#1F1F27;--border:#2A2A33;--border2:#35353F;
+  --t1:#ECEBE8;--t2:#9B978E;--t3:#6A675F;
+  --pri:#FF6A47;--pri2:#F0A029;--pri-soft:rgba(255,106,71,.13);--pri-line:rgba(255,106,71,.4);
+  --ok:#3ECF8E;--ok-soft:rgba(62,207,142,.12);
+  --grid:rgba(255,255,255,.035);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.25);
+  --shadow-hi:0 4px 10px rgba(0,0,0,.35),0 10px 28px rgba(0,0,0,.4);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--t1);
+  font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:13.5px;line-height:1.7}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:30px 30px;
+  mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 100%);
+  -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 100%)}
+::selection{background:var(--pri-soft)}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px;border-radius:6px}
+
+/* ---------- 布局骨架：侧栏 + 主区（SaaS 后台） ---------- */
+.app{position:relative;z-index:1;display:flex;max-width:1180px;margin:0 auto;min-height:100vh}
+.side{flex:0 0 224px;border-right:1px solid var(--border);padding:22px 14px 18px;
+  position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px}
+.main{flex:1;min-width:0;padding:0 26px 30px}
+@media(max-width:959px){
+  .side{display:none}
+  .main{padding:0 14px 26px}
+}
+
+/* ---------- 侧栏 ---------- */
+.brand{display:flex;align-items:center;gap:11px;padding:2px 6px}
+.logo{width:40px;height:40px;flex:0 0 auto;border-radius:12px;
+  background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;
+  display:grid;place-items:center;font-weight:800;font-size:15px;letter-spacing:.02em;
+  box-shadow:0 3px 10px rgba(255,81,47,.35),inset 0 1px 0 rgba(255,255,255,.28)}
+.brand h1{margin:0;font-size:15.5px;letter-spacing:.01em}
+.brand .sub{font-size:11px;color:var(--t3);letter-spacing:.05em}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{position:relative;display:flex;align-items:center;gap:9px;padding:8px 11px;
+  border-radius:9px;font-size:13px;color:var(--t2);transition:background .15s,color .15s}
+.nav a svg{width:15px;height:15px;flex:0 0 auto;opacity:.75}
+.nav a:hover{background:var(--pri-soft);color:var(--t1)}
+.nav a.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.nav a.on::before{content:"";position:absolute;left:-14px;top:20%;bottom:20%;width:3px;
+  border-radius:0 3px 3px 0;background:linear-gradient(180deg,var(--pri),var(--pri2))}
+.side-status{margin-top:auto;background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:11px 12px;font-size:11.5px;color:var(--t2);
+  display:flex;gap:9px;align-items:flex-start;box-shadow:var(--shadow)}
+.side-status b{color:var(--t1);font-weight:600}
+.side-status .ver{color:var(--t3);font-family:var(--mono);font-size:10.5px}
+
+/* ---------- 移动品牌条 / 顶栏 ---------- */
+.mhead{display:none;align-items:center;gap:10px;padding:16px 2px 12px}
+.mhead .logo{width:34px;height:34px;border-radius:10px;font-size:13px}
+.mhead h1{margin:0;font-size:16px}
+.mhead .sub{font-size:11px;color:var(--t3)}
+.mhead .port{margin-left:auto}
+@media(max-width:959px){.mhead{display:flex}}
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;
+  padding:14px 2px 13px;margin-bottom:6px;
+  background:linear-gradient(var(--bg) 78%,transparent)}
+@media(max-width:959px){.topbar{display:none}}
+.topbar .tb-title{font-size:17px;font-weight:700;letter-spacing:.01em;margin-right:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;max-width:40vw;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;background:var(--card);border:1px solid var(--border);
+  border-radius:999px;padding:4px 12px;font-size:11.5px;color:var(--t2);box-shadow:var(--shadow)}
+.pill svg{width:12px;height:12px;flex:0 0 auto}
+.port{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--pri);
+  background:var(--pri-soft);border:1px solid var(--pri-line);border-radius:8px;padding:3px 10px}
+
+/* ---------- 通用区块 ---------- */
+section{scroll-margin-top:64px}
+.sec-head{display:flex;align-items:baseline;gap:10px;margin:22px 0 12px}
+.sec-head h2{margin:0;font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--t2)}
+.sec-head .ln{flex:1;height:1px;background:var(--border)}
+.sec-head .en{font-size:10px;color:var(--t3);letter-spacing:.14em;font-family:var(--mono)}
+
+/* ---------- KPI 统计卡 ---------- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:13px 14px;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+.kpi:hover{border-color:var(--border2);box-shadow:var(--shadow-hi)}
+.kpi .top{display:flex;align-items:center;gap:8px}
+.kpi .ic{width:26px;height:26px;border-radius:8px;background:var(--pri-soft);color:var(--pri);
+  display:grid;place-items:center}
+.kpi .ic svg{width:14px;height:14px}
+.kpi .k{font-size:11px;color:var(--t3);letter-spacing:.03em}
+.kpi .v{font-size:20px;font-weight:750;margin-top:7px;letter-spacing:-.01em;
+  display:flex;align-items:center;gap:7px}
+.kpi .d{font-size:10.5px;color:var(--t3);margin-top:1px;font-family:var(--mono)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto;
+  animation:pulse 2.2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--ok-soft)}60%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+/* ---------- 正在播放（ON AIR 横幅） ---------- */
+.onair{position:relative;margin-top:12px;background:var(--card);border:1px solid var(--border);
+  border-radius:14px;padding:13px 16px 13px 20px;box-shadow:var(--shadow);overflow:hidden}
+.onair::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;
+  background:linear-gradient(180deg,var(--pri),var(--pri2))}
+.onair::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(135deg,var(--pri-soft),transparent 55%)}
+.onair .k{position:relative;font-size:10.5px;color:var(--t3);letter-spacing:.12em;
+  display:flex;align-items:center;gap:7px}
+.onair .t1{position:relative;font-size:14.5px;font-weight:700;margin-top:2px}
+.onair .live{font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--pri);
+  border:1px solid var(--pri-line);border-radius:5px;padding:1px 6px;letter-spacing:.1em}
+
+/* ---------- 服务卡 ---------- */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(264px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;
+  box-shadow:var(--shadow);display:flex;flex-direction:column;gap:9px;
+  transition:border-color .15s,box-shadow .15s,transform .15s}
+.card:hover{border-color:var(--pri-line);box-shadow:var(--shadow-hi);transform:translateY(-2px)}
+.card .head{display:flex;align-items:center;gap:10px}
+.card .ic{width:34px;height:34px;border-radius:10px;background:var(--pri-soft);color:var(--pri);
+  display:grid;place-items:center}
+.card .ic svg{width:17px;height:17px}
+.card h3{margin:0;font-size:13.5px}
+.card .tag{margin-left:auto;font-size:9.5px;font-family:var(--mono);color:var(--t3);
+  border:1px solid var(--border);border-radius:5px;padding:1px 6px;letter-spacing:.06em}
+.card p{margin:0;font-size:11.5px;color:var(--t2)}
+.addr{font-size:11px;color:var(--t2);background:var(--card2);border:1px dashed var(--border2);
+  border-radius:8px;padding:5px 9px;user-select:all;word-break:break-all;font-family:var(--mono)}
+.card .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.card .hint{font-size:10.5px;color:var(--t3);margin-top:2px}
+.card .hint code{font-family:var(--mono);font-size:10px;background:var(--card2);
+  border:1px solid var(--border);border-radius:4px;padding:0 5px}
+
+/* ---------- 按钮 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;cursor:pointer;
+  border-radius:9px;padding:8px 16px;font-size:12px;font-weight:650;font-family:inherit;white-space:nowrap;
+  background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;
+  box-shadow:0 2px 8px rgba(255,81,47,.3),inset 0 1px 0 rgba(255,255,255,.25);
+  transition:transform .12s,box-shadow .15s,filter .15s}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:scale(.96)}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri-line);box-shadow:none}
+.btn.ghost:hover{background:var(--pri-soft)}
+.btn.small{padding:6px 12px;font-size:11px;border-radius:8px}
+
+/* ---------- API 参考 ---------- */
+.apilist{background:var(--card);border:1px solid var(--border);border-radius:14px;
+  box-shadow:var(--shadow);overflow:hidden}
+.api-row{display:flex;align-items:center;gap:12px;padding:11px 15px;font-size:12px;
+  border-bottom:1px solid var(--border);flex-wrap:wrap}
+.api-row:last-child{border-bottom:0}
+.api-row:hover{background:var(--card2)}
+.method{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;
+  border-radius:5px;padding:2px 7px;flex:0 0 auto}
+.method.get{color:var(--ok);background:var(--ok-soft);border:1px solid rgba(31,157,85,.25)}
+.method.post{color:var(--pri);background:var(--pri-soft);border:1px solid var(--pri-line)}
+.api-row .path{font-family:var(--mono);font-size:11.5px;color:var(--t1);word-break:break-all}
+.api-row .desc{margin-left:auto;font-size:11px;color:var(--t3);white-space:nowrap}
+@media(max-width:640px){.api-row .desc{margin-left:0;width:100%;white-space:normal}}
+
+/* ---------- 页脚 ---------- */
+.foot{margin-top:26px;padding:14px 2px 4px;border-top:1px solid var(--border);display:flex;
+  justify-content:space-between;align-items:center;font-size:11px;color:var(--t3);flex-wrap:wrap;gap:6px}
+.foot .fm{font-family:var(--mono)}
+.foot a{color:var(--t2);border-bottom:1px dashed var(--border2)}
+.foot a:hover{color:var(--pri);border-color:var(--pri-line)}
+
+/* ---------- 遥控器面板 ---------- */
+#rc-overlay{position:fixed;inset:0;background:rgba(10,10,14,.6);display:none;z-index:99;
+  align-items:center;justify-content:center;padding:14px;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#rc-overlay.open{display:flex}
+#rc{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:15px;
+  width:min(350px,96vw);max-height:94vh;overflow:auto;box-shadow:var(--shadow-hi);
+  animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{from{transform:scale(.94) translateY(8px);opacity:0}to{transform:none;opacity:1}}
+#rc .head{display:flex;align-items:center;gap:8px;margin-bottom:11px}
+#rc .head .ic{width:26px;height:26px;border-radius:8px;background:var(--pri-soft);color:var(--pri);
+  display:grid;place-items:center}
+#rc .head .ic svg{width:14px;height:14px}
+#rc .head b{font-size:13.5px;flex:1}
+#rc .head .st{font-size:10px;color:var(--ok);display:flex;align-items:center;gap:5px}
+#rc .head .x{cursor:pointer;color:var(--t2);font-size:15px;padding:3px 10px;border-radius:8px;
+  border:1px solid var(--border)}
+#rc .head .x:hover{color:var(--pri);border-color:var(--pri-line)}
+#rc button{cursor:pointer;border:1px solid var(--border);background:var(--card2);color:var(--t1);
+  border-radius:12px;font-size:14.5px;font-weight:600;font-family:inherit;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;transition:transform .1s,background .12s,border-color .12s}
+#rc button:active{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;
+  border-color:transparent;transform:scale(.94)}
+#rc .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#rc .grid button{aspect-ratio:1.5;font-family:var(--mono)}
+#rc .dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+#rc .dpad button{aspect-ratio:1.3;font-size:16px}
+#rc .dpad .ok{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;
+  border-color:transparent;font-size:13px;letter-spacing:.08em;
+  box-shadow:0 2px 8px rgba(255,81,47,.3),inset 0 1px 0 rgba(255,255,255,.25)}
+#rc .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+#rc .row3 button{padding:10px 0;font-size:12px}
+#rc .voice{width:100%;padding:12px 0;margin-bottom:4px;font-size:14px;
+  background:var(--pri-soft);color:var(--pri);border-color:var(--pri-line)}
+#rc .mic{font-size:16px}
+#rc .lh{font-size:10px;color:var(--t3);margin:10px 0 7px;letter-spacing:.1em;
+  display:flex;align-items:center;gap:8px}
+#rc .lh::after{content:"";flex:1;height:1px;background:var(--border)}
+
+/* ---------- 入场动效 ---------- */
+.rv{animation:rise .45s cubic-bezier(.2,.7,.3,1) both}
+.rv2{animation-delay:.05s}.rv3{animation-delay:.1s}.rv4{animation-delay:.15s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">DS</div>
+      <div><h1>DsPlayer</h1><div class="sub">本地网关控制台</div></div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#overview" class="on" data-t="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>概览</a>
+      <a href="#services" data-t="services"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>服务入口</a>
+      <a href="#api" data-t="api"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>API 参考</a>
+      <a href="#" onclick="rcOpen();return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M12 6v4M10 8h4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>虚拟遥控器</a>
+    </nav>
+    <div class="side-status">
+      <span class="dot" style="margin-top:5px"></span>
+      <div><b>运行中</b> · 已运行 {{UPTIME}}<br><span class="ver">v{{VERSION}} · :{{PORT}}</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="mhead">
+      <div class="logo">DS</div>
+      <div><h1>DsPlayer 网关</h1><div class="sub">{{MODEL}}</div></div>
+      <span class="port">:{{PORT}}</span>
+    </header>
+    <header class="topbar">
+      <div class="tb-title">概览</div>
+      <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 18h6"/></svg>{{MODEL}}</span>
+      <span class="port">:{{PORT}}</span>
+    </header>
+
+    <section id="overview">
+      <div class="sec-head rv"><h2>运行状态</h2><span class="ln"></span><span class="en">STATUS</span></div>
+      <div class="kpis">
+        <div class="kpi rv"><div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span><span class="k">网关服务</span></div>
+          <div class="v"><span class="dot"></span>运行中</div><div class="d">port {{PORT}}</div></div>
+        <div class="kpi rv rv2"><div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3l-9 9"/><path d="M15 3h6v6"/></svg></span><span class="k">AI 对话遥控</span></div>
+          <div class="v"><span class="dot"></span>在线</div><div class="d">GET /aichat</div></div>
+        <div class="kpi rv rv3"><div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg></span><span class="k">MCP 服务</span></div>
+          <div class="v">{{TOOLS}} <span style="font-size:11px;font-weight:500;color:var(--t3)">个工具</span></div><div class="d">{{CTRL}}</div></div>
+        <div class="kpi rv rv4"><div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></span><span class="k">影视源</span></div>
+          <div class="v">{{SITES}} <span style="font-size:11px;font-weight:500;color:var(--t3)">个</span></div><div class="d">multi-engine</div></div>
+      </div>
+
+      <div class="onair rv rv2">
+        <div class="k"><span class="live">ON AIR</span>正在播放</div>
+        <div class="t1">{{PLAYING}}</div>
+      </div>
+    </section>
+
+    <section id="services">
+      <div class="sec-head rv"><h2>服务入口</h2><span class="ln"></span><span class="en">SERVICES</span></div>
+      <div class="cards">
+        <div class="card rv">
+          <div class="head"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3l-9 9"/><path d="M15 3h6v6"/></svg></span><h3>AI 对话遥控</h3><span class="tag">CHAT</span></div>
+          <p>用自然语言指挥这台设备：搜片、换源、切台、播放控制。</p>
+          <div class="addr">http://&lt;本机地址&gt;/aichat</div>
+          <div class="acts"><a class="btn" href="/aichat">打开 AI 对话</a></div>
+        </div>
+        <div class="card rv rv2">
+          <div class="head"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg></span><h3>MCP 服务</h3><span class="tag">STREAMABLE</span></div>
+          <p>接入 Claude Desktop / Cursor，全自动化控制本机。</p>
+          <div class="addr">http://&lt;本机地址&gt;/mcp</div>
+          <div class="acts">
+            <button class="btn small" onclick="copyJson(this)">复制 Claude 配置 JSON</button>
+            <button class="btn ghost small" onclick="rc(4)">返回键</button>
+          </div>
+          <div class="hint">鉴权走 <code>Authorization: Bearer</code> 请求头{{TOKEN_HINT}}。</div>
+        </div>
+        <div class="card rv rv3">
+          <div class="head"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M12 6v4M10 8h4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg></span><h3>虚拟遥控器</h3><span class="tag">REMOTE</span></div>
+          <p>手机浏览器打开本页即可当遥控器用：方向 / OK / 返回 / 音量 / 数字 / 语音搜索，与实体遥控器同一通路。</p>
+          <div class="acts"><button class="btn" onclick="rcOpen()">打开遥控器</button></div>
+        </div>
+        <div class="card rv rv4">
+          <div class="head"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span><h3>手机推送</h3><span class="tag">PUSH</span></div>
+          <p>手机浏览器打开推送面板：搜片词直达搜索、链接投播、接口预填，还有远程输入——手机当键盘，打字灌进电视焦点输入框。</p>
+          <div class="addr">http://&lt;本机地址&gt;/push</div>
+          <div class="acts"><a class="btn" href="/push">打开推送页</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="api">
+      <div class="sec-head rv"><h2>API 参考</h2><span class="ln"></span><span class="en">FOR SOURCE AUTHORS</span></div>
+      <div class="apilist rv">
+        <div class="api-row"><span class="method get">GET</span><span class="path">/api/&lt;siteKey&gt;/proxy?do=js&amp;url=…</span><span class="desc">源内 proxy 回调代理</span></div>
+        <div class="api-row"><span class="method get">GET</span><span class="path">/mediaProxy?url=…&amp;headers=…&amp;thread=4</span><span class="desc">流媒体分段代理</span></div>
+        <div class="api-row"><span class="method post">POST</span><span class="path">/remote/key/&lt;keyCode&gt;</span><span class="desc">虚拟遥控器按键</span></div>
+        <div class="api-row"><span class="method get">GET</span><span class="path">/ping</span><span class="desc">存活探针</span></div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>页面生成于 <span class="fm">{{TIME}}</span></span>
+      <a href="https://github.com/hjdhnx/DsPlayer" target="_blank" rel="noopener">文档 / GitHub ↗</a>
+    </footer>
+  </div>
+</div>
+
+<!-- 遥控器面板（纯净大按钮；键值 = Android KeyEventCode） -->
+<div id="rc-overlay" onclick="if(event.target===this)rcClose()">
+  <div id="rc">
+    <div class="head">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M12 6v4M10 8h4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+      <b>虚拟遥控器</b>
+      <span class="st"><span class="dot"></span>已连接</span>
+      <span class="x" onclick="rcClose()">✕</span>
+    </div>
+    <button class="voice" onclick="rc(84)"><span class="mic">🎤</span> 语音搜索</button>
+    <div class="dpad">
+      <span></span><button onclick="rc(19)">▲</button><span></span>
+      <button onclick="rc(21)">◀</button><button class="ok" onclick="rc(23)">OK</button><button onclick="rc(22)">▶</button>
+      <span></span><button onclick="rc(20)">▼</button><span></span>
+    </div>
+    <div class="row3">
+      <button onclick="rc(4)">↩ 返回</button><button onclick="rc(3)">⌂ 主页</button><button onclick="rc(82)">☰ 菜单</button>
+    </div>
+    <div class="row3">
+      <button onclick="rc(25)">Vol−</button><button onclick="rc(24)">Vol＋</button><button onclick="rc(164)">静音</button>
+    </div>
+    <div class="row3">
+      <button onclick="rc(85)">▶ 播放/暂停</button><button onclick="rc(89)">« 快退</button><button onclick="rc(90)">快进 »</button>
+    </div>
+    <div class="lh">数字键 · 选集 / 频道</div>
+    <div class="grid">
+      <button onclick="rc(8)">1</button><button onclick="rc(9)">2</button><button onclick="rc(10)">3</button>
+      <button onclick="rc(11)">4</button><button onclick="rc(12)">5</button><button onclick="rc(13)">6</button>
+      <button onclick="rc(14)">7</button><button onclick="rc(15)">8</button><button onclick="rc(16)">9</button>
+      <button onclick="rc(160)">·</button><button onclick="rc(7)">0</button><button onclick="rc(66)">OK↵</button>
+    </div>
+  </div>
+</div>
+<script>
+var CLAUDE_JSON = {{CLAUDE_JSON}};
+function rcOpen(){document.getElementById('rc-overlay').classList.add('open')}
+function rcClose(){document.getElementById('rc-overlay').classList.remove('open')}
+function rc(code){fetch('/remote/key/'+code,{method:'POST'}).catch(function(){})}
+function copyJson(btn){
+  var j = CLAUDE_JSON.replace('LOCATION', location.origin);
+  (navigator.clipboard?navigator.clipboard.writeText(j):Promise.reject())
+    .then(ok(btn)).catch(function(){
+      var t=document.createElement('textarea');t.value=j;document.body.appendChild(t);
+      t.select();document.execCommand('copy');t.remove();ok(btn)();
+    });
+  function ok(b){return function(){var o=b.textContent;b.textContent='✓ 已复制';setTimeout(function(){b.textContent=o},1200)}}
+}
+// 侧栏导航高亮随滚动（后台风 scrollspy）
+(function(){
+  var links=document.querySelectorAll('#nav a[data-t]');
+  if(!links.length)return;
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(!e.isIntersecting)return;
+      links.forEach(function(a){a.classList.toggle('on',a.dataset.t===e.target.id)});
+    });
+  },{rootMargin:'-20% 0px -70% 0px'});
+  ['overview','services','api'].forEach(function(id){
+    var s=document.getElementById(id);if(s)io.observe(s);
+  });
+})();
+</script>
+</body>
+</html>

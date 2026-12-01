@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 12 · 断点与桌面档</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  .spec { max-width: 1240px; width: 100%; }
+  .sec { margin-bottom: 30px; }
+  .sec > h2 { font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-3); font-weight: 700; margin: 0 0 14px; }
+  .panel { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: 18px; padding: 22px; }
+
+  /* 断点尺（三段分区在上、断点标记跨轴在下，避免标注重叠） */
+  .ruler { position: relative; height: 138px; margin-top: 20px; }
+  .ruler .zone { position: absolute; top: 24px; height: 24px; border-radius: 6px; opacity: .16; }
+  .ruler .z1 { left: 0; width: 42.8%; background: var(--text-3); }
+  .ruler .z2 { left: 42.8%; width: 21.5%; background: var(--warning); }
+  .ruler .z3 { left: 64.3%; width: 14.2%; background: var(--success); }
+  .ruler .z4 { left: 78.5%; width: 21.5%; background: var(--primary); }
+  .ruler .axis { position: absolute; left: 0; right: 0; top: 78px; height: 2px; background: var(--border); border-radius: 2px; }
+  .ruler .mark { position: absolute; top: 60px; transform: translateX(-50%); text-align: center; }
+  .ruler .mark .pin { width: 2px; height: 38px; background: var(--text-3); margin: 0 auto; }
+  .ruler .mark .lb { font-size: 11.5px; font-family: ui-monospace, Consolas, monospace; color: var(--text-2); margin-top: 5px; white-space: nowrap; }
+  .ruler .zone-lb { position: absolute; top: 54px; font-size: 11.5px; color: var(--text-3); transform: translateX(-50%); }
+
+  /* 三档线框 */
+  .wire-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .wire { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--bg-app); }
+  .wire .cap { padding: 9px 12px; font-size: 11.5px; color: var(--text-3); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; background: var(--bg-surface); }
+  .wire .cap b { color: var(--text-1); font-size: 12.5px; }
+  .wire .cap code { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; }
+  .frame { display: flex; height: 300px; }
+  .blk { background: var(--bg-hover); border-radius: 6px; }
+  .blk.p { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+  .blk.t { background: color-mix(in srgb, var(--text-3) 20%, transparent); }
+  .col-w { display: flex; flex-direction: column; gap: 7px; padding: 9px; }
+  .nav-sim { display: flex; align-items: center; justify-content: space-around; height: 34px; border-top: 1px solid var(--border); background: var(--nav-bg); }
+  .nav-sim i { width: 16px; height: 16px; border-radius: 5px; background: var(--bg-hover); }
+  .nav-sim i.on { background: var(--primary); }
+  .rail-sim { width: 44px; border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg-surface); }
+  .rail-sim i { width: 22px; height: 22px; border-radius: 7px; background: var(--bg-hover); }
+  .rail-sim i.on { background: var(--primary); }
+  .grid-sim { display: grid; gap: 7px; }
+  .grid-sim .poster-s { aspect-ratio: 3/4.2; border-radius: 6px; background: var(--bg-hover); }
+
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th, .tbl td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+  .tbl th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .tbl td code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: rgba(22,22,26,.06); padding: 1px 6px; border-radius: 5px; }
+  [data-theme='night'] .tbl td code { background: rgba(255,255,255,.09); }
+  .ok { color: var(--success); font-weight: 600; }
+  .no { color: var(--danger); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="spec">
+
+  <div class="sec">
+    <h2>断点唯一来源 · Bp</h2>
+    <div class="panel">
+      <p class="t2" style="margin:0;font-size:13.5px;line-height:1.8">
+        全站只认三档（外加默认档）：<b>不按设备类型判断，只按可用宽度</b>。手机是主战场，平板到桌面是同一套布局的密度变化，不做第二套设计。
+      </p>
+      <div class="ruler">
+        <div class="zone z1"></div><div class="zone z2"></div><div class="zone z3"></div><div class="zone z4"></div>
+        <div class="axis"></div>
+        <div class="mark" style="left:42.8%"><div class="pin"></div><div class="lb">600 · Bp.phone</div></div>
+        <div class="mark" style="left:64.3%"><div class="pin"></div><div class="lb">900 · Bp.tablet</div></div>
+        <div class="mark" style="left:78.5%"><div class="pin"></div><div class="lb">1100 · Bp.desktop</div></div>
+        <div class="zone-lb" style="left:21%">手机 · 单列 + 底栏</div>
+        <div class="zone-lb" style="left:53%">大屏手机 / 竖屏平板</div>
+        <div class="zone-lb" style="left:71%">横屏平板</div>
+        <div class="zone-lb" style="left:89%">桌面 · 三区</div>
+      </div>
+      <div style="margin-top:44px">
+        <table class="tbl">
+          <tr><th>判断</th><th>布局结果</th><th>卡片列数（<code>vodGridColumns</code> 实算）</th><th>导航</th></tr>
+          <tr><td>净宽 <code>&le; 600</code></td><td>单列，筛选走弹层</td><td><b>3 列</b></td><td>底部导航栏</td></tr>
+          <tr><td>净宽 <code>600–900</code></td><td>单列，卡片变大</td><td><b>4 列</b></td><td>底部导航栏</td></tr>
+          <tr><td>净宽 <code>&gt; 900</code></td><td><code>(w/170)</code> 取整，夹在 4–10</td><td>900→5 · 1100→6 · 1440→8 · 1700+→10</td><td>底部导航栏</td></tr>
+          <tr><td>窗口 <code>&ge; Bp.desktop (1100)</code></td><td><b>三区</b>：72 图标栏 + 220 筛选侧栏 + 内容（净宽 808）</td><td><b>4 列</b>（808 落在 600–900 档）</td><td>NavigationRail</td></tr>
+          <tr><td>窗口 1440（同一规则）</td><td>三区不变，内容区变宽</td><td>净宽 1148 → <b>6 列</b></td><td>NavigationRail</td></tr>
+        </table>
+        <p class="t3" style="font-size:12px;margin:12px 0 0">
+          注意最后一行的反直觉点：<b>桌面档不一定列数更多</b>——列数只看「内容区净宽」，不看你屏幕多宽。
+          1100 的窗口扣掉图标栏与筛选栏后净宽 808，落到 600–900 档，仍是 4 列（与竖屏平板相同）。
+          点播页原型（<a href="02-vod.html">02 屏</a>）两档的列数就是照这个函数算出来的：390→3 列、1100 窗口→4 列。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>三档线框对照</h2>
+    <div class="panel">
+      <div class="wire-row">
+        <!-- 手机 -->
+        <div class="wire" style="width:210px">
+          <div class="cap"><b>手机</b><code>390 净宽·3 列</code></div>
+          <div class="frame" style="flex-direction:column">
+            <div class="col-w" style="flex:1">
+              <div class="blk" style="height:12px;width:38%"></div>
+              <div class="blk p" style="height:70px"></div>
+              <div class="blk t" style="height:14px;width:52%"></div>
+              <div class="blk" style="height:18px"></div>
+              <div class="grid-sim" style="grid-template-columns:repeat(3,1fr)">
+                <div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div>
+                <div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div>
+              </div>
+            </div>
+            <div class="nav-sim"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+
+        <!-- 大屏手机 / 竖屏平板 -->
+        <div class="wire" style="width:270px">
+          <div class="cap"><b>竖屏平板</b><code>600–900 净宽·4 列</code></div>
+          <div class="frame" style="flex-direction:column">
+            <div class="col-w" style="flex:1">
+              <div class="blk" style="height:12px;width:30%"></div>
+              <div class="blk p" style="height:88px"></div>
+              <div class="blk t" style="height:14px;width:44%"></div>
+              <div class="blk" style="height:18px"></div>
+              <div class="grid-sim" style="grid-template-columns:repeat(4,1fr)">
+                <div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div>
+                <div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div>
+              </div>
+            </div>
+            <div class="nav-sim"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+
+        <!-- 桌面 -->
+        <div class="wire" style="width:440px">
+          <div class="cap"><b>桌面 1100</b><code>净宽 808 · 4 列</code></div>
+          <div class="frame">
+            <div class="rail-sim"><i class="on"></i><i></i><i></i><i></i></div>
+            <div style="width:78px;border-right:1px solid var(--border);padding:9px;display:flex;flex-direction:column;gap:6px">
+              <div class="blk" style="height:10px;width:60%"></div>
+              <div class="blk t" style="height:16px"></div><div class="blk t" style="height:16px"></div>
+              <div class="blk" style="height:10px;width:52%;margin-top:6px"></div>
+              <div class="blk t" style="height:16px"></div><div class="blk t" style="height:16px"></div><div class="blk t" style="height:16px"></div>
+            </div>
+            <div class="col-w" style="flex:1">
+              <div style="display:flex;gap:8px;align-items:center"><div class="blk" style="height:14px;flex:1"></div><div class="blk t" style="height:14px;width:40px"></div></div>
+              <div class="blk" style="height:18px"></div>
+              <div class="grid-sim" style="grid-template-columns:repeat(4,1fr)">
+                <div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div>
+                <div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div><div class="poster-s"></div>
+              </div>
+              <div style="height:16px;border-top:1px solid var(--border);margin-top:auto"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="t3" style="font-size:12px;margin:16px 0 0">
+        注意三档之间<b>没有各自的页面实现</b>——是同一棵组件树在不同宽度下换列数、换导航宿主。这就是「桌面最小化冻结条款」的技术含义：桌面不新增功能，只让已有布局在大屏上不浪费空间。
+      </p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>吸收 / 否决（来自 UI-POLISH-RESEARCH，已删除）</h2>
+    <div class="panel">
+      <table class="tbl">
+        <tr><th>外部方案</th><th>判定</th><th>理由一句话</th></tr>
+        <tr><td>五档断点（400/600/900/1200/1440）</td><td class="ok">吸收 → 收敛为三档</td><td>电视盒子与手机为主，桌面是精修位不是产品位</td></tr>
+        <tr><td>网格纵横比随宽自适应</td><td class="ok">吸收</td><td>先量现值再改，防「美化」变「变形」</td></tr>
+        <tr><td>玻璃拟态参数化（α / σ 值域）</td><td class="ok">吸收</td><td>正好补 Phase 3 遗留滑条缺口</td></tr>
+        <tr><td>图标子集化 / 风格走查</td><td class="ok">吸收</td><td>10KB 级收益 + 消除描边混用</td></tr>
+        <tr><td>动效时长/曲线常量表</td><td class="ok">吸收</td><td>只在原型与新增代码生效，不批量重写存量</td></tr>
+        <tr><td>flutter_screenutil</td><td class="no">否决</td><td>与 uiScale + 令牌密度体系根本冲突</td></tr>
+        <tr><td>GoogleFonts 运行时拉字体</td><td class="no">否决</td><td>违反离线优先与弱网铁律</td></tr>
+        <tr><td>provider 状态管理</td><td class="no">否决</td><td>GetX + Rx 体系已定，不引入第二套</td></tr>
+        <tr><td>M3 默认紫种子色</td><td class="no">否决</td><td>那正是仓库记载的「静默回落」事故色</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="proto.js"></script>
+</body>
+</html>

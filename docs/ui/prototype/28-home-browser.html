@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型 28：首页浏览器模式（对标 Via）</title>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-20 ｜ 关联：docs/ui/HOME-BROWSER-DESIGN.md -->
+<!-- 口径：原型只表达布局与信息层级；实现一律取 AppColors / Ds 令牌，颜色不手写 -->
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { align-items: flex-start; justify-content: flex-start; gap: 32px; padding: 24px 28px 60px; }
+  .wrap { max-width: 1720px; margin: 0 auto; width: 100%; }
+  .pagehead { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; }
+  .pagehead .t { flex: 1; min-width: 320px; }
+  .pagehead h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .pagehead .sub { font-size: 13px; line-height: 1.75; color: var(--text-2); max-width: 980px; margin: 0; }
+  .pagehead .sub b { color: var(--primary); }
+  .pagehead code { background: var(--bg-hover); border-radius: 5px; padding: 1px 6px; font-size: 11.5px; }
+
+  .notesbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin-bottom: 26px; }
+  .note { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; font-size: 12.2px; line-height: 1.7; color: var(--text-2); }
+  .note b { color: var(--text-1); }
+  .note .n { color: var(--primary); font-weight: 800; margin-right: 6px; }
+
+  .gallery { display: flex; flex-wrap: wrap; gap: 30px; align-items: flex-start; }
+  .stage { display: flex; flex-direction: column; gap: 10px; }
+  .stage > .cap { font-size: 12.5px; color: var(--text-2); text-align: center; line-height: 1.55; max-width: 390px; }
+  .stage > .cap b { color: var(--text-1); }
+  .stage > .cap .tag { display: inline-block; font-size: 10px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: var(--primary-ink); margin-right: 5px; vertical-align: 1px; font-weight: 700; }
+
+  /* ================= 浏览器 chrome ================= */
+  .toolbar {
+    height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 1px;
+    padding: 0 5px; background: var(--bg-app);
+    border-bottom: 1px solid var(--border); position: relative; z-index: 12;
+  }
+  .tb {
+    width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
+    display: grid; place-items: center; color: var(--text-2);
+    cursor: pointer; position: relative;
+    transition: background var(--fast) var(--ease-out), color var(--fast) var(--ease-out);
+  }
+  .tb:hover { background: var(--bg-hover); color: var(--text-1); }
+  .tb:active { transform: scale(.92); }
+  .tb.dis { opacity: .32; cursor: default; }
+  .tb .cnt {
+    position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px;
+    padding: 0 3px; border-radius: 7px; background: var(--primary); color: var(--primary-ink);
+    font-size: 9px; font-weight: 800; display: grid; place-items: center; line-height: 1;
+  }
+  .addr {
+    flex: 1; min-width: 0; height: 34px; margin: 0 2px;
+    display: flex; align-items: center; gap: 5px; padding: 0 9px;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--r-full); font-size: 12px; overflow: hidden; position: relative;
+    cursor: text;
+  }
+  .addr .lk { color: var(--text-3); display: grid; place-items: center; flex: none; }
+  .addr .lk.warn { color: var(--warning); }
+  .addr .host { font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 58%; }
+  .addr .path { color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .addr .ph { color: var(--text-3); }
+  .addr .prog { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--primary); border-radius: 2px; }
+  .addr.editing { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); background: var(--bg-surface); }
+  .addr .caret { width: 1.5px; height: 15px; background: var(--primary); margin-left: 1px; }
+
+  /* 内容区 */
+  /* z-index 2：proto.js 注入的 .bgveil（z-index 1）是整机背景蒙层，
+     浏览页内容必须压在它之上，否则整页发灰（本原型实测） */
+  .pagebody { flex: 1; min-height: 0; overflow: hidden; position: relative; z-index: 2; background: var(--bg-surface); }
+  .pagebody .scrollpad { height: 100%; overflow-y: auto; scrollbar-width: none; }
+  .pagebody .scrollpad::-webkit-scrollbar { display: none; }
+
+  /* 起始页 */
+  .nstart { padding: 26px 18px 20px; display: flex; flex-direction: column; gap: 20px; height: 100%; }
+  .brand { text-align: center; padding-top: 10px; }
+  .brand .logo {
+    width: 54px; height: 54px; border-radius: 16px; margin: 0 auto 10px;
+    background: var(--primary-soft); color: var(--primary);
+    display: grid; place-items: center;
+  }
+  .brand .bn { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .brand .bs { font-size: 11px; color: var(--text-3); margin-top: 3px; }
+  .searchbox {
+    height: 44px; border-radius: var(--r-full); border: 1px solid var(--border);
+    background: var(--bg-surface); display: flex; align-items: center; gap: 9px; padding: 0 14px;
+    box-shadow: var(--shadow-card); color: var(--text-3); font-size: 13px;
+  }
+  .searchbox .kbdhint { margin-left: auto; font-size: 10px; padding: 2px 6px; border-radius: 6px; background: var(--bg-hover); color: var(--text-3); }
+  .sect { display: flex; align-items: center; gap: 8px; }
+  .sect .h { font-size: 12.5px; font-weight: 700; color: var(--text-1); }
+  .sect .c { font-size: 10.5px; color: var(--text-3); }
+  .sect .trail { margin-left: auto; font-size: 11px; color: var(--primary); display: flex; align-items: center; gap: 1px; }
+
+  .quickgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+  .qitem { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+  .qitem .qi {
+    width: 46px; height: 46px; border-radius: 14px; background: var(--bg-hover);
+    display: grid; place-items: center; font-size: 15px; font-weight: 800; color: var(--text-2);
+    overflow: hidden; position: relative;
+  }
+  .qitem .qi img { width: 100%; height: 100%; object-fit: cover; }
+  .qitem .qn { font-size: 10.5px; color: var(--text-2); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qitem .qi.tinted { background: var(--primary-soft); color: var(--primary); }
+
+  .bkmgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+  .emptyhint { text-align: center; font-size: 11px; color: var(--text-3); padding: 10px 0; }
+
+  .quickrows { margin: 0; border-radius: 14px; overflow: hidden; background: var(--bg-surface); border: 1px solid var(--border); }
+  .qrow { display: flex; align-items: center; gap: 11px; padding: 11px 14px; font-size: 12.5px; position: relative; cursor: pointer; }
+  .qrow + .qrow::before { content: ''; position: absolute; top: 0; left: 44px; right: 0; height: 1px; background: var(--border); }
+  .qrow .ic { color: var(--text-2); }
+  .qrow .v { margin-left: auto; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  /* 模拟网页（中立科技文章） */
+  .article { background: var(--bg-surface); min-height: 100%; }
+  .art-hero {
+    height: 132px; position: relative; overflow: hidden;
+    background: radial-gradient(120% 120% at 12% 8%, #dfe9f5 0%, #c3d5e8 42%, #9db4cc 100%);
+    display: flex; align-items: flex-end; padding: 14px;
+  }
+  [data-theme='night'] .art-hero { background: radial-gradient(120% 120% at 12% 8%, #263241 0%, #1c2632 45%, #131a22 100%); }
+  .art-hero .tagx { position: absolute; top: 12px; left: 12px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.7); color: #2b3a4a; }
+  .art-hero .h1 { font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; color: #17222d; max-width: 300px; }
+  [data-theme='night'] .art-hero .h1 { color: #eef3f8; }
+  .art-body { padding: 14px 16px 26px; }
+  .art-meta { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--text-3); padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .art-meta .av { width: 20px; height: 20px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-size: 9px; font-weight: 800; }
+  .art-p { font-size: 12.5px; line-height: 1.95; color: var(--text-1); margin: 14px 0 0; }
+  .art-p.dim { color: var(--text-2); }
+  .art-p .hl { background: color-mix(in srgb, var(--primary) 22%, transparent); border-radius: 3px; padding: 0 2px; }
+  .art-p .lk { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+  .art-code {
+    margin-top: 14px; padding: 12px 13px; border-radius: 12px; background: var(--bg-hover);
+    font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.75; color: var(--text-2);
+    overflow: hidden;
+  }
+  .art-code b { color: var(--primary); font-weight: 700; }
+  .art-fig { margin-top: 14px; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; background: linear-gradient(135deg, var(--bg-hover), color-mix(in srgb, var(--primary) 12%, var(--bg-hover))); position: relative; }
+  .art-fig .capx { position: absolute; left: 10px; bottom: 8px; font-size: 10px; color: var(--text-3); }
+  .art-linkcard { margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; display: flex; align-items: center; gap: 10px; }
+  .art-linkcard .li { width: 32px; height: 32px; border-radius: 9px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; flex: none; }
+  .art-linkcard .lt { font-size: 12px; font-weight: 600; }
+  .art-linkcard .ls { font-size: 10.5px; color: var(--text-3); margin-top: 2px; }
+
+  /* 骨架（加载中） */
+  .sk { background: var(--skeleton); background-size: 300% 100%; animation: sheen 2.6s linear infinite; border-radius: 8px; }
+  @keyframes sheen { to { background-position: -300% 0; } }
+
+  /* 覆盖层：标签面板 */
+  .mask { position: absolute; inset: 0; background: var(--scrim); z-index: 30; display: flex; flex-direction: column; justify-content: flex-end; }
+  .sheetx {
+    background: var(--bg-app); border-radius: 20px 20px 0 0; padding: 8px 0 12px;
+    box-shadow: 0 -14px 40px rgba(0,0,0,.18); animation: rise .35s var(--ease-back);
+    max-height: 86%; overflow: hidden; display: flex; flex-direction: column;
+  }
+  @keyframes rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .sheetx .hd { display: flex; align-items: center; gap: 8px; padding: 6px 16px 12px; }
+  .sheetx .hd .t { font-size: 14px; font-weight: 700; }
+  .sheetx .hd .n { font-size: 10.5px; color: var(--text-3); }
+  .sheetx .hd .x { margin-left: auto; color: var(--text-2); cursor: pointer; }
+
+  .tabgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px; overflow-y: auto; }
+  .tabcard {
+    border-radius: 12px; border: 1px solid var(--border); background: var(--bg-surface);
+    padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; position: relative;
+    cursor: pointer; overflow: hidden;
+  }
+  .tabcard.cur { border: 2px solid var(--primary); background: var(--primary-soft); padding: 8px 9px; }
+  .tabcard .curbadge { position: absolute; top: 0; right: 0; font-size: 9px; font-weight: 800; color: var(--primary-ink); background: var(--primary); padding: 2px 7px; border-bottom-left-radius: 8px; }
+  .tabcard .tc-h { display: flex; align-items: center; gap: 6px; }
+  .tabcard .fav { width: 16px; height: 16px; border-radius: 4px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-size: 8.5px; font-weight: 800; flex: none; }
+  .tabcard .tt { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .tabcard .tx { color: var(--text-3); flex: none; }
+  .tabcard .tu { font-size: 10px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabcard .thumb { height: 54px; border-radius: 8px; background: var(--skeleton); background-size: 300% 100%; animation: sheen 2.6s linear infinite; }
+  .tabcard.new {
+    border-style: dashed; background: transparent; align-items: center; justify-content: center;
+    min-height: 104px; color: var(--primary); gap: 5px; font-size: 11.5px; font-weight: 600;
+  }
+  .tabcard.new .nci { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--primary-soft); }
+
+  /* 主菜单 */
+  /* 行距 11px：12 行 + 3 组分隔在 86% 屏高内一屏放完，不出现滚动条
+     （原型实测 12px 行距时最后两行被裁） */
+  .menu { padding: 4px 0 6px; }
+  .mrow { display: flex; align-items: center; gap: 12px; padding: 10.5px 18px; font-size: 13px; cursor: pointer; position: relative; }
+  .mrow + .mrow::before { content: ''; position: absolute; top: 0; left: 50px; right: 0; height: 1px; background: var(--border); }
+  .mrow .mic { width: 26px; height: 26px; border-radius: 8px; background: var(--bg-hover); display: grid; place-items: center; color: var(--text-2); flex: none; }
+  .mrow .mv { margin-left: auto; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 7px; }
+  .msep { height: 8px; background: var(--bg-hover); }
+
+  /* 书签 / 历史页 */
+  .pager { display: flex; flex-direction: column; height: 100%; background: var(--bg-app); position: relative; z-index: 2; }
+  .pbar { height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--border); }
+  .pbar .pt { font-size: 16px; font-weight: 700; }
+  .pbar .pa { margin-left: auto; color: var(--text-2); font-size: 12px; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .segin { display: flex; gap: 4px; padding: 10px 14px 0; }
+  .segin .sg { flex: 1; text-align: center; padding: 8px 0; font-size: 12.5px; color: var(--text-2); border-radius: 10px; cursor: pointer; }
+  .segin .sg.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .searchline { margin: 10px 14px; height: 38px; border-radius: var(--r-full); border: 1px solid var(--border); background: var(--bg-surface); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--text-3); font-size: 12px; }
+  .plist { flex: 1; overflow-y: auto; padding: 0 12px 16px; }
+  .pgroup { font-size: 10.5px; font-weight: 700; color: var(--text-3); letter-spacing: .06em; padding: 14px 6px 7px; }
+  .pitem { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-radius: 10px; cursor: pointer; position: relative; }
+  .pitem:hover { background: var(--bg-hover); }
+  .pitem + .pitem::before { content: ''; position: absolute; top: 0; left: 42px; right: 8px; height: 1px; background: var(--border); }
+  .pitem .pf { width: 26px; height: 26px; border-radius: 8px; background: var(--bg-hover); color: var(--text-2); display: grid; place-items: center; font-size: 11px; font-weight: 800; flex: none; }
+  .pitem .pb { flex: 1; min-width: 0; }
+  .pitem .pt2 { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pitem .pu { font-size: 10.5px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pitem .pm { font-size: 10.5px; color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; }
+
+  /* 页内查找浮条 */
+  .findbar {
+    position: absolute; top: 8px; left: 10px; right: 10px; height: 44px; z-index: 20;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(22,22,26,.16); display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px;
+  }
+  .findbar .fi { flex: 1; min-width: 0; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+  .findbar .cnt { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
+  .findbar .fb { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); cursor: pointer; flex: none; }
+  .findbar .fb:hover { background: var(--bg-hover); }
+  .findbar .fb.dis { opacity: .35; }
+
+  /* 长按链接菜单 */
+  .linksheet { padding: 6px 0 4px; }
+  .linkprev { margin: 2px 16px 10px; padding: 9px 11px; border-radius: 10px; background: var(--bg-hover); display: flex; align-items: center; gap: 8px; }
+  .linkprev .lp { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, Consolas, monospace; }
+  .lrow { display: flex; align-items: center; gap: 12px; padding: 12px 18px; font-size: 13px; cursor: pointer; position: relative; }
+  .lrow + .lrow::before { content: ''; position: absolute; top: 0; left: 50px; right: 0; height: 1px; background: var(--border); }
+  .lrow .lic { width: 26px; height: 26px; border-radius: 8px; background: var(--bg-hover); display: grid; place-items: center; color: var(--text-2); flex: none; }
+
+  /* 错误态 */
+  .errbox { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 40px 28px; text-align: center; }
+  .errbox .ei { width: 58px; height: 58px; border-radius: 50%; background: var(--bg-hover); display: grid; place-items: center; color: var(--text-3); }
+  .errbox .et { font-size: 14px; font-weight: 700; }
+  .errbox .ed { font-size: 11.5px; color: var(--text-3); line-height: 1.6; }
+  .errbox .ea { display: flex; gap: 10px; margin-top: 10px; }
+  .btn { height: 34px; padding: 0 16px; border-radius: var(--r-full); display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-1); }
+  .btn.solid { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+
+  /* 说明卡 */
+  .legend { max-width: 1720px; margin: 34px auto 0; padding: 20px 22px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 16px; font-size: 12.6px; line-height: 1.85; color: var(--text-2); }
+  .legend h3 { margin: 0 0 10px; font-size: 14px; color: var(--text-1); }
+  .legend b { color: var(--text-1); }
+  .legend code { background: var(--bg-hover); border-radius: 5px; padding: 1px 6px; font-size: 11.5px; }
+  .legend ul { margin: 6px 0 0; padding-left: 18px; }
+  .legend li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="pagehead">
+    <div class="t">
+      <h1>原型 28 · 首页浏览器模式</h1>
+      <p class="sub">
+        对标 Via 的<b>纯浏览能力</b>：地址栏三态 + 前进/停止 + <b>多标签（含 window.open 新开窗口）</b> + 书签/历史/下载 +
+        页内查找 + 长按链接菜单 + 电脑版网站。不含脚本注入、广告拦截与扩展。
+        配套设计稿 <code>docs/ui/HOME-BROWSER-DESIGN.md</code>；颜色/间距全部取 <code>tokens.css</code> 令牌，实现侧对应 AppColors / Ds。
+      </p>
+    </div>
+  </div>
+
+  <div class="notesbar">
+    <div class="note"><span class="n">01</span><b>全部开放</b>：浏览器是独立能力，标签/书签/历史/下载<b>对全部用户开放</b>。</div>
+    <div class="note"><span class="n">02</span><b>新开窗口</b>：<code>supportMultipleWindows</code> + <code>onCreateWindow</code>，新 WebView 必须带 <code>windowId</code>，否则白屏。</div>
+    <div class="note"><span class="n">03</span><b>与 Web 源隔离</b>：不注入 ds 桥、不挂 booster、不复用 WebWindowActivity——纯网页浏览子系统。</div>
+    <div class="note"><span class="n">04</span><b>返回键分层</b>：关层 → 后退 → 关标签 → 交壳；首页常驻 tab 不得吞返回。</div>
+  </div>
+
+  <div class="gallery">
+
+    <!-- ============ 屏 1：起始页 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb dis"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr"><span class="lk"><i class="ic" data-ic="search" data-sz="15"></i></span><span class="ph">搜索或输入网址</span></div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="scrollpad">
+              <div class="nstart">
+                <div class="brand">
+                  <div class="logo">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8M12 3.6c2.6 2.4 3.9 5.2 3.9 8.4S14.6 18 12 20.4C9.4 18 8.1 15.2 8.1 12S9.4 6 12 3.6z"/></svg>
+                  </div>
+                  <div class="bn">浏览器</div>
+                  <div class="bs">未授权也可用 · 不采集浏览内容</div>
+                </div>
+
+                <div class="searchbox">
+                  <i class="ic" data-ic="search" data-sz="17"></i>
+                  <span>搜索或输入网址</span>
+                  <span class="kbdhint">百度</span>
+                </div>
+
+                <div>
+                  <div class="sect"><span class="h">最近访问</span><span class="c">8 条</span><span class="trail">全部 ›</span></div>
+                  <div class="quickgrid" style="margin-top:10px">
+                    <div class="qitem"><div class="qi tinted">Р</div><div class="qn">Rust 文档</div></div>
+                    <div class="qitem"><div class="qi">G</div><div class="qn">GitHub</div></div>
+                    <div class="qitem"><div class="qi tinted">M</div><div class="qn">MDN</div></div>
+                    <div class="qitem"><div class="qi">S</div><div class="qn">Stack…</div></div>
+                    <div class="qitem"><div class="qi tinted">F</div><div class="qn">少数派</div></div>
+                    <div class="qitem"><div class="qi">Z</div><div class="qn">知乎</div></div>
+                    <div class="qitem"><div class="qi tinted">V</div><div class="qn">V2EX</div></div>
+                    <div class="qitem"><div class="qi">B</div><div class="qn">博客园</div></div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="sect"><span class="h">书签</span><span class="c">12 个</span><span class="trail">管理 ›</span></div>
+                  <div class="bkmgrid" style="margin-top:10px">
+                    <div class="qitem"><div class="qi tinted"><i class="ic" data-ic="text" data-sz="19"></i></div><div class="qn">Flutter</div></div>
+                    <div class="qitem"><div class="qi"><i class="ic" data-ic="book" data-sz="19"></i></div><div class="qn">技术笔记</div></div>
+                    <div class="qitem"><div class="qi tinted"><i class="ic" data-ic="cloud" data-sz="19"></i></div><div class="qn">网盘</div></div>
+                    <div class="qitem"><div class="qi"><i class="ic" data-ic="info" data-sz="19"></i></div><div class="qn">文档站</div></div>
+                  </div>
+                </div>
+
+                <div class="quickrows">
+                  <div class="qrow"><i class="ic" data-ic="history" data-sz="18"></i><span>历史记录</span><span class="v">86 条 ›</span></div>
+                  <div class="qrow"><i class="ic" data-ic="download" data-sz="18"></i><span>下载</span><span class="v">3 项 ›</span></div>
+                  <div class="qrow"><i class="ic" data-ic="cog" data-sz="18"></i><span>浏览器设置</span><span class="v">›</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 01</span><b>起始页（新标签）</b><br>搜索框 + 最近访问 + 书签宫格；零网络请求</div>
+    </div>
+
+    <!-- ============ 屏 2：浏览中 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr">
+              <span class="lk"><i class="ic" data-ic="lock" data-sz="14"></i></span>
+              <span class="host">blog.example.com</span>
+              <span class="path">/posts/guest-wifi</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">3</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="scrollpad">
+              <div class="article">
+                <div class="art-hero">
+                  <span class="tagx">网络</span>
+                  <div class="h1">给家里路由器加一个访客网络：不碰主网络的三步做法</div>
+                </div>
+                <div class="art-body">
+                  <div class="art-meta"><span class="av">作</span><span>作者 · 2026-10-18</span><span>·</span><span>6 分钟阅读</span></div>
+                  <p class="art-p">访客网络的意义不只是「给客人一个 Wi-Fi 密码」，而是把不可信设备隔离在主网络之外：访客之间互相不可见、也访问不到你的 NAS 和打印机。</p>
+                  <p class="art-p dim">大多数家用路由器在「无线设置 → 访客网络」里已经内置了这个功能，不需要刷固件。</p>
+                  <div class="art-code">
+                    SSID        guest-wifi<br>
+                    <b>隔离客户端</b>  开启<br>
+                    <b>允许访问内网</b> 关闭<br>
+                    有效期      8 小时
+                  </div>
+                  <div class="art-fig"><span class="capx">图 1 · 访客网络与主网络的网段隔离</span></div>
+                  <p class="art-p">开启隔离后，访客设备拿到的是独立的 <span class="hl">10.20.0.0/24</span> 网段，NAT 后出网，但无法回访 <span class="hl">10.10.0.0/24</span>。</p>
+                  <p class="art-p dim">如果路由器没有该功能，可以把旧路由器改成 AP 模式单独开一个 SSID，代价是隔离不彻底。</p>
+                  <div class="art-linkcard">
+                    <div class="li"><i class="ic" data-ic="link" data-sz="17"></i></div>
+                    <div>
+                      <div class="lt">延伸阅读：家庭网络的三个常见误区</div>
+                      <div class="ls">blog.example.com/posts/home-network</div>
+                    </div>
+                  </div>
+                  <p class="art-p dim" style="margin-top:18px">— 正文完 —</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 02</span><b>浏览中 · 地址栏 idle</b><br>🔒 + host 实色、路径弱化；长按直接复制完整 URL</div>
+    </div>
+
+    <!-- ============ 屏 3：加载中 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr">
+              <span class="lk"><i class="ic" data-ic="lock" data-sz="14"></i></span>
+              <span class="host">news.example.com</span>
+              <span class="path">/tech/2026/10/20</span>
+              <span class="prog" style="width:62%"></span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="close"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">2</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="scrollpad" style="padding:14px 16px">
+              <div class="sk" style="height:110px;border-radius:12px"></div>
+              <div class="sk" style="height:17px;margin-top:16px;width:86%"></div>
+              <div class="sk" style="height:17px;margin-top:8px;width:62%"></div>
+              <div class="sk" style="height:11px;margin-top:16px;width:38%"></div>
+              <div class="sk" style="height:11px;margin-top:12px"></div>
+              <div class="sk" style="height:11px;margin-top:7px"></div>
+              <div class="sk" style="height:11px;margin-top:7px;width:78%"></div>
+              <div class="sk" style="height:132px;margin-top:18px;border-radius:12px"></div>
+              <div class="sk" style="height:11px;margin-top:16px"></div>
+              <div class="sk" style="height:11px;margin-top:7px;width:84%"></div>
+              <div class="sk" style="height:11px;margin-top:7px;width:66%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 03</span><b>加载中</b><br>地址条内嵌 2px 进度；右侧 ⟳ 变 ✕（停止加载）</div>
+    </div>
+
+    <!-- ============ 屏 4：标签面板 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr"><span class="lk"><i class="ic" data-ic="lock" data-sz="14"></i></span><span class="host">blog.example.com</span><span class="path">/posts/guest-wifi</span></div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">3</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="article" style="filter:blur(1px);opacity:.5">
+              <div class="art-hero"><div class="h1">给家里路由器加一个访客网络</div></div>
+            </div>
+            <div class="mask">
+              <div class="sheetx">
+                <div class="hd">
+                  <span class="t">标签页</span><span class="n">3 / 5</span>
+                  <span class="x"><i class="ic" data-ic="close" data-sz="18"></i></span>
+                </div>
+                <div class="tabgrid">
+                  <div class="tabcard cur">
+                    <span class="curbadge">当前</span>
+                    <div class="tc-h"><span class="fav">B</span><span class="tt">访客网络三步做法</span><span class="tx"><i class="ic" data-ic="close" data-sz="14"></i></span></div>
+                    <div class="tu">blog.example.com</div>
+                    <div class="thumb"></div>
+                  </div>
+                  <div class="tabcard">
+                    <div class="tc-h"><span class="fav">N</span><span class="tt">今日科技要闻</span><span class="tx"><i class="ic" data-ic="close" data-sz="14"></i></span></div>
+                    <div class="tu">news.example.com</div>
+                    <div class="thumb"></div>
+                  </div>
+                  <div class="tabcard">
+                    <div class="tc-h"><span class="fav">M</span><span class="tt">MDN · Fetch API</span><span class="tx"><i class="ic" data-ic="close" data-sz="14"></i></span></div>
+                    <div class="tu">developer.mozilla.org</div>
+                    <div class="thumb"></div>
+                  </div>
+                  <div class="tabcard new"><span class="nci"><i class="ic" data-ic="add" data-sz="18"></i></span>新建标签页</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 04</span><b>标签面板</b><br>2 列卡片 + 当前描边徽标；长按卡片 = 关闭/关闭其他/复制链接</div>
+    </div>
+
+    <!-- ============ 屏 5：主菜单 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr"><span class="lk"><i class="ic" data-ic="lock" data-sz="14"></i></span><span class="host">blog.example.com</span><span class="path">/posts/guest-wifi</span></div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">3</span>
+            </div>
+            <div class="tb" style="color:var(--primary)"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="article" style="filter:blur(1px);opacity:.45">
+              <div class="art-hero"><div class="h1">给家里路由器加一个访客网络</div></div>
+            </div>
+            <div class="mask">
+              <div class="sheetx">
+                <div class="menu">
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="add" data-sz="17"></i></span>新建标签页</div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="refresh" data-sz="17"></i></span>刷新</div>
+                  <div class="msep"></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="bookmark" data-sz="17"></i></span>书签<span class="mv">12 ›</span></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="history" data-sz="17"></i></span>历史<span class="mv">86 ›</span></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="download" data-sz="17"></i></span>下载<span class="mv">3 ›</span></div>
+                  <div class="msep"></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="search" data-sz="17"></i></span>页内查找<span class="mv">›</span></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="send" data-sz="17"></i></span>分享本页<span class="mv">›</span></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="link" data-sz="17"></i></span>复制链接<span class="mv">›</span></div>
+                  <div class="msep"></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="desktop" data-sz="17"></i></span>电脑版网站<span class="mv"><span class="switch"></span></span></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="fs" data-sz="17"></i></span>全屏<span class="mv">›</span></div>
+                  <div class="msep"></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="trash" data-sz="17"></i></span>清除浏览数据<span class="mv">›</span></div>
+                  <div class="mrow"><span class="mic"><i class="ic" data-ic="cog" data-sz="17"></i></span>浏览器设置<span class="mv">›</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 05</span><b>主菜单</b><br>三组分隔：新建/刷新 · 数据 · 工具 · 设置；右侧带计数与开关态</div>
+    </div>
+
+    <!-- ============ 屏 6：书签 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="pager">
+            <div class="pbar">
+              <div class="tb"><i class="ic" data-ic="back"></i></div>
+              <span class="pt">书签</span>
+              <span class="pa"><i class="ic" data-ic="add" data-sz="16"></i>添加</span>
+            </div>
+            <div class="segin">
+              <div class="sg on">书签</div>
+              <div class="sg">历史</div>
+            </div>
+            <div class="searchline"><i class="ic" data-ic="search" data-sz="15"></i>搜索书签</div>
+            <div class="plist">
+              <div class="pitem">
+                <span class="pf" style="background:var(--primary-soft);color:var(--primary)">F</span>
+                <div class="pb"><div class="pt2">Flutter 官方文档</div><div class="pu">docs.flutter.dev</div></div>
+                <span class="pm">10-20</span>
+              </div>
+              <div class="pitem">
+                <span class="pf">R</span>
+                <div class="pb"><div class="pt2">Rust 程序设计语言</div><div class="pu">doc.rust-lang.org/book</div></div>
+                <span class="pm">10-19</span>
+              </div>
+              <div class="pitem">
+                <span class="pf" style="background:var(--primary-soft);color:var(--primary)">M</span>
+                <div class="pb"><div class="pt2">MDN Web Docs</div><div class="pu">developer.mozilla.org</div></div>
+                <span class="pm">10-18</span>
+              </div>
+              <div class="pitem">
+                <span class="pf">网</span>
+                <div class="pb"><div class="pt2">家庭网盘（局域网）</div><div class="pu">10.10.0.20:8080</div></div>
+                <span class="pm">10-17</span>
+              </div>
+              <div class="pitem">
+                <span class="pf" style="background:var(--primary-soft);color:var(--primary)">V</span>
+                <div class="pb"><div class="pt2">V2EX · 技术</div><div class="pu">v2ex.com/?tab=tech</div></div>
+                <span class="pm">10-16</span>
+              </div>
+              <div class="pitem">
+                <span class="pf">少</span>
+                <div class="pb"><div class="pt2">少数派 · 效率</div><div class="pu">sspai.com/matrix</div></div>
+                <span class="pm">10-15</span>
+              </div>
+              <div class="emptyhint" style="margin-top:18px">长按条目：编辑标题 / 删除</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 06</span><b>书签</b><br>分段切「书签 / 历史」；搜索 + 按时间倒序；上限 200 条</div>
+    </div>
+
+    <!-- ============ 屏 7：历史 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="pager">
+            <div class="pbar">
+              <div class="tb"><i class="ic" data-ic="back"></i></div>
+              <span class="pt">历史</span>
+              <span class="pa"><i class="ic" data-ic="trash" data-sz="15"></i>清空</span>
+            </div>
+            <div class="segin">
+              <div class="sg">书签</div>
+              <div class="sg on">历史</div>
+            </div>
+            <div class="searchline"><i class="ic" data-ic="search" data-sz="15"></i>搜索历史</div>
+            <div class="plist">
+              <div class="pgroup">今天</div>
+              <div class="pitem">
+                <span class="pf">N</span>
+                <div class="pb"><div class="pt2">今日科技要闻</div><div class="pu">news.example.com/tech</div></div>
+                <span class="pm">09:38</span>
+              </div>
+              <div class="pitem">
+                <span class="pf" style="background:var(--primary-soft);color:var(--primary)">B</span>
+                <div class="pb"><div class="pt2">访客网络三步做法</div><div class="pu">blog.example.com/posts/guest-wifi</div></div>
+                <span class="pm">09:31</span>
+              </div>
+              <div class="pitem">
+                <span class="pf">M</span>
+                <div class="pb"><div class="pt2">Fetch API - MDN</div><div class="pu">developer.mozilla.org/zh-CN/docs/Web/API/Fetch_API</div></div>
+                <span class="pm">09:20</span>
+              </div>
+              <div class="pgroup">昨天</div>
+              <div class="pitem">
+                <span class="pf">G</span>
+                <div class="pb"><div class="pt2">GitHub · Trending</div><div class="pu">github.com/trending</div></div>
+                <span class="pm">21:04</span>
+              </div>
+              <div class="pitem">
+                <span class="pf" style="background:var(--primary-soft);color:var(--primary)">V</span>
+                <div class="pb"><div class="pt2">V2EX</div><div class="pu">v2ex.com</div></div>
+                <span class="pm">20:12</span>
+              </div>
+              <div class="emptyhint" style="margin-top:18px">单条右滑删除 · 上限 1000 条，24h 内同 URL 合并</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 07</span><b>历史</b><br>按「今天 / 昨天 / 更早」分组；URL + 标题搜索；可清空</div>
+    </div>
+
+    <!-- ============ 屏 8：页内查找 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr"><span class="lk"><i class="ic" data-ic="lock" data-sz="14"></i></span><span class="host">blog.example.com</span><span class="path">/posts/guest-wifi</span></div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">3</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="scrollpad">
+              <div class="article">
+                <div class="art-hero"><div class="h1">给家里路由器加一个访客网络</div></div>
+                <div class="art-body">
+                  <div class="art-meta"><span class="av">作</span><span>作者 · 2026-10-18</span></div>
+                  <p class="art-p">访客网络的意义不只是「给客人一个 Wi-Fi 密码」，而是把不可信设备隔离在主网络之外。</p>
+                  <p class="art-p">开启隔离后，访客设备拿到的是独立的 <span class="hl">10.20.0.0/24</span> 网段，NAT 后出网，但无法回访 <span class="hl">10.10.0.0/24</span>。</p>
+                  <p class="art-p dim">如果路由器没有该功能，可以把旧路由器改成 AP 模式单独开一个 SSID。</p>
+                </div>
+              </div>
+            </div>
+            <div class="findbar">
+              <div class="fi"><i class="ic" data-ic="search" data-sz="15"></i><span style="color:var(--text-1)">192.168</span><span class="caret"></span></div>
+              <span class="cnt">2 / 3</span>
+              <div class="fb"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14.6 12 8.6l6 6"/></svg></div>
+              <div class="fb"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.4 12 15.4l6-6"/></svg></div>
+              <div class="fb"><i class="ic" data-ic="close" data-sz="16"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 08</span><b>页内查找</b><br>内容区顶部浮条（不挤压布局）；计数 + 上一个/下一个 + 关闭清高亮</div>
+    </div>
+
+    <!-- ============ 屏 9：长按链接菜单 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr"><span class="lk"><i class="ic" data-ic="lock" data-sz="14"></i></span><span class="host">blog.example.com</span><span class="path">/posts/guest-wifi</span></div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">3</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="scrollpad">
+              <div class="article">
+                <div class="art-body" style="padding-top:18px">
+                  <p class="art-p">如果路由器没有该功能，可以把旧路由器改成 AP 模式单独开一个 SSID，代价是隔离不彻底。</p>
+                  <div class="art-linkcard" style="border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)">
+                    <div class="li"><i class="ic" data-ic="link" data-sz="17"></i></div>
+                    <div>
+                      <div class="lt">延伸阅读：家庭网络的三个常见误区</div>
+                      <div class="ls">blog.example.com/posts/home-network</div>
+                    </div>
+                  </div>
+                  <p class="art-p dim" style="margin-top:18px">长按链接后弹出下方菜单。</p>
+                </div>
+              </div>
+            </div>
+            <div class="mask" style="background:rgba(22,22,28,.28)">
+              <div class="sheetx" style="padding-bottom:8px">
+                <div class="linksheet">
+                  <div class="linkprev"><i class="ic" data-ic="link" data-sz="15"></i><span class="lp">blog.example.com/posts/home-network</span></div>
+                  <div class="lrow"><span class="lic"><i class="ic" data-ic="add" data-sz="16"></i></span>在新标签页打开</div>
+                  <div class="lrow"><span class="lic"><i class="ic" data-ic="grid" data-sz="16"></i></span>在后台打开</div>
+                  <div class="lrow"><span class="lic"><i class="ic" data-ic="link" data-sz="16"></i></span>复制链接</div>
+                  <div class="lrow"><span class="lic"><i class="ic" data-ic="send" data-sz="16"></i></span>分享</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 09</span><b>长按链接菜单</b><br>新标签 / 后台打开 / 复制 / 分享；链接地址在上方预览</div>
+    </div>
+
+    <!-- ============ 屏 10：错误态 ============ -->
+    <div class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sb-right">◐ ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="toolbar">
+            <div class="tb"><i class="ic" data-ic="back"></i></div>
+            <div class="tb dis">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.2 15.8 12 9 18.8"/></svg>
+            </div>
+            <div class="addr" style="border-color:var(--danger)">
+              <span class="lk warn"><i class="ic" data-ic="error" data-sz="14"></i></span>
+              <span class="host">offline.example.com</span>
+              <span class="path"></span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="refresh"></i></div>
+            <div class="tb">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2"/><path d="M3.2 9.4h17.6"/></svg>
+              <span class="cnt">1</span>
+            </div>
+            <div class="tb"><i class="ic" data-ic="more"></i></div>
+          </div>
+          <div class="pagebody">
+            <div class="errbox">
+              <div class="ei"><i class="ic" data-ic="cloud" data-sz="26"></i></div>
+              <div class="et">无法打开该网页</div>
+              <div class="ed">DNS 解析失败或网络不可用<br><span style="font-family:ui-monospace,Consolas,monospace">net::ERR_NAME_NOT_RESOLVED</span></div>
+              <div class="ea">
+                <div class="btn">编辑地址</div>
+                <div class="btn solid"><i class="ic" data-ic="refresh" data-sz="15"></i>重试</div>
+              </div>
+              <div class="ed" style="margin-top:14px;font-size:10.5px">子资源失败不会触发本页；仅主文档错误</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><span class="tag">屏 10</span><b>错误态</b><br>不依赖控制器历史（WebView 已移出树）；只提供重试 / 编辑地址</div>
+    </div>
+
+  </div>
+
+  <div class="legend">
+    <h3>实施口径（对齐 HOME-BROWSER-DESIGN.md）</h3>
+    <b>标签模型</b>：<code>BrowserTab{id,url,title,faviconUrl,windowId}</code> + <code>IndexedStack</code> 保活；上限手机 5 / 宽屏 8；切标签必须注入 <code>video,audio → pause()</code>（后台标签不会自动静音）。<br>
+    <b>新开窗口</b>：<code>InAppWebViewSettings(supportMultipleWindows: true)</code> + <code>onCreateWindow</code>；新建 WebView 必须传 <code>windowId: action.windowId</code>，漏传 = 白屏。<br>
+    <b>地址栏</b>：idle（host 实色 + path 弱化）→ editing（全选）→ loading（内嵌 2px 进度 + ✕ 停止）；URL/关键词判定见设计稿 §4.2；长按直接复制完整 URL。<br>
+    <b>返回键</b>：<code>PopScope(canPop:false)</code> 分层——关层 → WebView 后退 → 关当前标签 → 交壳（首页是常驻 tab，禁止吞返回）。<br>
+    <b>数据</b>：<code>browserTabs/browserActiveTab/browserBookmarks/browserHistory/browserSearchEngine/browserDesktopMode/browserSiteUa/browserDownloadAsk</code>；书签/历史/搜索引掣属用户数据（出厂重置保留），标签与会话态清空。<br>
+    <b>红线</b>：首页浏览器不注入 ds 桥、不挂 booster、不复用 WebWindowActivity、不依赖 SiteController、<b>不挂任何授权门</b>；起始页零网络请求。<br>
+    <b>自动化（adb + MCP 双通道）</b>：UiActions <code>homeweb.go|back|forward|reload|stop|home|tab.new|tab.panel|tab.close|tab.&lt;n&gt;|menu|find|bookmark|desktop</code>；adb/MCP 动作 <code>browser open|new|tabs|tab|close|bookmark|history|find|clear|ua</code>。
+  </div>
+</div>
+
+<script src="proto.js"></script>
+</body>
+</html>

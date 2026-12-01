@@ -1,0 +1,5784 @@
+QuickJS Android 2026 — JavaScript API 完整文档
+目录 ☰
+QuickJS Android 2026 · API 文档
+目录 / Contents
+封面与概述
+快速开始
+cheerio — HTML 解析与 DOM 操作
+4.1 概述
+4.2 加载文档
+4.3 选择器
+4.4 遍历方法
+4.5 内容操作
+4.6 属性操作
+4.7 CSS 类操作
+4.8 DOM 修改
+4.9 过滤
+4.10 迭代
+4.11 索引加速
+URL 与 URLSearchParams
+5.1 URL 构造与解析
+5.2 URLSearchParams
+5.3 百分号编码行为
+TextEncoder / TextDecoder
+Buffer
+Crypto（Hash / HMAC）
+WebCrypto API
+文件系统（fs）
+zlib 压缩
+SQLite（DataBase）
+WebAssembly
+path 路径处理
+console 控制台
+Date 日期增强
+atob / btoa — Base64 编解码
+performance — 高精度计时器
+Uint8Array Base64/Hex 方法
+ES2025/2026 新增内置方法
+Set 集合运算
+Iterator Helpers
+Map 新方法
+ArrayBuffer resize/transfer
+JSON rawJSON
+Math.sumPrecise
+import.meta — 模块元数据
+模块系统与 import attributes
+全局对象速查表
+QuickJS · Android · 2026 Build
+QuickJS Android 2026
+JavaScript API 完整文档
+引擎版本: QuickJS 2026-06-04
+基于 Lexbor HTML 引擎
+本文档是 QuickJS Android 2026的 JavaScript 运行时 API 完整参考。该版本将现代
+QuickJS 引擎与 Lexbor HTML 解析器深度融合，提供了一套面向 Android 平台、零外部依赖、
+可在原生 Java/Kotlin 应用中直接嵌入的 JavaScript 运行环境。文档涵盖 cheerio 风格的
+HTML 解析与 DOM 操作、WHATWG URL、TextEncoder/TextDecoder、Node 风格 Buffer、
+Hash/HMAC 与 WebCrypto、文件系统、zlib 压缩、SQLite 数据库、WebAssembly 以及
+path / console / Date 等全局能力的完整用法。同时收录了引擎新增的 atob/btoa、
+performance 高精度计时器、Uint8Array Base64/Hex 方法，以及 ES2025/2026 标准
+新增的 Set 集合运算、Iterator helpers、ArrayBuffer resize/transfer、JSON rawJSON、
+Math.sumPrecise、import.meta 元数据与 import attributes 模块系统等现代特性。
+03
+快速开始
+本章介绍如何在 Android 项目中引入 QuickJS Android 2026，创建 JavaScript
+运行上下文（
+QuickJSContext
+），并在其中执行 JavaScript 代码、获取返回值。
+运行时默认已注入本文档所述的全部全局对象（
+cheerio
+、
+URL
+、
+Buffer
+、
+crypto
+、
+fs
+等），
+无需额外
+require
+即可直接使用。
+运行时约定
+本文档中所有 JavaScript 示例均在同一
+QuickJSContext
+内运行；
+示例右侧标注的「输出」即为脚本执行后通过
+console.log
+打印的结果。
+3.1 在 Java 中创建 QuickJSContext
+QuickJS Android 2026通过 JNI 暴露
+QuickJSContext
+。创建一个上下文即建立一个
+独立的 JavaScript 堆与全局对象空间，多个上下文之间相互隔离。下面的 Java 代码展示了初始化引擎、创建上下文并加载
+脚本的最小流程。
+MainActivity.java
+java
+// 1. 初始化引擎（通常在 Application.onCreate 中调用一次）
+QuickJSLoader.
+init
+(
+this
+);
+// 2. 创建 JavaScript 运行上下文
+try
+(QuickJSContext ctx = QuickJSContext.
+create
+()) {
+// 3. 注入 Android 侧的回调桥（可选）
+ctx.
+evaluate
+(
+"globalThis.log = function(msg){ __native_log(String(msg)); };"
+);
+// 4. 执行脚本并拿到返回值
+Object result = ctx.
+evaluate
+(
+"1 + 2 * 3"
+);
+Log.
+d
+(
+"QuickJS"
+,
+"result = "
++ result);
+// result = 7
+}
+catch
+(JSEvaluationException e) {
+Log.
+e
+(
+"QuickJS"
+,
+"脚本执行失败: "
++ e.
+getMessage
+());
+}
+创建上下文后，引擎会自动注册以下全局模块：
+cheerio
+、
+URL
+、
+URLSearchParams
+、
+TextEncoder
+、
+TextDecoder
+、
+Buffer
+、
+crypto
+、
+fs
+、
+zlib
+、
+DataBase
+、
+path
+、
+WebAssembly
+、
+console
+、
+globalThis.format
+。
+3.2 执行 JavaScript 代码
+在脚本侧，
+QuickJSContext.evaluate()
+等价于在全局作用域执行一段表达式。
+你可以直接调用已注册的全局对象。下面演示从一段 HTML 中提取标题的最小示例。
+evaluate.js
+javascript
+// cheerio 已作为全局对象注入
+const
+$ = cheerio.
+load
+(
+'<html><body><h1 class="title">Hello</h1></body></html>'
+);
+const
+title = $(
+'h1.title'
+).
+text
+();
+console.
+log
+(title);
+输出
+Hello
+3.3 基础示例：解析与序列化
+下面的示例把一段完整的 HTML 加载、修改并重新序列化输出，演示了
+cheerio.load
+与
+$.html()
+的配合使用。
+basic.js
+javascript
+const
+html =
+'
+<ul id="list">
+<li>苹果</li>
+<li>香蕉</li>
+<li>樱桃</li>
+</ul>'
+;
+const
+$ = cheerio.
+load
+(html);
+// 在末尾追加一项
+$(
+'#list'
+).
+append
+(
+'<li>葡萄</li>'
+);
+// 统计数量
+console.
+log
+(
+'共 '
++ $(
+'li'
+).
+length
++
+' 项'
+);
+// 重新序列化
+console.
+log
+($.
+html
+());
+输出
+共 4 项
+<ul id="list">
+<li>苹果</li>
+<li>香蕉</li>
+<li>樱桃</li>
+<li>葡萄</li>
+</ul>
+3.4 Context 方法速查
+下表列出 Java 侧
+QuickJSContext
+暴露的核心方法。
+方法
+签名
+说明
+create()
+static QuickJSContext
+创建并返回一个新的 JS 运行上下文。
+evaluate(code)
+Object
+在全局作用域执行 JS 代码并返回求值结果。
+evaluateModule(code)
+Object
+以 ES Module 方式执行代码。
+getGlobalObject()
+JSObject
+获取上下文的全局对象。
+setProperty(name, value)
+void
+向全局注入 Java 对象/回调。
+getProperty(name)
+Object
+读取全局对象的某个属性。
+close()
+void
+释放上下文及其内存，支持 try-with-resources。
+04
+cheerio — HTML 解析与 DOM 操作
+4.1
+概述
+cheerio
+模块提供 jQuery 风格的 HTML 解析与 DOM 操作 API，
+兼容 cheerio 1.2.0
+。
+其底层由
+Lexbor
+HTML 引擎驱动，能够以接近原生的速度解析、遍历和修改 HTML 文档，
+同时保留与浏览器/jQuery 一致的选择器语义与链式调用体验。
+cheerio 只操作 HTML 结构，
+不执行脚本、不加载外部资源、不渲染样式
+，因此非常适合在
+Android 端进行 HTML 抓取、数据清洗、模板渲染与片段重构等场景。它与原生 DOM 的主要差异在于：cheerio
+中的元素是轻量节点对象，集合是一个类数组的
+Cheerio
+对象，绝大多数方法都返回
+Cheerio
+自身以支持链式调用。
+核心特性
+选择器
+：支持标签、类、ID、属性、组合、后代、分组，以及 jQuery/CSS 伪类。
+遍历
+：完整的祖先/兄弟/子代遍历方法，支持链式调用与回溯栈。
+内容与属性
+：读写
+text/html/val/attr/prop/data
+。
+DOM 修改
+：增删改查、包裹、克隆，节点间独立。
+索引加速
+：内置 id/class/tag 倒排索引，脏标记按需重建，大文档查询更高效。
+顶层 API
+成员
+类型
+说明
+cheerio.load(html, opts?)
+function $
+加载 HTML，返回选择器函数
+$
+。
+cheerio.html(nodes?)
+string
+静态序列化方法。
+cheerio.text(nodes?)
+string
+静态提取纯文本。
+cheerio.contains(a, b)
+boolean
+判断 b 是否为 a 的后代。
+cheerio.parseHTML(html)
+Cheerio
+解析 HTML 片段为节点集合。
+4.2
+加载文档
+cheerio.load(html[, options])
+解析一段 HTML 字符串并返回选择器函数
+$
+。该函数既是查询入口（
+$('selector')
+），也挂载了
+$.html()
+、
+$.xml()
+、
+$.root()
+等文档级方法。
+参数
+类型
+默认值
+说明
+html
+string
+—
+要解析的 HTML 字符串。
+options.decodeEntities
+boolean
+true
+是否解码 HTML 实体（如
+&amp;
+→
+&
+）。
+options.lowerCaseTags
+boolean
+true
+标签名小写化。
+options.lowerCaseAttributeNames
+boolean
+true
+属性名小写化。
+options.xmlMode
+boolean
+false
+是否以 XML 模式解析（保留大小写、自闭合）。
+示例一：基本加载与查询
+load-basic.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<article>
+<h2 id="title">QuickJS 指南</h2>
+<p class="intro">轻量、快速的 JS 引擎。</p>
+<a href="https://example.com">链接</a>
+</article>'
+);
+// 读取标题文本与链接地址
+console.
+log
+($(
+'#title'
+).
+text
+());
+// QuickJS 指南
+console.
+log
+($(
+'.intro'
+).
+text
+());
+// 轻量、快速的 JS 引擎。
+console.
+log
+($(
+'a'
+).
+attr
+(
+'href'
+));
+// https://example.com
+示例二：加载并序列化
+修改文档后，使用
+$.html()
+可将整篇文档重新序列化为 HTML 字符串；
+$.html(node)
+可序列化单个节点。
+load-serialize.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<div><p>旧内容</p></div>'
+);
+// 修改段落内容
+$(
+'p'
+).
+text
+(
+'新内容'
+);
+// 序列化整个文档
+console.
+log
+($.
+html
+());
+// <html><head></head><body><div><p>新内容</p></div></body></html>
+// 仅序列化某个节点的外层 HTML
+console.
+log
+($.
+html
+($(
+'div'
+)));
+// <div><p>新内容</p></div>
+注意
+当传入的 HTML 没有根
+<html>
+时，
+$.html()
+会自动补全
+<html><head></head><body>...</body></html>
+结构。
+若只需片段输出，请使用
+$.html(node)
+或节点上的
+outerHTML
+。
+4.3
+选择器
+cheerio 的选择器语法以 CSS Selectors Level 3 为基础，并兼容部分 jQuery 扩展伪类。下表汇总了
+所有受支持的选择器类型。
+类别
+语法
+说明
+标签
+$('div')
+按标签名匹配。
+类
+$('.name')
+按 class 匹配。
+ID
+$('#id')
+按 id 匹配。
+属性（等于）
+$('[attr=val]')
+属性值完全等于 val。
+属性（不等）
+$('[attr!=val]')
+属性值不等于 val（jQuery 扩展）。
+属性（前缀/^$*）
+$('[attr^=v]')
+[attr$=v]
+[attr*=v]
+以…开头 / 结尾 / 包含。
+组合
+$('div#main.container')
+同时满足多个条件。
+后代
+$('div p')
+div 下的任意层级 p。
+直接子代
+$('div > p')
+div 的直接子 p。
+相邻兄弟
+$('div + p')
+紧邻 div 之后的 p。
+后续兄弟
+$('div ~ p')
+div 之后的所有同级 p。
+分组
+$('a, b, c')
+匹配任一选择器。
+jQuery 伪类
+:first
+:last
+:eq(n)
+:even
+:odd
+:not(sel)
+:contains("text")
+jQuery 扩展伪类。
+CSS 伪类
+:first-child
+:last-child
+:nth-child(n)
+:only-child
+:empty
+标准 CSS 结构伪类。
+示例：各类选择器
+selectors.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<div id="main" class="container">
+<ul>
+<li class="item active">一</li>
+<li class="item">二</li>
+<li class="item">三</li>
+<li class="item">四</li>
+</ul>
+<a href="/a" data-id="1">A</a>
+<a href="/b" data-id="2">B</a>
+</div>'
+);
+// 组合选择器：id=main 且 class 含 container
+console.
+log
+($(
+'div#main.container'
+).
+length
+);
+// 1
+// 属性不等：data-id 不为 "1"
+console.
+log
+($(
+'a[data-id!="1"]'
+).
+attr
+(
+'href'
+));
+// /b
+// jQuery 伪类 :eq 与 :contains
+console.
+log
+($(
+'li:eq(2)'
+).
+text
+());
+// 三
+console.
+log
+($(
+'li:contains("四")'
+).
+text
+());
+// 四
+// :even / :odd（基于 0 的偶数下标）
+console.
+log
+($(
+'li:even'
+).
+map
+((i, el) => $(el).
+text
+()).
+get
+());
+// ["一","三"]
+// CSS 结构伪类 :first-child / :nth-child
+console.
+log
+($(
+'li:first-child'
+).
+text
+());
+// 一
+console.
+log
+($(
+'li:nth-child(3)'
+).
+text
+());
+// 三
+选择器小贴士
+:eq(n)
+、
+:even
+、
+:odd
+基于
+0
+起始下标；
+而
+:nth-child(n)
+、
+:first-child
+等 CSS 伪类基于
+1
+起始。
+两者不要混用。
+4.4
+遍历方法
+遍历方法用于在已选中的节点集合基础上，沿 DOM 树向上、向下或向兄弟节点移动。几乎所有遍历方法都返回
+Cheerio
+对象，支持链式调用；
+end()
+与
+addBack()
+利用内部回溯栈来撤销或合并上一次链式选择。
+方法
+返回
+说明
+find(sel)
+Cheerio
+在后代节点中匹配选择器。
+parent([sel])
+Cheerio
+直接父节点。
+parents([sel])
+Cheerio
+所有祖先节点。
+parentsUntil([sel|el][, filter])
+Cheerio
+祖先节点直到（不含）匹配项。
+children([sel])
+Cheerio
+直接子节点。
+contents()
+Cheerio
+所有子节点（含文本节点）。
+next([sel])
+Cheerio
+紧邻的下一个兄弟。
+prev([sel])
+Cheerio
+紧邻的上一个兄弟。
+nextAll([sel])
+Cheerio
+之后所有兄弟。
+prevAll([sel])
+Cheerio
+之前所有兄弟。
+nextUntil([sel][, filter])
+Cheerio
+之后兄弟直到匹配项。
+prevUntil([sel][, filter])
+Cheerio
+之前兄弟直到匹配项。
+siblings([sel])
+Cheerio
+所有兄弟节点。
+closest(sel)
+Cheerio
+最近的匹配祖先（含自身）。
+first()
+Cheerio
+集合中第一个元素。
+last()
+Cheerio
+集合中最后一个元素。
+eq(i)
+Cheerio
+按下标取元素，支持负数。
+get([i])
+Node | Node[]
+返回底层节点（去包装）。
+slice(start[, end])
+Cheerio
+按下标区间截取子集。
+add(sel|el)
+Cheerio
+追加元素到当前集合。
+addBack([sel])
+Cheerio
+合并上一次链式选择的集合。
+end()
+Cheerio
+回退到上一次链式选择的集合。
+index([sel|el])
+number
+元素在兄弟/集合中的下标。
+toArray()
+Node[]
+将集合转为原生节点数组。
+示例一：链式遍历与回溯
+traversal-chain.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<section>
+<ul id="fruits">
+<li class="apple">苹果</li>
+<li class="banana">香蕉</li>
+<li class="pear">梨</li>
+</ul>
+</section>'
+);
+// find → 找到 pear，再取其兄弟
+const
+pearSiblings = $(
+'#fruits'
+).
+find
+(
+'.pear'
+).
+siblings
+();
+console.
+log
+(pearSiblings.
+map
+((i, el) => $(el).
+text
+()).
+get
+());
+// ["苹果", "香蕉"]
+// end() 回退：先选 apple，再 find 它的兄弟，最后 end 回到 apple
+$(
+'#fruits'
+)
+.
+find
+(
+'.apple'
+)
+.
+siblings
+()
+.
+addClass
+(
+'sibling'
+)
+.
+end
+()
+// 回到 .apple 集合
+.
+addClass
+(
+'selected'
+);
+console.
+log
+($(
+'.apple'
+).
+attr
+(
+'class'
+));
+// apple selected
+console.
+log
+($(
+'.banana'
+).
+attr
+(
+'class'
+));
+// banana sibling
+示例二：树形遍历
+traversal-tree.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<div class="wrap">
+<nav>
+<a href="/1" class="link">一</a>
+<a href="/2" class="link active">二</a>
+<a href="/3" class="link">三</a>
+</nav>
+</div>'
+);
+// closest: 从 .active 向上找最近的 .wrap
+console.
+log
+($(
+'.active'
+).
+closest
+(
+'.wrap'
+).
+length
+);
+// 1
+// parentsUntil: 收集祖先直到 nav（不含）
+const
+up = $(
+'.active'
+).
+parentsUntil
+(
+'nav'
+);
+console.
+log
+(up.
+length
+);
+// 0（active 的父就是 nav）
+// nextAll / prevAll：以 active 为界取前后
+console.
+log
+($(
+'.active'
+).
+prevAll
+().
+length
+);
+// 1（"一"）
+console.
+log
+($(
+'.active'
+).
+nextAll
+().
+length
+);
+// 1（"三"）
+// slice：取第 1~2 个链接
+console.
+log
+($(
+'.link'
+).
+slice
+(
+0
+,
+2
+).
+map
+((i, el) => $(el).
+text
+()).
+get
+());
+// ["一", "二"]
+4.5
+内容操作
+内容操作用于读取或设置元素的文本、内部 HTML、外层 HTML 与表单值。读取时返回第一个匹配元素的内容，
+设置时作用于集合中的全部元素。
+方法
+读取返回
+说明
+text()
+/
+text(val)
+string
+读取/设置纯文本（会转义 HTML）。
+html()
+/
+html(val)
+string
+读取/设置内部 HTML。
+outerHTML
+（属性）
+string
+包含自身的完整 HTML。
+toString()
+string
+集合的字符串表示，等同 outerHTML。
+val()
+/
+val(val)
+string
+读取/设置表单元素的 value。
+示例一：读取与设置文本
+content-text.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<p class="greet">你好 <b>世界</b></p>'
+);
+// text() 会剥除标签并合并文本
+console.
+log
+($(
+'.greet'
+).
+text
+());
+// 你好 世界
+// html() 保留内部标签
+console.
+log
+($(
+'.greet'
+).
+html
+());
+// 你好 <b>世界</b>
+// 设置文本（特殊字符会被转义）
+$(
+'.greet'
+).
+text
+(
+'a < b & c'
+);
+console.
+log
+($(
+'.greet'
+).
+html
+());
+// a &lt; b &amp; c
+示例二：读取与设置 HTML
+content-html.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<input id="age" value="18"><div id="box"></div>'
+);
+// 读取表单值
+console.
+log
+($(
+'#age'
+).
+val
+());
+// 18
+// 设置表单值
+$(
+'#age'
+).
+val
+(
+'21'
+);
+console.
+log
+($(
+'#age'
+).
+val
+());
+// 21
+// 用 HTML 字符串填充
+$(
+'#box'
+).
+html
+(
+'<span class="ok">完成</span>'
+);
+console.
+log
+($(
+'#box'
+).
+html
+());
+// <span class="ok">完成</span>
+// outerHTML 包含自身
+console.
+log
+($(
+'#box'
+).
+prop
+(
+'outerHTML'
+));
+// <div id="box"><span class="ok">完成</span></div>
+4.6
+属性操作
+attr
+用于读写 HTML 属性，
+prop
+用于读写 DOM 属性，
+data
+用于读写
+data-*
+自定义数据。
+attr
+支持以对象批量设置，也支持回调函数按元素计算新值。
+方法
+说明
+attr(name)
+读取第一个元素该属性值。
+attr(name, val)
+为所有元素设置属性。
+attr({ a: 1, b: 2 })
+以对象批量设置多个属性。
+attr(name, fn(i, old))
+用回调返回新值，参数为下标与旧值。
+removeAttr(name)
+移除属性。
+prop(name[, val])
+读写 DOM 属性（如 checked、outerHTML）。
+data(name[, val])
+读写 data-* 数据，自动类型推断。
+removeProp(name)
+移除 DOM 属性。
+示例一：读取属性
+attr-read.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<img src="a.png" alt="图 A" data-width="120" data-flag="true">
+<img src="b.png" alt="图 B" data-width="240">'
+);
+// 读取属性
+console.
+log
+($(
+'img'
+).
+attr
+(
+'src'
+));
+// a.png
+// data() 自动类型推断：data-width 字符串 → number，data-flag → boolean
+console.
+log
+($(
+'img'
+).
+data
+(
+'width'
+));
+// 120 (number)
+console.
+log
+($(
+'img'
+).
+data
+(
+'flag'
+));
+// true (boolean)
+// 遍历每个 img 的 alt
+$(
+'img'
+).
+each
+((i, el) => console.
+log
+($(el).
+attr
+(
+'alt'
+)));
+// 图 A
+// 图 B
+示例二：用对象批量设置
+attr-batch.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<a class="link">文档</a>'
+);
+$(
+'.link'
+).
+attr
+({
+href:
+'https://example.com/doc'
+,
+target:
+'_blank'
+,
+rel:
+'noopener'
+});
+console.
+log
+($.
+html
+($(
+'.link'
+)));
+// <a class="link" href="https://example.com/doc" target="_blank" rel="noopener">文档</a>
+示例三：用回调函数设置
+attr-callback.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<li>苹果</li><li>香蕉</li><li>樱桃</li>'
+);
+// 根据下标为每个 li 设置 data-index
+$(
+'li'
+).
+attr
+(
+'data-index'
+, (i, old) => String(i));
+$(
+'li'
+).
+each
+((i, el) => {
+console.
+log
+($(el).
+attr
+(
+'data-index'
+), $(el).
+text
+());
+});
+// 0 苹果
+// 1 香蕉
+// 2 樱桃
+4.7
+CSS 类操作
+类操作方法用于增删切换 class，全部作用于集合内每个元素。
+方法
+说明
+addClass(cls)
+添加一个或多个（空格分隔）class。
+removeClass(cls)
+移除 class，不传参则移除全部。
+toggleClass(cls)
+存在则移除，不存在则添加。
+hasClass(cls)
+任一元素含有该 class 则返回 true。
+示例：增删切换
+class-ops.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<button class="btn">点击</button>'
+);
+const
+btn = $(
+'.btn'
+);
+btn.
+addClass
+(
+'primary large'
+);
+// 添加多个
+console.
+log
+(btn.
+attr
+(
+'class'
+));
+// btn primary large
+btn.
+toggleClass
+(
+'active'
+);
+// 没有 → 添加
+console.
+log
+(btn.
+hasClass
+(
+'active'
+));
+// true
+btn.
+toggleClass
+(
+'active'
+);
+// 有 → 移除
+console.
+log
+(btn.
+hasClass
+(
+'active'
+));
+// false
+btn.
+removeClass
+(
+'primary large'
+);
+// 移除多个
+console.
+log
+(btn.
+attr
+(
+'class'
+));
+// btn
+4.8
+DOM 修改
+DOM 修改方法用于向文档中插入、替换、包裹或移除节点。插入类方法分为「作为父操作」与「作为子操作」两组：
+append/prepend/before/after
+以调用方为参照插入内容；
+appendTo/prependTo/insertAfter/insertBefore
+则反过来，把调用方插入到目标中。
+方法
+说明
+append(content)
+作为最后一个子节点插入。
+prepend(content)
+作为第一个子节点插入。
+before(content)
+在元素之前插入兄弟。
+after(content)
+在元素之后插入兄弟。
+appendTo(target)
+把集合插入到 target 末尾。
+prependTo(target)
+把集合插入到 target 开头。
+insertAfter(target)
+把集合插到 target 之后。
+insertBefore(target)
+把集合插到 target 之前。
+replaceWith(content)
+用新内容替换集合元素。
+wrap(wrapper)
+为每个元素包一层结构。
+wrapAll(wrapper)
+把整个集合包成一层。
+wrapInner(wrapper)
+包住每个元素的子内容。
+unwrap()
+移除直接父节点（保留自身）。
+remove([sel])
+移除元素（含事件/数据）。
+empty()
+清空所有子节点。
+clone([withData])
+深拷贝节点，与原节点独立。
+示例一：append 与 prepend
+dom-insert.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<ul id="list"><li>中间</li></ul>'
+);
+$(
+'#list'
+).
+prepend
+(
+'<li>开头</li>'
+);
+$(
+'#list'
+).
+append
+(
+'<li>结尾</li>'
+);
+console.
+log
+($(
+'li'
+).
+map
+((i, el) => $(el).
+text
+()).
+get
+());
+// ["开头", "中间", "结尾"]
+// before / after 插入兄弟
+$(
+'li:contains("中间")'
+).
+before
+(
+'<li>前兄弟</li>'
+);
+$(
+'li:contains("中间")'
+).
+after
+(
+'<li>后兄弟</li>'
+);
+console.
+log
+($(
+'li'
+).
+length
+);
+// 5
+示例二：wrap 与 unwrap
+dom-wrap.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<p>一段文字</p><p>另一段</p>'
+);
+// 为每个 p 包一层 div.section
+$(
+'p'
+).
+wrap
+(
+'<div class="section"></div>'
+);
+console.
+log
+($.
+html
+());
+// <div class="section"><p>一段文字</p></div><div class="section"><p>另一段</p></div>
+// unwrap：去掉包裹的 div.section
+$(
+'p'
+).
+unwrap
+();
+console.
+log
+($.
+html
+());
+// <p>一段文字</p><p>另一段</p>
+示例三：clone 的独立性
+dom-clone.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<div id="card"><span class="name">Alice</span></div>'
+);
+// 克隆并修改副本，不影响原节点
+const
+copy = $(
+'#card'
+).
+clone
+();
+copy.
+find
+(
+'.name'
+).
+text
+(
+'Bob'
+);
+console.
+log
+($(
+'#card .name'
+).
+text
+());
+// Alice（原节点不变）
+console.
+log
+(copy.
+find
+(
+'.name'
+).
+text
+());
+// Bob
+// 把副本追加到文档
+$(
+'body'
+).
+append
+(copy);
+console.
+log
+($(
+'.name'
+).
+length
+);
+// 2
+4.9
+过滤
+过滤方法从当前集合中筛选出满足条件的子集，或将集合与选择器比对。
+方法
+返回
+说明
+filter(sel|fn)
+Cheerio
+保留匹配选择器或回调返回真的元素。
+not(sel|fn|el)
+Cheerio
+排除匹配的元素，与 filter 相反。
+is(sel|fn|el)
+boolean
+集合中是否有元素匹配。
+has(sel|el)
+Cheerio
+保留含有指定后代元素的那些元素。
+示例：按选择器与函数过滤
+filter.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<ul>
+<li class="done">任务一</li>
+<li>任务二</li>
+<li class="done">任务三</li>
+<li>任务四</li>
+</ul>'
+);
+// 按选择器过滤
+console.
+log
+($(
+'li'
+).
+filter
+(
+'.done'
+).
+length
+);
+// 2
+// 按函数过滤：保留奇数下标
+const
+odd = $(
+'li'
+).
+filter
+((i) => i %
+2
+===
+1
+);
+console.
+log
+(odd.
+map
+((i, el) => $(el).
+text
+()).
+get
+());
+// ["任务二", "任务四"]
+// not：排除已完成的
+console.
+log
+($(
+'li'
+).
+not
+(
+'.done'
+).
+length
+);
+// 2
+// is：是否含有 done
+console.
+log
+($(
+'li'
+).
+is
+(
+'.done'
+));
+// true
+4.10
+迭代
+each
+与
+map
+用于遍历集合。
+each
+类似
+forEach
+，在回调中返回
+false
+可提前终止；
+map
+收集回调返回值并可用
+.get()
+转为原生数组。
+方法
+返回
+说明
+each(fn(i, el))
+Cheerio
+遍历，返回 false 终止。
+map(fn(i, el))
+Cheerio
+映射，配合 get() 取数组。
+get([i])
+Node|Node[]
+取出底层节点。
+toArray()
+Node[]
+转为节点数组。
+示例一：each 带下标
+iter-each.js
+javascript
+const
+$ = cheerio.
+load
+(
+'<ul><li>a</li><li>b</li><li>c</li></ul>'
+);
+$(
+'li'
+).
+each
+((i, el) => {
+console.
+log
+(i, $(el).
+text
+());
+});
+// 0 a
+// 1 b
+// 2 c
+// 返回 false 可提前终止
+$(
+'li'
+).
+each
+((i, el) => {
+if
+($(el).
+text
+() ===
+'b'
+)
+return
+false
+;
+console.
+log
+(
+'遍历到:'
+, $(el).
+text
+());
+});
+// 遍历到: a
+示例二：map 返回数组
+iter-map.js
+javascript
+const
+$ = cheerio.
+load
+(
+'
+<select>
+<option value="1">一</option>
+<option value="2">二</option>
+<option value="3">三</option>
+</select>'
+);
+// 收集所有 option 的 value
+const
+values = $(
+'option'
+).
+map
+((i, el) => $(el).
+attr
+(
+'value'
+)).
+get
+();
+console.
+log
+(values);
+// ["1", "2", "3"]
+// 收集 {value, text} 对象数组
+const
+pairs = $(
+'option'
+).
+map
+((i, el) => ({
+value: $(el).
+attr
+(
+'value'
+),
+label: $(el).
+text
+()
+})).
+get
+();
+console.
+log
+(JSON.
+stringify
+(pairs));
+// [{"value":"1","label":"一"},{"value":"2","label":"二"},{"value":"3","label":"三"}]
+4.11
+索引加速
+cheerio 在 Lexbor 解析得到的 DOM 树之上，额外维护了一套
+哈希倒排索引
+用于加速选择器查询。
+该索引层会在首次查询时按需建立，并在文档发生结构性变更后通过
+脏标记（dirty marking）
+触发延迟重建，
+从而在「读多写少」的典型场景下获得显著的查询性能提升。
+索引按三类键建立倒排表：
+id 索引
+：以元素
+id
+为键，定位到唯一元素，
+$('#id')
+为 O(1)。
+class 索引
+：以单个 class 名为键，定位到所有含该 class 的元素，
+$('.cls')
+接近 O(1)。
+tag 索引
+：以标签名为键，定位到所有同类元素，
+$('div')
+接近 O(1)。
+脏标记机制
+当调用
+append / remove / replaceWith / wrap
+等结构性变更方法时，受影响子树会被打上脏标记，
+但索引
+不会立即重建
+。下一次查询命中脏标记时，引擎才重建对应分区的索引。这种惰性策略保证了：
+连续多次写入只触发一次重建，而纯读取查询始终走快速路径。因此在大文档上，建议先批量完成 DOM 修改，再集中查询。
+示例：索引友好型写法
+index-friendly.js
+javascript
+const
+$ = cheerio.
+load
+(bigHtmlDocument);
+// 假设是较大文档
+// 推荐：先批量写入，再集中查询（只触发一次索引重建）
+const
+list = $(
+'#items'
+);
+for
+(
+const
+name of [
+'a'
+,
+'b'
+,
+'c'
+]) {
+list.
+append
+(
+`<li class="item" data-name="${name}">${name}</li>`
+);
+}
+// 查询走 class 索引
+console.
+log
+($(
+'.item'
+).
+length
+);
+// 避免：在循环里反复「写入 + 查询」，会反复触发重建
+// for (const name of names) { list.append(...); $('.item').each(...); }  // 不推荐
+05
+URL 与 URLSearchParams
+运行时内置符合
+WHATWG URL Standard
+的
+URL
+与
+URLSearchParams
+全局对象，可直接用于解析、构造与规范化 URL，无需引入额外模块。
+5.1
+URL 构造与解析
+new URL(input[, base])
+解析 URL 字符串。当
+input
+为相对 URL 时，
+必须提供
+base
+基准 URL；解析失败时抛出
+TypeError
+。
+静态方法
+URL.canParse(url, base)
+用于安全探测是否可解析，返回布尔值而不抛异常。
+属性
+类型
+说明
+href
+string
+完整 URL，可写。
+origin
+string
+scheme + host + port，只读。
+protocol
+string
+协议（含冒号），如 https:。
+username
+string
+用户名。
+password
+string
+密码。
+host
+string
+主机名 + 端口。
+hostname
+string
+主机名。
+port
+string
+端口（字符串）。
+pathname
+string
+路径，以 / 开头。
+search
+string
+查询串（含 ?），可为空。
+hash
+string
+片段（含 #），可为空。
+searchParams
+URLSearchParams
+查询参数对象。
+示例一：解析 URL
+url-parse.js
+javascript
+const
+u =
+new
+URL
+(
+'https://user:pass@host.example:8443/a/b?q=1#frag'
+);
+console.
+log
+(u.protocol);
+// https:
+console.
+log
+(u.username);
+// user
+console.
+log
+(u.host);
+// host.example:8443
+console.
+log
+(u.hostname);
+// host.example
+console.
+log
+(u.port);
+// 8443
+console.
+log
+(u.pathname);
+// /a/b
+console.
+log
+(u.search);
+// ?q=1
+console.
+log
+(u.hash);
+// #frag
+console.
+log
+(u.origin);
+// https://host.example:8443
+示例二：解析相对 URL
+url-resolve.js
+javascript
+const
+base =
+'https://example.com/docs/api/v1'
+;
+// 相对路径以 base 解析
+console.
+log
+(
+new
+URL
+(
+'../v2/list'
+, base).href);
+// https://example.com/docs/api/v2/list
+console.
+log
+(
+new
+URL
+(
+'/search?q=hi'
+, base).href);
+// https://example.com/search?q=hi
+// canParse 安全探测
+console.
+log
+(URL.
+canParse
+(
+'/x'
+));
+// false（缺 base）
+console.
+log
+(URL.
+canParse
+(
+'/x'
+, base));
+// true
+console.
+log
+(URL.
+canParse
+(
+'https://a.cn'
+));
+// true
+示例三：修改 URL 各部分
+url-modify.js
+javascript
+const
+u =
+new
+URL
+(
+'http://example.com/p?q=1'
+);
+u.protocol =
+'https'
+;
+// 自动补冒号 → https:
+u.pathname =
+'/new/path'
+;
+u.searchParams.
+set
+(
+'page'
+,
+'2'
+);
+u.hash =
+'#section-3'
+;
+console.
+log
+(u.href);
+// https://example.com/new/path?q=1&page=2#section-3
+5.2
+URLSearchParams
+URLSearchParams
+提供查询字符串的增删改查与迭代能力。可通过
+new URLSearchParams(str)
+、
+new URLSearchParams(obj)
+或从
+url.searchParams
+获取实例。
+方法 / 属性
+返回
+说明
+append(name, val)
+void
+追加一个值（允许同名）。
+set(name, val)
+void
+设置（覆盖同名）。
+get(name)
+string|null
+取第一个值。
+getAll(name)
+string[]
+取全部同名值。
+has(name[, val])
+boolean
+是否存在该参数。
+delete(name[, val])
+void
+删除参数。
+sort()
+void
+按键名排序。
+toString()
+string
+序列化为查询串（不含 ?）。
+entries()
+iterator
+[name, value] 迭代器。
+keys()
+iterator
+键名迭代器。
+values()
+iterator
+值迭代器。
+forEach(fn)
+void
+遍历每个键值。
+size
+number
+参数总个数。
+示例一：创建与操作
+params-create.js
+javascript
+const
+p =
+new
+URLSearchParams
+(
+'a=1&b=2'
+);
+p.
+append
+(
+'a'
+,
+'99'
+);
+// a 现在有 1 和 99 两个值
+p.
+set
+(
+'b'
+,
+'20'
+);
+// 覆盖 b
+p.
+delete
+(
+'a'
+,
+'1'
+);
+// 仅删除值为 "1" 的 a
+console.
+log
+(p.
+get
+(
+'a'
+));
+// 99
+console.
+log
+(p.
+getAll
+(
+'a'
+));
+// ["99"]
+console.
+log
+(p.
+has
+(
+'b'
+));
+// true
+console.
+log
+(p.
+toString
+());
+// a=99&b=20
+// 用对象构造
+const
+p2 =
+new
+URLSearchParams
+({ x:
+'1'
+, y:
+'2'
+});
+console.
+log
+(p2.size);
+// 2
+示例二：迭代参数
+params-iterate.js
+javascript
+const
+p =
+new
+URLSearchParams
+(
+'lang=zh&lang=en&page=3'
+);
+// forEach
+p.
+forEach
+((value, name) => console.
+log
+(name,
+'='
+, value));
+// lang = zh
+// lang = en
+// page = 3
+// entries 展开为数组
+console.
+log
+([...p.
+entries
+()]);
+// [["lang","zh"],["lang","en"],["page","3"]]
+// 转为对象（同名取最后一个）
+const
+obj = Object.
+fromEntries
+(p.
+entries
+());
+console.
+log
+(obj);
+// { lang: "en", page: "3" }
+5.3
+百分号编码行为
+WHATWG URL 规范对不同 URL 组件采用不同的编码/解码策略。简单来说：
+多数组件会自动解码为可读文本
+，
+而
+pathname
+、
+search
+在序列化时保留必要的百分号编码，
+hash
+的片段部分则会被解码。下表总结了各组件的行为。
+组件
+读取时
+序列化(href)时
+说明
+protocol
+原样
+小写化 + 冒号
+协议名小写，含结尾冒号。
+username / password
+解码
+按需重新编码
+特殊字符以百分号编码。
+hostname
+解码
+域名校验后编码
+IDN 域名保持为 ASCII 形式。
+port
+原样
+默认端口省略
+如 https 默认 443 会被省略。
+pathname
+解码
+保留必要编码
+路径分隔符 / 不编码，空格等编码。
+search
+原样(含编码)
+保留编码
+查询串整体保留百分号编码。
+searchParams
+解码
+toString 重新编码
+通过对象访问得到解码值。
+hash
+解码
+片段解码后保留
+# 后内容会被解码。
+注意 search 与 searchParams 的差异
+url.search
+返回
+原始编码串
+（如
+?q=hello%20world
+），
+而
+url.searchParams.get('q')
+返回
+解码后的值
+（如
+hello world
+）。
+在比较或拼接时务必区分二者，避免重复编码。
+encoding.js
+javascript
+const
+u =
+new
+URL
+(
+'https://a.cn/我 的路径?q=hello world#片段-1'
+);
+console.
+log
+(u.pathname);
+// /我 的路径 （已解码）
+console.
+log
+(u.search);
+// ?q=hello%20world （保留编码）
+console.
+log
+(u.searchParams.
+get
+(
+'q'
+));
+// hello world （解码）
+console.
+log
+(u.hash);
+// #片段-1 （解码）
+// href 序列化时路径中的空格会被编码
+console.
+log
+(u.href);
+// https://a.cn/%E6%88%91%20%E7%9A%84%E8%B7%AF%E5%BE%84?q=hello%20world#片段-1
+06
+TextEncoder / TextDecoder
+运行时提供 WHATWG 编码标准的
+TextEncoder
+与
+TextDecoder
+，
+用于在字符串与字节之间相互转换。
+TextEncoder
+只支持 UTF-8 编码；
+TextDecoder
+支持包括 UTF-8、GBK、Big5、Shift_JIS 等多种标签在内的解码。
+6.1 TextEncoder
+成员
+返回
+说明
+encoding
+string
+固定为 "utf-8"。
+encode(str)
+Uint8Array
+将字符串编码为 UTF-8 字节。
+encodeInto(str, dst)
+{read, written}
+写入预分配缓冲区，返回已读/已写字符数。
+6.2 TextDecoder
+成员
+返回
+说明
+encoding
+string
+实际使用的编码标签（小写）。
+fatal
+boolean
+是否在遇到非法字节时抛错。
+ignoreBOM
+boolean
+是否忽略 BOM 标记。
+decode(bytes[, opts])
+string
+将字节解码为字符串。
+6.3 示例
+示例一：UTF-8 编解码
+utf8.js
+javascript
+const
+encoder =
+new
+TextEncoder
+();
+const
+bytes = encoder.
+encode
+(
+'你好 QuickJS'
+);
+console.
+log
+(bytes);
+// Uint8Array(13) [...]
+console.
+log
+(bytes.length);
+// 13（中文 3 字节 × 2 + 空格 1 + 英文 6）
+// encodeInto 写入预分配缓冲区，避免额外分配
+const
+buf =
+new
+Uint8Array
+(
+32
+);
+const
+res = encoder.
+encodeInto
+(
+'abc'
+, buf);
+console.
+log
+(res);
+// { read: 3, written: 3 }
+const
+decoder =
+new
+TextDecoder
+(
+'utf-8'
+);
+console.
+log
+(decoder.
+decode
+(bytes));
+// 你好 QuickJS
+示例二：解码 GBK
+gbk.js
+javascript
+// "中文" 的 GBK 编码字节：0xD6 0xD0 0xCE 0xC4
+const
+gbkBytes =
+new
+Uint8Array
+([
+0xd6
+,
+0xd0
+,
+0xce
+,
+0xc4
+]);
+const
+dec =
+new
+TextDecoder
+(
+'gbk'
+);
+console.
+log
+(dec.encoding);
+// gbk
+console.
+log
+(dec.
+decode
+(gbkBytes));
+// 中文
+// fatal 模式：非法字节抛错
+const
+strict =
+new
+TextDecoder
+(
+'utf-8'
+, { fatal:
+true
+});
+try
+{
+strict.
+decode
+(
+new
+Uint8Array
+([
+0xff
+,
+0xfe
+]));
+// 非法 UTF-8 序列
+}
+catch
+(e) {
+console.
+log
+(e.name);
+// TypeError
+}
+07
+Buffer
+Buffer
+是 Node.js 风格的二进制数据容器，本质是
+Uint8Array
+的子类，
+额外提供了大量读写与编码辅助方法。运行时的 Buffer 可与
+TextEncoder
+、
+crypto
+、
+fs
+等模块无缝配合。
+7.1 静态方法
+方法
+返回
+说明
+alloc(size[, fill[, enc]])
+Buffer
+分配并清零填充的缓冲区。
+allocUnsafe(size)
+Buffer
+分配不初始化的缓冲区（更快，含旧数据）。
+from(str[, enc])
+Buffer
+从字符串按编码创建。
+from(array|buffer)
+Buffer
+从数组或另一 Buffer 复制。
+concat(list[, total])
+Buffer
+拼接多个 Buffer。
+byteLength(str[, enc])
+number
+字符串按编码的字节长度。
+compare(a, b)
+number
+字典序比较，用于排序。
+isBuffer(x)
+boolean
+是否为 Buffer。
+isEncoding(enc)
+boolean
+是否为受支持的编码。
+7.2 实例方法（简表）
+分类
+方法
+读取数值
+readUInt8/16/32/LE/BE
+readInt8/16/32
+readFloatBE/LE
+readDoubleBE/LE
+写入数值
+writeUInt8/16/32/LE/BE
+writeInt8/16/32
+writeFloatBE/LE
+writeDoubleBE/LE
+字符串转换
+toString([enc[, start[, end]]])
+write(str[, off[, len[, enc]]])
+填充/拷贝
+fill(val[, start[, end[, enc]]])
+copy(target[, tStart[, sStart[, sEnd]]])
+比较/查找
+equals(buf)
+compare(buf)
+includes(val)
+indexOf(val)
+lastIndexOf(val)
+字节序交换
+swap16()
+swap32()
+swap64()
+切片/子集
+slice([start[, end]])
+subarray([start[, end]])
+7.3 示例
+示例一：创建与操作 Buffer
+buffer-basics.js
+javascript
+// 从字符串创建（默认 utf-8）
+const
+buf = Buffer.
+from
+(
+'Hello'
+);
+console.
+log
+(buf.length);
+// 5
+console.
+log
+(buf[
+0
+]);
+// 72 ('H' 的 ASCII)
+// alloc 分配并清零
+const
+z = Buffer.
+alloc
+(
+4
+);
+console.
+log
+(z);
+// <Buffer 00 00 00 00>
+// 写入/读取数值（小端序）
+const
+n = Buffer.
+alloc
+(
+4
+);
+n.
+writeUInt32LE
+(
+0x12345678
+,
+0
+);
+console.
+log
+(n.
+readUInt32LE
+(
+0
+));
+// 305419896
+// 拼接
+const
+all = Buffer.
+concat
+([Buffer.
+from
+(
+'AB'
+), Buffer.
+from
+(
+'CD'
+)]);
+console.
+log
+(all.
+toString
+());
+// ABCD
+示例二：Base64 编解码
+buffer-base64.js
+javascript
+// 字符串 → Base64
+const
+text =
+'QuickJS 2026'
+;
+const
+b64 = Buffer.
+from
+(text).
+toString
+(
+'base64'
+);
+console.
+log
+(b64);
+// UXVpY2tKUyAyMDI2
+// Base64 → 字符串
+const
+decoded = Buffer.
+from
+(b64,
+'base64'
+).
+toString
+(
+'utf-8'
+);
+console.
+log
+(decoded);
+// QuickJS 2026
+// hex 编码
+console.
+log
+(Buffer.
+from
+(
+'ABC'
+).
+toString
+(
+'hex'
+));
+// 414243
+// isEncoding 校验
+console.
+log
+(Buffer.
+isEncoding
+(
+'base64'
+));
+// true
+console.
+log
+(Buffer.
+isEncoding
+(
+'utf-32'
+));
+// false
+08
+Crypto（Hash / HMAC）
+Node 风格的
+crypto
+模块提供消息摘要（Hash）与带密钥的消息认证码（HMAC）能力。
+所有算法均在原生层实现，支持流式
+update
+多次喂入数据，最终通过
+digest
+输出结果。
+8.1 crypto.createHash(algo)
+返回一个
+Hash
+实例，支持链式
+update
+。
+digest()
+不传参时返回 Buffer，传
+'hex'
+/
+'base64'
+时返回对应编码字符串。
+方法
+返回
+说明
+update(data[, enc])
+this
+追加数据，可多次调用。
+digest([enc])
+Buffer|string
+输出摘要，调用后不可再 update。
+copy()
+Hash
+拷贝当前状态，用于分叉计算。
+8.2 crypto.createHmac(algo, key)
+返回一个
+Hmac
+实例，
+key
+可为字符串或 Buffer。API 与
+Hash
+一致。
+8.3 支持的算法
+算法
+摘要长度
+createHash
+createHmac
+md5
+128 bit / 16 字节
+是
+是
+sha1
+160 bit / 20 字节
+是
+是
+sha224
+224 bit / 28 字节
+是
+是
+sha256
+256 bit / 32 字节
+是
+是
+sha384
+384 bit / 48 字节
+是
+是
+sha512
+512 bit / 64 字节
+是
+是
+8.4 示例
+示例一：SHA-256 哈希
+hash-sha256.js
+javascript
+const
+h = crypto.
+createHash
+(
+'sha256'
+);
+h.
+update
+(
+'hello '
+);
+h.
+update
+(
+'world'
+);
+// 分两次喂入，结果与一次性相同
+console.
+log
+(h.
+digest
+(
+'hex'
+));
+// b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
+// copy 分叉：共享前缀，分别追加不同后缀
+const
+base = crypto.
+createHash
+(
+'sha256'
+).
+update
+(
+'data:'
+);
+const
+a = base.
+copy
+().
+update
+(
+'A'
+).
+digest
+(
+'hex'
+);
+const
+b = base.
+copy
+().
+update
+(
+'B'
+).
+digest
+(
+'hex'
+);
+console.
+log
+(a !== b);
+// true
+示例二：HMAC-SHA256
+hmac.js
+javascript
+const
+key =
+'secret-key'
+;
+const
+msg =
+'message-to-sign'
+;
+const
+mac = crypto
+.
+createHmac
+(
+'sha256'
+, key)
+.
+update
+(msg)
+.
+digest
+(
+'hex'
+);
+console.
+log
+(mac);
+// 6e...（64 位十六进制）
+// 用作简单签名校验
+function
+sign
+(key, payload) {
+return
+crypto.
+createHmac
+(
+'sha256'
+, key).
+update
+(payload).
+digest
+(
+'base64'
+);
+}
+console.
+log
+(
+sign
+(key, msg).
+slice
+(
+0
+,
+16
+));
+09
+WebCrypto API
+运行时同时实现了 Web Crypto API（
+crypto.subtle
+），提供与浏览器一致的异步加密接口。
+全局
+crypto
+对象既包含 Node 风格的
+createHash/createHmac
+（见第 8 章），
+也包含 WebCrypto 的
+getRandomValues
+与
+subtle
+。
+9.1 crypto 与 crypto.subtle
+成员
+返回
+说明
+crypto.getRandomValues(typedArray)
+TypedArray
+用密码学随机数填充数组（原地）。
+crypto.subtle.digest(algo, data)
+Promise<ArrayBuffer>
+计算摘要。
+crypto.subtle.encrypt(algo, key, data)
+Promise<ArrayBuffer>
+加密。
+crypto.subtle.decrypt(algo, key, data)
+Promise<ArrayBuffer>
+解密。
+crypto.subtle.sign(algo, key, data)
+Promise<ArrayBuffer>
+签名。
+crypto.subtle.verify(algo, key, sig, data)
+Promise<boolean>
+验签。
+crypto.subtle.generateKey(algo, ext, usages)
+Promise<CryptoKey>
+生成密钥。
+crypto.subtle.importKey(fmt, keyData, algo, ext, usages)
+Promise<CryptoKey>
+导入密钥。
+crypto.subtle.exportKey(fmt, key)
+Promise<ArrayBuffer|JWK>
+导出密钥。
+crypto.subtle.deriveBits(algo, key, length)
+Promise<ArrayBuffer>
+派生比特。
+crypto.subtle.deriveKey(algo, key, kAlgo, ext, usages)
+Promise<CryptoKey>
+派生密钥。
+9.2 CryptoKey 对象
+属性
+类型
+说明
+type
+string
+"secret" / "public" / "private"。
+extractable
+boolean
+是否可导出。
+algorithm
+object
+关联的算法对象。
+usages
+string[]
+允许的用途列表。
+9.3 示例
+示例一：生成随机值
+random.js
+javascript
+// 生成 16 字节随机数（用于 UUID/盐值等）
+const
+bytes =
+new
+Uint8Array
+(
+16
+);
+crypto.
+getRandomValues
+(bytes);
+// 转为十六进制
+const
+hex = [...bytes].
+map
+(b => b.
+toString
+(
+16
+).
+padStart
+(
+2
+,
+'0'
+)).
+join
+(
+''
+);
+console.
+log
+(hex);
+// 32 位十六进制
+// 生成一个 0~9999 的随机整数
+const
+u32 =
+new
+Uint32Array
+(
+1
+);
+crypto.
+getRandomValues
+(u32);
+console.
+log
+(u32[
+0
+] %
+10000
+);
+示例二：用 subtle 计算 SHA-256
+subtle-digest.js
+javascript
+(
+async
+() => {
+const
+data =
+new
+TextEncoder
+().
+encode
+(
+'hello world'
+);
+const
+digest =
+await
+crypto.subtle.
+digest
+(
+'SHA-256'
+, data);
+// ArrayBuffer → 十六进制字符串
+const
+hex = [...
+new
+Uint8Array
+(digest)]
+.
+map
+(b => b.
+toString
+(
+16
+).
+padStart
+(
+2
+,
+'0'
+))
+.
+join
+(
+''
+);
+console.
+log
+(hex);
+// b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
+})();
+选哪个？
+同步、纯摘要场景用
+crypto.createHash
+更简洁；需要异步、与密钥/签名/加密统一时用
+crypto.subtle
+。两者底层算法实现一致，SHA-256 结果相同。
+10
+文件系统（fs）
+fs
+模块提供同步文件系统操作，路径解析受 Android 沙箱权限控制。
+推荐在脚本侧使用同步 API 处理配置读写与缓存；若需要异步流程，可使用
+fs.promises
+提供的 Promise 版方法。
+10.1 同步方法
+方法
+返回
+说明
+existsSync(path)
+boolean
+判断路径是否存在。
+statSync(path)
+Stats
+获取文件状态。
+readFileSync(path[, enc|opts])
+string|Buffer
+读取文件，传编码返回字符串。
+writeFileSync(path, data[, enc|opts])
+void
+写入文件（默认覆盖）。
+appendFileSync(path, data[, enc])
+void
+追加写入。
+mkdirSync(path[, opts])
+void
+创建目录，recursive 可递归。
+rmdirSync(path[, opts])
+void
+删除空目录。
+rmSync(path[, opts])
+void
+删除文件或目录（可递归）。
+readdirSync(path[, opts])
+string[]|Dirent[]
+列出目录内容。
+renameSync(oldPath, newPath)
+void
+重命名/移动。
+unlinkSync(path)
+void
+删除文件。
+copyFileSync(src, dest)
+void
+复制文件。
+realpathSync(path)
+string
+解析为绝对真实路径。
+chmodSync(path, mode)
+void
+修改权限位。
+10.2 fs.promises
+fs.promises
+提供与同步方法一一对应的 Promise 版本，方法名去掉
+Sync
+后缀，
+例如
+fs.promises.readFile
+、
+fs.promises.writeFile
+、
+fs.promises.readdir
+等，可在
+async/await
+流程中使用。
+10.3 Stats 类
+fs.statSync()
+返回的
+Stats
+对象包含以下常用属性与方法。
+成员
+类型
+说明
+size
+number
+文件字节数。
+mtime / ctime / atime
+Date
+修改/创建/访问时间。
+isFile()
+boolean
+是否普通文件。
+isDirectory()
+boolean
+是否目录。
+isSymbolicLink()
+boolean
+是否符号链接。
+mode
+number
+权限位掩码。
+10.4 示例
+示例一：读写文件
+fs-readwrite.js
+javascript
+const
+file =
+'/data/local/tmp/hello.txt'
+;
+// 写入（默认覆盖）
+fs.
+writeFileSync
+(file,
+'第一行\n'
+);
+// 追加
+fs.
+appendFileSync
+(file,
+'第二行\n'
+);
+// 读取为字符串（指定 utf-8 编码）
+const
+text = fs.
+readFileSync
+(file,
+'utf-8'
+);
+console.
+log
+(text);
+// 第一行
+// 第二行
+// 读取为 Buffer
+const
+buf = fs.
+readFileSync
+(file);
+console.
+log
+(Buffer.
+isBuffer
+(buf));
+// true
+console.
+log
+(buf.length);
+// 字节数
+示例二：列出目录
+fs-listdir.js
+javascript
+const
+dir =
+'/data/local/tmp'
+;
+// 递归创建目录
+fs.
+mkdirSync
+(dir +
+'/sub/deep'
+, { recursive:
+true
+});
+// 列出目录内容
+const
+entries = fs.
+readdirSync
+(dir);
+for
+(
+const
+name of entries) {
+const
+full = dir +
+'/'
++ name;
+const
+st = fs.
+statSync
+(full);
+console.
+log
+(
+(st.
+isDirectory
+() ?
+'[DIR] '
+:
+'[FILE]'
+),
+name, st.size
+);
+}
+// existsSync 判断
+console.
+log
+(fs.
+existsSync
+(dir +
+'/sub/deep'
+));
+// true
+Android 权限
+脚本侧可访问的路径取决于宿主应用授予的目录权限。常见可写位置为应用内部存储
+/data/data/<package>/...
+与
+/data/local/tmp
+。
+访问外部存储需在 Android 侧申请运行时权限后再将路径传入脚本。
+11
+zlib 压缩
+zlib
+模块提供基于 zlib 库的压缩/解压能力，输入输出均为 Buffer 或字符串。
+支持 gzip、deflate、zlib 三种封装格式，并暴露
+crc32
+与
+adler32
+校验和函数。
+11.1 API
+方法
+返回
+说明
+gzip(data[, opts])
+Buffer
+gzip 压缩（含 gzip 头/尾）。
+gunzip(data)
+Buffer
+gzip 解压。
+deflate(data[, opts])
+Buffer
+raw deflate 压缩（zlib 头）。
+inflate(data)
+Buffer
+raw deflate 解压。
+zlib(data[, opts])
+Buffer
+zlib 封装压缩。
+unzip(data)
+Buffer
+自动识别 gzip/zlib/deflate 解压。
+crc32(data[, prev])
+number
+CRC-32 校验和，可链式累加。
+adler32(data[, prev])
+number
+Adler-32 校验和。
+11.2 示例
+示例一：gzip 压缩与解压
+zlib-gzip.js
+javascript
+const
+raw = Buffer.
+from
+(
+'重复重复重复重复重复重复的文本，压缩率很高'
+.
+repeat
+(
+20
+));
+// 压缩
+const
+zipped = zlib.
+gzip
+(raw);
+console.
+log
+(raw.length,
+'→'
+, zipped.length);
+// 原始远大于压缩后
+// 解压回字符串
+const
+unzipped = zlib.
+gunzip
+(zipped);
+console.
+log
+(unzipped.
+toString
+(
+'utf-8'
+).
+slice
+(
+0
+,
+12
+));
+// 重复重复重复重复重复重复
+// unzip 自动识别格式
+console.
+log
+(zlib.
+unzip
+(zipped).
+equals
+(unzipped));
+// true
+示例二：校验和
+zlib-crc.js
+javascript
+const
+data = Buffer.
+from
+(
+'123456789'
+);
+// CRC-32 标准测试向量
+console.
+log
+(zlib.
+crc32
+(data).
+toString
+(
+16
+));
+// cbf43926
+// 分段累加：与一次性结果一致
+let
+crc =
+0
+;
+crc = zlib.
+crc32
+(data.
+slice
+(
+0
+,
+4
+), crc);
+crc = zlib.
+crc32
+(data.
+slice
+(
+4
+), crc);
+console.
+log
+(crc.
+toString
+(
+16
+));
+// cbf43926
+console.
+log
+(zlib.
+adler32
+(data).
+toString
+(
+16
+));
+// 91e01de（Adler-32）
+12
+SQLite（DataBase）
+运行时内置
+DataBase
+全局构造器，封装了 SQLite 引擎，支持同步执行 SQL、
+预编译语句与事务。适合在脚本侧进行结构化数据存储、缓存与索引。
+12.1 API
+成员
+返回
+说明
+new DataBase(path[, opts])
+DataBase
+打开/创建数据库文件。
+db.exec(sql)
+void
+执行无返回值的 SQL（建表等）。
+db.prepare(sql)
+Statement
+预编译语句。
+db.transaction(fn)
+function
+返回一个事务函数，自动提交/回滚。
+db.close()
+void
+关闭数据库。
+Statement 方法
+方法
+返回
+说明
+bind(...params)
+this
+绑定参数（按位置或对象）。
+get(...params)
+object|undefined
+取一行。
+all(...params)
+object[]
+取全部行。
+run(...params)
+{changes,lastInsertRowid}
+执行写操作并返回影响信息。
+iterate(...params)
+iterator
+惰性迭代结果。
+finalize()
+void
+释放语句。
+12.2 示例
+示例：建表、插入与查询
+sqlite-demo.js
+javascript
+const
+db =
+new
+DataBase
+(
+'/data/local/tmp/demo.db'
+);
+// 建表
+db.
+exec
+(
+'
+CREATE TABLE IF NOT EXISTS users (
+id   INTEGER PRIMARY KEY AUTOINCREMENT,
+name TEXT NOT NULL,
+age  INTEGER
+);
+'
+);
+// 预编译插入
+const
+insert = db.
+prepare
+(
+'INSERT INTO users (name, age) VALUES (?, ?)'
+);
+const
+r1 = insert.
+run
+(
+'Alice'
+,
+30
+);
+const
+r2 = insert.
+run
+(
+'Bob'
+,
+25
+);
+console.
+log
+(r1.lastInsertRowid, r2.lastInsertRowid);
+// 1 2
+// 查询全部
+const
+all = db.
+prepare
+(
+'SELECT * FROM users ORDER BY age'
+).
+all
+();
+console.
+log
+(all);
+// [ { id:2, name:'Bob', age:25 }, { id:1, name:'Alice', age:30 } ]
+// 事务批量写入（失败自动回滚）
+const
+insertMany = db.
+transaction
+((items) => {
+for
+(
+const
+it of items) insert.
+run
+(it.name, it.age);
+});
+insertMany
+([{ name:
+'Carol'
+, age:
+28
+}, { name:
+'Dave'
+, age:
+33
+}]);
+console.
+log
+(db.
+prepare
+(
+'SELECT COUNT(*) AS n FROM users'
+).
+get
+());
+// { n: 4 }
+db.
+close
+();
+性能建议
+批量写入务必包裹在
+db.transaction
+中：单条 INSERT 每次都会触发磁盘同步，
+事务化后整批只同步一次，速度可提升数十倍。查询频繁的字段建议建索引。
+13
+WebAssembly
+运行时支持完整的 WebAssembly 执行能力，包括编译、实例化、内存与表操作。可在脚本中加载预编译的
+.wasm
+模块以获得接近原生的计算性能（如音视频处理、加解密、数值计算）。
+13.1 API
+成员
+返回
+说明
+WebAssembly.compile(bytes)
+Promise<Module>
+异步编译为模块。
+WebAssembly.instantiate(bytes, imports)
+Promise<Instance>
+一步编译并实例化。
+WebAssembly.instantiateStreaming
+Promise<Instance>
+流式实例化（兼容）。
+WebAssembly.Module(bytes)
+Module
+同步构造模块。
+WebAssembly.Instance(module, imports)
+Instance
+同步实例化。
+WebAssembly.Memory({initial,maximum})
+Memory
+线性内存。
+WebAssembly.Table({element,initial})
+Table
+函数引用表。
+WebAssembly.Global({value, mutable}, val)
+Global
+全局变量。
+WebAssembly.validate(bytes)
+boolean
+校验字节码合法性。
+13.2 示例：基本实例化
+下面的例子用一段手写 wasm 字节码定义了一个返回
+42
+的函数并调用它。
+实际使用时通常从
+.wasm
+文件读取字节。
+wasm-basic.js
+javascript
+// 一个最小 wasm 模块：导出函数 answer() 返回 42
+const
+wasmBytes =
+new
+Uint8Array
+([
+0x00
+,
+0x61
+,
+0x73
+,
+0x6d
+,
+0x01
+,
+0x00
+,
+0x00
+,
+0x00
+,
+// 魔数 + 版本
+0x01
+,
+0x05
+,
+0x01
+,
+0x60
+,
+0x00
+,
+0x01
+,
+0x7f
+,
+// 类型段：() -> i32
+0x03
+,
+0x02
+,
+0x01
+,
+0x00
+,
+// 函数段
+0x07
+,
+0x0a
+,
+0x01
+,
+0x06
+,
+0x61
+,
+0x6e
+,
+0x73
+,
+0x77
+,
+0x65
+,
+0x72
+,
+0x00
+,
+0x00
+,
+// 导出段（"answer"）
+0x0a
+,
+0x06
+,
+0x01
+,
+0x04
+,
+0x00
+,
+0x41
+,
+0x2a
+,
+0x0b
+// 代码段：i32.const 42; end
+]);
+const
+mod =
+new
+WebAssembly.
+Module
+(wasmBytes);
+const
+instance =
+new
+WebAssembly.
+Instance
+(mod);
+console.
+log
+(instance.exports.
+answer
+());
+// 42
+console.
+log
+(WebAssembly.
+validate
+(wasmBytes));
+// true
+从文件加载
+实际项目中可结合
+fs
+读取 wasm 文件：
+const bytes = fs.readFileSync('lib.wasm');
+，再传给
+WebAssembly.compile
+。若模块需要导入宿主函数，通过
+imports
+参数传入即可。
+14
+path 路径处理
+path
+模块提供跨平台（此处为 Android/POSIX）的路径字符串处理工具，
+不访问文件系统，仅做字符串层面的规范化与拼接。
+14.1 API
+方法 / 属性
+返回
+说明
+join(...paths)
+string
+拼接并规范化路径。
+resolve(...paths)
+string
+解析为绝对路径（基于 cwd）。
+normalize(p)
+string
+规范化 . 与 ..。
+isAbsolute(p)
+boolean
+是否绝对路径。
+dirname(p)
+string
+目录部分。
+basename(p[, ext])
+string
+文件名，可去扩展名。
+extname(p)
+string
+扩展名（含点）。
+relative(from, to)
+string
+从 from 到 to 的相对路径。
+parse(p)
+object
+分解为 {root,dir,base,name,ext}。
+format(obj)
+string
+由 parse 对象还原路径。
+sep
+string
+路径分隔符（POSIX 为 "/"）。
+delimiter
+string
+PATH 分隔符（POSIX 为 ":"）。
+14.2 示例
+path-ops.js
+javascript
+console.
+log
+(path.
+join
+(
+'/a'
+,
+'b'
+,
+'../c'
+,
+'d'
+));
+// /a/c/d
+console.
+log
+(path.
+resolve
+(
+'x'
+,
+'y'
+));
+// /<cwd>/x/y
+console.
+log
+(path.
+normalize
+(
+'/a//b/./../c/'
+));
+// /a/c/
+console.
+log
+(path.
+isAbsolute
+(
+'/a'
+));
+// true
+console.
+log
+(path.
+isAbsolute
+(
+'a/b'
+));
+// false
+console.
+log
+(path.
+dirname
+(
+'/a/b/c.txt'
+));
+// /a/b
+console.
+log
+(path.
+basename
+(
+'/a/b/c.txt'
+));
+// c.txt
+console.
+log
+(path.
+basename
+(
+'/a/b/c.txt'
+,
+'.txt'
+));
+// c
+console.
+log
+(path.
+extname
+(
+'c.tar.gz'
+));
+// .gz
+console.
+log
+(path.
+relative
+(
+'/a/b'
+,
+'/a/c/d'
+));
+// ../c/d
+console.
+log
+(path.sep);
+// /
+console.
+log
+(path.delimiter);
+// :
+15
+console 控制台
+运行时提供标准
+console
+对象，输出会被转发到 Android
+Log
+或宿主注入的回调。此外
+globalThis.format(fmt, ...args)
+提供 C 风格
+printf
+格式化，可独立使用或被
+console.log
+自动应用。
+15.1 console 方法
+方法
+说明
+log(...args)
+通用日志输出。
+info(...args)
+信息级（等同 log）。
+warn(...args)
+警告级。
+error(...args)
+错误级。
+debug(...args)
+调试级。
+assert(cond, ...args)
+断言，假值时打印消息。
+dir(obj[, opts])
+打印对象结构。
+table(data[, cols])
+以表格形式打印二维数据。
+trace(...args)
+打印调用栈。
+count([label])
+计数器，按 label 累加。
+countReset([label])
+重置计数器。
+time([label])
+启动计时器。
+timeEnd([label])
+停止并打印耗时（毫秒）。
+group / groupEnd
+分组缩进输出。
+clear()
+清空控制台（若支持）。
+15.2 globalThis.format
+printf 风格格式化，支持以下占位符：
+占位符
+含义
+%s
+字符串
+%d
+/
+%i
+整数
+%f
+浮点数
+%j
+JSON 序列化
+%o
+/
+%O
+对象
+%x
+/
+%X
+十六进制
+%%
+字面百分号
+15.3 示例
+console-demo.js
+javascript
+// 占位符自动匹配（log 内部调用 format）
+console.
+log
+(
+'姓名:%s 年龄:%d'
+,
+'Alice'
+,
+30
+);
+// 姓名:Alice 年龄:30
+console.
+log
+(
+'JSON: %j'
+, { a:
+1
+});
+// JSON: {"a":1}
+console.
+log
+(
+'十六进制: %x'
+,
+255
+);
+// 十六进制: ff
+// 直接使用 format
+const
+s = globalThis.
+format
+(
+'%s=%d'
+,
+'x'
+,
+42
+);
+console.
+log
+(s);
+// x=42
+// 计时与计数
+console.
+time
+(
+'loop'
+);
+for
+(
+let
+i =
+0
+; i <
+3
+; i++) console.
+count
+(
+'iter'
+);
+console.
+timeEnd
+(
+'loop'
+);
+// iter: 1
+// iter: 2
+// iter: 3
+// loop: <N>ms
+// 表格输出
+console.
+table
+([
+{ name:
+'Alice'
+, age:
+30
+},
+{ name:
+'Bob'
+, age:
+25
+}
+]);
+// 断言
+console.
+assert
+(
+1
+===
+1
+,
+'不会打印'
+);
+console.
+assert
+(
+1
+===
+2
+,
+'断言失败: 1 !== 2'
+);
+16
+Date 日期增强
+运行时对标准
+Date
+做了 polyfill 增强，补充了对
+'YYYY-MM-DD HH:mm:ss'
+这类常见格式的解析能力，并明确约定了纯日期字符串的时区处理。
+16.1 增强点
+特性
+说明
+扩展格式解析
+支持
+YYYY-MM-DD HH:mm:ss
+、
+YYYY/MM/DD HH:mm:ss
+等可读格式。
+纯日期按 UTC
+仅含日期的字符串（如
+2026-07-16
+）按 UTC 00:00 解析，而非本地时间。
+毫秒/时区可选
+支持
+.SSS
+毫秒与
+Z
+/
+±HH:MM
+时区后缀。
+标准方法齐全
+getTime/getFullYear/.../toISOString/toLocaleString
+等均可用。
+16.2 示例
+date-parse.js
+javascript
+// 扩展格式解析（本地时区）
+const
+d1 =
+new
+Date
+(
+'2026-07-16 09:30:00'
+);
+console.
+log
+(d1.
+getFullYear
+());
+// 2026
+console.
+log
+(d1.
+getMonth
+() +
+1
+);
+// 7（0 起始）
+console.
+log
+(d1.
+getHours
+());
+// 9
+// 纯日期字符串按 UTC 00:00 解析
+const
+d2 =
+new
+Date
+(
+'2026-07-16'
+);
+console.
+log
+(d2.
+toISOString
+());
+// 2026-07-16T00:00:00.000Z
+// 带时区后缀
+const
+d3 =
+new
+Date
+(
+'2026-07-16T09:30:00+08:00'
+);
+console.
+log
+(d3.
+toISOString
+());
+// 2026-07-16T01:30:00.000Z
+// 时间戳
+console.
+log
+(d1.
+getTime
+());
+// 自 1970-01-01 的毫秒数
+时区注意
+在 Android 设备上，本地时间取决于系统时区设置。当需要跨设备一致的结果时，建议始终使用
+toISOString()
+或显式带时区的字符串，避免依赖本地时区。
+17
+atob / btoa — Base64 编解码
+引擎内置了
+atob()
+和
+btoa()
+两个全局函数，
+提供 Base64 字符串的编解码能力，与浏览器和 Node.js 行为一致。无需
+require
+，
+直接在全局作用域调用即可。
+函数
+参数
+返回值
+说明
+btoa(str)
+string
+string
+将二进制字符串编码为 Base64 字符串。
+atob(b64)
+string
+string
+将 Base64 字符串解码为二进制字符串。
+二进制字符串限制
+btoa()
+仅接受「每个字符码点 ≤ 255」的字符串（即 Latin-1 范围）。
+如需编码 UTF-8 文本，应先用
+TextEncoder
+或
+Buffer
+转为字节，
+再通过
+Uint8Array.toBase64()
+或
+Buffer.from(bytes).toString('base64')
+完成。
+17.1 示例
+atob-btoa.js
+javascript
+// 基本编解码
+const
+encoded =
+btoa
+(
+'Hello, World!'
+);
+console.
+log
+(encoded);
+// SGVsbG8sIFdvcmxkIQ==
+const
+decoded =
+atob
+(encoded);
+console.
+log
+(decoded);
+// Hello, World!
+// 编码二进制数据（Latin-1 字符串）
+const
+binary =
+'\x00\x01\x02\xFF'
+;
+const
+b64 =
+btoa
+(binary);
+console.
+log
+(b64);
+// AAECA/==
+// 与 Buffer 配合处理 UTF-8 文本
+const
+utf8Text =
+'你好，世界'
+;
+const
+buf = Buffer.
+from
+(utf8Text,
+'utf-8'
+);
+const
+b64Utf8 = buf.
+toString
+(
+'base64'
+);
+console.
+log
+(b64Utf8);
+// 5L2g5aW977yM5LiW55WM
+// 解码回 UTF-8
+const
+restored = Buffer.
+from
+(b64Utf8,
+'base64'
+).
+toString
+(
+'utf-8'
+);
+console.
+log
+(restored);
+// 你好，世界
+18
+performance — 高精度计时器
+引擎内置了
+performance
+全局对象，提供高精度时间戳，适用于性能基准测试、
+耗时测量等场景。时间精度为微秒级（µs），返回值为浮点毫秒数。
+属性 / 方法
+类型
+返回值
+说明
+performance.now()
+方法
+number
+返回自引擎启动以来经过的毫秒数（浮点，微秒精度）。
+performance.timeOrigin
+属性
+number
+返回引擎初始化时的 Unix 时间戳（毫秒）。
+18.1 示例
+performance.js
+javascript
+// 测量代码执行耗时
+const
+start = performance.
+now
+();
+let
+sum =
+0
+;
+for
+(
+let
+i =
+0
+; i <
+1000000
+; i++) {
+sum += i;
+}
+const
+elapsed = performance.
+now
+() - start;
+console.
+log
+(
+'sum ='
+, sum);
+console.
+log
+(
+'耗时:'
+, elapsed.
+toFixed
+(
+3
+),
+'ms'
+);
+// 耗时: 12.345 ms（结果因设备而异）
+// 获取引擎启动的 Unix 时间戳
+console.
+log
+(
+'timeOrigin:'
+, performance.timeOrigin);
+// timeOrigin: 1721100000000.0（Unix 毫秒时间戳）
+// 计算当前 Unix 时间
+const
+now = performance.timeOrigin + performance.
+now
+();
+console.
+log
+(
+'当前 Unix 时间(ms):'
+, now);
+// 对比 Date.now() 与 performance.now() 精度
+console.
+log
+(
+'Date.now():'
+,
+Date.now
+());
+console.
+log
+(
+'performance.now():'
+, performance.
+now
+());
+// Date.now() 精度为毫秒整数；performance.now() 有微秒级小数
+性能测试建议
+使用
+performance.now()
+而非
+Date.now()
+进行耗时测量，
+前者不受系统时钟调整影响，精度更高。对于多轮测试，建议取中位数或最小值以减少抖动。
+19
+Uint8Array Base64/Hex 方法
+引擎支持 ES2025 新增的
+Uint8Array
+Base64 和十六进制编解码方法。
+这些方法直接操作字节数组，无需经过字符串中间转换，效率高于
+atob/btoa
+。
+方法
+参数
+返回值
+说明
+uint8.toBase64()
+—
+string
+将 Uint8Array 内容编码为 Base64 字符串。
+uint8.toHex()
+—
+string
+将 Uint8Array 内容编码为十六进制字符串（小写）。
+uint8.setFromBase64(str)
+string
+number
+将 Base64 字符串解码写入现有 Uint8Array，返回写入字节数。
+uint8.setFromHex(str)
+string
+number
+将十六进制字符串解码写入现有 Uint8Array，返回写入字节数。
+Uint8Array.fromBase64(str)
+string
+Uint8Array
+静态方法：从 Base64 字符串创建新的 Uint8Array。
+Uint8Array.fromHex(str)
+string
+Uint8Array
+静态方法：从十六进制字符串创建新的 Uint8Array。
+19.1 示例
+uint8-base64-hex.js
+javascript
+// —— Base64 编解码 ——
+const
+data =
+new
+Uint8Array
+([
+72
+,
+101
+,
+108
+,
+108
+,
+111
+]);
+// "Hello"
+// 编码为 Base64
+const
+b64 = data.
+toBase64
+();
+console.
+log
+(b64);
+// SGVsbG8=
+// 从 Base64 创建新数组
+const
+decoded =
+Uint8Array.fromBase64
+(b64);
+console.
+log
+(
+Array.from
+(decoded));
+// [72, 101, 108, 108, 111]
+console.
+log
+(
+new
+TextDecoder
+().
+decode
+(decoded));
+// Hello
+// —— 十六进制编解码 ——
+const
+hex = data.
+toHex
+();
+console.
+log
+(hex);
+// 48656c6c6f
+const
+fromHex =
+Uint8Array.fromHex
+(hex);
+console.
+log
+(
+Array.from
+(fromHex));
+// [72, 101, 108, 108, 111]
+// —— setFromBase64 / setFromHex 写入现有数组 ——
+const
+buf =
+new
+Uint8Array
+(
+16
+);
+const
+written = buf.
+setFromBase64
+(
+'SGVsbG8='
+);
+console.
+log
+(
+'写入字节数:'
+, written);
+// 写入字节数: 5
+console.
+log
+(
+new
+TextDecoder
+().
+decode
+(buf.
+slice
+(
+0
+, written)));
+// Hello
+// —— 实际应用：哈希值转换 ——
+const
+hash = crypto.
+createHash
+(
+'sha256'
+).
+update
+(
+'test'
+).
+digest
+();
+const
+hashHex = hash.
+toHex
+();
+console.
+log
+(hashHex);
+// 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+20
+ES2025/2026 新增内置方法
+引擎实现了多项 ES2025/2026 提案中引入的内置方法，涵盖 Set 集合运算、Iterator helpers、
+Map 新方法、ArrayBuffer 可变大小与转移语义、JSON rawJSON 以及 Math.sumPrecise。
+这些方法大大简化了集合操作和数值计算代码。
+20.1 Set 集合运算
+新增 7 个集合运算方法，返回新的
+Set
+实例（不修改原集合），
+语义与数学集合操作一致。
+方法
+参数
+返回值
+说明
+set.union(other)
+Set
+Set
+并集：两个集合的所有元素。
+set.intersection(other)
+Set
+Set
+交集：两个集合共有的元素。
+set.difference(other)
+Set
+Set
+差集：在当前集合中但不在 other 中的元素。
+set.symmetricDifference(other)
+Set
+Set
+对称差集：仅在其中一个集合中出现的元素。
+set.isSubsetOf(other)
+Set
+boolean
+判断当前集合是否为 other 的子集。
+set.isSupersetOf(other)
+Set
+boolean
+判断当前集合是否为 other 的超集。
+set.isDisjointFrom(other)
+Set
+boolean
+判断两个集合是否无交集。
+set-methods.js
+javascript
+const
+A =
+new
+Set
+([
+1
+,
+2
+,
+3
+,
+4
+,
+5
+]);
+const
+B =
+new
+Set
+([
+4
+,
+5
+,
+6
+,
+7
+,
+8
+]);
+// 并集
+console.
+log
+(
+Array.from
+(A.
+union
+(B)));
+// [1, 2, 3, 4, 5, 6, 7, 8]
+// 交集
+console.
+log
+(
+Array.from
+(A.
+intersection
+(B)));
+// [4, 5]
+// 差集（A 有 B 没有）
+console.
+log
+(
+Array.from
+(A.
+difference
+(B)));
+// [1, 2, 3]
+// 对称差集（仅一方有的元素）
+console.
+log
+(
+Array.from
+(A.
+symmetricDifference
+(B)));
+// [1, 2, 3, 6, 7, 8]
+// 子集 / 超集 / 不相交
+const
+C =
+new
+Set
+([
+2
+,
+3
+]);
+console.
+log
+(C.
+isSubsetOf
+(A));
+// true
+console.
+log
+(A.
+isSupersetOf
+(C));
+// true
+console.
+log
+(C.
+isDisjointFrom
+(B));
+// true（C 和 B 无交集）
+// 实际应用：权限交集计算
+const
+userPerms =
+new
+Set
+([
+'read'
+,
+'write'
+,
+'delete'
+]);
+const
+requiredPerms =
+new
+Set
+([
+'read'
+,
+'write'
+]);
+console.
+log
+(userPerms.
+isSupersetOf
+(requiredPerms));
+// true → 有足够权限
+20.2 Iterator Helpers
+为所有 Iterator 对象新增了链式处理方法，支持惰性求值——只有在最终消费时才执行计算。
+通过
+[Symbol.iterator]().values()
+或生成器获取 Iterator 对象后即可使用。
+方法
+参数
+返回值
+说明
+iter.map(fn)
+function
+Iterator
+对每个元素应用函数，返回新 Iterator。
+iter.filter(fn)
+function
+Iterator
+过滤满足条件的元素。
+iter.take(n)
+number
+Iterator
+取前 n 个元素后停止迭代。
+iter.drop(n)
+number
+Iterator
+跳过前 n 个元素。
+iter.reduce(fn [, init])
+function [, any]
+any
+归约：将序列合并为单个值。
+iter.toArray()
+—
+Array
+将 Iterator 消费为数组。
+iter.forEach(fn)
+function
+undefined
+遍历每个元素，执行回调。
+iter.some(fn)
+function
+boolean
+是否存在满足条件的元素。
+iter.every(fn)
+function
+boolean
+是否所有元素都满足条件。
+iter.find(fn)
+function
+any
+查找第一个满足条件的元素。
+iterator-helpers.js
+javascript
+// 从数组获取 Iterator
+const
+iter = [
+1
+,
+2
+,
+3
+,
+4
+,
+5
+,
+6
+,
+7
+,
+8
+,
+9
+,
+10
+].
+values
+();
+// 链式惰性操作：先过滤偶数 → 乘以 10 → 取前 3 个
+const
+result = iter
+.
+filter
+(x => x %
+2
+===
+0
+)
+.
+map
+(x => x *
+10
+)
+.
+take
+(
+3
+)
+.
+toArray
+();
+console.
+log
+(result);
+// [20, 40, 60]
+// reduce 求和
+const
+sum = [
+1
+,
+2
+,
+3
+,
+4
+,
+5
+].
+values
+().
+reduce
+((a, b) => a + b,
+0
+);
+console.
+log
+(sum);
+// 15
+// drop 跳过元素
+const
+rest = [
+1
+,
+2
+,
+3
+,
+4
+,
+5
+].
+values
+().
+drop
+(
+2
+).
+toArray
+();
+console.
+log
+(rest);
+// [3, 4, 5]
+// some / every / find
+const
+nums = [
+10
+,
+20
+,
+30
+].
+values
+();
+console.
+log
+(nums.
+some
+(x => x >
+25
+));
+// true
+const
+nums2 = [
+10
+,
+20
+,
+30
+].
+values
+();
+console.
+log
+(nums2.
+every
+(x => x >
+5
+));
+// true
+const
+nums3 = [
+10
+,
+20
+,
+30
+].
+values
+();
+console.
+log
+(nums3.
+find
+(x => x >
+15
+));
+// 20
+// 无限生成器 + take（惰性求值优势）
+function
+*
+naturalNumbers
+() {
+let
+n =
+1
+;
+while
+(
+true
+)
+yield
+n++;
+}
+const
+first5Squares =
+naturalNumbers
+()
+.
+map
+(n => n * n)
+.
+take
+(
+5
+)
+.
+toArray
+();
+console.
+log
+(first5Squares);
+// [1, 4, 9, 16, 25]
+20.3 Map 新方法
+新增
+getOrInsert
+和
+getOrInsertComputed
+方法，
+在键不存在时自动插入默认值，避免手动
+has
++
+set
+的竞态隐患。
+方法
+参数
+返回值
+说明
+map.getOrInsert(key, val)
+any, any
+any
+键存在则返回对应值；不存在则插入 val 并返回 val。
+map.getOrInsertComputed(key, fn)
+any, function
+any
+键存在则返回对应值；不存在则调用 fn(key) 计算值，插入并返回。
+map-methods.js
+javascript
+// getOrInsert：键不存在时插入默认值
+const
+cache =
+new
+Map
+();
+cache.
+set
+(
+'name'
+,
+'Alice'
+);
+console.
+log
+(cache.
+getOrInsert
+(
+'name'
+,
+'Unknown'
+));
+// Alice（已存在）
+console.
+log
+(cache.
+getOrInsert
+(
+'age'
+,
+25
+));
+// 25（新插入）
+console.
+log
+(cache.
+get
+(
+'age'
+));
+// 25
+// getOrInsertComputed：惰性计算默认值
+const
+data =
+new
+Map
+();
+function
+expensiveInit
+(key) {
+console.
+log
+(
+'正在初始化:'
+, key);
+return
+{ id: key, created:
+Date.now
+() };
+}
+// 第一次调用 → 执行 expensiveInit
+const
+v1 = data.
+getOrInsertComputed
+(
+'item-1'
+, expensiveInit);
+// 正在初始化: item-1
+// 第二次调用 → 直接返回缓存值，不执行回调
+const
+v2 = data.
+getOrInsertComputed
+(
+'item-1'
+, expensiveInit);
+console.
+log
+(v1 === v2);
+// true
+// 实际应用：分组计数器
+const
+wordCounts =
+new
+Map
+();
+const
+words = [
+'apple'
+,
+'banana'
+,
+'apple'
+,
+'cherry'
+,
+'banana'
+,
+'apple'
+];
+for
+(
+const
+w
+of
+words) {
+wordCounts.
+set
+(w, (wordCounts.
+getOrInsert
+(w,
+0
+)) +
+1
+);
+}
+console.
+log
+(
+Object.fromEntries
+(wordCounts));
+// { apple: 3, banana: 2, cherry: 1 }
+20.4 ArrayBuffer resize / transfer
+支持可变大小 ArrayBuffer（通过
+maxByteLength
+选项）和所有权转移语义，
+适用于需要动态调整缓冲区大小或零拷贝传递数据的场景。
+方法 / 属性
+参数
+返回值
+说明
+new ArrayBuffer(len, {maxByteLength})
+number, object
+ArrayBuffer
+创建可变大小缓冲区，指定最大字节数。
+buf.resize(newLen)
+number
+undefined
+调整缓冲区大小（不超过 maxByteLength）。
+buf.grow(newLen)
+number
+undefined
+增大缓冲区到指定大小（仅 SharedArrayBuffer）。
+buf.transfer([len])
+[number]
+ArrayBuffer
+转移所有权到新 ArrayBuffer，原缓冲区变为 detached。
+buf.transferToFixedLength([len])
+[number]
+ArrayBuffer
+转移到固定大小 ArrayBuffer（非可变）。
+buf.maxByteLength
+属性
+number
+缓冲区允许的最大字节数。
+buf.resizable
+属性
+boolean
+是否为可变大小缓冲区。
+buf.detached
+属性
+boolean
+缓冲区是否已被转移（detached）。
+arraybuffer-resize-transfer.js
+javascript
+// —— 可变大小 ArrayBuffer ——
+const
+buf =
+new
+ArrayBuffer
+(
+8
+, { maxByteLength:
+32
+});
+console.
+log
+(buf.
+resizable
+);
+// true
+console.
+log
+(buf.
+byteLength
+);
+// 8
+console.
+log
+(buf.
+maxByteLength
+);
+// 32
+// 写入数据
+const
+view =
+new
+Int32Array
+(buf);
+view[
+0
+] =
+42
+;
+// 扩容
+buf.
+resize
+(
+16
+);
+console.
+log
+(buf.
+byteLength
+);
+// 16
+console.
+log
+(view[
+0
+]);
+// 42（数据保留）
+// 缩容
+buf.
+resize
+(
+4
+);
+console.
+log
+(buf.
+byteLength
+);
+// 4
+// —— transfer：零拷贝转移所有权 ——
+const
+src =
+new
+ArrayBuffer
+(
+8
+);
+const
+srcView =
+new
+Uint8Array
+(src);
+srcView[
+0
+] =
+0xFF
+;
+const
+dst = src.
+transfer
+();
+console.
+log
+(dst.
+byteLength
+);
+// 8
+console.
+log
+(src.
+detached
+);
+// true（原缓冲区已分离）
+const
+dstView =
+new
+Uint8Array
+(dst);
+console.
+log
+(dstView[
+0
+]);
+// 255（数据已转移）
+// transfer 时改变大小
+const
+bigger = dst.
+transfer
+(
+32
+);
+console.
+log
+(bigger.
+byteLength
+);
+// 32
+// transferToFixedLength：转移到固定大小缓冲区
+const
+resizable =
+new
+ArrayBuffer
+(
+8
+, { maxByteLength:
+64
+});
+const
+fixed = resizable.
+transferToFixedLength
+();
+console.
+log
+(fixed.
+resizable
+);
+// false
+20.5 JSON rawJSON
+通过
+JSON.rawJSON()
+和
+JSON.isRawJSON()
+可以在序列化时精确控制数值的字面量表示，避免大整数精度丢失或科学计数法格式问题。
+方法
+参数
+返回值
+说明
+JSON.rawJSON(str)
+string
+Object
+创建 rawJSON 对象，序列化时原样输出字符串内容。
+JSON.isRawJSON(val)
+any
+boolean
+判断值是否为 rawJSON 对象。
+json-rawjson.js
+javascript
+// 问题：大整数在 JSON.stringify 中可能丢失精度
+const
+bigNum =
+9007199254740993
+;
+// 超过 Number.MAX_SAFE_INTEGER + 2
+console.
+log
+(
+JSON.stringify
+({ id: bigNum }));
+// {"id":9007199254740992}  ← 精度丢失！
+// 解决：使用 rawJSON 保留原始字面量
+const
+raw =
+JSON.rawJSON
+(
+'9007199254740993'
+);
+console.
+log
+(
+JSON.isRawJSON
+(raw));
+// true
+const
+obj = {
+id:
+JSON.rawJSON
+(
+'9007199254740993'
+),
+count:
+JSON.rawJSON
+(
+'42'
+),
+name:
+'test'
+};
+console.
+log
+(
+JSON.stringify
+(obj));
+// {"id":9007199254740993,"count":42,"name":"test"}
+// ↑ id 保持原始字面量，无精度丢失
+// 在数组中使用
+const
+arr = [
+JSON.rawJSON
+(
+'1'
+),
+JSON.rawJSON
+(
+'2.5'
+),
+JSON.rawJSON
+(
+'null'
+)];
+console.
+log
+(
+JSON.stringify
+(arr));
+// [1,2.5,null]
+20.6 Math.sumPrecise
+Math.sumPrecise()
+使用扩展精度（long double）对数组求和，
+避免浮点累加误差，适用于财务计算等对精度敏感的场景。
+方法
+参数
+返回值
+说明
+Math.sumPrecise(arr)
+ArrayLike<number>
+number
+使用扩展精度对数组元素求和，返回浮点结果。
+math-sumprecise.js
+javascript
+// 传统求和的精度问题
+const
+nums = [
+0.1
+,
+0.2
+,
+0.3
+];
+// 普通累加有浮点误差
+const
+normalSum = nums.
+reduce
+((a, b) => a + b,
+0
+);
+console.
+log
+(normalSum);
+// 0.6000000000000001
+console.
+log
+(normalSum ===
+0.6
+);
+// false
+// Math.sumPrecise 精确求和
+const
+preciseSum = Math.
+sumPrecise
+(nums);
+console.
+log
+(preciseSum);
+// 0.6
+console.
+log
+(preciseSum ===
+0.6
+);
+// true
+// 大量小数求和
+const
+many =
+Array
+(
+1000
+).
+fill
+(
+0.1
+);
+console.
+log
+(Math.
+sumPrecise
+(many));
+// 100
+console.
+log
+(many.
+reduce
+((a, b) => a + b));
+// 99.9999999999986（有误差）
+// 支持类数组对象（有 length 和数字索引）
+const
+arrLike = {
+0
+:
+1
+,
+1
+:
+2
+,
+2
+:
+3
+, length:
+3
+};
+console.
+log
+(Math.
+sumPrecise
+(arrLike));
+// 6
+21
+import.meta — 模块元数据
+在 ES Module 模式下，
+import.meta
+提供当前模块的元信息。
+引擎实现了
+url
+和
+main
+两个属性，
+可用于判断模块入口和构造模块相对路径。
+属性
+类型
+说明
+import.meta.url
+string
+当前模块的 URL（文件路径形式，如
+file:///path/to/module.js
+）。
+import.meta.main
+boolean
+当前模块是否为主入口模块（直接被执行而非被 import）。
+仅限 ES Module
+import.meta
+仅在 ES Module（
+.js
+以
+import/export
+语法标记）
+中可用。在通过
+eval()
+或
+quickjs.evaluate()
+直接执行的脚本中，
+import.meta
+不可用。需通过
+import
+语句加载模块时才会设置元数据。
+21.1 示例
+import-meta.js
+javascript
+// 在模块文件中（通过 import 加载）
+console.
+log
+(import.meta.url);
+// file:///data/app/com.example.myapp/files/modules/main.js
+console.
+log
+(import.meta.main);
+// true（如果是直接执行的主模块）
+// 根据 import.meta.url 构造模块相对路径
+const
+moduleUrl =
+new
+URL
+(
+'./config.json'
+, import.meta.url);
+console.
+log
+(moduleUrl.
+href
+);
+// file:///data/app/.../modules/config.json
+// 条件执行：仅主模块时运行初始化
+if
+(import.meta.main) {
+console.
+log
+(
+'作为主模块执行，开始初始化...'
+);
+initApp
+();
+}
+// 导出模块供其他文件使用
+export function
+initApp
+() {
+console.
+log
+(
+'App initialized from'
+, import.meta.url);
+}
+22
+模块系统与 import attributes
+引擎支持完整的 ES Module 系统，包括静态
+import/export
+、
+动态
+import()
+，以及 ES2025 的
+import attributes
+（导入属性）。
+通过 import attributes，可以在导入时指定模块类型，最典型的应用是直接导入 JSON 文件。
+语法
+说明
+import x from './mod.js'
+默认导入。
+import { a, b } from './mod.js'
+命名导入。
+import * as ns from './mod.js'
+命名空间导入。
+export default expr
+默认导出。
+export { a, b }
+命名导出。
+const m = await import('./mod.js')
+动态导入，返回 Promise。
+import json from './data.json' with { type: 'json' }
+使用 import attributes 导入 JSON 模块。
+import json from './data.json' assert { type: 'json' }
+旧版 assert 语法（兼容）。
+22.1 JSON 模块导入
+data.json
+json
+{
+"name"
+:
+"my-app"
+,
+"version"
+:
+"2.0.0"
+,
+"settings"
+: {
+"debug"
+:
+true
+,
+"maxConnections"
+:
+10
+}
+}
+import-json.js
+javascript
+// 使用 import attributes 导入 JSON（with 语法）
+import
+config
+from
+'./data.json'
+with
+{ type:
+'json'
+};
+console.
+log
+(config.name);
+// my-app
+console.
+log
+(config.version);
+// 2.0.0
+console.
+log
+(config.settings.debug);
+// true
+console.
+log
+(config.settings.maxConnections);
+// 10
+// 也可以使用 assert 语法（旧版兼容）
+// import config from './data.json' assert { type: 'json' };
+// 动态导入 JSON
+const
+mod =
+await
+import
+(
+'./data.json'
+, {
+with
+: { type:
+'json'
+} });
+console.
+log
+(mod.default.name);
+// my-app
+22.2 多文件模块化
+utils.js — 模块导出
+javascript
+// utils.js — 工具模块
+export function
+formatDate
+(date) {
+return
+date.
+toISOString
+().
+slice
+(
+0
+,
+10
+);
+}
+export function
+debounce
+(fn, delay) {
+let
+timer;
+return function
+(...args) {
+clearTimeout
+(timer);
+timer =
+setTimeout
+(() =>
+fn
+.
+apply
+(
+this
+, args), delay);
+};
+}
+export const
+PI_APPROX =
+3.14159
+;
+export default
+{
+formatDate
+,
+debounce
+};
+main.js — 模块导入
+javascript
+// main.js — 入口模块
+import
+utils, {
+formatDate
+, PI_APPROX }
+from
+'./utils.js'
+;
+// 使用命名导入
+console.
+log
+(
+formatDate
+(
+new
+Date
+()));
+// 2026-07-16
+console.
+log
+(PI_APPROX);
+// 3.14159
+// 使用默认导入
+console.
+log
+(utils.
+debounce
+);
+// [Function: debounce]
+// 动态导入（按需加载）
+async function
+lazyFeature
+() {
+const
+mod =
+await
+import
+(
+'./utils.js'
+);
+mod.
+formatDate
+(
+new
+Date
+());
+}
+模块加载器
+引擎内置了自定义模块加载器，支持从 Android 文件系统加载
+.js
+和
+.json
+模块。
+模块路径解析支持相对路径（
+./
+、
+../
+）和绝对路径。
+在 Java 侧可通过
+QuickJSContext.evaluateModule(filePath)
+加载模块入口文件，
+引擎会自动解析和执行所有依赖。
+23
+全局对象速查表
+下表汇总运行时注入到全局作用域（
+globalThis
+）的全部对象与构造器，
+并标注其来源模块与一句话说明，便于快速检索。
+全局对象
+来源模块
+说明
+cheerio
+cheerio (Lexbor)
+jQuery 风格 HTML 解析与 DOM 操作，兼容 1.2.0。
+URL
+WHATWG URL
+URL 解析与构造，含 canParse 静态方法。
+URLSearchParams
+WHATWG URL
+查询字符串增删改查与迭代。
+TextEncoder
+Encoding Standard
+字符串 → UTF-8 字节编码器。
+TextDecoder
+Encoding Standard
+字节 → 字符串解码器，支持多编码。
+Buffer
+Node Buffer
+二进制数据容器，Uint8Array 子类。
+crypto
+Node crypto + WebCrypto
+createHash/createHmac 与 getRandomValues/subtle。
+fs
+Node fs
+同步文件系统操作及 fs.promises。
+zlib
+zlib
+gzip/deflate/inflate 压缩与 crc32/adler32。
+DataBase
+SQLite
+嵌入式 SQL 数据库构造器。
+path
+Node path
+路径字符串拼接与规范化。
+WebAssembly
+WebAssembly
+编译/实例化 wasm 模块。
+console
+Console
+日志输出与计时/计数工具。
+Date
+内置（增强）
+日期时间，支持扩展格式解析。
+performance
+内置（引擎扩展）
+高精度计时器：now()、timeOrigin。
+JSON
+内置（增强）
+parse/stringify，含 rawJSON/isRawJSON（ES2025）。
+Math
+内置（增强）
+数学常量与函数，含 sumPrecise（ES2025）。
+Number
+内置
+数值包装与静态方法（isFinite 等）。
+String
+内置
+字符串包装与 fromCharCode 等。
+Array
+内置
+数组构造器与 isArray/from/of。
+Object
+内置
+keys/values/entries/fromEntries 等。
+Boolean
+内置
+布尔包装。
+Symbol
+内置
+唯一标识符。
+Map / Set
+内置（ES2025 增强）
+集合类。Set 新增 union/intersection/difference 等 7 个集合运算；Map 新增 getOrInsert/getOrInsertComputed。
+WeakMap / WeakSet
+内置
+弱引用集合。
+Promise
+内置
+异步编程原语。
+Error / TypeError / RangeError ...
+内置
+错误类型层级。
+RegExp
+内置
+正则表达式。
+Proxy / Reflect
+内置
+元编程能力。
+TypedArray / Uint8Array ...
+内置（ES2025 增强）
+类型化数组视图。Uint8Array 新增 toBase64/toHex/setFromBase64/setFromHex/fromBase64/fromHex。
+ArrayBuffer / SharedArrayBuffer
+内置（ES2025 增强）
+原始二进制缓冲区。新增 resize/grow/transfer/transferToFixedLength 与 resizable/detached 属性。
+DataView
+内置
+缓冲区多类型读写视图。
+parseInt / parseFloat
+内置
+全局数值解析函数。
+isNaN / isFinite
+内置
+全局判定函数。
+encodeURIComponent / decodeURIComponent
+内置
+URL 组件编解码。
+encodeURI / decodeURI
+内置
+整条 URL 编解码。
+globalThis
+内置
+全局对象自身引用。
+globalThis.format
+Console 扩展
+printf 风格字符串格式化。
+setTimeout / clearTimeout
+Timer
+一次性定时器（若启用事件循环）。
+setInterval / clearInterval
+Timer
+周期定时器（若启用事件循环）。
+queueMicrotask
+内置
+入队微任务。
+atob / btoa
+内置（引擎扩展）
+Base64 解码/编码（字符串），见 §17。
+Iterator Helpers
+内置（ES2025）
+map/filter/take/drop/reduce/toArray 等惰性链式方法。
+import.meta
+内置（ES Module）
+模块元数据：url、main 属性。
+速查建议
+本文档所有模块均为
+全局注入
+，无需
+require/import
+。
+使用左侧目录可快速跳转到对应章节查看详细 API 与示例。如需在 Android 侧扩展全局对象，
+可通过 Java 的
+ctx.setProperty(name, value)
+注入自定义桥接对象。
+QuickJS Android 2026 · JavaScript API 完整文档 · 基于 Lexbor HTML 引擎
+引擎版本
+QuickJS 2026-06-04
+· cheerio 兼容
+1.2.0

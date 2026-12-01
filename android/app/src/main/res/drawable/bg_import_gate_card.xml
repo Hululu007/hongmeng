@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 导入确认卡片背景：纸白圆角（对齐 AppColors 放映手册亮色卡片，docs/ui/IMPORT-BACK-NAV-DESIGN.md §3.2） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFF"/>
+    <corners android:radius="16dp"/>
+</shape>

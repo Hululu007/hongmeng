@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 08 · 音乐与悬浮形态</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============ 音乐播放页（music_player_page.dart） ============ */
+  .m-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+  .m-bg .cov { position: absolute; inset: -25%; background: conic-gradient(from 210deg, #c3391f, #5e2150, #1f4675, #c3391f); filter: blur(46px); opacity: .55; transform: scale(1.4); }
+  .m-bg .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(247,246,243,.92) 0%, rgba(247,246,243,.35) 28%, rgba(247,246,243,.86) 100%); }
+  [data-theme='night'] .m-bg .cov { opacity: .30; }
+  [data-theme='night'] .m-bg .veil { background: linear-gradient(180deg, rgba(21,20,23,.92) 0%, rgba(21,20,23,.35) 28%, rgba(21,20,23,.86) 100%); }
+  .m-fg { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .m-top { display: flex; align-items: center; gap: var(--space-3); padding: 4px var(--space-2) var(--space-3); }
+  .m-top .mid { flex: 1; text-align: center; min-width: 0; }
+  .m-top .mid .t { font-size: 12.5px; font-weight: 600; letter-spacing: -.01em; }
+  .m-top .mid .s { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+
+  .stage { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; }
+  .disc-wrap { position: relative; width: 236px; height: 236px; cursor: pointer; }
+  .disc {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #2a2a2e 0 24%, #1a1a1e 24% 100%);
+    box-shadow: 0 18px 50px rgba(0,0,0,.4), inset 0 0 0 8px rgba(255,255,255,.03);
+    display: grid; place-items: center;
+    animation: spin 8s linear infinite; /* 代码 8s/圈（docs/music §七） */
+  }
+  .disc.paused { animation-play-state: paused; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .disc .label {
+    width: 132px; height: 132px; border-radius: 50%;
+    background: conic-gradient(from 40deg, #e85f43, #8a3556, #34537f, #e85f43);
+    display: grid; place-items: center; color: #fff; font-size: 22px; font-weight: 900; letter-spacing: -.04em;
+    text-shadow: 0 2px 8px rgba(0,0,0,.4);
+  }
+  .disc::after {
+    content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--bg-app); box-shadow: inset 0 0 0 4px rgba(0,0,0,.35);
+  }
+  .grooves { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, rgba(255,255,255,.05) 0 1px, transparent 1px 5px); animation: spin 8s linear infinite; }
+  .needle {
+    position: absolute; right: -6px; top: 10px; width: 92px; height: 7px; border-radius: 4px;
+    background: linear-gradient(90deg, var(--text-2), #cfcbc4);
+    transform-origin: right center; transform: rotate(-26deg);
+    box-shadow: 0 3px 8px rgba(0,0,0,.24);
+    transition: transform 500ms var(--ease-out);
+  }
+  .needle.up { transform: rotate(-40deg); }
+  .needle::before {
+    content: ''; position: absolute; right: -9px; top: -6px; width: 19px; height: 19px;
+    border-radius: 50%; background: var(--bg-hover); border: 2px solid var(--text-3);
+  }
+  .needle::after { content: ''; position: absolute; left: -7px; top: -4px; width: 15px; height: 15px; border-radius: 4px; background: var(--text-1); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+
+  /* 歌词滚动视图（lib/pages/music/widgets/lrc_view.dart）：
+     ShaderMask 上下缘淡出（stops 0 / .12 / .86 / 1）+ itemExtent 44 行 +
+     当前行落视口约 42%（_sync: index*44 - viewport*0.42，320ms easeOutCubic） */
+  .lyrics { position: absolute; inset: 0; cursor: pointer; }
+  .lrc-list {
+    position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; scroll-behavior: smooth;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 86%, transparent 100%);
+  }
+  .lrc-list::-webkit-scrollbar { display: none; }
+  .lyrics .ln {
+    height: 44px; display: flex; align-items: center; justify-content: center;
+    padding: 0 var(--space-5); text-align: center; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+    font-size: 13.5px; font-weight: 400;
+    color: color-mix(in srgb, var(--text-2) 75%, transparent);
+    transition: font-size var(--norm) var(--ease-out), color var(--norm) var(--ease-out);
+  }
+  .lyrics .ln.on { font-size: 15px; font-weight: 700; color: var(--primary); }
+  .lyrics .lrc-ctl { position: absolute; left: 0; right: 0; bottom: 26px; display: flex; justify-content: center; gap: 8px; }
+  .lyrics .hint { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 10.5px; color: var(--text-3); opacity: .7; text-align: center; }
+
+  /* 播放态补全：buffering = 大键换 26px 转圈（_controls）；resolving = 唱片中心 36px 转圈（_discStack） */
+  .disc .res-ring {
+    position: absolute; width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid color-mix(in srgb, var(--primary) 40%, transparent);
+    border-top-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,0,0,.28);
+    animation: spin .9s linear infinite;
+  }
+  .m-ctl .main .ring {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2.4px solid color-mix(in srgb, var(--bg-surface) 30%, transparent);
+    border-top-color: var(--bg-surface); animation: spin .9s linear infinite;
+  }
+
+  /* 迷你条标题跑马灯（MarqueeText：仅溢出才滚，30px/s，首尾 gap 24，起停 600ms） */
+  .wball .barlayer .info .mq { display: block; overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text-1); }
+  .wball .barlayer .info .mq .mq-track { display: inline-flex; align-items: center; gap: 24px; will-change: transform; }
+  .wball .barlayer .info .mq .mq-track > span { white-space: nowrap; }
+
+  /* 演示控件（原型专属，非产品 UI） */
+  .demo-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 10px; max-width: 420px; }
+  .m-chip.on { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, transparent); }
+  .toast { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 60;
+    background: var(--text-1); color: var(--bg-app); font-size: 11.5px; padding: 7px 14px;
+    border-radius: var(--r-full); white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.24); }
+
+  .m-meta { text-align: center; padding: 0 26px var(--space-3); }
+  .m-meta .t { font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+  .m-meta .a { font-size: 12.5px; color: var(--text-2); margin-top: 6px; }
+
+  /* chips：代码只有 3 枚（循环 / 播放列表 / 我的音乐），chip 是描边胶囊 + 13px 图标 */
+  .m-chips { display: flex; justify-content: center; gap: 10px; padding-top: 12px; }
+  .m-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 13px;
+    border-radius: var(--r-full); background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
+    border: 1px solid var(--border); color: var(--text-2); font-size: 11.5px; cursor: pointer;
+    text-decoration: none;
+  }
+  .m-chip:hover { border-color: var(--primary); color: var(--primary); }
+  .m-chip .ic { width: 13px; height: 13px; }
+
+  /* 进度：左 当前 · 右 剩余（-m:ss），代码 progress();
+     左右各自独立一行（spaceBetween），时长放右端而不是嵌在轨上 */
+  .m-prog { padding: 14px 30px 0; }
+  .m-prog .row { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .m-prog .slider { height: 4px; margin-bottom: 6px; }
+
+  /* 控制排：仅 3 键（上一首 / 播放暂停 62 / 下一首）；无 swap、无 rows */
+  .m-ctl { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 10px 0 22px; }
+  .m-ctl .b { width: 46px; height: 46px; display: grid; place-items: center; color: var(--text-1); cursor: pointer; border-radius: 50%; transition: background var(--fast) var(--ease-out); }
+  .m-ctl .b:hover { background: var(--bg-hover); }
+  .m-ctl .main { width: 62px; height: 62px; border-radius: 50%; background: var(--primary); color: var(--bg-surface); display: grid; place-items: center; cursor: pointer; box-shadow: 0 12px 28px color-mix(in srgb, var(--primary) 34%, transparent); transition: transform var(--fast) var(--ease-back); }
+  .m-ctl .main:hover { transform: scale(1.05); }
+  .m-ctl .main:active { transform: scale(.95); }
+
+  /* ============ 播放列表弹层（queue_sheet.dart） ============ */
+  .qhead { display: flex; align-items: center; gap: var(--space-3); padding: 4px var(--space-4) 8px; }
+  .qhead .ttl { font-size: 14px; font-weight: 700; }
+  .qhead .spacer { flex: 1; }
+  .qmode { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: var(--r-full);
+    border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent); background: color-mix(in srgb, var(--primary) 7%, transparent);
+    color: var(--primary); font-size: 11px; cursor: pointer; }
+  .qdel { color: var(--text-2); cursor: pointer; display: grid; place-items: center; }
+  .qdel:hover { color: var(--danger); }
+  .qrow { display: flex; align-items: center; gap: 10px; padding: 9px var(--space-4); cursor: pointer; }
+  .qrow:hover { background: var(--bg-hover); }
+  .qrow.on { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+  .qrow.on:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+  .qrow .idx { width: 24px; flex: 0 0 24px; text-align: center; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .qrow .tx { flex: 1; min-width: 0; }
+  .qrow .tt { display: block; font-size: 12.5px; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qrow .ar { display: block; font-size: 10px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qrow.on .tt { color: var(--primary); font-weight: 600; }
+  .qrow.dead .tt { color: var(--text-3); }
+  .ext { padding: 2px 6px; border-radius: 6px; font-size: 9.5px; color: var(--success);
+    border: 1px solid color-mix(in srgb, var(--success) 45%, transparent); background: color-mix(in srgb, var(--success) 8%, transparent); }
+  .skip { font-size: 10px; color: var(--text-3); }
+  .qempty { padding: 24px; font-size: 12px; color: var(--text-3); }
+
+  /* ============ 悬浮球 / 迷你条（widget_morph.dart：同一节点双态 morph） ============ */
+  .stage-area { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg-app); }
+  .stage-area .bg-grid { opacity: .5; padding-top: 4px; }
+  .fuse {
+    position: absolute; left: 14px; right: 14px; bottom: 14px; height: 96px; border-radius: 20px;
+    border: 1.5px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+    background: color-mix(in srgb, var(--primary) 3%, transparent);
+    display: grid; place-items: center; font-size: 12.5px; font-weight: 600;
+    color: color-mix(in srgb, var(--primary) 60%, transparent);
+    opacity: 0; transition: opacity 160ms var(--ease-out), background 150ms, border-color 150ms; pointer-events: none;
+  }
+  .fuse.show { opacity: 1; }
+  .fuse.hot { border-style: solid; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
+  .wball {
+    position: absolute; left: 322px; top: 300px; width: 56px; height: 56px; z-index: 26;
+    background: var(--bg-surface); border-radius: 28px; cursor: grab;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--text-1) 16%, transparent);
+    transition: left 420ms cubic-bezier(.34,1.35,.64,1), top 420ms cubic-bezier(.34,1.35,.64,1),
+                width 350ms var(--ease-out), height 350ms var(--ease-out), border-radius 350ms var(--ease-out),
+                opacity 250ms var(--ease-out), transform 250ms var(--ease-out);
+  }
+  [data-theme='night'] .wball { border: 1px solid var(--border); }
+  .wball.expanded { transition: left 350ms var(--ease-out), top 350ms var(--ease-out), width 350ms var(--ease-out),
+                height 350ms var(--ease-out), border-radius 350ms var(--ease-out), opacity 250ms, transform 250ms; }
+  .wball.collapsing { transition: left 280ms cubic-bezier(.4,0,.6,1), top 280ms cubic-bezier(.4,0,.6,1),
+                width 280ms cubic-bezier(.4,0,.6,1), height 280ms cubic-bezier(.4,0,.6,1), border-radius 280ms cubic-bezier(.4,0,.6,1), opacity 250ms; }
+  .wball.dragging { transition: none; cursor: grabbing; }
+  .wball.hidden-w { opacity: 0; transform: scale(.4); pointer-events: none; }
+  /* 贴边半隐：露出 28dp（代码 kMusicDockVisible=28） */
+  .wball.docked-l { transform: translateX(-28px); }
+  .wball.docked-r { transform: translateX(28px); }
+  .wball .discnode {
+    position: absolute; left: 4px; top: 4px; width: 48px; height: 48px; border-radius: 50%;
+    background: conic-gradient(from 40deg, #e85f43, #8a3556, #34537f, #e85f43);
+    animation: spin 8s linear infinite;
+    transition: left 350ms var(--ease-out), top 350ms var(--ease-out), width 350ms var(--ease-out), height 350ms var(--ease-out);
+  }
+  .wball.expanded .discnode { left: 10px; top: 10px; width: 44px; height: 44px; }
+  /* 金色呼吸光晕：仅球全态 + 播放中 + 未贴边时（代码 haloOn = playing && !expanded && !_docked && !hidden） */
+  .wball .halo {
+    position: absolute; left: -7px; top: -7px; width: 70px; height: 70px; border-radius: 50%;
+    border: 2.5px solid var(--gold); opacity: .22; pointer-events: none;
+    animation: breathe 2s ease-in-out infinite;
+  }
+  .wball.expanded .halo, .wball.docked-l .halo, .wball.docked-r .halo { display: none; }
+  @keyframes breathe { 0%,100% { opacity: .18; } 50% { opacity: .72; } }
+  .wball .barlayer {
+    position: absolute; inset: 0; padding: 0 2px 0 62px; display: flex; align-items: center;
+    opacity: 0; pointer-events: none; transition: opacity 220ms var(--ease-out);
+  }
+  .wball.expanded .barlayer { opacity: 1; pointer-events: auto; }
+  .wball .barlayer .info { flex: 1; min-width: 0; }
+  /* display:block 必需——inline 元素上 overflow/text-overflow 不生效，长标题会压到右边的按钮上 */
+  .wball .barlayer .info .t { display: block; font-size: 13px; font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wball .barlayer .info .s { display: block; font-size: 10.5px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wball .barlayer .bb { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; color: var(--text-2); flex: 0 0 34px; }
+  .wball .barlayer .bb:hover { background: var(--bg-hover); }
+  .wball .barlayer .bmain { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; background: var(--primary); display: grid; place-items: center; cursor: pointer; box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 30%, transparent); }
+  .wball .barlayer .bmain span { color: var(--bg-surface); }
+
+  /* 恢复 pill（music_overlay_host.dart）：底 36，居中 */
+  .restore {
+    position: absolute; left: 0; right: 0; bottom: 36px; z-index: 27; display: none; justify-content: center;
+  }
+  .restore.show { display: flex; }
+  .restore span {
+    padding: 9px 16px; border-radius: 22px; background: var(--text-1); color: var(--bg-app);
+    font-size: 12px; cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,.24);
+  }
+
+  /* ============ 灵动岛（island_capsule.dart：170×32 紧凑 / 340×168 展开，恒黑 #0B0B0C） ============ */
+  .isl {
+    /* 岛贴在状态栏正下方（代码 MediaQuery.padding.top），浮在页面内容之上 */
+    position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    width: 170px; height: 32px; border-radius: 16px; background: #0b0b0c; color: #fff; z-index: 35;
+    box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer; overflow: hidden;
+    transition: width 380ms var(--ease-out), height 380ms var(--ease-out), border-radius 380ms var(--ease-out);
+  }
+  .isl.open { width: 340px; height: 168px; border-radius: 24px; }
+  .isl .compact, .isl .openlayer { position: absolute; inset: 0; transition: opacity 180ms var(--ease-out); }
+  .isl .compact { display: flex; align-items: center; padding: 0 14px; gap: 6px; }
+  .isl .compact .d { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 50%; background: conic-gradient(from 40deg,#e85f43,#8a3556,#34537f,#e85f43); animation: spin 8s linear infinite; }
+  .isl .compact .t { flex: 1; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .isl .wv { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .isl .wv i { width: 2.5px; border-radius: 1px; background: var(--gold); display: block; animation: bounce 900ms infinite ease-in-out; }
+  .isl .wv i:nth-child(1) { height: 5px; animation-delay: 0ms; }
+  .isl .wv i:nth-child(2) { height: 12px; animation-delay: 150ms; }
+  .isl .wv i:nth-child(3) { height: 8px; animation-delay: 300ms; }
+  .isl .wv i:nth-child(4) { height: 10px; animation-delay: 450ms; }
+  .isl.open .compact { opacity: 0; pointer-events: none; }
+  .isl .openlayer { opacity: 0; pointer-events: none; padding: 16px; display: flex; flex-direction: column; }
+  .isl.open .openlayer { opacity: 1; pointer-events: auto; }
+  .isl .openlayer .hd { display: flex; align-items: center; gap: 12px; }
+  .isl .openlayer .cv { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 12px; background: conic-gradient(from 40deg,#e85f43,#8a3556,#34537f,#e85f43); }
+  .isl .openlayer .md { flex: 1; min-width: 0; }
+  .isl .openlayer .md .t { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .isl .openlayer .md .sub { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+  .isl .openlayer .md .ar { font-size: 11px; color: rgba(255,255,255,.6); }
+  .isl .paused { padding: 1px 6px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent); color: var(--gold); font-size: 10px; }
+  .isl .openlayer .bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.16); margin-top: 12px; overflow: hidden; }
+  .isl .openlayer .bar i { display: block; height: 100%; width: 42%; background: var(--gold); }
+  .isl .openlayer .tm { font-size: 10px; color: rgba(255,255,255,.5); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .isl .openlayer .ctl { display: flex; align-items: center; justify-content: space-around; margin-top: 8px; }
+  .isl .openlayer .ctl .ib { width: 34px; height: 34px; display: grid; place-items: center; color: rgba(255,255,255,.85); cursor: pointer; border-radius: 50%; }
+  .isl .openlayer .ctl .ib:hover { background: rgba(255,255,255,.12); }
+  .isl .openlayer .ctl .pmain { width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; cursor: pointer; }
+
+  /* ============ 系统通知 / 锁屏 / 后台岛 ============ */
+  .syscard { margin: 0 var(--space-4) var(--space-4); background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: var(--r-4); padding: var(--space-4); }
+  .notif { background: var(--bg-hover); border-radius: 18px; padding: 12px; }
+  .notif .src { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-3); margin-bottom: 8px; }
+  .notif .src .app { width: 16px; height: 16px; border-radius: 4px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 9px; font-weight: 800; }
+  .notif .main { display: flex; gap: 10px; align-items: center; }
+  .notif .art { width: 48px; height: 48px; flex: 0 0 48px; border-radius: 8px; background: conic-gradient(from 40deg,#e85f43,#8a3556,#34537f,#e85f43); }
+  .notif .tx { flex: 1; min-width: 0; }
+  .notif .tx .t { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .notif .tx .a { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+  .notif .line { height: 2px; border-radius: 2px; background: var(--border); margin: 10px 0 4px; overflow: hidden; }
+  .notif .line i { display: block; height: 100%; width: 42%; background: var(--primary); }
+  .notif .keys { display: flex; align-items: center; justify-content: space-around; }
+  .notif .keys .kb { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); cursor: pointer; }
+  .notif .keys .kb:hover { background: var(--bg-surface); }
+  /* 折叠（紧凑）态：无大封面、无进度条，行动区只渲染 controls 前 3 项 */
+  .notif.compact { padding: 10px 12px; }
+  .notif.compact .main { gap: 0; }
+  .notif.compact .keys { margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+  .notif.compact .keys .kb { width: 34px; height: 34px; }
+  .notif .cap { font-size: 10px; color: var(--text-3); margin: 6px 2px 0; }
+  .lock { background: linear-gradient(160deg,#2a2028,#0e0d10); border-radius: 20px; padding: 18px 14px; color: #fff; }
+  .lock .clock { font-size: 30px; font-weight: 300; letter-spacing: -.02em; text-align: center; }
+  .lock .date { font-size: 11px; color: rgba(255,255,255,.6); text-align: center; margin-top: 2px; }
+  .lock .player { margin-top: 20px; background: rgba(255,255,255,.08); border-radius: 16px; padding: 12px; backdrop-filter: blur(10px); }
+  .lock .player .art { width: 100%; height: 74px; border-radius: 10px; background: conic-gradient(from 40deg,#e85f43,#8a3556,#34537f,#e85f43); }
+  .lock .player .t { font-size: 13px; font-weight: 600; margin-top: 10px; }
+  .lock .player .a { font-size: 10.5px; color: rgba(255,255,255,.6); margin-top: 2px; }
+  .lock .keys { display: flex; align-items: center; justify-content: space-around; margin-top: 12px; }
+  .lock .keys .kb { width: 38px; height: 38px; display: grid; place-items: center; color: rgba(255,255,255,.9); cursor: pointer; }
+  .fk-home { background: linear-gradient(160deg,#4b5c72,#1d2430); border-radius: 20px; padding: 14px 12px; height: 150px; position: relative; }
+  .fk-home .isl-bg { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); width: 170px; height: 32px; border-radius: 16px; background: #0b0b0c;
+    display: flex; align-items: center; padding: 0 14px; gap: 6px; color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+  .fk-home .isl-bg .d { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(from 40deg,#e85f43,#8a3556,#34537f,#e85f43); }
+  .fk-home .isl-bg .t { flex: 1; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .permline { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 12.5px; }
+  .permline .pico { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; }
+  .permline .pt { flex: 1; }
+  .permline .pd { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+  .frame-note { font-size: 11.5px; color: var(--text-3); text-align: center; padding: 8px 6px 0; line-height: 1.7; max-width: 390px; }
+  .frame-col { display: flex; flex-direction: column; align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- ============ ① 音乐播放页（music_player_page.dart） ============ -->
+<div class="frame-col">
+<div class="phone" id="pf">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="m-bg"><div class="cov"></div><div class="veil"></div></div>
+    <div class="m-fg">
+      <div class="m-top">
+        <div class="ic-btn" data-ic="chev_down" style="color:var(--text-1)" title="收起（Get.back）"></div>
+        <div class="mid"><div class="t">夜航西飞</div><div class="s">陈粒</div></div>
+        <!-- 收藏心三态（canFavorite 门控）：点一下在 已收藏 / 可收藏 / 不可收藏 之间轮转演示 -->
+        <div class="ic-btn" id="heart" title="仅音频直链可收藏">
+          <i class="ic" data-ic="heart_fill" data-sz="20" id="heart-ic"></i>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="disc-wrap" id="discwrap" title="点按唱片 ↔ 歌词（仅当前轨带 lrc 时可切）">
+          <div class="needle" id="needle"></div>
+          <div class="disc" id="disc"><div class="label">洄游</div><div class="res-ring hidden" id="discResolving"></div></div>
+          <div class="grooves"></div>
+        </div>
+        <!-- 歌词视图（lrc_view.dart）：上下缘 ShaderMask 淡出 · 行高 44 · 当前行 15px 主色落 42%
+             · 点按整区（含歌词行）切回唱片 · 歌词行无 onTap（不 seek） -->
+        <div class="lyrics hidden" id="lyrics">
+          <div class="lrc-list" id="lrcList">
+            <div class="ln">穿过半个城市，只为看你一眼</div>
+            <div class="ln">风把云吹散，夜色漫上来</div>
+            <div class="ln">路灯把影子拉成一条河</div>
+            <div class="ln on">我在这里，等一艘不回港的船</div>
+            <div class="ln">如果明天醒来，雨还在下</div>
+            <div class="ln">那就再睡一会儿</div>
+            <div class="ln">梦里没有海，也没有岸</div>
+            <div class="ln">只有你转身时扬起的风</div>
+            <div class="ln">把我吹回这一夜</div>
+          </div>
+          <div class="lrc-ctl">
+            <span class="m-chip" id="lrcPrev" title="演示：把当前行回退一句（真机由播放进度驱动，无手动切行）">上一句</span>
+            <span class="m-chip" id="lrcNext" title="演示：把当前行推进一句（真机由播放进度驱动）">下一句</span>
+          </div>
+          <div class="hint">点按任意处（含歌词行）切回唱片 · 歌词行点击不 seek（代码只做高亮跟随）</div>
+        </div>
+      </div>
+
+      <div class="m-meta">
+        <div class="t">夜航西飞</div>
+        <div class="a">陈粒 · 4:18</div>
+      </div>
+      <div class="m-chips">
+        <!-- 循环 chip：五态环 列表循环→单集循环→顺序播放→播完停止→随机播放 -->
+        <span class="m-chip" id="modeChip"><i class="ic" data-ic="refresh" data-sz="13"></i><span id="modeText">列表循环</span></span>
+        <span class="m-chip" data-sheet="sheet-queue"><i class="ic" data-ic="playlist" data-sz="13"></i>播放列表</span>
+        <a class="m-chip" href="15-music-library.html"><i class="ic" data-ic="book" data-sz="13"></i>我的音乐</a>
+      </div>
+      <div class="m-prog">
+        <div class="slider"><span class="fill" style="width:42%"></span><span class="knob" style="left:42%"></span></div>
+        <div class="row"><span>1:48</span><span id="remain">-2:30</span></div>
+      </div>
+      <div class="m-ctl">
+        <div class="b" title="上一首"><i class="ic" data-ic="prev" data-sz="30"></i></div>
+        <div class="main" id="playbtn" title="播放/暂停"><i class="ic" data-ic="pause" data-sz="34"></i></div>
+        <div class="b" title="下一首"><i class="ic" data-ic="next" data-sz="30"></i></div>
+      </div>
+    </div>
+
+    <!-- 播放列表弹层：头部（当前 n/m + 模式 chip + 垃圾桶=停播清队）+ 行；**无 footer、无「保存为歌单」** -->
+    <div class="sheet-mask hidden" id="sheet-queue">
+      <div class="sheet" style="max-height:62%">
+        <div class="handle"></div>
+        <div class="qhead">
+          <span class="ttl" id="qtitle">当前播放 3/5</span>
+          <span class="spacer"></span>
+          <span class="qmode" id="qmode"><i class="ic" data-ic="refresh" data-sz="12"></i><span id="qmodeText">列表循环</span></span>
+          <span class="qdel" id="qdel" title="垃圾桶 = 停止播放并清空队列（停内核 + 撤通知/岛）"><i class="ic" data-ic="trash" data-sz="18"></i></span>
+        </div>
+        <div id="qlist">
+          <div class="qrow" data-i="0"><span class="idx">1</span><span class="tx"><span class="tt">光年之外</span><span class="ar">邓紫棋</span></span><span class="ext">.mp3</span></div>
+          <div class="qrow" data-i="1"><span class="idx">2</span><span class="tx"><span class="tt">漠河舞厅</span><span class="ar">柳爽</span></span><span class="ext">.flac</span></div>
+          <div class="qrow on" data-i="2"><span class="idx"><i class="ic" data-ic="play" data-sz="16" style="color:var(--primary)"></i></span><span class="tx"><span class="tt">夜航西飞</span><span class="ar">陈粒</span></span><span class="ext">.mp3</span></div>
+          <div class="qrow dead" data-i="3"><span class="idx">4</span><span class="tx"><span class="tt">山丘（解析产物非音频）</span><span class="ar">李宗盛</span></span><span class="skip">跳过</span></div>
+          <div class="qrow" data-i="4"><span class="idx">5</span><span class="tx"><span class="tt">我用什么把你留住</span><span class="ar">老王乐队</span></span><span class="ext">.m4a</span></div>
+        </div>
+        <div class="qempty hidden" id="qempty">
+          播放列表为空
+          <div class="t3" style="font-size:11px;margin-top:6px">（队列空时只留这一行；头部与垃圾桶仍在）</div>
+        </div>
+        <div style="padding:0 var(--space-5) var(--space-2)">
+          <span class="m-chip" id="qtoggle"><i class="ic" data-ic="swap" data-sz="13"></i>演示：切到空队列态</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="frame-note">
+  ① 音乐播放页 · 唱片 8s/圈 · 控制排<b>只有 3 键</b>（上一首 / 播放 / 下一首）· chips <b>3 枚</b> · 进度右端是<b>剩余时间</b>
+  <br>点心形按钮轮转演示收藏三态：<b>已收藏（暗金实心）→ 可收藏（55% 金描边）→ 不可收藏（灰 50% + tooltip「仅音频直链可收藏」）</b>
+  <br>点唱片 ↔ 歌词（<code>AnimatedSwitcher</code> 300ms）：歌词区当前行 15px 朱红加粗、落视口约 42%，上下缘随滚动淡出；点任意处（含歌词行）切回唱片，<b>歌词行点击不 seek</b>。
+</div>
+<div class="demo-row">
+  <span class="m-chip" id="demoBuffer"><i class="ic" data-ic="refresh" data-sz="13"></i>演示：缓冲中（大键换转圈）</span>
+  <span class="m-chip" id="demoResolve"><i class="ic" data-ic="refresh" data-sz="13"></i>演示：解析中（碟心转圈·碟停转）</span>
+  <span class="m-chip" id="demoNoLrc"><i class="ic" data-ic="close" data-sz="13"></i>演示：当前轨无歌词（不可切）</span>
+</div>
+</div>
+
+<!-- ============ ② 悬浮形态（widget_morph.dart + island_capsule.dart，形态三选一互斥） ============ -->
+<div class="frame-col">
+<div class="phone" id="wf">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="stage-area" id="stageArea">
+      <!-- 灵动岛（L2 前台）：紧贴状态栏正下方居中 -->
+      <div class="isl" id="isl" title="点击展开 / 收起">
+        <div class="compact">
+          <span class="d"></span><span class="t">夜航西飞</span>
+          <span class="wv"><i></i><i></i><i></i><i></i></span>
+        </div>
+        <div class="openlayer">
+          <div class="hd">
+            <span class="cv"></span>
+            <div class="md">
+              <div class="t">夜航西飞</div>
+              <div class="sub"><span class="ar">陈粒</span><span class="paused">已暂停</span></div>
+            </div>
+          </div>
+          <div class="bar"><i></i></div>
+          <div class="tm">01:48 / 04:18</div>
+          <div class="ctl">
+            <span class="ib"><i class="ic" data-ic="prev" data-sz="22" style="color:rgba(255,255,255,.85)"></i></span>
+            <span class="pmain"><i class="ic" data-ic="play" data-sz="24" style="color:#0b0b0c"></i></span>
+            <span class="ib"><i class="ic" data-ic="next" data-sz="22" style="color:rgba(255,255,255,.85)"></i></span>
+            <span class="ib" data-sheet="sheet-queue2"><i class="ic" data-ic="playlist" data-sz="22" style="color:var(--gold)"></i></span>
+            <span class="ib" id="islOff" title="关闭音乐（停内核 + 清队列 + 撤通知与岛）"><i class="ic" data-ic="close" data-sz="20" style="color:rgba(255,255,255,.85)"></i></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 页面内容（悬浮件浮在它之上） -->
+      <div class="bg-grid">
+        <div class="grid c3" style="padding:0 var(--space-4) var(--space-4)">
+          <div class="poster"><div class="thumb" style="background:linear-gradient(150deg,#c85a3c,#47160e)"><span class="badge">更新 12</span></div><div class="name">庆余年 第二季</div></div>
+          <div class="poster"><div class="thumb" style="background:linear-gradient(150deg,#3f6ea6,#111f2e)"><span class="badge">全 40 集</span></div><div class="name">长风渡</div></div>
+          <div class="poster"><div class="thumb" style="background:linear-gradient(150deg,#8a68b0,#281a3a)"><span class="badge">4K</span></div><div class="name">与凤行</div></div>
+          <div class="poster"><div class="thumb" style="background:linear-gradient(150deg,#2f7a6a,#0d2a25)"><span class="badge">热播</span></div><div class="name">繁花</div></div>
+          <div class="poster"><div class="thumb" style="background:linear-gradient(150deg,#b0824a,#3a2612)"><span class="badge">全 24 集</span></div><div class="name">藏海花</div></div>
+          <div class="poster"><div class="thumb" style="background:linear-gradient(150deg,#6a5fa8,#1e1a33)"><span class="badge">独播</span></div><div class="name">墨雨云间</div></div>
+        </div>
+      </div>
+
+      <!-- 底部熔断区（拖动时浮现 96 高；球心进入变朱红实线，松手隐藏挂件） -->
+      <div class="fuse" id="fuse">拖到此处隐藏挂件（播放不停）</div>
+
+      <!-- 悬浮球 ⇄ 迷你条（同一节点 morph；迷你条是球态的展开子态，不是独立形态） -->
+      <div class="wball" id="ball" title="单击展开迷你条 · 拖动吸边/熔断 · 长按菜单">
+        <span class="halo"></span>
+        <span class="discnode"></span>
+        <span class="barlayer">
+          <span class="info">
+            <!-- 标题跑马灯（MarqueeText）：仅文字溢出可用宽度时滚动；未溢出 = 静态 -->
+            <span class="t mq" id="barMq" title="标题跑马灯（MarqueeText 30px/s）"></span>
+            <span class="s">DsPlayer 音乐源 · mp3 · 列表循环</span>
+          </span>
+          <span class="bb" title="上一首"><i class="ic" data-ic="prev" data-sz="24"></i></span>
+          <span class="bmain" title="播放/暂停"><i class="ic" data-ic="pause" data-sz="24"></i></span>
+          <span class="bb" title="下一首"><i class="ic" data-ic="next" data-sz="24"></i></span>
+          <span class="bb" data-sheet="sheet-queue2" title="播放列表（金色）"><i class="ic" data-ic="playlist" data-sz="22" style="color:var(--gold)"></i></span>
+          <span class="bb" id="collapse" title="收起（双箭头）"><i class="ic" data-ic="chev_right" data-sz="22" style="color:var(--text-3)"></i></span>
+        </span>
+      </div>
+
+      <!-- 隐藏后的恢复 pill -->
+      <div class="restore" id="restore"><span id="restoreBtn">挂件已隐藏 · 播放继续中 · 点此恢复</span></div>
+    </div>
+
+    <div class="navbar">
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+
+    <!-- 长按菜单（4 项，代码原文案与配色） -->
+    <div class="sheet-mask hidden" id="sheet-ball">
+      <div class="sheet" style="max-height:52%">
+        <div class="handle"></div>
+        <h3>悬浮球</h3>
+        <div class="rows" style="margin:0;box-shadow:none;background:transparent">
+          <div class="row" id="mPlayer"><div class="ric"><i class="ic" data-ic="play" data-sz="16"></i></div><div class="rtx"><div class="rt">进入播放页</div></div></div>
+          <div class="row" id="mHide"><div class="ric"><i class="ic" data-ic="close" data-sz="16"></i></div><div class="rtx"><div class="rt" style="color:var(--primary)">隐藏挂件（播放不停）</div></div></div>
+          <div class="row" id="mOff"><div class="ric" style="background:var(--bg-hover);color:var(--text-2)"><i class="ic" data-ic="power" data-sz="16"></i></div><div class="rtx"><div class="rt">关闭音乐（停止播放）</div></div></div>
+          <div class="row" data-close><div class="ric" style="background:var(--bg-hover);color:var(--text-2)"><i class="ic" data-ic="close" data-sz="16"></i></div><div class="rtx"><div class="rt">取消</div></div></div>
+        </div>
+        <div class="frame-note" style="padding:10px var(--space-5) 0;text-align:left">
+          <b>隐藏</b>（第 2 项）= 只藏 UI，播放继续、通知栏照常控制，底部出现恢复 pill；
+          <b>关闭</b>（第 3 项）= <code>stopAndClear()</code> 停内核 + 清队列 + 撤通知栏与悬浮岛，是「我不听了」。
+        </div>
+      </div>
+    </div>
+
+    <!-- 播放列表弹层（与播放页共用同一 sheet） -->
+    <div class="sheet-mask hidden" id="sheet-queue2">
+      <div class="sheet" style="max-height:58%">
+        <div class="handle"></div>
+        <div class="qhead">
+          <span class="ttl">当前播放 3/5</span><span class="spacer"></span>
+          <span class="qmode" id="qmode2"><i class="ic" data-ic="refresh" data-sz="12"></i><span>列表循环</span></span>
+          <span class="qdel" title="垃圾桶 = 停止播放并清空队列"><i class="ic" data-ic="trash" data-sz="18"></i></span>
+        </div>
+        <div class="qrow" data-i="1"><span class="idx">2</span><span class="tx"><span class="tt">漠河舞厅</span><span class="ar">柳爽</span></span><span class="ext">.flac</span></div>
+        <div class="qrow on" data-i="2"><span class="idx"><i class="ic" data-ic="play" data-sz="16" style="color:var(--primary)"></i></span><span class="tx"><span class="tt">夜航西飞</span><span class="ar">陈粒</span></span><span class="ext">.mp3</span></div>
+        <div class="qrow dead" data-i="3"><span class="idx">4</span><span class="tx"><span class="tt">山丘（解析产物非音频）</span><span class="ar">李宗盛</span></span><span class="skip">跳过</span></div>
+        <div style="padding:0 var(--space-5) var(--space-2)" class="frame-note">与播放页共用 · 无 footer · 头部垃圾桶 = 停止播放并清空队列</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="frame-note">
+  ② 三形态<b>互斥</b>（<code>ball / island / off</code>）：这里同屏只为对照——实际一次只出一种。
+  <b>迷你条不是独立形态，是球态的展开子态</b>（单击球 morph 展开 / 双箭头收起 / 条身下滑收起）。
+  <br>球可拖动：松手离边 &lt;40 吸边并半隐（露出 28dp）；拖到底部 <b>96 高熔断区</b>变朱红，松手 = 隐藏挂件（播放不停）→ 底部出现恢复 pill。
+  <br>长按球（或右键）开 4 项菜单；点灵动岛展开/收起 5 键大卡。
+  <br>迷你条标题 = <code>MarqueeText</code>：<b>仅文字溢出才滚</b>（未溢出 = 静态 Text，零动画开销），速度 30px/s，首尾 gap 24，起点停 600ms；岛标题是普通 <code>Text</code>（只省略号，不滚）。
+</div>
+<div class="demo-row">
+  <span class="m-chip" id="demoLongTitle"><i class="ic" data-ic="swap" data-sz="13"></i>演示：迷你条长标题（触发跑马灯）</span>
+</div>
+</div>
+
+<!-- ============ ③ 系统集成：通知栏 / 锁屏 / 后台灵动岛 / 权限引导 ============ -->
+<div class="frame-col">
+<div class="phone" id="sf">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="title" style="font-size:15px">系统集成（Android）</div></div>
+    <div class="scroll">
+      <div class="syscard">
+        <div class="section-head" style="padding:0 0 10px"><div class="h" style="font-size:13px">① 通知栏 MediaStyle（折叠态 / 展开态，四键含停止）</div></div>
+        <!-- 折叠（紧凑）态：系统渲染，只保 controls 前 3 项；无大封面、无进度条 -->
+        <div class="notif compact" id="notifCompact">
+          <div class="src"><span class="app">D</span>DsPlayer · 音乐播放中</div>
+          <div class="main">
+            <div class="tx">
+              <div class="t">夜航西飞</div>
+              <div class="a">陈粒 · DsPlayer</div>
+            </div>
+          </div>
+          <div class="keys">
+            <span class="kb" title="上一首"><i class="ic" data-ic="prev" data-sz="20"></i></span>
+            <span class="kb" title="暂停/播放"><i class="ic" data-ic="pause" data-sz="20"></i></span>
+            <span class="kb" title="下一首"><i class="ic" data-ic="next" data-sz="20"></i></span>
+          </div>
+        </div>
+        <div class="cap">折叠（紧凑）态：行动区只渲染 <code>controls</code> 前 3 项 → <b>上一首 / 播放暂停 / 下一首</b>；第 4 项「停止」与进度条仅展开态可见。</div>
+        <!-- 展开态：4 键 + 大封面 + 进度 -->
+        <div class="notif" id="notifExpanded" style="margin-top:12px">
+          <div class="src"><span class="app">D</span>DsPlayer · 音乐播放中</div>
+          <div class="main">
+            <span class="art"></span>
+            <div class="tx">
+              <div class="t">夜航西飞</div>
+              <div class="a">陈粒 · DsPlayer</div>
+            </div>
+          </div>
+          <div class="line"><i></i></div>
+          <div class="keys">
+            <span class="kb" title="上一首"><i class="ic" data-ic="prev" data-sz="20"></i></span>
+            <span class="kb" title="暂停/播放"><i class="ic" data-ic="pause" data-sz="20"></i></span>
+            <span class="kb" title="下一首"><i class="ic" data-ic="next" data-sz="20"></i></span>
+            <span class="kb" title="停止（stopAndClear）"><i class="ic" data-ic="close" data-sz="20"></i></span>
+          </div>
+        </div>
+        <div class="cap">展开态：同一 <code>playbackState.controls</code> 全量 4 项 + 大封面 + 进度线。</div>
+        <div class="frame-note" style="text-align:left;max-width:none">
+          控件顺序 <code>skipToPrevious / pause·play / skipToNext / stop</code>（<code>MusicMediaHandler.publishProgress</code>）——Android 折叠态默认取前 3 项，App <b>未显式</b>调 <code>setShowActionsInCompactView</code>（<code>audio_service</code> 未暴露该开关），故折叠态键位由系统按顺序截取。
+          <br>封面走本地缓存文件 <code>artUri: file://…</code>（通知栏不拉网络图）；渠道名「音乐播放」（<code>main.dart</code> AudioServiceConfig）；<code>androidNotificationOngoing: false</code> → 通知<b>可被滑除</b>（等价用户主动关闭，下次状态变化自动重建）；<code>androidStopForegroundOnPause: false</code> → <b>暂停不撤前台</b>（设计 §八 原 <code>true/true</code> 组合实测暂停即 stopForeground → 进程冻结、通知按钮图标冻结旧态且点击无效）。
+        </div>
+      </div>
+
+      <div class="syscard">
+        <div class="section-head" style="padding:0 0 10px"><div class="h" style="font-size:13px">② 锁屏 MediaSession + 耳机线控</div></div>
+        <div class="lock">
+          <div class="clock">22:41</div>
+          <div class="date">9 月 21 日 星期日</div>
+          <div class="player">
+            <div class="art"></div>
+            <div class="t">夜航西飞</div>
+            <div class="a">陈粒</div>
+            <div class="line"></div>
+            <div class="keys">
+              <span class="kb"><i class="ic" data-ic="prev" data-sz="20"></i></span>
+              <span class="kb"><i class="ic" data-ic="pause" data-sz="22"></i></span>
+              <span class="kb"><i class="ic" data-ic="next" data-sz="20"></i></span>
+            </div>
+          </div>
+        </div>
+        <div class="frame-note" style="text-align:left;max-width:none">
+          锁屏/耳机线控/蓝牙/车机都走同一条 <code>BaseAudioHandler</code> 回调链，最终转发 <code>MusicController</code>。
+          <br><b>队列仅发布给系统，无自有 UI</b>：<code>publishTrack</code> 里 <code>queue.add([…])</code> 把整队 <code>MediaItem</code> 交给 <code>MediaSession</code>，车机/穿戴/系统媒体面板的队列预览由系统自行渲染；App 侧无对应自绘界面，故本原型<b>不画车机队列帧</b>（要管理队列用 App 内的「播放列表」弹层）。
+        </div>
+      </div>
+
+      <div class="syscard">
+        <div class="section-head" style="padding:0 0 10px"><div class="h" style="font-size:13px">③ 后台灵动岛（原生悬浮窗）</div></div>
+        <div class="fk-home">
+          <div class="isl-bg">
+            <span class="d"></span><span class="t">夜航西飞</span>
+            <span class="wv" style="display:flex;align-items:flex-end;gap:2px;height:12px">
+              <i style="width:2.5px;height:5px;border-radius:1px;background:var(--gold);display:block"></i>
+              <i style="width:2.5px;height:12px;border-radius:1px;background:var(--gold);display:block"></i>
+              <i style="width:2.5px;height:8px;border-radius:1px;background:var(--gold);display:block"></i>
+              <i style="width:2.5px;height:10px;border-radius:1px;background:var(--gold);display:block"></i>
+            </span>
+          </div>
+          <div style="position:absolute;left:12px;bottom:14px;font-size:11px;color:rgba(255,255,255,.72)">
+            退到桌面/别的应用 · 岛在状态栏正下方保留 · 点岛拉起 app
+          </div>
+        </div>
+        <div class="frame-note" style="text-align:left;max-width:none">
+          仅「岛形胶囊」形态 + 后台开关开时呈现；前台岛与后台岛同形同位（一个自绘、一个原生悬浮窗）。
+        </div>
+      </div>
+
+      <div class="syscard">
+        <div class="section-head" style="padding:0 0 6px"><div class="h" style="font-size:13px">④ 设置项与权限引导</div></div>
+        <div class="form-row" style="padding:10px 0">
+          <div class="fl"><div class="t" style="font-size:13px">前台挂件形态</div>
+            <div class="d">岛形胶囊（当前）：前台贴顶包住挖孔摄像头的岛形胶囊 · 后台可选悬浮窗岛接力</div></div>
+        </div>
+        <div class="chips" style="padding:0 0 8px">
+          <span class="chip" style="height:28px;font-size:12px">悬浮球融合</span>
+          <span class="chip on" style="height:28px;font-size:12px">岛形胶囊</span>
+          <span class="chip" style="height:28px;font-size:12px">关闭</span>
+        </div>
+        <div class="form-row" style="padding:10px 0" id="bgIslandRow">
+          <div class="fl"><div class="t" style="font-size:13px">后台灵动岛（悬浮窗）</div>
+            <div class="d">岛形胶囊形态下退后台仍显示 · 需「显示在其他应用上层」权限；MIUI 点岛拉起还需「后台弹出界面」权限</div></div>
+          <span class="switch" id="bgIslandSwitch"></span>
+        </div>
+        <div class="permline">
+          <span class="pico"><i class="ic" data-ic="info" data-sz="15"></i></span>
+          <span class="pt">显示在其他应用上层<div class="pd">系统设置页授予；授权结果不回调，重开开关时再探测</div></span>
+        </div>
+        <div class="permline">
+          <span class="pico"><i class="ic" data-ic="shield" data-sz="15"></i></span>
+          <span class="pt">后台弹出界面（MIUI / HyperOS）<div class="pd">缺它时岛能显示但点岛拉不起 app</div></span>
+        </div>
+        <div class="frame-note" style="text-align:left;max-width:none">
+          未授权就打开开关 → 直接跳授权页 + toast「请先授予「显示在其他应用上层」权限，授权后重开此开关」（开关<b>不会</b>被打开）。
+        </div>
+      </div>
+      <div style="height:20px"></div>
+    </div>
+  </div>
+</div>
+<div class="frame-note">③ 系统通知 / 锁屏 / 后台灵动岛 / 权限引导（<code>music_media_handler.dart</code> · <code>island_overlay.dart</code> · <code>player_tab.dart</code>）</div>
+</div>
+
+<div class="notes">
+  <h1>08 · 音乐与悬浮形态</h1>
+  <p class="t2">本页按 <code>lib/pages/music/</code> 与 <code>lib/services/music/</code> 逐元素重画。上一版把<b>迷你条画成贴底常驻形态</b>、控制排多画两键、播放列表弹层自造了 footer——这版全部按代码改回。</p>
+
+  <h2>删掉（上一版自造、代码里不存在）</h2>
+  <ul>
+    <li><b>控制排多出的 <code>swap</code> 与 <code>rows</code> 两枚</b>——代码控制排<b>只有 3 键</b>：上一首 / 播放暂停（62 主色圆）/ 下一首。</li>
+    <li><b>迷你条的「内嵌进度条」</b>——条里只有：旋转碟 + 标题（跑马灯）+ 副行 + 5 个控制件，<b>没有进度</b>。</li>
+    <li><b>播放列表弹层的「保存为歌单」与 footer 双按钮</b>——代码无 footer，清空入口是<b>头部的垃圾桶</b>。</li>
+    <li><b>「专辑《洄游》」副行</b>——代码副行是 <code>artist · 时长</code>（如「陈粒 · 4:18」）。</li>
+    <li><b>把迷你条当作与球/岛并列的第三种形态</b>——形态枚举只有 <code>ball / island / off</code>，<b>迷你条是球态的展开子态</b>。</li>
+    <li><b>迷你条贴底常驻</b>——它在<b>球原来的位置整行展开</b>（条中心 = 球心，上下按安全区夹紧）。</li>
+    <li><b>长按菜单的「播放列表」「切换形态」</b>——代码是 4 项：进入播放页 / 隐藏挂件（播放不停）/ 关闭音乐（停止播放）/ 取消。</li>
+    <li><b>岛展开态只有 2 键</b>——代码是 <b>5 键</b>（上一首 / 白圆播放 / 下一首 / 播放列表金 / 关闭音乐）+ <code>m:ss / m:ss</code> + 非播放时「已暂停」徽标。</li>
+  </ul>
+
+  <h2>改（按代码）</h2>
+  <ul>
+    <li><b>唱片 8s/圈</b>（<code>RotatingDisc</code> duration 8s；暂停 easeOutQuad 减速停转、唱针抬起）。</li>
+    <li><b>进度条右端 = 剩余时间 <code>-m:ss</code></b>（代码 <code>'-${_fmt(dur - pos)}'</code>，总时长为 0 时显 <code>--:--</code>）。</li>
+    <li><b>顶栏收藏心三态</b>：已收藏=暗金实心 / 可收藏=金 55% 描边 / 不可收藏=灰 50% 描边且不可点（<code>canFavorite = isResolved &amp;&amp; !dead &amp;&amp; url</code>）。</li>
+    <li><b>chips 补第三枚「我的音乐」</b>（跳「我的音乐」整页），与前两枚同为描边胶囊 + 13px 图标。</li>
+    <li><b>循环 chip 是 5 态环</b>：列表循环 → 单集循环 → 顺序播放 → 播完停止 → 随机播放 →（回列表循环）。「单集循环」是代码原文案（复用视频枚举 <code>PlayRepeatMode.oneLoop.title</code>），不是笔误。</li>
+    <li><b>播放列表弹层</b>：头部 = 当前播放 n/m + <b>模式 chip</b>（点它切模式）+ <b>垃圾桶</b>（<code>stopAndClear()</code>：停内核 + 清队列 + 撤通知与岛）；行内 <b><code>.ext</code> 徽标</b>（成功色描边）与 <b>「跳过」徽标</b>（解析产物非音频的 dead 轨，置灰且不可点）；当前曲用 <code>graphic_eq</code> 标记（不是 EQ 动效）；空队列只留「播放列表为空」一行。</li>
+    <li><b>迷你条</b>：球位 morph 展开（350ms easeOutCubic 展开 / 280ms easeInCubic 收起），旋转碟 + 标题跑马灯 + 副行 <code>源名 · 后缀 · 循环模式</code> + 上一首 / 主色播放 / 下一首 / <b>金色播放列表</b> / 收起（双箭头），条身下滑收起。</li>
+    <li><b>悬浮球</b>：56 直径、表面 4dp 边距内嵌 48 旋转封面碟、播放中金色呼吸光晕（2s 循环，仅未贴边且未展开时）、拖动吸边半隐（距边 &lt;40 吸附，露出 28dp）、位置持久化（<code>musicFabPos</code>）。</li>
+    <li><b>底部熔断区</b>：拖动时浮现（96 高 / 左右 14 / 距底 14 / 圆角 20），常态朱红 3% 底 + 虚线 45%，球心进入变<b>朱红实线 10% 底</b>并改文案「松手隐藏挂件（播放不停）」，松手即隐藏。</li>
+    <li><b>恢复 pill</b>：隐藏后屏底居中（距底 36）「挂件已隐藏 · 播放继续中 · 点此恢复」，点它 <code>restoreWidget()</code> 回球态。</li>
+    <li><b>灵动岛</b>：紧凑态 <b>170×32</b>（小碟 + 歌名 + 4 根<b>金色</b>波形条，600ms 相位错开、暂停停跳），展开态 <b>min(屏宽-32, 340)×168</b>（封面 52 + 标题 + 作者 + 「已暂停」徽标 + 金色进度 + <code>m:ss / m:ss</code> + 5 键），恒黑 <code>#0B0B0C</code> 不随主题；紧贴状态栏正下方居中（贴进状态栏会被 SystemUI 拦截触摸，实测定形）。</li>
+  </ul>
+
+  <h2>本次补完（此前记为「尚未出稿」的细项）</h2>
+  <ul>
+    <li><b>歌词视图按代码画准（可交互）</b>——画在 ① 屏内：点唱片切歌词（<code>AnimatedSwitcher</code> 300ms），底部「上一句 / 下一句」把当前行推进一步，看滚动跟随与上下缘淡出。
+      <br>代码锚点：<code>lib/pages/music/widgets/lrc_view.dart</code> — ①<code>ShaderMask</code> 上下缘淡出（<code>LinearGradient</code> stops <code>[0, .12, .86, 1]</code> + <code>BlendMode.dstIn</code>，原型用 CSS <code>mask-image</code> 同 stops）；②<code>itemExtent: 44</code>；③<code>_sync()</code> 目标 <code>index*44 - viewport*0.42</code>（注释「滚动到视口约 42% 高度处」），<code>animateTo(320ms, easeOutCubic)</code>；④当前行 <code>15px / w700 / AppColors.primary</code>，其余 <code>13.5px / w400 / text2@0.75</code>；⑤列表上下 padding = <code>MediaQuery.sizeOf(context).height * 0.3</code>。
+      <br><b>点行不 seek</b>：行内无 <code>onTap</code>，<code>GestureDetector</code> 包的是整块区域（<code>onTap</code> = 切回唱片）——所以点歌词行 = 切回唱片，高亮只跟播放进度走（<code>lrcIndexAt</code> 二分）。
+      <br><b>无歌词轨不可切</b>：<code>_discArea</code> 里 <code>lines == null || lines.isEmpty → _discStack()</code>，连 <code>GestureDetector</code> 都不建 → 点按无反应（①屏「演示：当前轨无歌词」可复现）。</li>
+    <li><b>迷你条标题跑马灯真实滚动</b>——<code>MarqueeText</code>（<code>lib/pages/common/marquee_text.dart</code>，调用点 <code>widget_morph.dart:542</code>）：<b>仅当文字宽 &gt; 可用宽度才滚</b>（未溢出 = 静态 <code>Text</code>，不建 <code>ScrollController</code>/<code>Ticker</code>）；速度 <code>speed = 30</code> px/s、首尾 <code>gap = 24</code>、<code>startHold = 600ms</code>，滚完一轮 <code>jumpTo(0)</code>（双副本 + gap 使回跳视觉无缝）；外观页「剧名跑马灯」关闭则全局退化静态截断。<b>岛标题不滚</b>（<code>island_capsule.dart</code> 是普通 <code>Text</code> + ellipsis，只有迷你条标题是 MarqueeText）。用「演示：迷你条长标题」切换短/长标题对照。</li>
+    <li><b>通知折叠（紧凑）态</b>——③屏 ① 卡新增，与展开态同屏对照。代码依据：<code>MusicMediaHandler.publishProgress</code> 的 <code>controls: [skipToPrevious, pause·play, skipToNext, stop]</code>；Android 折叠态<b>默认取 controls 前 3 项</b>，第 4 项「停止」与进度条只在展开态。<b>App 未显式调 <code>setShowActionsInCompactView</code></b>（<code>audio_service</code> 未暴露该开关）→ 折叠键位由系统按顺序截取，本帧为系统渲染示意、非 App 自绘。另补：渠道名「音乐播放」（<code>main.dart</code> AudioServiceConfig）、<code>androidNotificationOngoing: false</code> → 通知<b>可被滑除</b>（设计 §八 实施修订）。</li>
+    <li><b>播放态补全（代码有、原型漏画的两态）</b>——①屏演示按钮可切：
+      <br>· <b>buffering</b>：大播放键换成 <code>CircularProgressIndicator(strokeWidth 2.4)</code>（<code>_controls()</code>），碟停转 + 唱针抬起（<code>spinning = playing &amp;&amp; !resolving</code>、<code>DiscNeedle.playing = playState==playing</code>）。
+      <br>· <b>resolving</b>：碟心叠 36px <code>CircularProgressIndicator</code>（<code>_discStack</code>，<code>resolving</code> 为独立 Rx，与 playState 正交）。</li>
+  </ul>
+
+  <h2>自查修正（本页既有小 bug，顺手修）</h2>
+  <ul>
+    <li><b>③ 屏「后台灵动岛」开关的授权引导从未生效</b>：<code>proto.js</code> 的 <code>wire()</code> 在 <code>DOMContentLoaded</code> 给每个 <code>.switch</code> 赋 <code>onclick = 纯切换</code>，本页用 <code>onclick</code> 写的「未授权不打开、只跳授权 + toast」分支被<b>顶掉</b>（开关照常打开、toast 从不出现）；且原代码 <code>document.querySelector('.screen')</code> 取的是<b>① 屏</b>的 screen，toast 会落错帧。已改为 <b>捕获阶段监听 + <code>stopImmediatePropagation</code></b> 抢先拦截，toast 落 ③ 屏（不动 <code>proto.js</code>）。</li>
+    <li>本页原先<b>没有 <code>.toast</code> 样式</b>（其他页各写一份），补在本页 <code>&lt;style&gt;</code>（用令牌，日夜双轨）。</li>
+  </ul>
+
+  <h2>不画项及理由</h2>
+  <ul>
+    <li><b>车机 / 穿戴的队列预览帧：不画。</b><code>MusicMediaHandler.publishTrack</code> 只做 <code>queue.add([整队 MediaItem])</code>，把队列交给系统 <code>MediaSession</code>，车机/穿戴/系统媒体面板的队列 UI 由系统渲染——<b>App 侧无任何自有队列预览 UI</b>，画出来就是造 UI。要看/管理队列用 App 内的「播放列表」弹层（本页已画）。</li>
+    <li><b>挂件的视频接管规则</b>（详情页视频起播即隐藏挂件、视频停止回挂件）与「弹层打开期间挂件整体避让」（<code>MusicRouteObserver</code> 的 <code>popupOpen</code>）——属宿主编排，无独立 UI。</li>
+  </ul>
+
+  <h2>仍待实施（原型未出稿 / 未上真机）</h2>
+  <ul>
+    <li><b>顶栏收藏心的 tooltip</b>「仅音频直链可收藏」是<b>改进项</b>：代码里置灰态是 <code>onPressed: null</code>（点不动、无 tooltip），只在中途 <code>toggleFav</code> 时才 toast「仅音频直链可收藏到我的音乐」。要么同步给代码加 tooltip，要么从原型去掉——本原型按约定标注为改进项。</li>
+    <li>迷你条<b>「长按条身」</b>行为待核：代码条身只有单击=进播放页、下滑=收起（<code>onBarSwipe</code> primaryVelocity&gt;120），无长按分支——原型按代码未画长按。</li>
+    <li><b>歌词「42% 落点」待核</b>：<code>_sync()</code> 的 <code>index*44 - viewport*0.42</code> 未计入列表 padding（上下各 <code>屏高×0.3</code>），按 Flutter 滚动几何，当前行实际落在 <code>paddingTop + viewport×0.42</code>（唱片区视口高度若小于约 <code>屏高×0.71</code>，落点会明显低于 42%、逼近下缘淡出带）。本原型按代码注释的设计意图（约 42%）绘制，真机观感需以实机截图为准确认。</li>
+    <li>锁屏卡片 / 耳机拔出 / 蓝牙线控的<b>真机物理项</b>（<code>AUDIO_BECOMING_NOISY</code> 为受保护广播，无法 adb 模拟）——见 <code>docs/music/MUSIC-PLAYER-DESIGN.md</code> §验收表。</li>
+    <li>我的音乐整页已单独出稿：见 <a href="15-music-library.html">15 · 我的音乐</a>。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/music/music_player_page.dart</code> — 顶栏三态心 / 唱片+唱针 / chips 三枚 / 进度（剩余时间）/ 控制排 3 键</li>
+    <li><code>lib/pages/music/widgets/queue_sheet.dart</code> — 播放列表面板（含 <code>_showing</code> 并发守卫）</li>
+    <li><code>lib/pages/music/widgets/widget_morph.dart</code> — 球↔条 morph、熔断区、长按 4 项菜单、吸边半隐</li>
+    <li><code>lib/pages/music/widgets/island_capsule.dart</code> · <code>lib/pages/music/music_overlay_host.dart</code> — 前台岛 / 恢复 pill / 形态分发</li>
+    <li><code>lib/services/music/music_controller.dart</code> · <code>music_queue.dart</code> · <code>music_favorite_service.dart</code> · <code>music_media_handler.dart</code> · <code>island_overlay.dart</code></li>
+    <li><code>lib/pages/settings/tabs/player_tab.dart</code> — 音乐播放器 / 挂件形态三选 / 后台灵动岛开关 / 我的音乐管理</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* ============ ① 播放页（music_player_page.dart） ============ */
+const disc = document.getElementById('disc');
+const needle = document.getElementById('needle');
+const discWrap = document.getElementById('discwrap');
+const lyrics = document.getElementById('lyrics');
+
+function musicToast(msg) {
+  document.querySelectorAll('#pf .screen > .toast').forEach(t => t.remove());
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.querySelector('#pf .screen').appendChild(t);
+  setTimeout(() => t.remove(), 2400);
+}
+
+/* 播放态机：playState ∈ playing|paused|buffering（music_controller.dart）+
+   正交标志 resolving（队列项解析中）。碟转/针落由两者共同决定：
+   RotatingDisc.spinning = playing && !resolving；DiscNeedle.playing = playState==playing */
+let pstate = 'playing', resolving = false, noLrc = false;
+
+function paintPlayer() {
+  const playing = pstate === 'playing';
+  const spinning = playing && !resolving;
+  disc.classList.toggle('paused', !spinning);
+  document.querySelectorAll('.isl .d, .wball .discnode').forEach(el => el.style.animationPlayState = spinning ? 'running' : 'paused');
+  needle.classList.toggle('up', !playing);
+  document.getElementById('discResolving').classList.toggle('hidden', !resolving);
+  const btn = document.getElementById('playbtn');
+  if (pstate === 'buffering') {
+    // _controls()：buffering → 26px CircularProgressIndicator(strokeWidth 2.4)
+    btn.innerHTML = '<span class="ring"></span>';
+  } else {
+    btn.innerHTML = '<span data-ic="' + (playing ? 'pause' : 'play') + '" data-sz="34"></span>';
+    window.DS.renderIcons(btn);
+  }
+  document.querySelectorAll('.wball .barlayer .bmain, .isl .pmain').forEach(el => {
+    el.innerHTML = '<span data-ic="' + (playing ? 'pause' : 'play') + '" data-sz="24" style="color:' + (el.classList.contains('pmain') ? '#0b0b0c' : 'var(--bg-surface)') + '"></span>';
+    window.DS.renderIcons(el);
+  });
+}
+
+document.getElementById('playbtn').onclick = () => { pstate = (pstate === 'playing') ? 'paused' : 'playing'; paintPlayer(); };
+document.getElementById('demoBuffer').onclick = function () {
+  pstate = (pstate === 'buffering') ? 'playing' : 'buffering';
+  this.classList.toggle('on', pstate === 'buffering');
+  paintPlayer();
+};
+document.getElementById('demoResolve').onclick = function () {
+  resolving = !resolving;
+  this.classList.toggle('on', resolving);
+  paintPlayer();
+};
+document.getElementById('demoNoLrc').onclick = function () {
+  noLrc = !noLrc;
+  this.classList.toggle('on', noLrc);
+  musicToast(noLrc ? '当前轨无歌词（lrc 为空）· 点按不切歌词' : '当前轨有歌词 · 点按可切歌词');
+};
+
+/* —— 歌词滚动视图（lrc_view.dart）——
+   行高 44（itemExtent）· 当前行落视口约 42%（_sync: index*44 - viewport*0.42，
+   320ms easeOutCubic）· 上下缘 ShaderMask 淡出（CSS mask 12% / 86%） */
+const lrcList = document.getElementById('lrcList');
+const ROW_EXTENT = 44;
+const LRC_ANCHOR = 0.42;
+let lrcIdx = 3;
+
+function lrcPaint(smooth) {
+  const rows = lrcList.querySelectorAll('.ln');
+  rows.forEach((r, i) => r.classList.toggle('on', i === lrcIdx));
+  const h = lrcList.clientHeight;
+  if (!h) return;
+  const pad = Math.round(h * LRC_ANCHOR);   // 首/末行也要能落到 42% 锚点
+  lrcList.style.paddingTop = pad + 'px';
+  lrcList.style.paddingBottom = pad + 'px';
+  const max = lrcList.scrollHeight - h;
+  const target = Math.min(Math.max(lrcIdx * ROW_EXTENT - h * LRC_ANCHOR + pad, 0), max);
+  lrcList.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+}
+document.getElementById('lrcPrev').onclick = e => {
+  e.stopPropagation();
+  lrcIdx = Math.max(0, lrcIdx - 1);
+  lrcPaint(true);
+};
+document.getElementById('lrcNext').onclick = e => {
+  e.stopPropagation();
+  lrcIdx = Math.min(lrcList.querySelectorAll('.ln').length - 1, lrcIdx + 1);
+  lrcPaint(true);
+};
+
+discWrap.onclick = () => {
+  // 代码门控：lines == null → 纯唱片，连 GestureDetector 都不建（点按无反应）
+  if (noLrc) { musicToast('当前轨无歌词（lrc.isEmpty）· 点按不切歌词'); return; }
+  discWrap.classList.add('hidden');
+  lyrics.classList.remove('hidden');
+  requestAnimationFrame(() => lrcPaint(false));
+};
+lyrics.onclick = () => {
+  // 整区（含歌词行）点按 = 切回唱片；歌词行无 onTap → 不 seek（高亮只跟播放进度走）
+  lyrics.classList.add('hidden');
+  discWrap.classList.remove('hidden');
+  musicToast('点按切回唱片 · 歌词行不 seek（仅高亮跟随）');
+};
+
+/* 收藏心三态：0=已收藏（暗金实心）1=可收藏（55% 金描边）2=不可收藏（灰 50% + 不可点） */
+let favState = 0;
+function paintHeart() {
+  const host = document.getElementById('heart');
+  const map = [
+    ['heart_fill', 'var(--gold)', '已收藏：点它取消'],
+    ['heart', 'color-mix(in srgb, var(--gold) 55%, transparent)', '可收藏：点它收藏（仅音频直链可收藏）'],
+    ['heart', 'color-mix(in srgb, var(--text-3) 50%, transparent)', '不可收藏（非直链产物）· tooltip「仅音频直链可收藏」'],
+  ];
+  host.innerHTML = `<i class="ic" data-ic="${map[favState][0]}" data-sz="20"></i>`;
+  window.DS.renderIcons(host); // 先渲染成 span 再着色（heart_fill 被 proto.js 置成主色，这里覆盖）
+  const el = host.querySelector('span');
+  if (el) el.style.color = map[favState][1];
+  host.title = map[favState][2];
+  host.onclick = () => { favState = (favState + 1) % 3; paintHeart(); };
+}
+
+/* 循环 chip 五态环（musicCycleMode 的顺序） */
+const MODES = ['列表循环', '单集循环', '顺序播放', '播完停止', '随机播放'];
+let modeI = 0;
+function paintMode() {
+  document.getElementById('modeText').textContent = MODES[modeI];
+  const t2 = document.getElementById('qmodeText');
+  if (t2) t2.textContent = MODES[modeI];
+}
+document.getElementById('modeChip').onclick = () => { modeI = (modeI + 1) % MODES.length; paintMode(); };
+const qm = document.getElementById('qmode');
+if (qm) qm.onclick = () => { modeI = (modeI + 1) % MODES.length; paintMode(); };
+
+/* 播放列表弹层：当前行/空态切换、垃圾桶 */
+document.getElementById('qdel').onclick = () => {
+  document.getElementById('sheet-queue').classList.add('hidden');
+  document.getElementById('qlist').classList.add('hidden');
+  document.getElementById('qempty').classList.remove('hidden');
+  document.getElementById('qtitle').textContent = '当前播放 0/0';
+  document.getElementById('qtoggle').innerHTML = '<span data-ic="swap" data-sz="13"></span>演示：切回有队列态';
+  window.DS.renderIcons(document.getElementById('qtoggle'));
+};
+document.getElementById('qtoggle').onclick = e => {
+  e.stopPropagation();
+  const empty = document.getElementById('qempty');
+  const on = empty.classList.contains('hidden');
+  empty.classList.toggle('hidden', !on);
+  document.getElementById('qlist').classList.toggle('hidden', on);
+  document.getElementById('qtitle').textContent = on ? '当前播放 0/0' : '当前播放 3/5';
+};
+document.querySelectorAll('#qlist .qrow').forEach(r => r.onclick = () => {
+  if (r.classList.contains('dead')) return; // dead 轨不可点（代码 onTap: null）
+  document.querySelectorAll('#qlist .qrow').forEach(x => x.classList.remove('on'));
+  r.classList.add('on');
+  r.querySelector('.idx').innerHTML = '<span data-ic="play" data-sz="16" style="color:var(--primary)"></span>';
+  window.DS.renderIcons(r.querySelector('.idx'));
+  document.querySelectorAll('#qlist .qrow').forEach(x => {
+    if (x !== r && !x.classList.contains('dead')) x.querySelector('.idx').textContent = x.dataset.i * 1 + 1;
+  });
+});
+
+/* ============ ② 悬浮件：球 ⇄ 迷你条 morph / 拖动吸边 / 熔断区 / 菜单 / 恢复 pill ============ */
+const stage = document.getElementById('stageArea');
+const ball = document.getElementById('ball');
+const fuse = document.getElementById('fuse');
+const restore = document.getElementById('restore');
+const BALL = 56, BAR_H = 64, HPAD = 16, DOCK = 28;
+let bx = null, by = null, expanded = false, docked = null, hidden = false;
+let drag = null, moved = false;
+
+function screenW() { return stage.clientWidth; }
+function screenH() { return stage.clientHeight; }
+function maxLeft() { return screenW() - 4 - BALL; }
+function maxTop() { return screenH() - 12 - BALL; }
+function clamp() {
+  bx = Math.min(Math.max(bx, 4), Math.max(4, maxLeft()));
+  by = Math.min(Math.max(by, 8), Math.max(8, maxTop()));
+}
+function paint() {
+  if (expanded) {
+    const barTop = Math.min(Math.max(by + BALL / 2 - BAR_H / 2, 8), Math.max(8, screenH() - BAR_H - 96));
+    ball.style.left = HPAD + 'px';
+    ball.style.top = barTop + 'px';
+    ball.style.width = (screenW() - HPAD * 2) + 'px';
+    ball.style.height = BAR_H + 'px';
+    ball.style.borderRadius = '28px';
+  } else {
+    ball.style.width = BALL + 'px';
+    ball.style.height = BALL + 'px';
+    ball.style.borderRadius = '28px';
+    ball.style.left = (docked === 'l' ? -DOCK + 4 : docked === 'r' ? screenW() - 4 - BALL + DOCK : bx) + 'px';
+    ball.style.top = by + 'px';
+  }
+}
+function initPos() {
+  if (bx !== null) return;
+  bx = screenW() - 6 - BALL;
+  by = screenH() - 148;
+  clamp(); paint();
+}
+requestAnimationFrame(initPos);
+window.addEventListener('resize', () => { bx = null; initPos(); });
+
+function setExpanded(v) {
+  expanded = v;
+  ball.classList.toggle('expanded', v);
+  ball.classList.toggle('collapsing', !v);
+  if (v) { docked = null; ball.classList.remove('docked-l', 'docked-r'); }
+  paint();
+  setTimeout(() => ball.classList.remove('collapsing'), 300);
+  // 条展开后才量得到可用宽度 → 此时再决定标题滚不滚（MarqueeText 的溢出判定）
+  if (v) requestAnimationFrame(paintBarTitle);
+}
+
+/* 迷你条标题跑马灯（lib/pages/common/marquee_text.dart，widget_morph.dart:542 调用）：
+   仅当文字宽度 > 可用宽度时滚动（未溢出 = 静态 Text，不建 ticker）；
+   滚动 30px/s，首尾 gap 24（两副本接续），起点停 600ms，滚完一轮回起点 */
+const BAR_SHORT = '夜航西飞';
+const BAR_LONG = '山丘（Live）· 既然青春留不住 演唱会现场版';
+let barLong = false;
+
+function paintBarTitle() {
+  const host = document.getElementById('barMq');
+  const text = barLong ? BAR_LONG : BAR_SHORT;
+  const cs = getComputedStyle(host);
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;' +
+    'font-family:' + cs.fontFamily + ';font-size:' + cs.fontSize + ';font-weight:' + cs.fontWeight +
+    ';letter-spacing:' + cs.letterSpacing;
+  probe.textContent = text;
+  document.body.appendChild(probe);
+  const w = probe.getBoundingClientRect().width;
+  probe.remove();
+  const avail = host.clientWidth;
+  const prev = host.querySelector('.mq-track');
+  if (prev && prev.getAnimations) prev.getAnimations().forEach(a => a.cancel());
+  const mk = (cls) => { const s = document.createElement('span'); s.className = cls || ''; s.textContent = text; return s; };
+  if (!avail || w <= avail) {
+    host.innerHTML = '';
+    const track = document.createElement('span');
+    track.className = 'mq-track';
+    track.appendChild(mk());
+    host.appendChild(track);
+    return false;
+  }
+  host.innerHTML = '';
+  const track = document.createElement('span');
+  track.className = 'mq-track';
+  track.appendChild(mk());
+  track.appendChild(mk());
+  host.appendChild(track);
+  const gap = 24, speed = 30, hold = 600;   // MarqueeText 默认值
+  const travel = w + gap;
+  const dur = travel / speed * 1000;        // 30px/s → 位移 ms
+  track.animate([
+    { transform: 'translateX(0px)' },
+    { transform: 'translateX(0px)', offset: hold / (hold + dur) },
+    { transform: 'translateX(' + (-travel) + 'px)' },
+  ], { duration: hold + dur, iterations: Infinity, easing: 'linear' });
+  return true;
+}
+document.getElementById('demoLongTitle').onclick = function () {
+  barLong = !barLong;
+  this.classList.toggle('on', barLong);
+  if (expanded) paintBarTitle();
+  else setExpanded(true);
+};
+
+/* 拖动：pointer events（真机同款手势映射） */
+ball.addEventListener('pointerdown', e => {
+  if (e.target.closest('.bb') || e.target.closest('.bmain') || e.target.closest('[data-sheet]')) return;
+  if (expanded) return; // 条态不拖动（代码 onPanStart: expanded ? null : ...）
+  drag = { sx: e.clientX, sy: e.clientY, ox: bx, oy: by };
+  moved = false;
+  ball.classList.add('dragging');
+  ball.classList.remove('docked-l', 'docked-r');
+  fuse.classList.add('show');
+  try { ball.setPointerCapture(e.pointerId); } catch (_) {}
+  longPress = setTimeout(() => { openMenu(); drag = null; ball.classList.remove('dragging'); fuse.classList.remove('show'); }, 550);
+});
+ball.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 5) {
+    moved = true;
+    clearTimeout(longPress);
+  }
+  bx = drag.ox + (e.clientX - drag.sx);
+  by = drag.oy + (e.clientY - drag.sy);
+  clamp(); docked = null; paint();
+  // 熔断判定：球心进入底部 96 高矩形（左右 14 内缩）
+  const cx = bx + BALL / 2, cy = by + BALL / 2;
+  const inFuse = cx > 14 && cx < screenW() - 14 && cy > screenH() - 14 - 96;
+  fuse.classList.toggle('hot', inFuse);
+  fuse.textContent = inFuse ? '松手隐藏挂件（播放不停）' : '拖到此处隐藏挂件（播放不停）';
+});
+ball.addEventListener('pointerup', e => {
+  clearTimeout(longPress);
+  if (!drag) return;
+  const hot = fuse.classList.contains('hot');
+  drag = null;
+  ball.classList.remove('dragging');
+  fuse.classList.remove('show', 'hot');
+  if (hot) { hideWidget(); return; }
+  if (moved) {
+    // 吸边：距左/右 < 40 贴边半隐
+    const lg = bx - 4, rg = screenW() - 4 - BALL - bx;
+    if (lg < 40 && lg <= rg) docked = 'l';
+    else if (rg < 40) docked = 'r';
+    paint();
+    return;
+  }
+  if (docked) { docked = null; paint(); return; } // 贴边半隐单击 → 弹回全态
+  setExpanded(true); // 单击球 → 原地 morph 展开迷你条
+});
+let longPress = null;
+ball.addEventListener('click', e => {
+  if (e.target.closest('.bb') || e.target.closest('.bmain') || e.target.closest('[data-sheet]')) return;
+  if (moved) { moved = false; return; }
+  if (docked) { docked = null; paint(); return; }
+  if (expanded) return;
+  setExpanded(true);
+});
+ball.addEventListener('contextmenu', e => { e.preventDefault(); openMenu(); });
+document.getElementById('collapse').onclick = e => { e.stopPropagation(); setExpanded(false); };
+// 条身下滑收起（代码 onBarSwipe：primaryVelocity > 120）
+let barDragStart = null;
+ball.addEventListener('pointerdown', e => { if (expanded) barDragStart = e.clientY; });
+ball.addEventListener('pointerup', e => {
+  if (expanded && barDragStart !== null && e.clientY - barDragStart > 24) setExpanded(false);
+  barDragStart = null;
+});
+
+function hideWidget() {
+  hidden = true;
+  setExpanded(false);
+  ball.classList.add('hidden-w');
+  restore.classList.add('show');
+}
+document.getElementById('restoreBtn').onclick = () => {
+  hidden = false;
+  ball.classList.remove('hidden-w');
+  restore.classList.remove('show');
+  docked = null; clamp(); paint();
+};
+
+/* 长按菜单 */
+function openMenu() { document.getElementById('sheet-ball').classList.remove('hidden'); }
+document.getElementById('mHide').onclick = () => {
+  document.getElementById('sheet-ball').classList.add('hidden');
+  hideWidget();
+};
+document.getElementById('mOff').onclick = () => {
+  document.getElementById('sheet-ball').classList.add('hidden');
+  hidden = true;
+  ball.classList.add('hidden-w');
+  restore.classList.remove('show'); // 关闭音乐：连恢复 pill 都不该有（队列已清空）
+  document.getElementById('isl').classList.remove('open');
+  const isl = document.getElementById('isl');
+  isl.style.opacity = '0';
+  isl.style.pointerEvents = 'none';
+  pstate = 'paused'; resolving = false;
+  paintPlayer();
+};
+document.getElementById('mPlayer').onclick = () => document.getElementById('sheet-ball').classList.add('hidden');
+
+/* 灵动岛展开 / 收起 */
+document.getElementById('isl').onclick = () => document.getElementById('isl').classList.toggle('open');
+document.getElementById('islOff').onclick = e => {
+  e.stopPropagation();
+  document.getElementById('mOff').onclick();
+};
+
+/* ============ ③ 后台岛开关的授权引导 ============ */
+/* 用捕获阶段拦截「未授权就打开」分支：proto.js 的 wire() 会给每个 .switch 挂
+   DOM0 onclick（= 无条件切换），DOM0 赋值在 DOMContentLoaded 时执行会顶掉本页
+   处理器——故这里走 capture + stopImmediatePropagation 抢在它前面，
+   保证「未授权不打开开关，只跳授权 + toast」的约定成立（授权态交回 wire 切换）。 */
+document.getElementById('bgIslandSwitch').addEventListener('click', function (e) {
+  if (this.classList.contains('on')) return; // 已授权（演示态）：走 wire() 的正常切换
+  e.stopImmediatePropagation();
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = '请先授予「显示在其他应用上层」权限，授权后重开此开关';
+  document.querySelector('#sf .screen').appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}, true);
+
+/* 初始化 */
+paintHeart(); paintMode(); paintPlayer(); setExpanded(false); initPos();
+window.addEventListener('resize', () => {
+  if (!lyrics.classList.contains('hidden')) lrcPaint(false);
+  if (expanded) paintBarTitle();
+});
+</script>
+</body>
+</html>

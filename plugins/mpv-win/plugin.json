@@ -1,0 +1,13 @@
+{
+  "name": "mpv-win",
+  "title": "MPV 内核（Windows）",
+  "version": "1.0.0",
+  "desc": "libmpv-2.dll（Windows x64，mpv v0.41.0 + ffmpeg N-124868 + libplacebo v7.365，fork mpv-winbuild-cmake 20260607 构建）——PC 端 MPV 播放内核。自 0.9.5 起 release 本体不含 libmpv，按需安装本插件；缺省内核为 MDK（内置）。",
+  "author": "DsPlayer",
+  "runtime": "native-lib",
+  "component": "mpv",
+  "componentVersion": "0.41.0",
+  "binaries": {
+    "win32": "libmpv-2.dll"
+  }
+}

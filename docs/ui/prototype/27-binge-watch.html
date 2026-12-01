@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原型 27：刷剧模式（Binge Watch）— 对标红果短剧</title>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-18 ｜ 关联：docs/ui/BINGE-WATCH-DESIGN.md -->
+<!-- 口径铁律：原型只参考布局与信息层级；实现样式一律取 AppColors / Ds 令牌 -->
+<style>
+:root{
+  --bg:#f7f6f3; --paper:#ffffff; --hover:#efedea; --line:#e5e3de;
+  --ink:#16161a; --ink2:#5c5f66; --ink3:#9b9ea6;
+  --primary:#ff512f; --primary-ink:#fff; --primary-soft:rgba(255,81,47,.08);
+  --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+  --shadow:0 8px 24px rgba(22,22,26,.06);
+  --scrim:rgba(22,22,26,.55);
+  /* 播放器 chrome 令牌（与现有全屏层一致，不走页面主色） */
+  --pl-blue:#1677ff;
+  --pl-ctl:rgba(0,0,0,.42);
+  --pl-line:rgba(255,255,255,.26);
+  --r3:8px; --r4:12px;
+}
+html[data-theme="night"]{
+  --bg:#151417; --paper:#1e1e23; --hover:#26262c; --line:#2e2e35;
+  --ink:#eceae6; --ink2:#a8abb3; --ink3:#6b6e76;
+  --primary:#f56347; --primary-ink:#1a0d0a; --primary-soft:rgba(245,99,71,.13);
+  --ok:#4ade80; --warn:#fbbf24; --danger:#f87171;
+  --shadow:none; --scrim:rgba(0,0,0,.62);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{
+  background:#dedad2;
+  background-image:radial-gradient(circle at 18% 0%,#efebe4 0%,#d8d4cc 62%,#cfcac1 100%);
+  font-family:"MiSans","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--ink); padding:26px 24px 60px;
+}
+html[data-theme="night"] body{background:#26252a;background-image:radial-gradient(circle at 18% 0%,#2f2e34 0%,#242329 62%,#1e1d22 100%);}
+a{color:inherit}
+
+/* ===== 页头 ===== */
+.pagehead{max-width:1400px;margin:0 auto 18px;display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+.pagehead .t{flex:1;min-width:320px}
+.pagehead h1{font-size:20px;letter-spacing:-.01em}
+.pagehead .sub{font-size:12.5px;line-height:1.75;color:var(--ink2);margin-top:7px;max-width:900px}
+.pagehead .sub b{color:var(--primary)}
+.pagehead .sub code{background:var(--hover);border-radius:5px;padding:1px 6px;font-size:11.5px}
+.theme-btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:20px;padding:7px 16px;font-size:12.5px;cursor:pointer;flex:none}
+.theme-btn:hover{border-color:var(--primary);color:var(--primary)}
+
+/* ===== 要点条 ===== */
+.notes{max-width:1400px;margin:0 auto 22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(212px,1fr));gap:10px}
+.note{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:12.2px;line-height:1.7;color:var(--ink2)}
+.note b{color:var(--ink)}
+.note .n{color:var(--primary);font-weight:700;margin-right:6px}
+
+/* ===== 画廊 ===== */
+.gallery{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:34px;align-items:flex-start;justify-content:flex-start}
+.stage{display:flex;flex-direction:column;gap:10px}
+.stage>.cap{font-size:12.5px;color:var(--ink2);text-align:center;line-height:1.55}
+.stage>.cap b{color:var(--ink)}
+.stage>.cap .tag{display:inline-block;font-size:10px;padding:1px 7px;border-radius:999px;background:var(--primary);color:#fff;margin-right:5px;vertical-align:1px;font-weight:700}
+.stage>.cap .tag.p1{background:#8a8f98}
+
+.phone{width:390px;height:844px;border-radius:38px;border:10px solid #211b16;overflow:hidden;background:#000;box-shadow:0 16px 40px rgba(0,0,0,.24);position:relative;flex:none}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
+
+/* ===== 状态栏（仅详情页需示意） ===== */
+.statusbar{height:30px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:10.5px;color:#fff;background:#000;letter-spacing:.2px}
+.statusbar .r{display:flex;gap:5px;align-items:center;opacity:.9}
+
+/* ===== 模拟视频画面 ===== */
+.vidsc{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+.frame{position:absolute;inset:0;background:
+  radial-gradient(120% 90% at 52% 34%, #7a6a52 0%, #4a3f34 38%, #2b2620 68%, #140f0d 100%);
+  filter:saturate(.92)}
+.frame::before{ /* 食堂窗口暖光 */
+  content:"";position:absolute;left:6%;right:6%;top:8%;height:34%;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,214,140,.16) 0 12%,rgba(255,214,140,0) 12% 13%),
+    linear-gradient(180deg,rgba(255,196,120,.30),rgba(255,196,120,0));
+  filter:blur(6px);opacity:.75}
+.frame::after{ /* 前景人物剪影 */
+  content:"";position:absolute;left:0;right:0;bottom:0;height:46%;
+  background:
+    radial-gradient(58% 78% at 22% 100%, #1b1512 0 58%, transparent 60%),
+    radial-gradient(52% 74% at 52% 100%, #211913 0 55%, transparent 58%),
+    radial-gradient(46% 66% at 80% 100%, #191310 0 54%, transparent 57%);
+  opacity:.95}
+.frame .grain{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.07) .6px,transparent .7px);background-size:3px 3px;opacity:.35;mix-blend-mode:overlay}
+.subtitle{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 10px rgba(0,0,0,.6);padding:0 22px;line-height:1.5}
+/* chrome 显示时字幕抬到底部信息区之上（红果同款） */
+.subtitle.hi{bottom:196px}
+.vbadge{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:9px;color:rgba(255,255,255,.6);letter-spacing:.12em}
+
+/* ===== 刷剧 chrome ===== */
+.chrome{position:absolute;inset:0;pointer-events:none;transition:opacity .16s ease}
+.chrome.hide{opacity:0}
+.chrome .tbar{
+  position:absolute;left:0;right:0;top:0;padding:14px 10px 34px;pointer-events:auto;
+  background:linear-gradient(180deg,rgba(0,0,0,.66),rgba(0,0,0,.28) 52%,transparent);
+  display:flex;align-items:center;gap:4px}
+.tbtn{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;background:transparent;border:0}
+.tbtn:hover{background:rgba(255,255,255,.12)}
+.tbtn svg{width:21px;height:21px}
+.epname{flex:1;min-width:0;font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;cursor:pointer}
+.speedpill{height:28px;padding:0 11px;border-radius:8px;background:var(--pl-ctl);border:1px solid rgba(255,255,255,.14);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px;cursor:pointer;flex:none;margin-right:2px}
+.speedpill:hover{border-color:rgba(255,255,255,.4)}
+
+/* 右侧动作列 */
+.rail{position:absolute;right:10px;bottom:196px;display:flex;flex-direction:column;gap:14px;pointer-events:auto}
+.act{width:44px;height:44px;border-radius:12px;background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.10);display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;position:relative;backdrop-filter:blur(2px)}
+.act:hover{background:rgba(0,0,0,.55)}
+.act svg{width:22px;height:22px}
+.act.on{color:#fff}
+.act .dot{position:absolute;right:7px;top:7px;width:6px;height:6px;border-radius:50%;background:var(--pl-blue);box-shadow:0 0 0 2px rgba(0,0,0,.45)}
+
+/* 底部信息区 */
+.bchrome{position:absolute;left:0;right:0;bottom:0;padding:70px 14px 10px;pointer-events:auto;
+  background:linear-gradient(180deg,transparent,rgba(0,0,0,.55) 44%,rgba(0,0,0,.82));}
+.title1{font-size:15px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub1{font-size:11px;color:rgba(255,255,255,.72);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.sub1 .fin{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;flex:none}
+/* 进度条（对齐 KernelProgressBar 视觉） */
+.pbar{display:flex;align-items:center;gap:8px;margin:10px 2px 8px;color:rgba(255,255,255,.72);font-size:9.5px;font-variant-numeric:tabular-nums}
+.pbar .track{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.25);position:relative}
+.pbar .track .seg{position:absolute;top:0;bottom:0;left:0;width:12%;background:rgba(255,255,255,.35);border-radius:2px}
+.pbar .track .fill{position:absolute;top:0;bottom:0;left:0;width:12%;background:var(--pl-blue);border-radius:2px}
+.pbar .track .knob{position:absolute;top:50%;left:12%;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+/* 选集胶囊（刷剧已满屏，不设全屏钮——要标准控制栏退出刷剧即可） */
+.brow{display:flex;align-items:center;gap:8px}
+.epspill{flex:1;height:34px;border-radius:999px;background:rgba(0,0,0,.44);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:12.5px;display:flex;align-items:center;gap:7px;padding:0 14px;cursor:pointer}
+.epspill:hover{border-color:rgba(255,255,255,.42)}
+.epspill .lb{font-weight:600}
+.epspill .sep{color:rgba(255,255,255,.3)}
+.epspill .meta{color:rgba(255,255,255,.66);font-size:11.5px}
+.epspill .up{margin-left:auto;opacity:.8}
+.epspill svg{width:15px;height:15px}
+/* 中区切集提示 */
+.swipehint{position:absolute;left:50%;bottom:306px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;font-size:10.5px;color:rgba(255,255,255,.62);background:rgba(0,0,0,.35);border-radius:999px;padding:4px 12px;pointer-events:none}
+.swipehint svg{width:13px;height:13px}
+/* 暂停态 */
+.pausemask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.pausecircle{width:66px;height:66px;border-radius:50%;background:rgba(0,0,0,.38);border:1.5px solid rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;color:#fff}
+.pausecircle svg{width:26px;height:26px;margin-left:3px}
+/* 长按倍速 OSD */
+.boostosd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.boostosd .box{display:flex;align-items:center;gap:10px;padding:13px 22px;border-radius:14px;background:rgba(22,22,26,.72);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:19px;font-weight:700}
+.boostosd svg{width:26px;height:26px}
+/* 横屏视频的上/下一集小钮（§5 备注） */
+.epnav{position:absolute;right:10px;bottom:248px;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+.epnav .nb{height:30px;padding:0 10px;border-radius:999px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:11px;display:flex;align-items:center;gap:5px;cursor:pointer}
+.epnav svg{width:13px;height:13px}
+
+/* ===== 底部弹层通用 ===== */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--paper);border-radius:22px 22px 0 0;padding:8px 0 0;box-shadow:0 -10px 34px rgba(0,0,0,.28);max-height:92%;display:flex;flex-direction:column}
+.grab{width:36px;height:4px;border-radius:3px;background:var(--line);margin:0 auto 10px;flex:none}
+.sheet .body{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px}
+.sheet .body::-webkit-scrollbar{width:0}
+.sheet .foot{flex:none;padding:10px 14px 18px;border-top:1px solid var(--line);background:var(--paper)}
+.shead{display:flex;align-items:center;gap:11px;padding:0 14px 12px}
+.shead .cover{width:42px;height:56px;border-radius:8px;background:linear-gradient(150deg,#8a5a3c,#3d2a22);flex:none;position:relative;overflow:hidden;border:1px solid rgba(0,0,0,.1)}
+.shead .cover::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.55));}
+.shead .cover b{position:absolute;left:4px;right:4px;bottom:3px;font-size:6.5px;color:#fff;z-index:1;line-height:1.2;font-weight:600}
+.shead .inf{flex:1;min-width:0}
+.shead .nm{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shead .sub{font-size:11px;color:var(--ink2);margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chip{display:inline-block;font-size:10px;padding:1.5px 7px;border-radius:6px;background:var(--hover);color:var(--ink2);border:1px solid var(--line)}
+.chip.pri{background:var(--primary-soft);color:var(--primary);border-color:transparent;font-weight:600}
+.toolrow{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.pgs{flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
+.pgs::-webkit-scrollbar{height:0}
+.pgsel{height:26px;padding:0 10px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--ink2);font-size:11.5px;cursor:pointer;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+.pgsel.on{background:var(--primary-soft);color:var(--primary);font-weight:700;border-color:var(--primary-soft)}
+.toolrow .sp{flex:1}
+.toolbtn{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.toolbtn svg{width:15px;height:15px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 0 8px}
+.ept{height:40px;border-radius:8px;background:var(--hover);color:var(--ink);font-size:12px;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;font-variant-numeric:tabular-nums}
+.ept.on{background:var(--primary-soft);color:var(--primary);font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,81,47,.32)}
+.ept .bar{position:absolute;right:6px;top:5px;display:flex;gap:1.5px;align-items:flex-end;height:8px}
+.ept .bar i{display:block;width:1.8px;background:currentColor;border-radius:1px}
+.ept .bar i:nth-child(1){height:4px}.ept .bar i:nth-child(2){height:7px}.ept .bar i:nth-child(3){height:5px}
+.favbtn{height:42px;border-radius:12px;background:var(--primary);color:#fff;font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:0;width:100%}
+.favbtn.off{background:var(--hover);color:var(--ink)}
+.favbtn svg{width:17px;height:17px}
+
+/* ===== 设置面板（右侧/底部统一按底部示意） ===== */
+.sect{font-size:11px;color:var(--ink3);font-weight:700;letter-spacing:.06em;margin:12px 2px 6px;text-transform:uppercase}
+.srow{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow .ic{width:26px;height:26px;border-radius:7px;background:var(--hover);display:flex;align-items:center;justify-content:center;color:var(--ink2);flex:none}
+.srow .ic svg{width:15px;height:15px}
+.srow .tx{flex:1;min-width:0;font-size:13px}
+.srow .tx small{display:block;font-size:10.5px;color:var(--ink3);margin-top:2px}
+.srow .val{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:4px}
+.srow .val svg{width:14px;height:14px;color:var(--ink3)}
+.sw{width:40px;height:23px;border-radius:999px;background:var(--primary);position:relative;flex:none}
+.sw::after{content:"";position:absolute;width:17px;height:17px;border-radius:50%;background:#fff;top:3px;right:3px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.off{background:var(--line)}
+.sw.off::after{left:3px;right:auto}
+.hl{background:var(--primary-soft);border-radius:12px;padding:11px 12px;display:flex;align-items:center;gap:11px;margin:6px 0 10px;border:1px solid rgba(255,81,47,.22)}
+.hl .ic{width:30px;height:30px;border-radius:9px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.hl .ic svg{width:17px;height:17px}
+.hl .tx{flex:1;font-size:13px;font-weight:600}
+.hl .tx small{display:block;font-size:10.5px;color:var(--ink2);font-weight:400;margin-top:2px}
+.hl .go{color:var(--primary);font-size:12px;display:flex;align-items:center;gap:3px}
+.hl .go svg{width:14px;height:14px}
+
+/* ===== 详情页（入口示意） ===== */
+.detailbg{position:absolute;inset:0;background:var(--bg)}
+.detailbg .blur{position:absolute;left:0;right:0;top:0;bottom:0;background:
+  radial-gradient(120% 70% at 52% 8%, #7a6a52 0%, #4a3f34 42%, #2b2620 74%, transparent 100%);
+  filter:blur(26px);opacity:.16}
+.detailbody{position:absolute;inset:0;display:flex;flex-direction:column;color:var(--ink)}
+.dplay{height:219px;flex:none;background:#000;position:relative;overflow:hidden}
+.dplay .frame{position:absolute;inset:0}
+.dplay .mini{position:absolute;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:8px;color:#fff;font-size:11.5px}
+.dplay .mini .bk{width:28px;height:28px;border-radius:8px;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.dplay .mini .bk svg{width:15px;height:15px}
+.dplay .mini .tt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
+.dplay .ctrlmock{position:absolute;left:0;right:0;bottom:0;padding:8px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.7));display:flex;align-items:center;gap:6px;color:#fff;font-size:9.5px}
+.dplay .ctrlmock .pb{flex:1;height:2.5px;background:rgba(255,255,255,.25);border-radius:2px;position:relative}
+.dplay .ctrlmock .pb i{position:absolute;left:0;top:0;bottom:0;width:34%;background:var(--pl-blue);border-radius:2px}
+.dhead{padding:12px 12px 0;display:flex;gap:10px}
+.dposter{width:84px;height:120px;border-radius:8px;background:linear-gradient(150deg,#8a5a3c,#3d2a22);flex:none;position:relative;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.dposter::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.6))}
+.dposter b{position:absolute;left:6px;right:6px;bottom:6px;z-index:1;font-size:8px;color:#fff;line-height:1.25}
+.dinfo{flex:1;min-width:0}
+.dt{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dtags{display:flex;gap:5px;margin-top:5px;flex-wrap:nowrap;overflow:hidden}
+.dtag{font-size:10px;color:var(--ink2);background:var(--hover);border-radius:4px;padding:1.5px 6px;white-space:nowrap}
+.dmeta{font-size:11px;color:var(--ink3);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow{display:flex;align-items:center;gap:6px;margin-top:9px}
+.srcchip{flex:1;min-width:0;height:26px;border-radius:7px;border:1px solid var(--line);display:flex;align-items:center;gap:5px;padding:0 8px;font-size:11px;color:var(--ink2);background:var(--paper)}
+.srcchip svg{width:13px;height:13px;color:var(--ink3);flex:none}
+.srcchip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bingecap{height:26px;border-radius:7px;background:var(--primary);color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;gap:5px;padding:0 11px;cursor:pointer;flex:none;position:relative}
+.bingecap svg{width:13px;height:13px}
+.bingecap .new{position:absolute;top:-6px;right:-6px;background:#fff;color:var(--primary);font-size:8px;font-weight:700;padding:1px 4px;border-radius:5px;line-height:1.4;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.dtip{margin:9px 12px 0;font-size:10.5px;line-height:1.6;color:var(--ink3);border-left:2px solid var(--primary);padding-left:8px}
+.dlines{margin-top:12px;border-top:1px solid var(--line);padding:10px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dlines .lchip{height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--line);font-size:11px;color:var(--ink2);display:flex;align-items:center}
+.dlines .lchip.on{border-color:var(--primary);color:var(--primary);background:var(--primary-soft);font-weight:600}
+.dlines .cnt{margin-left:auto;font-size:10.5px;color:var(--ink3)}
+.dgrid{margin:10px 12px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.dgrid .dg{height:34px;border-radius:7px;background:var(--hover);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--ink2)}
+.dgrid .dg.on{background:var(--primary);color:#fff;font-weight:700}
+
+/* 剧终卡 */
+.endcard{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:7;backdrop-filter:blur(3px)}
+.endcard .box{width:280px;background:var(--paper);border-radius:16px;padding:20px 18px 16px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.endcard .em{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center}
+.endcard .em svg{width:25px;height:25px}
+.endcard h4{font-size:15px;margin-bottom:5px}
+.endcard p{font-size:11.5px;color:var(--ink2);line-height:1.6}
+.endcard .row{display:flex;gap:8px;margin-top:16px}
+.endcard .row button{flex:1;height:36px;border-radius:10px;font-size:12.5px;font-weight:600;cursor:pointer;border:0;font-family:inherit}
+.endcard .row .pri{background:var(--primary);color:#fff}
+.endcard .row .sec{background:var(--hover);color:var(--ink)}
+
+/* 进出时序卡（屏 08） */
+.flow{max-width:1400px;margin:0 auto 26px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px 18px 18px}
+.flow h3{font-size:14px;margin-bottom:4px}
+.flow .hint{font-size:11.5px;color:var(--ink2);line-height:1.65;margin-bottom:14px}
+.flow .hint b{color:var(--primary)}
+.flowgrid{display:grid;grid-template-columns:1fr 150px 1fr 150px 1fr;gap:8px;align-items:stretch}
+.fcard{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:var(--hover);min-width:0}
+.fcard .hd{font-size:11px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.fcard .hd .no{width:16px;height:16px;border-radius:5px;background:var(--primary);color:#fff;font-size:9.5px;display:flex;align-items:center;justify-content:center;flex:none}
+.fcard .layer{border-radius:8px;padding:7px 9px;font-size:10.5px;line-height:1.55;margin-bottom:6px;border:1px dashed var(--line)}
+.fcard .layer.top{background:var(--primary-soft);border-color:rgba(255,81,47,.35);color:var(--ink)}
+.fcard .layer.base{background:var(--paper);border-color:var(--line);color:var(--ink2)}
+.fcard .layer .t{font-weight:700;color:var(--ink);font-size:11px}
+.fcard .k{margin-top:7px;font-size:10.5px;color:var(--ink2);display:flex;align-items:center;gap:5px}
+.fcard .k .dot{width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none}
+.farrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10px;color:var(--ink3);text-align:center;line-height:1.5}
+.farrow svg{width:20px;height:20px;color:var(--primary)}
+.farrow b{color:var(--primary);font-size:10.5px}
+.flowfoot{margin-top:12px;font-size:11px;color:var(--ink2);line-height:1.7;border-top:1px solid var(--line);padding-top:10px}
+.flowfoot code{background:var(--hover);border-radius:4px;padding:1px 5px;font-size:10.5px}
+@media (max-width:1250px){
+  .flowgrid{grid-template-columns:1fr;gap:8px}
+  .farrow{flex-direction:row;gap:8px;padding:2px 0}
+  .farrow svg{transform:rotate(90deg)}
+}
+</style>
+</head>
+<body>
+
+<div class="pagehead">
+  <div class="t">
+    <h1>原型 27 · 刷剧模式（Binge Watch）</h1>
+    <div class="sub">
+      对标<b>红果短剧</b>播放页的连续刷剧形态，落到 DsPlayer 现有生态：<b>同一内核、同一源、只换一层 chrome</b>。
+      入口在详情页操作行（竖屏视频源才出现），退出即回详情且<b>播放不断</b>；中区上滑切集沿用既有手势，
+      不新增手势、不改播放状态机。配套设计稿：<code>docs/ui/BINGE-WATCH-DESIGN.md</code>。
+    </div>
+  </div>
+  <button class="theme-btn" id="themeBtn">切夜场</button>
+</div>
+
+<div class="notes">
+  <div class="note"><span class="n">01</span><b>零回归</b>：不进刷剧时，详情页/全屏/电视/阅读全部代码路径不变；所有新增都是默认关闭的分支。</div>
+  <div class="note"><span class="n">02</span><b>不造假数据</b>：动作列只放真实动作（收藏/弹幕/分享/更多），没有点赞、评论、热度数字。</div>
+  <div class="note"><span class="n">03</span><b>单一活层</b>：刷剧 chrome 挂载时标准 KernelControlLayer 不挂载（不是隐藏），杜绝双控制层抢焦点。</div>
+  <div class="note"><span class="n">04</span><b>不碰播放链路</b>：自动连播继续走 <code>_onEpisodeEnd</code>，预取继续走 <code>_prefetchNext</code>，不加倒计时层。</div>
+  <div class="note"><span class="n">05</span><b>怎么退出</b>：① 左上 <b>‹</b>；② <b>系统返回 / 侧滑</b>（chrome 隐藏也有效）；③ 右上 <b>⋮</b> → 面板底部「退出刷剧模式」。退出只是 <b>pop 掉这层壳</b>，播放不停、不重解析。</div>
+  <div class="note"><span class="n">06</span><b>与全屏的关系</b>：同一个 <code>KernelFullscreenPage</code>，只差一个 <code>chrome</code> 参数（standard / binge）。两者不会叠加，退出都落回详情页内嵌播放区，仍是同一个内核实例。</div>
+</div>
+
+<div class="flow">
+  <h3>进出时序：为什么是「无缝」的（屏 08）</h3>
+  <div class="hint">关键事实：<b>进出刷剧，播放内核一次都没有被重建或重新起播</b>——没有 <code>setDataSource</code>、没有重新解析、没有换 URL。进入只是<b>盖一层壳</b>，退出只是<b>收掉这层壳</b>。</div>
+  <div class="flowgrid">
+    <div class="fcard">
+      <div class="hd"><span class="no">A</span>进入前 · 只有详情页</div>
+      <div class="layer base"><span class="t">Route: /detail（DetailPage）</span><br>内嵌播放区渲染「内核实例 K」<br>第 52 集 · 12:03 · 2.0x<br>+ 内嵌控制层（底栏按钮行/进度条）</div>
+      <div class="k"><span class="dot"></span>K 正在播放</div>
+    </div>
+    <div class="farrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      <b>点「刷剧」胶囊</b>
+      <span>push 一层路由<br>K 原地不动</span>
+    </div>
+    <div class="fcard">
+      <div class="hd"><span class="no">B</span>刷剧中 · 两层路由</div>
+      <div class="layer top"><span class="t">Route: KernelFullscreenPage（chrome = binge）</span><br>满屏渲染同一个 K<br>BingeChrome：‹ 第52集 2.0x ⋮ / 动作列 / 底部信息</div>
+      <div class="layer base"><span class="t">Route: /detail 仍在栈底</span><br>被全屏页盖住（Exo/IJK 内嵌画面置空防重复渲染）</div>
+      <div class="k"><span class="dot"></span>K 继续播：12:04 → 12:05 …</div>
+    </div>
+    <div class="farrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>
+      <b>‹ / 系统返回 / ⋮→退出</b>
+      <span>pop 掉上面这层<br>K 依然不动</span>
+    </div>
+    <div class="fcard">
+      <div class="hd"><span class="no">C</span>退出后 · 又只剩详情页</div>
+      <div class="layer base"><span class="t">Route: /detail（DetailPage）</span><br>内嵌播放区恢复渲染同一个 K<br>还是那条流、那个位置（12:07…）<br>内嵌控制层重新显示</div>
+      <div class="k"><span class="dot"></span>同一内核、同一进度，未重解析</div>
+    </div>
+  </div>
+  <div class="flowfoot">
+    <b>与「标准全屏」的唯一区别</b>：push 的都是 <code>KernelFullscreenPage</code>，只差 <code>chrome</code> 参数（standard / binge），退出都落回详情页内嵌播放区。<br>
+    <b>chrome 隐藏时怎么退</b>：点一下画面唤回 chrome 再点 ‹；或者直接系统返回 / 侧滑——<code>PopScope</code> 挂在页面上，不属于 chrome，所以 chrome 透明时依然有效。
+  </div>
+</div>
+
+<div class="gallery">
+  <!-- ============ 屏 1：详情页入口 ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen">
+        <div class="statusbar"><span>9:41</span><span class="r">▮▮▮ ⌁ 5G ▰</span></div>
+        <div class="detailbg"><div class="blur"></div></div>
+        <div class="detailbody">
+          <div class="dplay">
+            <div class="frame"><div class="grain"></div></div>
+            <div class="mini">
+              <div class="bk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+              <div class="tt">学渣染上读瘾，清北抢疯了</div>
+              <div style="opacity:.8">Exo</div>
+            </div>
+            <div class="ctrlmock">
+              <span>▶</span><span>12:03</span>
+              <div class="pb"><i></i></div>
+              <span>1.0X</span><span>选集</span><span>⛶</span>
+            </div>
+          </div>
+
+          <div class="dhead">
+            <div class="dposter"><b>学渣染上读瘾<br>清北抢疯了</b></div>
+            <div class="dinfo">
+              <div class="dt">学渣染上读瘾，清北抢疯了</div>
+              <div class="dtags"><span class="dtag">已完结</span><span class="dtag">短剧</span><span class="dtag">2026</span><span class="dtag">内地</span></div>
+              <div class="dmeta">主演：林决 · 苏晚</div>
+              <div class="drow">
+                <div class="srcchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h10M4 17h13"/></svg><span>短剧精选[优](DS)</span></div>
+                <div class="bingecap">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l11 7-11 7z"/></svg>刷剧
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="dlines">
+            <div class="lchip on">线路一</div><div class="lchip">线路二</div>
+            <div class="lchip">线路三</div>
+            <div class="cnt">全 228 集</div>
+          </div>
+          <div class="dgrid">
+            <div class="dg on">51</div><div class="dg">52</div><div class="dg">53</div><div class="dg">54</div>
+            <div class="dg">55</div><div class="dg">56</div><div class="dg">57</div><div class="dg">58</div>
+            <div class="dg">59</div><div class="dg">60</div><div class="dg">61</div><div class="dg">62</div>
+            <div class="dg">63</div><div class="dg">64</div><div class="dg">65</div><div class="dg">66</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">屏 01</span><b>详情页 · 入口</b><br>操作行右侧空位加「刷剧」胶囊（仅竖屏视频源 + 集数就绪时出现）；<br>阅读源仍是「阅读 / 下载」，不想要可在设置-播放器关掉入口</div>
+  </div>
+
+  <!-- ============ 屏 2：刷剧模式 · chrome 显示 ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen">
+        <div class="vidsc">
+          <div class="frame"><div class="grain"></div></div>
+          <div class="subtitle hi">转学第一天就能融进那个圈子</div>
+
+          <div class="chrome" id="chromeA">
+            <div class="tbar">
+              <div class="tbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+              <div class="epname">第 52 集</div>
+              <div class="speedpill">1.0x</div>
+              <div class="tbtn"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></div>
+            </div>
+
+            <div class="rail">
+              <div class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.3l-1.5-1.4C5.4 14.3 2.5 11.6 2.5 8.3 2.5 5.6 4.6 3.5 7.3 3.5c1.5 0 3 .7 3.9 1.9.9-1.2 2.4-1.9 3.9-1.9 2.7 0 4.8 2.1 4.8 4.8 0 3.3-2.9 6-8 10.6z"/></svg></div>
+              <div class="act on"><span class="dot"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.4"/><path d="M7 10h6M7 14h10"/></svg></div>
+              <div class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.4 10.8l7.2-4.3M8.4 13.2l7.2 4.3"/></svg></div>
+              <div class="act"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></div>
+            </div>
+
+            <div class="swipehint">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+              上滑看下一集
+            </div>
+
+            <div class="bchrome">
+              <div class="title1">学渣染上读瘾，清北抢疯了</div>
+              <div class="sub1"><span>第 52 集</span><span>·</span><span>全 228 集</span><span class="fin">已完结</span><span>·</span><span>线路一</span></div>
+              <div class="pbar">
+                <span>12:03</span>
+                <div class="track"><div class="seg"></div><div class="fill"></div><div class="knob"></div></div>
+                <span>36:40</span>
+              </div>
+              <div class="brow">
+                <div class="epspill">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.6"/><rect x="14" y="4" width="7" height="16" rx="1.6"/></svg>
+                  <span class="lb">选集</span><span class="sep">·</span><span class="meta">已完结 · 全 228 集</span>
+                  <span class="up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">屏 02</span><b>刷剧模式 · chrome 显示</b><br>左上 ‹ 退出（chrome 隐藏时用系统返回）· 顶栏集数/倍速/更多 · 右侧动作列 · 底部选集胶囊</div>
+  </div>
+
+  <!-- ============ 屏 3：刷剧模式 · chrome 隐藏 ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen">
+        <div class="vidsc">
+          <div class="frame"><div class="grain"></div></div>
+          <div class="subtitle">转学第一天就能融进那个圈子</div>
+          <div class="pausemask">
+            <div class="pausecircle"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l12 7-12 7z"/></svg></div>
+          </div>
+          <div class="chrome hide">
+            <div class="tbar">
+              <div class="tbtn">‹</div><div class="epname">第 52 集</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">屏 03</span><b>刷剧模式 · chrome 隐藏 + 暂停</b><br>单击切显隐；<b>此时系统返回/侧滑照样能退出</b>；暂停给中央播放钮（触摸形态也给，红果同款）</div>
+  </div>
+
+  <!-- ============ 屏 4：选集面板（刷剧形态） ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen">
+        <div class="vidsc">
+          <div class="frame"><div class="grain"></div></div>
+          <div class="subtitle">转学第一天就能融进那个圈子</div>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet" style="height:660px">
+          <div class="grab"></div>
+          <div class="shead">
+            <div class="cover"><b>学渣染上读瘾</b></div>
+            <div class="inf">
+              <div class="nm">学渣染上读瘾，清北抢疯了</div>
+              <div class="sub"><span>第 52 集</span><span>·</span><span>全 228 集</span><span class="chip pri">已完结</span><span class="chip">线路一</span></div>            </div>
+          </div>
+          <div class="body">
+            <div class="toolrow">
+              <div class="pgs">
+                <div class="pgsel">1-50</div>
+                <div class="pgsel on">51-100</div>
+                <div class="pgsel">101-150</div>
+                <div class="pgsel">151-200</div>
+                <div class="pgsel">201-228</div>
+              </div>
+              <div class="toolbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12l7-7 7 7"/></svg></div>
+              <div class="toolbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg></div>
+            </div>
+            <div class="grid">
+              <div class="ept">51</div>
+              <div class="ept on">52<span class="bar"><i></i><i></i><i></i></span></div>
+              <div class="ept">53</div><div class="ept">54</div>
+              <div class="ept">55</div><div class="ept">56</div><div class="ept">57</div><div class="ept">58</div>
+              <div class="ept">59</div><div class="ept">60</div><div class="ept">61</div><div class="ept">62</div>
+              <div class="ept">63</div><div class="ept">64</div><div class="ept">65</div><div class="ept">66</div>
+              <div class="ept">67</div><div class="ept">68</div><div class="ept">69</div><div class="ept">70</div>
+              <div class="ept">71</div><div class="ept">72</div><div class="ept">73</div><div class="ept">74</div>
+              <div class="ept">75</div><div class="ept">76</div><div class="ept">77</div><div class="ept">78</div>
+              <div class="ept">79</div><div class="ept">80</div><div class="ept">81</div><div class="ept">82</div>
+              <div class="ept">83</div><div class="ept">84</div><div class="ept">85</div><div class="ept">86</div>
+              <div class="ept">87</div><div class="ept">88</div><div class="ept">89</div><div class="ept">90</div>
+              <div class="ept">91</div><div class="ept">92</div><div class="ept">93</div><div class="ept">94</div>
+              <div class="ept">95</div><div class="ept">96</div><div class="ept">97</div><div class="ept">98</div>
+              <div class="ept">99</div><div class="ept">100</div>
+            </div>
+          </div>
+          <div class="foot">
+            <button class="favbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.3l-1.5-1.4C5.4 14.3 2.5 11.6 2.5 8.3 2.5 5.6 4.6 3.5 7.3 3.5c1.5 0 3 .7 3.9 1.9.9-1.2 2.4-1.9 3.9-1.9 2.7 0 4.8 2.1 4.8 4.8 0 3.3-2.9 6-8 10.6z"/></svg>收藏</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">屏 04</span><b>选集面板 · 刷剧形态</b><br>既有面板 + 顶部信息条 + 底部常驻收藏；<b>不抄</b>三 tab / 30 组 / 6 列</div>
+  </div>
+
+  <!-- ============ 屏 5：播放器设置面板 ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen">
+        <div class="vidsc">
+          <div class="frame"><div class="grain"></div></div>
+          <div class="subtitle">转学第一天就能融进那个圈子</div>
+        </div>
+        <div class="scrim" style="background:rgba(0,0,0,.45)"></div>
+        <div class="sheet" style="height:690px">
+          <div class="grab"></div>
+          <div class="body">
+            <div class="sect">播放器</div>
+            <div class="srow"><div class="ic">◔</div><div class="tx">倍速<small>当前 1.0x</small></div><div class="val">1.0x ›</div></div>
+            <div class="srow"><div class="ic">◧</div><div class="tx">画面比例</div><div class="val">自动 ›</div></div>
+            <div class="srow"><div class="ic">↻</div><div class="tx">循环<small>顺序播放</small></div><div class="val">顺序播放 ›</div></div>
+            <div class="srow"><div class="ic">⇥</div><div class="tx">片头片尾<small>片头 0s / 片尾 0s</small></div><div class="val">›</div></div>
+            <div class="srow"><div class="ic">◑</div><div class="tx">解码方式<small>Exo · 自动</small></div><div class="val">›</div></div>
+            <div class="hl">
+              <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.6"/><path d="M10 6.5h4"/></svg></div>
+              <div class="tx">进入刷剧模式<small>竖屏连续观看 · 上滑切集</small></div>
+              <div class="go">进入 ›</div>
+            </div>
+            <div class="sect">片源</div>
+            <div class="srow"><div class="ic">≣</div><div class="tx">智能去广告<small>m3u8 点播去贴片广告</small></div><div class="sw"></div></div>
+            <div class="srow"><div class="ic">⚡</div><div class="tx">极速播放<small>本地媒体代理加速，m3u8/本地文件豁免</small></div><div class="sw off"></div></div>
+            <div class="srow"><div class="ic">◍</div><div class="tx">播放地址</div><div class="val">›</div></div>
+            <div class="srow"><div class="ic">⟳</div><div class="tx">重新加载本集</div><div class="val">›</div></div>
+            <div class="sect">字幕</div>
+            <div class="srow"><div class="ic">▤</div><div class="tx">字幕轨道<small>关闭</small></div><div class="val">›</div></div>
+            <div class="srow"><div class="ic">A</div><div class="tx">字幕样式</div><div class="val">›</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">屏 05</span><b>播放器面板 · 新增一行</b><br>既有面板零重做，只加「进入刷剧模式」条目（高亮为示意）</div>
+  </div>
+
+  <!-- ============ 屏 6：设置开关 + 剧终卡（P1） ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen" style="background:var(--bg);color:var(--ink)">
+        <div class="statusbar"><span>9:41</span><span class="r">▮▮▮ ⌁ 5G ▰</span></div>
+        <div style="padding:14px 14px 0;font-size:17px;font-weight:700">设置 · 播放器</div>
+        <div style="flex:1;overflow:auto;padding:6px 14px 14px">
+          <div class="sect">播放行为</div>
+          <div class="srow"><div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></div><div class="tx">自动连播<small>播完自动下一集</small></div><div class="sw"></div></div>
+          <div class="srow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></svg></div><div class="tx">智能去广告<small>m3u8 点播去贴片广告</small></div><div class="sw"></div></div>
+          <div class="srow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.6"/><path d="M10 6.5h4"/></svg></div><div class="tx">刷剧模式入口<small>详情页胶囊与播放器面板入口，关掉后不打扰</small></div><div class="sw"></div></div>
+          <div class="srow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 1.9"/></svg></div><div class="tx">控制栏长时间显示</div><div class="sw off"></div></div>
+          <div class="srow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg></div><div class="tx">滑动调节亮度 / 音量</div><div class="sw"></div></div>
+          <div class="sect">渲染与解码</div>
+          <div class="srow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1"/></svg></div><div class="tx">硬件解码</div><div class="sw"></div></div>
+          <div style="margin-top:18px;position:relative;height:300px;border-radius:14px;overflow:hidden;border:1px solid var(--line)">
+            <div class="frame" style="position:absolute;inset:0"><div class="grain"></div></div>
+            <div style="position:absolute;left:0;right:0;bottom:0;padding:30px 12px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff">
+              <div style="font-size:13.5px;font-weight:700">学渣染上读瘾，清北抢疯了</div>
+              <div style="font-size:10.5px;color:rgba(255,255,255,.7);margin-top:3px">第 228 集 · 全 228 集 · 已完结</div>
+            </div>
+            <div class="endcard" style="position:absolute">
+              <div class="box">
+                <div class="em"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+                <h4>全 228 集已播完</h4>
+                <p>《学渣染上读瘾，清北抢疯了》<br>可以重看第一集，或回到详情页换线路</p>
+                <div class="row"><button class="sec">返回详情</button><button class="pri">重看第一集</button></div>
+              </div>
+            </div>
+          </div>
+          <div style="font-size:10.5px;color:var(--ink3);margin-top:8px;line-height:1.6">上图：<b>P1 剧终卡</b>（评估后再做）。末集播完不循环时覆盖，复用既有「续播下一部」链路，不新增跨片逻辑。</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag p1">屏 06</span><b>设置开关 + 剧终卡（P1）</b><br>一个总开关控制全部入口；剧终卡为第二批</div>
+  </div>
+
+  <!-- ============ 屏 7：横屏视频的刷剧形态 ============ -->
+  <div class="stage">
+    <div class="phone">
+      <div class="screen">
+        <div class="vidsc" style="background:#000">
+          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">
+            <div style="width:100%;aspect-ratio:16/9;position:relative;overflow:hidden">
+              <div class="frame" style="position:absolute;inset:0"><div class="grain"></div></div>
+              <div class="subtitle" style="bottom:8%">这个系统设定有点离谱</div>
+            </div>
+          </div>
+          <div class="chrome">
+            <div class="tbar">
+              <div class="tbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+              <div class="epname">第 12 集</div>
+              <div class="speedpill">2.0x</div>
+              <div class="tbtn"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></div>
+            </div>
+            <div class="epnav">
+              <div class="nb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>上一集</div>
+              <div class="nb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>下一集</div>
+            </div>
+            <div class="bchrome">
+              <div class="title1">我在古代当王妃</div>
+              <div class="sub1"><span>第 12 集</span><span>·</span><span>全 96 集</span><span>·</span><span>线路二</span></div>
+              <div class="pbar"><span>03:20</span><div class="track"><div class="fill" style="width:24%"></div><div class="knob" style="left:24%"></div></div><span>14:05</span></div>
+              <div class="brow">
+                <div class="epspill">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.6"/><rect x="14" y="4" width="7" height="16" rx="1.6"/></svg>
+                  <span class="lb">选集</span><span class="sep">·</span><span class="meta">全 96 集</span>
+                  <span class="up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">屏 07</span><b>横屏视频 · 同一个刷剧形态</b><br>上下黑边 contain；中区竖滑不切集，改用右列上/下一集小钮</div>
+  </div>
+
+</div>
+
+<script>
+  const btn = document.getElementById('themeBtn');
+  const root = document.documentElement;
+  function syncBtn() {
+    btn.textContent = root.getAttribute('data-theme') === 'night' ? '切日场' : '切夜场';
+  }
+  btn.addEventListener('click', () => {
+    const night = root.getAttribute('data-theme') === 'night';
+    root.setAttribute('data-theme', night ? 'day' : 'night');
+    syncBtn();
+  });
+  // 直接以 #night 打开可截夜场（评审/截图用）
+  if (location.hash === '#night') root.setAttribute('data-theme', 'night');
+  syncBtn();
+
+  // 屏 02 的 chrome：单击画面切显隐（对齐 App 的 toggle showControls）
+  const screenA = document.querySelector('#chromeA').closest('.vidsc');
+  const chromeA = document.getElementById('chromeA');
+  screenA.addEventListener('click', (e) => {
+    if (e.target.closest('.tbtn,.speedpill,.act,.epspill')) return;
+    chromeA.classList.toggle('hide');
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 22 · AI 助手底栏 Tab（嵌入式插件页）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { display: flex; gap: 36px; padding: 32px; flex-wrap: wrap; align-items: flex-start; }
+
+  .cap { font-size: 13px; font-weight: 700; margin: 0 0 10px 2px; color: var(--text-1); }
+  .cap small { font-weight: 400; color: var(--text-3); margin-left: 8px; }
+  .note { font-size: 11px; color: var(--text-3); margin: 8px 2px 0; line-height: 1.7; max-width: 390px; }
+  .note b { color: var(--primary); font-weight: 600; }
+
+  /* ============ 手机壳（竖屏 390 / 横屏 780×400） ============ */
+  .phone {
+    position: relative; overflow: hidden; background: var(--bg-app);
+    border-radius: 22px; border: 1px solid var(--border); box-shadow: var(--shadow-card);
+  }
+  .pt  { width: 390px; height: 780px; }
+  .pls { width: 780px; height: 402px; }
+  .statusbar { height: 28px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; font-size: 11px; color: var(--text-2); flex: 0 0 auto; }
+  .shell-body { position: absolute; inset: 28px 0 64px; display: flex; }
+
+  /* ============ 内容区 = NextChat 插件页原样（WebView 嵌入示意） ============ */
+  .webview { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-app); }
+  /* NextChat 自带顶栏 */
+  .nc-head { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    border-bottom: 1px solid var(--border); }
+  .nc-head .tt { font-size: 14px; font-weight: 700; }
+  .nc-head .sub { font-size: 10px; color: var(--text-3); }
+  .nc-head .sp { flex: 1; }
+  .nc-btn { height: 28px; padding: 0 10px; border-radius: var(--r-2); border: 1px solid var(--border);
+    display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-2); cursor: pointer; }
+  .nc-btn.pri { background: var(--primary); border-color: var(--primary); color: #fff; }
+  /* 聊天流 */
+  .chat { flex: 1; overflow: hidden; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+  .msg { max-width: 80%; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.65; }
+  .msg.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.ai { align-self: flex-start; background: var(--bg-surface); border: 1px solid var(--border);
+    border-bottom-left-radius: 4px; }
+  .msg.note { align-self: flex-start; color: var(--text-3); font-size: 11px; padding: 2px 4px;
+    border-left: 2px solid var(--primary-soft); }
+  .msg.note b { color: var(--primary); font-weight: 600; }
+  /* NextChat 自带输入框 */
+  .nc-input { margin: 0 12px 10px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--bg-surface); padding: 8px 10px 6px; }
+  .nc-input .ph { font-size: 12px; color: var(--text-3); min-height: 34px; }
+  .nc-input .ops { display: flex; align-items: center; gap: 8px; }
+  .nc-input .ops .sp { flex: 1; }
+  .nc-input .hint { font-size: 9.5px; color: var(--text-3); }
+  /* NextChat 桌面式两栏（横屏自适应，插件自带） */
+  .nc-body { flex: 1; display: flex; min-height: 0; }
+  .nc-side { width: 190px; flex: 0 0 190px; border-right: 1px solid var(--border); padding: 10px 8px;
+    display: flex; flex-direction: column; gap: 6px; }
+  .nc-side .newc { height: 34px; border-radius: var(--r-2); border: 1px dashed var(--primary);
+    color: var(--primary); font-size: 11.5px; display: flex; align-items: center; justify-content: center;
+    gap: 5px; cursor: pointer; }
+  .nc-side .cap2 { font-size: 9.5px; color: var(--text-3); letter-spacing: .5px; margin: 6px 4px 0; }
+  .sess { padding: 8px 10px; border-radius: var(--r-2); cursor: pointer; }
+  .sess .t1 { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess .t2 { font-size: 9.5px; color: var(--text-3); margin-top: 1px; }
+  .sess.on { background: var(--primary-soft); }
+  .sess.on .t1 { color: var(--primary); }
+  .nc-side .sp { flex: 1; }
+  .nc-side .foot { display: flex; justify-content: space-around; color: var(--text-2); padding-top: 6px;
+    border-top: 1px solid var(--border); }
+
+  /* ============ 壳底栏（竖屏） ============ */
+  .navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 64px;
+    background: color-mix(in srgb, var(--nav-bg) 78%, transparent); backdrop-filter: blur(var(--blur-bg));
+    border-top: 1px solid var(--border); display: flex; }
+  .nitem { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; cursor: pointer; color: var(--text-2); min-width: 0; }
+  .nitem .pill { width: 52px; height: 28px; border-radius: var(--r-full); display: grid; place-items: center;
+    transition: background var(--norm); }
+  .nitem.on { color: var(--primary); }
+  .nitem.on .pill { background: var(--primary-soft); }
+  .nitem .lb { font-size: 10px; line-height: 1; }
+
+  /* ============ 壳 Rail（横屏） ============ */
+  .rail { width: 64px; flex: 0 0 64px; height: 100%; border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 2px;
+    background: color-mix(in srgb, var(--nav-bg) 60%, transparent); }
+  .ritem { width: 52px; padding: 5px 0 4px; border-radius: var(--r-2); display: flex; flex-direction: column;
+    align-items: center; gap: 2px; color: var(--text-2); cursor: pointer; }
+  .ritem .lb { font-size: 8.5px; line-height: 1; }
+  .ritem.on { color: var(--primary); background: var(--primary-soft); }
+
+  /* ============ 屏③ 外观设置 ============ */
+  .settings { position: absolute; inset: 28px 0 0; padding: 14px; overflow: hidden; }
+  .set-head { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+  .group { font-size: 11px; font-weight: 700; color: var(--text-3); letter-spacing: .5px; margin: 14px 2px 8px; }
+  .card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-3); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row .tx { flex: 1; }
+  .row .t1 { font-size: 12.5px; font-weight: 600; }
+  .row .t2 { font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+  .sw { width: 40px; height: 22px; border-radius: var(--r-full); background: var(--skeleton); position: relative;
+    cursor: pointer; transition: background var(--norm); flex: 0 0 auto; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform var(--norm); }
+  .sw.on { background: var(--primary); }
+  .sw.on::after { transform: translateX(18px); }
+  .row.new { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+  .badge { font-size: 9px; font-weight: 700; color: #fff; background: var(--primary); border-radius: var(--r-full);
+    padding: 2px 7px; margin-left: 6px; vertical-align: 1px; }
+  .ic { width: 20px; height: 20px; display: inline-block; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ 屏① 竖屏：底栏 AI tab = 插件页原样嵌入 ═══════════ -->
+<div>
+  <div class="cap">① 竖屏底栏「AI」tab — 内容区 = AI 助手插件页（NextChat WebView）原样</div>
+  <div class="phone pt">
+    <div class="statusbar"><span>20:57</span><span>✈ ⚡ 100%</span></div>
+    <div class="shell-body">
+      <div class="webview">
+        <!-- ↓↓↓ 以下全部是 NextChat 插件自带 UI（会话/历史/面具 = 插件能力） ↓↓↓ -->
+        <div class="nc-head">
+          <span><span class="tt">新的聊天</span> <span class="sub">· 3 条对话</span></span>
+          <span class="sp"></span>
+          <span class="nc-btn"><i class="ic" data-ic="cog"></i></span>
+          <span class="nc-btn pri"><i class="ic" data-ic="next" style="transform:rotate(180deg);filter:invert(1)"></i>新建会话</span>
+        </div>
+        <div class="chat">
+          <div class="msg user">搜一下流浪地球，用第一个源播放</div>
+          <div class="msg note">🔧 <b>app_action</b>(search 流浪地球) · ✅ 完成</div>
+          <div class="msg note">🔧 <b>app_action</b>(play 0) · ✅ 完成</div>
+          <div class="msg ai">已在「量子资源」找到《流浪地球》，正在播放第 1 集。需要换源或切画质随时说～</div>
+          <div class="msg user">换个源，这个卡</div>
+          <div class="msg ai">已切换到「闪电资源」线路，播放恢复正常。</div>
+        </div>
+        <div class="nc-input">
+          <div class="ph"></div>
+          <div class="ops"><span class="hint">Enter 发送 / Shift+Enter 换行</span><span class="sp"></span>
+            <span class="nc-btn pri" style="height:26px">发送</span></div>
+        </div>
+        <!-- ↑↑↑ 插件 UI 结束（会话切换/历史/面具全部插件自带，壳子零自绘） -->
+      </div>
+    </div>
+    <div class="navbar">
+      <div class="nitem"><span class="pill"><i class="ic" data-ic="home"></i></span><span class="lb">首页</span></div>
+      <div class="nitem"><span class="pill"><i class="ic" data-ic="movie"></i></span><span class="lb">点播</span></div>
+      <div class="nitem"><span class="pill"><i class="ic" data-ic="live"></i></span><span class="lb">电视</span></div>
+      <div class="nitem"><span class="pill"><i class="ic" data-ic="book"></i></span><span class="lb">书架</span></div>
+      <div class="nitem"><span class="pill"><i class="ic" data-ic="search"></i></span><span class="lb">搜索</span></div>
+      <div class="nitem on"><span class="pill"><span data-xic="sparkles" data-sz="19"></span></span><span class="lb">AI</span></div>
+      <div class="nitem"><span class="pill"><i class="ic" data-ic="person"></i></span><span class="lb">我的</span></div>
+    </div>
+  </div>
+  <div class="note">内容区 100% 是插件 WebView：<b>会话切换 / 历史记录 / 面具 / 发现</b>全部 NextChat 自带，壳子零自绘聊天 UI；切走 tab 对话继续，切回不丢。</div>
+</div>
+
+<!-- ═══════════ 屏② 手机横屏：Rail 入口 + NextChat 两栏自适应 ═══════════ -->
+<div>
+  <div class="cap">② 手机横屏（Rail 形态）— nav.agent 入口 + 插件自带两栏响应式</div>
+  <div class="phone pls">
+    <div class="statusbar"><span>20:57</span><span>✈ ⚡ 100%</span></div>
+    <div class="shell-body" style="inset:24px 0 0">
+      <div class="rail">
+        <div class="ritem"><i class="ic" data-ic="home"></i><span class="lb">首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie"></i><span class="lb">点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live"></i><span class="lb">电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="book"></i><span class="lb">书架</span></div>
+        <div class="ritem"><i class="ic" data-ic="search"></i><span class="lb">搜索</span></div>
+        <div class="ritem on"><span data-xic="sparkles" data-sz="18"></span><span class="lb">AI</span></div>
+        <div class="ritem"><i class="ic" data-ic="person"></i><span class="lb">我的</span></div>
+      </div>
+      <div class="webview">
+        <div class="nc-body">
+          <!-- NextChat 宽屏两栏（插件自带响应式，壳子零适配） -->
+          <div class="nc-side">
+            <div class="newc"><i class="ic" data-ic="next" style="transform:rotate(180deg)"></i>新建会话</div>
+            <div class="cap2">历史会话</div>
+            <div class="sess"><div class="t1">流浪地球 遥控</div><div class="t2">6 条对话 · 20:55</div></div>
+            <div class="sess on"><div class="t1">换源测试</div><div class="t2">2 条对话 · 20:41</div></div>
+            <div class="sess"><div class="t1">电视切台</div><div class="t2">4 条对话 · 昨天</div></div>
+            <div class="sp"></div>
+            <div class="foot"><i class="ic" data-ic="cog"></i><span data-xic="sparkles" data-sz="16"></span><i class="ic" data-ic="grid"></i></div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+            <div class="chat">
+              <div class="msg user">切到 CCTV5</div>
+              <div class="msg note">🔧 <b>app_action</b>(channel CCTV5) · ✅ 完成</div>
+              <div class="msg ai">已切到 CCTV5 体育频道，当前信号源：移动线路。</div>
+            </div>
+            <div class="nc-input">
+              <div class="ph"></div>
+              <div class="ops"><span class="hint">Enter 发送</span><span class="sp"></span>
+                <span class="nc-btn pri" style="height:26px">发送</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note">横屏走 Rail：<b>nav.agent 入口 + 高亮</b>；NextChat 自带宽屏两栏布局（历史会话侧栏 ⇄ 聊天区），<b>壳子零适配</b>。竖⇄横同实例自适应不重载；桌面 Rail 与 TV Rail 一期不加。</div>
+</div>
+
+<!-- ═══════════ 屏③ 设置-外观 · 底部导航分组 ═══════════ -->
+<div>
+  <div class="cap">③ 设置-外观 · 底部导航分组<small>showAgentTab 默认开 · 未装插件开关不隐藏（tab 内出兜底引导）</small></div>
+  <div class="phone pt">
+    <div class="statusbar"><span>20:57</span><span>✈ ⚡ 100%</span></div>
+    <div class="settings">
+      <div class="set-head">外观</div>
+      <div class="group">底部导航</div>
+      <div class="card">
+        <div class="row">
+          <span class="ic"><i class="ic" data-ic="home"></i></span>
+          <span class="tx"><span class="t1">底部导航常驻首页</span></span>
+          <span class="sw on"></span>
+        </div>
+        <div class="row">
+          <span class="ic"><i class="ic" data-ic="book"></i></span>
+          <span class="tx"><span class="t1">底部导航常驻书架</span></span>
+          <span class="sw on"></span>
+        </div>
+        <div class="row">
+          <span class="ic"><i class="ic" data-ic="search"></i></span>
+          <span class="tx"><span class="t1">底部导航常驻搜索</span><span class="t2">搜索入口在点播区右上角</span></span>
+          <span class="sw"></span>
+        </div>
+        <div class="row new">
+          <span class="ic"><span data-xic="sparkles" data-sz="19"></span></span>
+          <span class="tx">
+            <span class="t1">底部导航常驻 AI 助手<span class="badge">新</span></span>
+            <span class="t2">对话式遥控：换源 / 搜索 / 播放控制（横屏 Rail 同步）</span>
+          </span>
+          <span class="sw on"></span>
+        </div>
+      </div>
+      <div class="group">界面模式</div>
+      <div class="card">
+        <div class="row">
+          <span class="ic"><i class="ic" data-ic="grid"></i></span>
+          <span class="tx"><span class="t1">跟随设备</span><span class="t2">按设备形态自动选择竖屏 / 横屏</span></span>
+          <span class="sw on"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* 本页补充图标（proto.js 图标集之外）：sparkles（AI） */
+const XI = {
+  sparkles: 'M12 4.2 13.7 9 18.5 10.7 13.7 12.4 12 17.2 10.3 12.4 5.5 10.7 10.3 9zM18.8 15.4l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5.6 3.4l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z'
+};
+function xsvg(n, s) {
+  const d = XI[n]; if (!d) return '';
+  return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block">' +
+    d.split('M').filter(Boolean).map(p => '<path d="M' + p + '"/>').join('') + '</svg>';
+}
+document.querySelectorAll('[data-xic]').forEach(el => {
+  const s = el.dataset.sz ? +el.dataset.sz : 20;
+  const sp = document.createElement('span');
+  sp.innerHTML = xsvg(el.dataset.xic, s);
+  el.appendChild(sp.firstChild);
+});
+document.querySelectorAll('.sw').forEach(sw => sw.addEventListener('click', () => sw.classList.toggle('on')));
+document.querySelectorAll('.navbar, .rail').forEach(nb => nb.querySelectorAll('.nitem,.ritem').forEach(it =>
+  it.addEventListener('click', () => {
+    nb.querySelectorAll('.nitem,.ritem').forEach(x => x.classList.remove('on'));
+    it.classList.add('on');
+  })));
+</script>
+</body>
+</html>

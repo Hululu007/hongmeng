@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>点播/首页筛选 · 方案 2「常驻筛选行」原型 v2</title>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-16 ｜ 关联：VOD-FILTER-MODE2-DESIGN.md（v2 每组一行） -->
+<!-- 口径铁律：原型只参考布局与信息层级；实现样式一律取 AppColors / Ds 令牌（此处色值对齐 tokens.css 日/夜双轨） -->
+<style>
+  :root {
+    /* 日场（对齐 tokens.css / AppColors） */
+    --bg-app: #f7f6f3; --bg-surface: #ffffff; --border: #e5e3de;
+    --text-1: #16161a; --text-2: #5c5f66; --text-3: #9b9ea6;
+    --primary: #ff512f; --primary-ink: #fff;
+    --primary-soft: rgba(255, 81, 47, .10);
+    --scrim: rgba(22, 22, 26, .28);
+    --fchip-on-bg: rgba(255, 81, 47, .10); --fchip-on-line: rgba(255, 81, 47, .35);
+  }
+  body.night {
+    /* 夜场（对齐 tokens.css 夜场；主色 = resolvePrimary 提亮） */
+    --bg-app: #151417; --bg-surface: #1e1e23; --border: #2e2e35;
+    --text-1: #eceae6; --text-2: #a8abb3; --text-3: #6b6e76;
+    --primary: #f56347; --primary-ink: #1a0d0a;
+    --scrim: rgba(0, 0, 0, .5);
+    --fchip-on-bg: rgba(245, 99, 71, .14); --fchip-on-line: rgba(245, 99, 71, .4);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: #dedad2; font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    padding: 26px 20px 40px; color: var(--text-1);
+  }
+  body.night { background: #26252a; color: #eceae6; }
+
+  /* ===== 页头 ===== */
+  .pagehead { max-width: 1180px; margin: 0 auto 6px; }
+  .pagehead h1 { font-size: 19px; }
+  .pagehead .sub { font-size: 12.5px; color: #6b6660; margin-top: 6px; line-height: 1.7; }
+  body.night .pagehead .sub { color: #9a958e; }
+  .pagehead .sub b { color: var(--primary); }
+  #themeBtn {
+    float: right; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-1);
+  }
+  .stage { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; align-items: flex-start;
+           max-width: 1180px; margin: 18px auto 0; }
+
+  /* ===== 手机壳 ===== */
+  .phonecol { width: 336px; }
+  .phone { width: 336px; border-radius: 32px; background: #1c1917; padding: 9px;
+           box-shadow: 0 14px 34px rgba(0, 0, 0, .22); }
+  .screen { position: relative; border-radius: 24px; overflow: hidden; background: var(--bg-app);
+            height: 648px; display: flex; flex-direction: column; }
+  .cap { text-align: center; font-size: 12px; color: #4c4843; margin-top: 10px; font-weight: 600; line-height: 1.6; }
+  body.night .cap { color: #b5afa9; }
+  .cap .tag { display: inline-block; font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+              background: var(--primary); color: #fff; margin-right: 5px; vertical-align: 1px; }
+  .cap .tag.p1 { background: #8a8f98; }
+  .cap .tag.cur { background: #6b7280; }
+
+  .statusbar { height: 26px; display: flex; justify-content: space-between; align-items: center;
+               padding: 0 16px; font-size: 10px; color: var(--text-2); flex-shrink: 0; }
+  .pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* ===== 源信息头（点播页） ===== */
+  .srchead { display: flex; align-items: center; padding: 3px 8px 2px 12px; gap: 7px; }
+  .srcicon { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; color: #fff;
+             background: linear-gradient(135deg, #ff8a65, var(--primary));
+             display: flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 700; }
+  .srccol { flex: 1; min-width: 0; }
+  .srcname { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .srcname .caret { color: var(--text-3); font-size: 11px; }
+  .srccount { font-size: 10px; color: var(--text-3); margin-top: 1px; white-space: nowrap; }
+  .hbtns { display: flex; gap: 2px; color: var(--text-2); flex-shrink: 0; }
+  .hbtn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+          font-size: 14px; border-radius: 7px; }
+
+  /* ===== 分类行（现状重态 chips，不动） ===== */
+  .catrow { display: flex; align-items: center; padding: 4px 0 2px; }
+  .catscroll { flex: 1; display: flex; gap: 4px; overflow-x: auto; padding: 0 8px; white-space: nowrap;
+               scrollbar-width: none; }
+  .catscroll::-webkit-scrollbar { display: none; }
+  .cchip { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 8px;
+           font-size: 12px; line-height: 1.4; color: var(--text-2); border: 1px solid var(--border);
+           background: transparent; cursor: pointer; flex-shrink: 0; }
+  .cchip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
+  .cchip .fn { width: 12px; height: 12px; }
+  .expand { width: 27px; display: flex; align-items: center; justify-content: center;
+            color: var(--text-2); flex-shrink: 0; }
+  .expand svg { width: 16px; height: 16px; }
+
+  /* ===== ★ 常驻筛选行（方案 2 v2：每组一行） ===== */
+  .fblock { padding-top: 2px; }
+  .frow { display: flex; align-items: center; height: 28px; position: relative; }
+  .fscroll { flex: 1; display: flex; align-items: center; gap: 4px; overflow-x: auto;
+             padding: 0 6px 0 12px; white-space: nowrap; scrollbar-width: none; min-width: 0; }
+  .fscroll::-webkit-scrollbar { display: none; }
+  /* 溢出行的右侧渐隐提示（置于 .frow 上、▾ 左侧） */
+  .frow.ov::after { content: ""; position: absolute; right: 32px; top: 0; bottom: 0; width: 18px;
+                    background: linear-gradient(90deg, transparent, var(--bg-app)); pointer-events: none; }
+  .flabel { font-size: 10px; color: var(--text-3); flex-shrink: 0; padding-right: 2px; }
+  .fchip { padding: 2.5px 8px; border-radius: 8px; font-size: 12px; line-height: 1.4; color: var(--text-2);
+           border: 1px solid transparent; background: transparent; cursor: pointer; flex-shrink: 0; }
+  .fchip.on { background: var(--fchip-on-bg); border-color: var(--fchip-on-line); color: var(--primary); font-weight: 600; }
+  .fmore { width: 28px; height: 28px; flex-shrink: 0; margin-right: 4px; border-radius: 8px;
+           display: flex; align-items: center; justify-content: center; color: var(--text-2);
+           cursor: pointer; position: relative; }
+  .fmore svg { width: 16px; height: 16px; }
+  .fmore .badge { position: absolute; top: 0; right: 0; min-width: 13px; height: 13px; padding: 0 3px;
+                  border-radius: 999px; background: var(--primary); color: var(--primary-ink);
+                  font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+  /* ===== 网格 ===== */
+  .gridzone { flex: 1; min-height: 0; overflow: hidden; padding: 7px 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .card .cover { aspect-ratio: 2 / 2.8; border-radius: 10px; position: relative; overflow: hidden; }
+  .card .cover .mk { position: absolute; right: 4px; bottom: 4px; font-size: 9px; color: #fff;
+                     background: rgba(0, 0, 0, .42); border-radius: 4px; padding: 1px 4px; }
+  .card .t { font-size: 11px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .s { font-size: 9.5px; color: var(--text-3); margin-top: 1px; }
+  .g1 { background: linear-gradient(160deg, #c9b8a4, #e8dcc8 55%, #d0b9a0); }
+  .g2 { background: linear-gradient(150deg, #9fb4c7, #dbe6ee 60%, #b3c4d4); }
+  .g3 { background: linear-gradient(165deg, #b5c2a8, #e4ead9 55%, #c3cdb4); }
+  .g4 { background: linear-gradient(155deg, #c7a8ab, #ecdcdd 58%, #d3b3b6); }
+  .g5 { background: linear-gradient(160deg, #a9a5bb, #dedbe8 55%, #b8b4c9); }
+  .g6 { background: linear-gradient(150deg, #c8b48f, #ecdfc4 58%, #d3bf9b); }
+
+  /* ===== 底部弹层：单组展开面板（⌄ 打开，参考图形态） ===== */
+  .sheet-mask { position: absolute; inset: 0; background: var(--scrim); display: flex;
+                align-items: flex-end; z-index: 30; }
+  .sheet-mask.hidden { display: none; }
+  .sheet { width: 100%; background: var(--bg-surface); border-radius: 18px 18px 0 0;
+           display: flex; flex-direction: column; overflow: hidden; }
+  .sheet.auto { height: auto; max-height: 74%; }
+  .sheet.h65 { height: 64%; }
+  .dragbar { width: 32px; height: 4px; border-radius: 2px; background: var(--border); margin: 8px auto 2px; flex-shrink: 0; }
+  .sheet-title { font-size: 15px; font-weight: 600; padding: 6px 16px 4px; flex-shrink: 0; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 2px 4px 14px; }
+  .grp { margin-bottom: 6px; }
+  .gname { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 4px 10px 4px; }
+  .wrapchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px; }
+
+  /* 单组面板：标题行 + 两列网格 */
+  .ghead { display: flex; align-items: center; padding: 2px 12px 8px 16px; flex-shrink: 0; }
+  .ghead .gtitle { font-size: 15px; font-weight: 600; flex: 1; }
+  .ghead .gcount { font-size: 11px; color: var(--text-3); margin-right: 8px; }
+  .ghead .gclose { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+                   color: var(--text-2); cursor: pointer; border-radius: 8px; }
+  .ghead .gclose svg { width: 15px; height: 15px; }
+  .ogrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 2px 16px 20px; }
+  .ochip { height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 8px;
+           border: 1.5px solid transparent; font-size: 13px; color: var(--text-2); cursor: pointer; }
+  .ochip.on { background: var(--fchip-on-bg); border-color: var(--fchip-on-line); color: var(--primary); font-weight: 600; }
+
+  /* ===== 设置页（外观 tab） ===== */
+  .setpage { flex: 1; min-height: 0; overflow: hidden; }
+  .setbar { height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+            font-size: 15px; font-weight: 600; }
+  .setbar .bk { font-size: 16px; color: var(--text-2); }
+  .gtitle { font-size: 11.5px; color: var(--text-3); font-weight: 600; padding: 9px 14px 3px; }
+  .setrow { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  .setrow .lb { font-size: 13px; flex: 1; min-width: 0; }
+  .setrow .lb small { display: block; font-size: 10.5px; color: var(--text-3); font-weight: 400;
+                      margin-top: 3px; line-height: 1.5; }
+  .setrow.hl { background: var(--primary-soft); border-left: 3px solid var(--primary); padding-left: 11px; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+  .seg b { font-size: 11px; font-weight: 500; padding: 4px 8px; color: var(--text-2); cursor: pointer;
+           border-left: 1px solid var(--border); white-space: nowrap; }
+  .seg b:first-child { border-left: none; }
+  .seg b.on { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+  .switch { width: 34px; height: 19px; border-radius: 999px; background: var(--primary); position: relative; flex-shrink: 0; }
+  .switch::after { content: ""; position: absolute; width: 15px; height: 15px; border-radius: 50%;
+                   background: #fff; top: 2px; right: 2px; }
+  .switch.off { background: var(--border); }
+  .switch.off::after { right: auto; left: 2px; }
+
+  /* ===== 折叠细条（P1 示意） ===== */
+  .foldbar { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 14px 0 12px;
+             font-size: 11px; }
+  .foldbar .ftag { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+  .foldbar .fx { display: inline-flex; align-items: center; gap: 3px; color: var(--primary);
+                 background: var(--fchip-on-bg); border: 1px solid var(--fchip-on-line);
+                 border-radius: 999px; font-size: 10.5px; padding: 1px 7px; }
+  .foldbar .chev { margin-left: auto; color: var(--text-2); display: flex; }
+  .foldbar .chev svg { width: 15px; height: 15px; }
+
+  /* 屏内标注（黄色手写批注，同既有原型惯例） */
+  .ann { position: absolute; color: #ffd54d; font-size: 10.5px; z-index: 40; pointer-events: none;
+         text-shadow: 0 1px 2px rgba(0,0,0,.6); line-height: 1.5; }
+
+  .legend { max-width: 1180px; margin: 22px auto 0; background: var(--bg-surface); border: 1px solid var(--border);
+            border-radius: 12px; padding: 14px 18px; font-size: 12.5px; line-height: 1.9; color: var(--text-1); }
+  .legend h3 { font-size: 13.5px; margin-bottom: 6px; }
+  .legend code { background: var(--bg-app); border: 1px solid var(--border); border-radius: 4px;
+                 padding: 1px 5px; font-size: 11.5px; }
+  .legend li { margin-left: 18px; }
+</style>
+</head>
+<body>
+
+<div class="pagehead">
+  <button id="themeBtn">🌓 日 / 夜</button>
+  <h1>点播 / 首页筛选 · 方案 2「常驻筛选行」<span style="font-size:13px;color:var(--text-3);">（v2 · 每组一行）</span></h1>
+  <div class="sub">
+    <b>每个筛选条件各占一行</b>，常驻在分类行下方：内容超出屏宽的行<b>可横向滚动</b>且行尾出现 <b>⌄</b>；<b>⌄ 展开只看这一组的全部项目</b>（标题 = 组名 + 共 N 个 + ✕，两列网格）。内容少的组整组平铺，<b>自然没有滚动与 ⌄</b>。行内单击即生效，不弹层。<br>
+    入口：设置 → 外观 →「<b>筛选显示方式</b>」切换 <b>弹层（默认，现状）</b> / <b>常驻筛选行</b>；桌面宽屏 / TV / 横屏恒为左侧常驻栏，不受此项影响。
+    配套文档：<code>docs/ui/VOD-FILTER-MODE2-DESIGN.md</code>
+  </div>
+</div>
+
+<div class="stage">
+
+  <!-- ============================================================ -->
+  <!-- 屏 1 · 点播页 · 方案 2（多组：类型/地区溢出，年份/排序不溢出）  -->
+  <!-- ============================================================ -->
+  <div class="phonecol">
+    <div class="phone">
+      <div class="screen" id="scrVod">
+        <div class="statusbar"><span>20:24</span><span>▮▮▮ ⚡ 88%</span></div>
+        <div class="pbody">
+          <div class="srchead">
+            <div class="srcicon">DS</div>
+            <div class="srccol">
+              <div class="srcname">DSNewspaper <span class="caret">▾</span></div>
+              <div class="srccount">128 部内容 · 点击站源名切换站源</div>
+            </div>
+            <div class="hbtns">
+              <span class="hbtn">▦</span><span class="hbtn">⌕</span><span class="hbtn">♡</span><span class="hbtn">↺</span>
+            </div>
+          </div>
+          <div class="catrow">
+            <div class="catscroll">
+              <span class="cchip">推荐</span><span class="cchip on">电影</span><span class="cchip">电视剧</span>
+              <span class="cchip">综艺</span><span class="cchip">动漫</span><span class="cchip">纪录片</span>
+              <span class="cchip">美剧</span><span class="cchip">短剧</span>
+            </div>
+            <span class="expand" title="重置筛选（有已选时出现；此处示意）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.8-6.5"/><polyline points="3 5 3 10 8 10"/></svg></span>
+            <span class="expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+          </div>
+          <!-- ★ 常驻筛选行（v2：每组一行） -->
+          <div class="fblock">
+            <!-- 组行 1 · 类型（溢出 → 横滚 + ⌄） -->
+            <div class="frow ov">
+              <span class="flabel">类型</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="type" data-v="all">全部</span>
+                <span class="fchip" data-g="type" data-v="act">动作片</span>
+                <span class="fchip" data-g="type" data-v="com">喜剧片</span>
+                <span class="fchip" data-g="type" data-v="rom">爱情片</span>
+                <span class="fchip" data-g="type" data-v="sf">科幻片</span>
+                <span class="fchip" data-g="type" data-v="hor">恐怖片</span>
+                <span class="fchip" data-g="type" data-v="dra">剧情片</span>
+                <span class="fchip" data-g="type" data-v="war">战争片</span>
+                <span class="fchip" data-g="type" data-v="doc">纪录片</span>
+                <span class="fchip" data-g="type" data-v="ani">动画片</span>
+              </div>
+              <span class="fmore" data-for="type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg><i class="badge" style="display:none">0</i></span>
+            </div>
+            <!-- 组行 2 · 地区（溢出 → 横滚 + ⌄） -->
+            <div class="frow ov">
+              <span class="flabel">地区</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="reg" data-v="all">全部</span>
+                <span class="fchip" data-g="reg" data-v="cn">大陆</span>
+                <span class="fchip" data-g="reg" data-v="hk">香港</span>
+                <span class="fchip" data-g="reg" data-v="tw">台湾</span>
+                <span class="fchip" data-g="reg" data-v="us">美国</span>
+                <span class="fchip" data-g="reg" data-v="kr">韩国</span>
+                <span class="fchip" data-g="reg" data-v="jp">日本</span>
+              </div>
+              <span class="fmore" data-for="reg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg><i class="badge" style="display:none">0</i></span>
+            </div>
+            <!-- 组行 3 · 年份（不溢出 → 平铺，无 ⌄） -->
+            <div class="frow">
+              <span class="flabel">年份</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="year" data-v="all">全部</span>
+                <span class="fchip" data-g="year" data-v="2025">2025</span>
+                <span class="fchip" data-g="year" data-v="2024">2024</span>
+                <span class="fchip" data-g="year" data-v="2023">2023</span>
+                <span class="fchip" data-g="year" data-v="2022">2022</span>
+              </div>
+            </div>
+            <!-- 组行 4 · 排序（不溢出 → 平铺，无 ⌄） -->
+            <div class="frow">
+              <span class="flabel">排序</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="sort" data-v="new">按最新</span>
+                <span class="fchip" data-g="sort" data-v="hot">按最热</span>
+                <span class="fchip" data-g="sort" data-v="score">按评分</span>
+              </div>
+            </div>
+          </div>
+          <div class="gridzone">
+            <div class="grid">
+              <div class="card"><div class="cover g1"><span class="mk">更新12集</span></div><div class="t">长风渡</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g2"><span class="mk">全40集</span></div><div class="t">雪落长安</div><div class="s">2023 · 大陆</div></div>
+              <div class="card"><div class="cover g3"><span class="mk">8.6分</span></div><div class="t">迷雾之城</div><div class="s">2025 · 美国</div></div>
+              <div class="card"><div class="cover g4"><span class="mk">更新08集</span></div><div class="t">山海同行</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g5"><span class="mk">9.1分</span></div><div class="t">暗流涌动</div><div class="s">2022 · 香港</div></div>
+              <div class="card"><div class="cover g6"><span class="mk">全24集</span></div><div class="t">落日熔金</div><div class="s">2025 · 韩国</div></div>
+            </div>
+          </div>
+        </div>
+        <!-- ⌄ · 类型面板（单组） -->
+        <div class="sheet-mask hidden" data-for="type">
+          <div class="sheet auto">
+            <div class="dragbar"></div>
+            <div class="ghead">
+              <span class="gtitle">类型</span><span class="gcount">共 10 个</span>
+              <span class="gclose" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+            </div>
+            <div class="sheet-body" style="padding-bottom:0">
+              <div class="ogrid">
+                <span class="ochip on" data-g="type" data-v="all">全部</span>
+                <span class="ochip" data-g="type" data-v="act">动作片</span>
+                <span class="ochip" data-g="type" data-v="com">喜剧片</span>
+                <span class="ochip" data-g="type" data-v="rom">爱情片</span>
+                <span class="ochip" data-g="type" data-v="sf">科幻片</span>
+                <span class="ochip" data-g="type" data-v="hor">恐怖片</span>
+                <span class="ochip" data-g="type" data-v="dra">剧情片</span>
+                <span class="ochip" data-g="type" data-v="war">战争片</span>
+                <span class="ochip" data-g="type" data-v="doc">纪录片</span>
+                <span class="ochip" data-g="type" data-v="ani">动画片</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- ⌄ · 地区面板（单组） -->
+        <div class="sheet-mask hidden" data-for="reg">
+          <div class="sheet auto">
+            <div class="dragbar"></div>
+            <div class="ghead">
+              <span class="gtitle">地区</span><span class="gcount">共 7 个</span>
+              <span class="gclose" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+            </div>
+            <div class="sheet-body" style="padding-bottom:0">
+              <div class="ogrid">
+                <span class="ochip on" data-g="reg" data-v="all">全部</span>
+                <span class="ochip" data-g="reg" data-v="cn">大陆</span>
+                <span class="ochip" data-g="reg" data-v="hk">香港</span>
+                <span class="ochip" data-g="reg" data-v="tw">台湾</span>
+                <span class="ochip" data-g="reg" data-v="us">美国</span>
+                <span class="ochip" data-g="reg" data-v="kr">韩国</span>
+                <span class="ochip" data-g="reg" data-v="jp">日本</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">方案 2</span>点播页 · 每组一行（多组源）<br><span style="font-weight:400;color:#7b756e">类型/地区溢出 → 横滚+⌄；年份/排序不溢出 → 平铺无 ⌄（点 ▾ 试试）</span></div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- 屏 2 · 单组展开面板（⌄ 打开态 = 参考图形态）                    -->
+  <!-- ============================================================ -->
+  <div class="phonecol">
+    <div class="phone">
+      <div class="screen" id="scrSheet">
+        <div class="statusbar"><span>20:24</span><span>▮▮▮ ⚡ 88%</span></div>
+        <div class="pbody">
+          <div class="srchead">
+            <div class="srcicon">DS</div>
+            <div class="srccol">
+              <div class="srcname">DSNewspaper <span class="caret">▾</span></div>
+              <div class="srccount">128 部内容 · 点击站源名切换站源</div>
+            </div>
+            <div class="hbtns"><span class="hbtn">▦</span><span class="hbtn">⌕</span><span class="hbtn">♡</span><span class="hbtn">↺</span></div>
+          </div>
+          <div class="catrow">
+            <div class="catscroll">
+              <span class="cchip">推荐</span><span class="cchip on">电影</span><span class="cchip">电视剧</span>
+              <span class="cchip">综艺</span><span class="cchip">动漫</span>
+            </div>
+            <span class="expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+          </div>
+          <div class="fblock">
+            <div class="frow ov">
+              <span class="flabel">类型</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="type" data-v="all">全部</span><span class="fchip" data-g="type" data-v="act">动作片</span>
+                <span class="fchip" data-g="type" data-v="com">喜剧片</span><span class="fchip" data-g="type" data-v="rom">爱情片</span>
+                <span class="fchip" data-g="type" data-v="sf">科幻片</span><span class="fchip" data-g="type" data-v="hor">恐怖片</span>
+              </div>
+              <span class="fmore" data-for="type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg><i class="badge" style="display:none">0</i></span>
+            </div>
+            <div class="frow ov">
+              <span class="flabel">地区</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="reg" data-v="all">全部</span><span class="fchip" data-g="reg" data-v="cn">大陆</span>
+                <span class="fchip" data-g="reg" data-v="hk">香港</span><span class="fchip" data-g="reg" data-v="tw">台湾</span>
+                <span class="fchip" data-g="reg" data-v="us">美国</span><span class="fchip" data-g="reg" data-v="kr">韩国</span>
+              </div>
+              <span class="fmore" data-for="reg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg><i class="badge" style="display:none">0</i></span>
+            </div>
+            <div class="frow">
+              <span class="flabel">年份</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="year" data-v="all">全部</span><span class="fchip" data-g="year" data-v="2025">2025</span>
+                <span class="fchip" data-g="year" data-v="2024">2024</span><span class="fchip" data-g="year" data-v="2023">2023</span>
+              </div>
+            </div>
+          </div>
+          <div class="gridzone">
+            <div class="grid">
+              <div class="card"><div class="cover g1"></div><div class="t">长风渡</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g2"></div><div class="t">雪落长安</div><div class="s">2023 · 大陆</div></div>
+              <div class="card"><div class="cover g3"></div><div class="t">迷雾之城</div><div class="s">2025 · 美国</div></div>
+            </div>
+          </div>
+        </div>
+        <!-- 面板打开态（静态；与行内双向同步） -->
+        <div class="sheet-mask" data-for="type">
+          <div class="sheet auto" style="max-height:78%">
+            <div class="dragbar"></div>
+            <div class="ghead">
+              <span class="gtitle">类型</span><span class="gcount">共 10 个</span>
+              <span class="gclose" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+            </div>
+            <div class="sheet-body" style="padding-bottom:0">
+              <div class="ogrid">
+                <span class="ochip on" data-g="type" data-v="all">全部</span>
+                <span class="ochip" data-g="type" data-v="act">动作片</span>
+                <span class="ochip" data-g="type" data-v="com">喜剧片</span>
+                <span class="ochip" data-g="type" data-v="rom">爱情片</span>
+                <span class="ochip" data-g="type" data-v="sf">科幻片</span>
+                <span class="ochip" data-g="type" data-v="hor">恐怖片</span>
+                <span class="ochip" data-g="type" data-v="dra">剧情片</span>
+                <span class="ochip" data-g="type" data-v="war">战争片</span>
+                <span class="ochip" data-g="type" data-v="doc">纪录片</span>
+                <span class="ochip" data-g="type" data-v="ani">动画片</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">方案 2</span>⌄ 单组面板（打开态 = 参考图形态）<br><span style="font-weight:400;color:#7b756e">只看这一组：组名 / 共 N 个 / ✕ / 两列网格；点「动作片」看行内同步</span></div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- 屏 3 · 首页 · 单组源（语种行，参考图形态）                      -->
+  <!-- ============================================================ -->
+  <div class="phonecol">
+    <div class="phone">
+      <div class="screen" id="scrHome">
+        <div class="statusbar"><span>20:24</span><span>▮▮▮ ⚡ 88%</span></div>
+        <div class="pbody">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px 0;">
+            <span style="font-size:14px;font-weight:700;">分类</span>
+            <span style="display:flex;align-items:center;gap:6px;">
+              <span class="hbtn">▦</span>
+              <span style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--primary);">
+                <i class="srcicon" style="width:18px;height:18px;border-radius:5px;">DS</i>DSNewspaper
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </span>
+            </span>
+          </div>
+          <div class="catrow">
+            <div class="catscroll">
+              <span class="cchip">推荐</span><span class="cchip on">电影</span><span class="cchip">电视剧</span>
+              <span class="cchip">综艺</span><span class="cchip">动漫</span>
+            </div>
+            <span class="expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+          </div>
+          <!-- ★ 单组源：一行「语种」（溢出 → 横滚 + ⌄） -->
+          <div class="fblock">
+            <div class="frow ov">
+              <span class="flabel">语种</span>
+              <div class="fscroll">
+                <span class="fchip on" data-g="lang" data-v="all">全部</span>
+                <span class="fchip" data-g="lang" data-v="cn">华语</span>
+                <span class="fchip" data-g="lang" data-v="eu">欧美</span>
+                <span class="fchip" data-g="lang" data-v="jp">日语</span>
+                <span class="fchip" data-g="lang" data-v="kr">韩语</span>
+                <span class="fchip" data-g="lang" data-v="yue">粤语</span>
+                <span class="fchip" data-g="lang" data-v="dia">方言</span>
+                <span class="fchip" data-g="lang" data-v="min">闽南语</span>
+                <span class="fchip" data-g="lang" data-v="gf">古风</span>
+                <span class="fchip" data-g="lang" data-v="other">其它</span>
+              </div>
+              <span class="fmore" data-for="lang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg><i class="badge" style="display:none">0</i></span>
+            </div>
+          </div>
+          <div class="gridzone">
+            <div class="grid">
+              <div class="card"><div class="cover g3"><span class="mk">热播</span></div><div class="t">山海同行</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g6"><span class="mk">8.9分</span></div><div class="t">落日熔金</div><div class="s">2025 · 韩国</div></div>
+              <div class="card"><div class="cover g2"><span class="mk">新片</span></div><div class="t">雪落长安</div><div class="s">2023 · 大陆</div></div>
+              <div class="card"><div class="cover g5"><span class="mk">独播</span></div><div class="t">暗流涌动</div><div class="s">2022 · 香港</div></div>
+              <div class="card"><div class="cover g1"><span class="mk">全32集</span></div><div class="t">长风渡</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g4"><span class="mk">预告</span></div><div class="t">迷雾之城</div><div class="s">2025 · 美国</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-mask hidden" data-for="lang">
+          <div class="sheet auto" style="max-height:78%">
+            <div class="dragbar"></div>
+            <div class="ghead">
+              <span class="gtitle">语种</span><span class="gcount">共 10 个</span>
+              <span class="gclose" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+            </div>
+            <div class="sheet-body" style="padding-bottom:0">
+              <div class="ogrid">
+                <span class="ochip on" data-g="lang" data-v="all">全部</span>
+                <span class="ochip" data-g="lang" data-v="cn">华语</span>
+                <span class="ochip" data-g="lang" data-v="eu">欧美</span>
+                <span class="ochip" data-g="lang" data-v="jp">日语</span>
+                <span class="ochip" data-g="lang" data-v="kr">韩语</span>
+                <span class="ochip" data-g="lang" data-v="yue">粤语</span>
+                <span class="ochip" data-g="lang" data-v="dia">方言</span>
+                <span class="ochip" data-g="lang" data-v="min">闽南语</span>
+                <span class="ochip" data-g="lang" data-v="gf">古风</span>
+                <span class="ochip" data-g="lang" data-v="other">其它</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">方案 2</span>首页 · 单组源（语种一行）<br><span style="font-weight:400;color:#7b756e">点 ⌄ 打开「语种 · 共 10 个」面板（参考图复刻）</span></div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- 屏 4 · 方案 1（默认，现状）对照                                 -->
+  <!-- ============================================================ -->
+  <div class="phonecol">
+    <div class="phone">
+      <div class="screen" id="scrOld">
+        <div class="statusbar"><span>20:24</span><span>▮▮▮ ⚡ 88%</span></div>
+        <div class="pbody">
+          <div class="srchead">
+            <div class="srcicon">DS</div>
+            <div class="srccol">
+              <div class="srcname">DSNewspaper <span class="caret">▾</span></div>
+              <div class="srccount">128 部内容 · 点击站源名切换站源</div>
+            </div>
+            <div class="hbtns">
+              <span class="hbtn" style="color:var(--primary)">⧩</span><span class="hbtn">▦</span><span class="hbtn">⌕</span><span class="hbtn">♡</span><span class="hbtn">↺</span>
+            </div>
+          </div>
+          <div class="catrow">
+            <div class="catscroll">
+              <span class="cchip">推荐</span>
+              <span class="cchip on">电影
+                <svg class="fn" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>
+              </span>
+              <span class="cchip">电视剧</span><span class="cchip">综艺</span><span class="cchip">动漫</span>
+            </div>
+            <span class="expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+          </div>
+          <!-- 现状：无组行，直接网格 -->
+          <div class="gridzone">
+            <div class="grid">
+              <div class="card"><div class="cover g1"><span class="mk">更新12集</span></div><div class="t">长风渡</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g2"><span class="mk">全40集</span></div><div class="t">雪落长安</div><div class="s">2023 · 大陆</div></div>
+              <div class="card"><div class="cover g3"><span class="mk">8.6分</span></div><div class="t">迷雾之城</div><div class="s">2025 · 美国</div></div>
+              <div class="card"><div class="cover g4"><span class="mk">更新08集</span></div><div class="t">山海同行</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g5"><span class="mk">9.1分</span></div><div class="t">暗流涌动</div><div class="s">2022 · 香港</div></div>
+              <div class="card"><div class="cover g6"><span class="mk">全24集</span></div><div class="t">落日熔金</div><div class="s">2025 · 韩国</div></div>
+            </div>
+          </div>
+        </div>
+        <!-- 现状：全组聚合弹层打开态 -->
+        <div class="sheet-mask">
+          <div class="sheet h65">
+            <div class="dragbar"></div>
+            <div class="sheet-title">筛选</div>
+            <div class="sheet-body">
+              <div class="grp"><div class="gname">类型</div><div class="wrapchips">
+                <span class="fchip on" data-g="t" data-v="all">全部</span><span class="fchip" data-g="t" data-v="act">动作片</span>
+                <span class="fchip" data-g="t" data-v="com">喜剧片</span><span class="fchip" data-g="t" data-v="rom">爱情片</span>
+                <span class="fchip" data-g="t" data-v="sf">科幻片</span><span class="fchip" data-g="t" data-v="hor">恐怖片</span>
+                <span class="fchip" data-g="t" data-v="dra">剧情片</span>
+              </div></div>
+              <div class="grp"><div class="gname">地区</div><div class="wrapchips">
+                <span class="fchip on" data-g="r" data-v="all">全部</span><span class="fchip" data-g="r" data-v="cn">大陆</span>
+                <span class="fchip" data-g="r" data-v="hk">香港</span><span class="fchip" data-g="r" data-v="us">美国</span>
+                <span class="fchip" data-g="r" data-v="kr">韩国</span>
+              </div></div>
+              <div class="grp"><div class="gname">年份</div><div class="wrapchips">
+                <span class="fchip on" data-g="y" data-v="all">全部</span><span class="fchip" data-g="y" data-v="2025">2025</span>
+                <span class="fchip" data-g="y" data-v="2024">2024</span><span class="fchip" data-g="y" data-v="2023">2023</span>
+              </div></div>
+            </div>
+          </div>
+        </div>
+        <span class="ann" style="right:10px;top:44px;">◀ 顶栏「筛选」＝弹层入口</span>
+        <span class="ann" style="left:14px;top:120px;">◀ 已选 chip 内嵌漏斗＝弹层快捷入口</span>
+      </div>
+    </div>
+    <div class="cap"><span class="tag cur">方案 1</span>默认 · 现状（全组聚合弹层）<br><span style="font-weight:400;color:#7b756e">两次交互才可用 / 「选了什么」不可见；方案 2 下此形态零改动</span></div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- 屏 5 · 设置 → 外观（切换项）                                    -->
+  <!-- ============================================================ -->
+  <div class="phonecol">
+    <div class="phone">
+      <div class="screen">
+        <div class="statusbar"><span>20:24</span><span>▮▮▮ ⚡ 88%</span></div>
+        <div class="setpage">
+          <div class="setbar"><span class="bk">←</span>外观</div>
+          <div class="gtitle">主题</div>
+          <div class="setrow"><span class="lb">主题模式</span>
+            <div class="seg"><b class="on">亮色</b><b>暗色</b><b>跟随系统</b></div></div>
+          <div class="setrow"><span class="lb">纯黑主题（OLED）</span><div class="switch off"></div></div>
+          <div class="gtitle">界面</div>
+          <div class="setrow"><span class="lb">界面模式</span>
+            <div class="seg"><b class="on">跟随设备</b><b>竖屏</b><b>横屏</b></div></div>
+          <div class="setrow hl">
+            <span class="lb">筛选显示方式
+              <small>常驻筛选行：每个筛选条件各占一行排在分类下方，超出可横向滑动，⌄ 展开该条件的全部项目。横屏 / TV / 桌面宽屏恒为左侧常驻栏，不受此项影响。</small>
+            </span>
+            <div class="seg" id="segFilter"><b>弹层（默认）</b><b class="on">常驻筛选行</b></div>
+          </div>
+          <div class="setrow"><span class="lb">界面密度</span>
+            <div class="seg"><b class="on">标准</b><b>紧凑</b><b>特紧凑</b></div></div>
+          <div class="setrow"><span class="lb">剧名跑马灯滚动</span><div class="switch"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">入口</span>设置 → 外观 →「筛选显示方式」<br><span style="font-weight:400;color:#7b756e">默认「弹层（现状）」；新装/老用户升级后行为零变化（点两段试试）</span></div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- 屏 6 · P1 整块折叠态（待用户裁决）                              -->
+  <!-- ============================================================ -->
+  <div class="phonecol">
+    <div class="phone">
+      <div class="screen">
+        <div class="statusbar"><span>20:24</span><span>▮▮▮ ⚡ 88%</span></div>
+        <div class="pbody">
+          <div class="srchead">
+            <div class="srcicon">DS</div>
+            <div class="srccol">
+              <div class="srcname">DSNewspaper <span class="caret">▾</span></div>
+              <div class="srccount">128 部内容 · 点击站源名切换站源</div>
+            </div>
+            <div class="hbtns"><span class="hbtn">▦</span><span class="hbtn">⌕</span><span class="hbtn">♡</span><span class="hbtn">↺</span></div>
+          </div>
+          <div class="catrow">
+            <div class="catscroll">
+              <span class="cchip">推荐</span><span class="cchip on">电影</span><span class="cchip">电视剧</span>
+              <span class="cchip">综艺</span><span class="cchip">动漫</span>
+            </div>
+            <span class="expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+          </div>
+          <!-- 隐藏态（已实施）：无筛选块——再点已选分类 chip 显示⇄隐藏 -->
+          <div class="gridzone">
+            <div class="grid">
+              <div class="card"><div class="cover g4"><span class="mk">更新08集</span></div><div class="t">山海同行</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g1"><span class="mk">全32集</span></div><div class="t">长风渡</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g6"><span class="mk">8.9分</span></div><div class="t">落日熔金</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g5"><span class="mk">独播</span></div><div class="t">暗流涌动</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g2"><span class="mk">新片</span></div><div class="t">雪落长安</div><div class="s">2024 · 大陆</div></div>
+              <div class="card"><div class="cover g3"><span class="mk">热播</span></div><div class="t">迷雾之城</div><div class="s">2024 · 大陆</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><span class="tag">已实施</span>隐藏态（§3.5）<br><span style="font-weight:400;color:#7b756e">再点已选分类 chip 显示⇄隐藏；状态落盘重启保持；入口 = 分类 chip 漏斗（两模式共用）</span></div>
+  </div>
+
+</div>
+
+<!-- ===== 设计口径 ===== -->
+<div class="legend">
+  <h3>设计要点（与 VOD-FILTER-MODE2-DESIGN.md v2 对齐）</h3>
+  <ul>
+    <li><b>一组一行</b>：每个筛选组 = 一行（组名标签 + 选项流），行高 <code>Ds.chipRowHeight</code>(28)，组数 = 行数。</li>
+    <li><b>溢出才滚动 / 才出 ⌄</b>：行内容宽 &gt; 可用宽 → 横滚 + 行尾 ⌄；不溢出 → 整组平铺（无 ⌄ 无滚动）。判定 = <code>NotificationListener&lt;ScrollMetricsNotification&gt;</code> 的 <code>maxScrollExtent &gt; 0</code>（内容/屏宽变化自动重判）。</li>
+    <li><b>⌄ = 单组面板</b>：标题（组名 / 共 N 个 / ✕）+ 两列网格全部项目；点击即生效、面板不关闭；✕ / 遮罩 / 返回关闭；与行内同一 <code>filterSelection</code> 双向同步。</li>
+    <li><b>视觉层级</b>：分类行 chips = 实心主色（重态）；组行 chips = 轻量变体 <code>PillButton(subtle: true)</code>：未选无描边纯文字，已选主色 10% 淡底 + 35% 描边 + 主色文字。</li>
+    <li><b>入口互斥</b>（方案 2 生效形态）：顶栏「筛选」钮隐藏、chip 漏斗隐藏、点已选分类 chip 不弹层；方案 2 不再有「全组聚合面板」入口（每组各自的 ⌄ 承接）。</li>
+    <li><b>形态适用面</b>：仅竖屏 / 窄窗生效；桌面宽屏（≥ <code>Bp.desktop</code>）与 TV / 横屏恒为左侧常驻栏（现状），设置不生效。</li>
+    <li><b>空态</b>：<code>filters.isEmpty</code>（推荐模式 / 无筛选源 / Web 源）→ 整块不渲染（零高度）。</li>
+    <li><b>整块显示/隐藏（已实施）</b>：再点已选分类 chip → 常驻块整块隐藏（<b>无细条</b>，用户拍板否决首版细条形态）；再点恢复；状态落盘重启保持；屏 6 为隐藏态示意。</li>
+    <li><b>重置筛选（已实施 §3.6）</b>：有已选时分类行「全部分类 ⌄」前出现 ↺（仅方案 2）；点击清空全部筛选；换分类自动清空已选（无残留高亮、请求不带旧参数）。</li>
+  </ul>
+</div>
+
+<script>
+  // ===== 日 / 夜切换 =====
+  document.getElementById('themeBtn').onclick = () => document.body.classList.toggle('night');
+
+  // ===== 筛选 chips：同屏内「同组单选 / 同项再点取消」，行内与面板双向同步 =====
+  // 覆盖两种 chip：.fchip（行内）与 .ochip（单组面板内）
+  document.querySelectorAll('.screen').forEach(scr => {
+    scr.querySelectorAll('.fchip, .ochip').forEach(ch => {
+      ch.onclick = () => {
+        const g = ch.dataset.g, v = ch.dataset.v;
+        const wasOn = ch.classList.contains('on');
+        // 同屏同组（行内 + 面板）全部先清
+        scr.querySelectorAll('.fchip[data-g="' + g + '"], .ochip[data-g="' + g + '"]')
+           .forEach(x => x.classList.remove('on'));
+        if (!wasOn) {
+          scr.querySelectorAll('.fchip[data-g="' + g + '"][data-v="' + v + '"], .ochip[data-g="' + g + '"][data-v="' + v + '"]')
+             .forEach(x => x.classList.add('on'));
+        }
+        updBadge(scr, g);
+      };
+    });
+    // ===== 行尾 ⌄ 打开该组面板 =====
+    scr.querySelectorAll('.fmore').forEach(btn => {
+      btn.onclick = () => {
+        const mask = scr.querySelector('.sheet-mask[data-for="' + btn.dataset.for + '"]');
+        if (mask) mask.classList.remove('hidden');
+      };
+    });
+    // ===== ✕ 关闭 =====
+    scr.querySelectorAll('[data-close]').forEach(x => {
+      x.onclick = () => x.closest('.sheet-mask').classList.add('hidden');
+    });
+    // 遮罩点击关闭（仅对初始隐藏的面板绑定；屏 2 的静态打开态保持常显）
+    const mask = scr.querySelector('.sheet-mask.hidden');
+    if (mask) mask.onclick = e => { if (e.target === mask) mask.classList.add('hidden'); };
+  });
+
+  // ⌄ 角标 = 该组已选值数量（行内 chip 与面板 chip 是同一选项的两份 DOM，按值去重）
+  function updBadge(scr, g) {
+    const vals = new Set();
+    scr.querySelectorAll('.fchip[data-g="' + g + '"].on, .ochip[data-g="' + g + '"].on').forEach(ch => {
+      if (ch.dataset.v !== 'all' && ch.dataset.v !== 'new') vals.add(ch.dataset.v);
+    });
+    const n = vals.size;
+    scr.querySelectorAll('.fmore[data-for="' + g + '"] .badge').forEach(badge => {
+      badge.style.display = n > 0 ? 'flex' : 'none';
+      badge.textContent = n;
+    });
+  }
+
+  // ===== 设置页两段切换：仅演示「选中态归属」（真机即时生效） =====
+  const seg = document.getElementById('segFilter');
+  if (seg) seg.querySelectorAll('b').forEach(b => b.onclick = () => {
+    seg.querySelectorAll('b').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+  });
+
+  // 分类 chips 演示切换（纯视觉）
+  document.querySelectorAll('.catscroll').forEach(row => {
+    row.querySelectorAll('.cchip').forEach(ch => ch.onclick = () => {
+      row.querySelectorAll('.cchip').forEach(x => x.classList.remove('on'));
+      ch.classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>

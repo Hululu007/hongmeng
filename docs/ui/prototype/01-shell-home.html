@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 01 · 壳与首页</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     首页专属样式：尺寸 / 条件 / 文案全部对齐 lib/pages/home/home_page.dart
+     取值只用 tokens.css 的令牌（--space-* / --text-* / --primary / --r-* / --fast|norm|slow）
+     ============================================================ */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+  /* 板块标题 SectionHeader：4×16 主色竖标 + 15px 加粗（内边距 10/14/8） */
+  .shead { display: flex; align-items: center; padding: 10px 14px 8px; }
+  .shead .bar { width: 4px; height: 16px; border-radius: 2px; background: var(--primary); margin-right: 6px; flex: 0 0 4px; }
+  .shead .t { font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .shead .slot { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .shead.rec { padding-top: 18px; }            /* 「为你推荐」外层 Padding(12,8,12,0) */
+  .shead.rec .slot { display: none; }          /* 代码无 trailing（曾经自造「换一批」） */
+
+  /* 分类行 trailing：布局按钮（iconSize 18 / 30×30 触摸区）+ 首页源入口 */
+  .lay-btn { width: 30px; height: 30px; display: grid; place-items: center; color: var(--primary); cursor: pointer; border-radius: var(--r-1); }
+  .lay-btn:hover { background: var(--bg-hover); }
+  .src-entry { display: flex; align-items: center; gap: 5px; padding: 6px 0; font-size: 12px; color: var(--primary); font-weight: 600; cursor: pointer; }
+  .src-entry .port { width: 18px; height: 18px; border-radius: 5px; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; font-size: 10px; font-weight: 900; }
+  .src-entry.none { font-weight: 400; }        /* 无源：「未配置源」纯文字，无图标无箭头 */
+
+  /* 轮播：高 min(净宽×6/16, 260)=146；viewportFraction .92 → 相邻页侧露 */
+  .btrack { position: relative; height: 146px; overflow: hidden; }
+  .bslides { display: flex; gap: 8px; width: 100%; height: 100%; transition: transform var(--slow) var(--ease-out); }
+  .bslide { position: relative; flex: 0 0 92%; border-radius: var(--r-1); overflow: hidden; cursor: pointer; }
+  .bslide .art { position: absolute; inset: 0; }
+  .bslide .art::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(112deg, rgba(255,255,255,.05) 0 2px, transparent 2px 9px); mix-blend-mode: overlay; }
+  .bslide .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 14px 10px;
+    background: linear-gradient(0deg, rgba(0,0,0,.85) 8%, transparent); color: #fff; }
+  .bslide .cap .t { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bslide .cap .s { font-size: 11px; opacity: .8; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 圆点：5px，当前 14px 短条；代码无点击手势 → 不可点（无 cursor / 无 handler） */
+  .bdots { display: flex; justify-content: center; gap: 6px; height: 5px; margin-top: 6px; }
+  .bdots i { width: 5px; height: 5px; border-radius: 3px; background: var(--border); display: block; transition: all var(--norm) var(--ease-out); }
+  .bdots i.on { width: 14px; background: var(--primary); }
+
+  /* 分类 chips 行：PillButton（圆角 10 / 内边距 3×8 / 选中主色实底白字）+ 行尾 28px ⌄ */
+  .chips-row { display: flex; align-items: center; height: 28px; }
+  .chips-row .sc { flex: 1; display: flex; align-items: center; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
+  .chips-row .sc::-webkit-scrollbar { display: none; }
+  .cchip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
+    border: 1px solid var(--border); border-radius: 10px; color: var(--text-2); font-size: 12.5px; line-height: 1.4; cursor: pointer; }
+  .cchip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
+  .cchip .fn { width: 13px; height: 13px; color: var(--primary-ink); }
+  .skchip { flex: 0 0 auto; height: 14px; margin: 7px 0; border-radius: var(--r-1); background: var(--bg-hover); }
+  .chexp { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-2); cursor: pointer; flex: 0 0 28px; }
+
+  /* 2px 切换进度线（LinearProgressIndicator）：仅切分类 / 切筛选 / 刷新期间显示 */
+  .pline { height: 2px; overflow: hidden; background: transparent; }
+  .pline i { display: block; height: 100%; width: 38%; background: var(--primary); animation: slide 1.8s var(--ease-out) infinite; }
+
+  /* 正在热播：池 = 推荐列表前 12（≥4 条才显示该行）；换一批 = 本地洗牌 */
+  .tr-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: var(--r-1);
+    color: var(--primary); font-size: 13px; cursor: pointer; }
+  .tr-btn:hover { background: var(--primary-soft); }
+  .hotrow { display: flex; gap: 10px; padding: 0 12px 12px; height: 196px; overflow-x: auto; scrollbar-width: none; }
+  .hotrow::-webkit-scrollbar { display: none; }
+  .hotrow .vcard { width: 124px; flex: 0 0 124px; }
+
+  /* 加载更多 footer 四态（LoadMoreFooter：0 空闲 / 1 加载中 / 2 失败 / 到底） */
+  .lmf { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; }
+  .lmf.end { padding-bottom: 12px; }
+  .lmf .sp { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--primary); animation: spin 800ms linear infinite; }
+  .lmf .rt { font-size: 12px; color: var(--text-2); }
+  .lmf .ed { font-size: 12px; color: var(--text-3); }
+  .lmf.blank { height: 12px; padding: 0; }
+
+  /* 回顶钮 ScrollTopButton：FAB.small 表面底（--bg-surface：亮白/夜深）+ 主色向上箭头，右下 (12,12)；pixels > 2×视口才淡入 */
+  .scroll-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .totop { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--bg-surface); color: var(--primary); display: grid; place-items: center; cursor: pointer;
+    box-shadow: 0 2px 6px rgba(22,22,26,.2); z-index: 22; }
+  .totop svg { transform: rotate(180deg); }   /* chev_down 翻成向上箭头（图标集无 up） */
+
+  /* 骨架网格 VodSkeletonGrid：12 卡 shimmer，列数由 vodGridColumns(净宽) 算 */
+  .skgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 6px; padding: 6px; }
+  .skgrid.c4 { grid-template-columns: repeat(4, 1fr); }
+  .skcard { display: flex; flex-direction: column; aspect-ratio: .6; }
+  .sk { background: var(--skeleton); background-size: 300% 100%; animation: sheen 2.6s linear infinite; }
+  .skcard .cov { flex: 4; border-radius: var(--r-1); }
+  .skcard .l1 { height: 12px; border-radius: 6px; margin-top: 8px; }
+  .skcard .l2 { height: 10px; width: 60%; border-radius: 5px; margin-top: 6px; }
+
+  /* 空网格占位（首页不渲染 EmptyState，只有空网格 + footer） */
+  .emptygrid { margin: 6px 16px; height: 120px; border: 1px dashed var(--border); border-radius: var(--r-2); }
+
+  /* 状态小样注释与下拉刷新指示 */
+  .ann { font-size: 11px; color: var(--text-3); text-align: center; padding: 6px 16px; line-height: 1.6; }
+  .ann.left { text-align: left; }
+  .ann code { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; }
+  .pull { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; font-size: 11.5px; color: var(--text-3); }
+  .pull .sp { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--primary); animation: spin 800ms linear infinite; }
+
+  /* 布局面板：代码无标题行、无描述（showVodLayoutPicker 只有 图标 + 名称 + 当前档对勾） */
+  [data-layout-picker] h3, [data-layout-picker] .rs { display: none; }
+  [data-layout-picker] .ric { background: transparent; width: 22px; height: 22px; flex: 0 0 22px; color: var(--text-2); }
+  [data-layout-picker] .row:has(.vcheck) .ric { color: var(--primary); }
+
+  /* 卡片修正（layouts.js 是四页共享渲染器，不改它，在两页侧收敛）：
+     网格族代码未传 subtitleOf → 无副标题；封面无悬浮播放键（vod_card.dart 全系无此键） */
+  .vodlist .vsub, .vodlist .play { display: none; }
+
+  /* 帧内 toast（布局切换 / 首页源切换反馈） */
+  .ptoast { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 60;
+    background: var(--text-1); color: var(--bg-app); font-size: 12px; padding: 7px 14px;
+    border-radius: var(--r-full); box-shadow: 0 8px 20px rgba(0,0,0,.2); white-space: nowrap; }
+
+  /* 音乐悬浮球：56 封面碟（对齐 08 屏的真实形态；本页只作入口，形态与三态互斥见 08 屏）。
+     bottom 130 让开右下角 12,12 的回顶钮，避免两枚悬浮件叠压 */
+  .fab-music { width: 56px; height: 56px; right: 16px; bottom: 130px; color: #fff;
+    background: conic-gradient(#2a2a2e, #4a4a52, #2a2a2e); }
+
+  /* ===== 桌面档：72 Rail + 220 筛选侧栏 + 内容 + 24 状态条（shell_page.dart） ===== */
+  .body-row { flex: 1; min-height: 0; display: flex; }
+  .rail { width: 72px; flex: 0 0 72px; background: var(--bg-surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; padding: 16px 0 12px; }
+  /* leading：play_circle_fill_rounded 28 主色 —— 纯装饰，不可点（无 cursor / 无 handler） */
+  .rail .lead { width: 28px; height: 28px; color: var(--primary); margin-bottom: 12px; }
+  .rail .ritem { width: 60px; padding: 5px 0; border-radius: var(--r-2); display: flex; flex-direction: column;
+    align-items: center; gap: 3px; font-size: 10px; color: var(--text-3); cursor: pointer; }
+  .rail .ritem.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .rail .trail { margin-top: auto; width: 40px; height: 40px; display: grid; place-items: center;
+    color: var(--text-2); cursor: pointer; border-radius: var(--r-2); }
+  .rail .trail:hover { background: var(--bg-hover); }
+  .filter-panel { width: 220px; flex: 0 0 220px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  .filter-panel .fp-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0; scrollbar-width: none; }
+  .filter-panel .fp-scroll::-webkit-scrollbar { display: none; }
+  .filter-panel h4 { margin: 0; padding: 2px 10px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .filter-panel .opts { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 6px 0; }
+  .filter-panel .foot { padding: 4px 10px 10px; }
+  .filter-panel .foot .pill { width: 100%; justify-content: center; color: var(--primary); border-color: var(--primary); }
+  .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .dsbar { height: 24px; flex: 0 0 24px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
+</style>
+</head>
+<body>
+
+<!-- ================= 帧 1：推荐流常态（默认态，cat == null） ================= -->
+<div class="phone" id="f1">
+  <div class="statusbar">
+    <span>9:41</span>
+    <span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span>
+  </div>
+  <div class="screen">
+    <!-- 固定头（不随网格滚动）：为你推荐 + 轮播 + 分类行 + chips -->
+    <div class="shead rec"><span class="bar"></span><span class="t">为你推荐</span></div>
+    <div class="btrack" id="btrack">
+      <div class="bslides" id="bslides">
+        <div class="bslide">
+          <div class="art" style="background:radial-gradient(circle at 78% 26%, #ff8a5c 0%, #c02f1d 38%, #3d0d07 100%)"></div>
+          <div class="cap"><div class="t">沙丘：第二部</div><div class="s">更新至 4K HDR</div></div>
+        </div>
+        <div class="bslide">
+          <div class="art" style="background:radial-gradient(circle at 22% 30%, #6f7bd6 0%, #2a2f63 44%, #0c0e1d 100%)"></div>
+          <div class="cap"><div class="t">繁花</div><div class="s">全 30 集</div></div>
+        </div>
+        <div class="bslide">
+          <div class="art" style="background:radial-gradient(circle at 62% 70%, #59c39a 0%, #1d5f4b 42%, #06120e 100%)"></div>
+          <div class="cap"><div class="t">葬送的芙莉莲</div><div class="s">更新至 24 话</div></div>
+        </div>
+        <div class="bslide">
+          <div class="art" style="background:radial-gradient(circle at 40% 34%, #b58f3f 0%, #4a3410 44%, #14100a 100%)"></div>
+          <div class="cap"><div class="t">我的阿勒泰</div><div class="s">全 8 集</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="bdots" id="bdots"></div>
+
+    <div class="shead">
+      <span class="bar"></span><span class="t">分类</span>
+      <div class="slot">
+        <!-- 布局入口：接 data-layout-picker（一次选档，选中即重排网格） -->
+        <div class="lay-btn" data-ic="grid" data-sz="18" title="布局"
+             data-sheet="sheet-layout-1" data-layout-trigger="#list-1"></div>
+        <!-- 首页源入口：点击换源（applyCurrent=false，只定首页源）；无源时只显「未配置源」 -->
+        <span class="src-entry" data-sheet="sheet-site-1" title="选择首页源">
+          <span class="port">DS</span>DS音乐<i class="ic" data-ic="chev_down" data-sz="18"></i>
+        </span>
+      </div>
+    </div>
+    <div class="chips-row">
+      <div class="sc">
+        <span class="cchip on" data-cat="推荐">推荐</span>
+        <span class="cchip" data-cat="电影">电影</span>
+        <span class="cchip" data-cat="电视剧">电视剧</span>
+        <span class="cchip" data-cat="综艺">综艺</span>
+        <span class="cchip" data-cat="动漫">动漫</span>
+        <span class="cchip" data-cat="纪录片">纪录片</span>
+        <span class="cchip" data-cat="短剧">短剧</span>
+      </div>
+      <div class="chexp" data-ic="chev_down" data-sz="16" title="全部分类" data-sheet="sheet-cat-1"></div>
+    </div>
+
+    <div class="scroll-wrap">
+      <div class="scroll">
+        <div class="shead" style="padding-top:0">
+          <span class="bar"></span><span class="t">正在热播</span>
+          <div class="slot"><span class="tr-btn" id="shuffle-1"><i class="ic" data-ic="refresh" data-sz="16"></i>换一批</span></div>
+        </div>
+        <div class="hotrow" id="hotrow-1"></div>
+        <div data-vod-list data-layout="grid" id="list-1"></div>
+        <div class="lmf end"><span class="ed">没有更多了</span></div>
+      </div>
+      <div class="totop" title="回到顶部"><i class="ic" data-ic="chev_down" data-sz="20"></i></div>
+    </div>
+
+    <!-- 音乐悬浮球：只作入口（真实形态 = 封面碟 + 拖动吸边 + 单击展开迷你条，见 08 屏）；
+         原自造的「音乐挂件形态」说明弹层已删 -->
+    <div class="fab-music" id="music-ball" title="音乐挂件（形态见 08 屏）"><i class="ic" data-ic="play" data-sz="20"></i></div>
+
+    <div class="navbar">
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+
+    <!-- 换源弹层（site-picker.js，1:1 对齐 site_picker_sheet.dart） -->
+    <div class="sheet-mask hidden" id="sheet-site-1">
+      <div class="sheet sp-sheet" style="max-height:80%;height:80%" data-site-picker
+           data-title="选择首页源" data-apply="home"></div>
+    </div>
+    <!-- 布局面板（showVodLayoutPicker：7 档，标题与描述由代码决定 → 无） -->
+    <div class="sheet-mask hidden" id="sheet-layout-1">
+      <div class="sheet" data-layout-picker data-target="#list-1" data-current="grid" style="max-height:78%"></div>
+    </div>
+    <!-- 全部分类（CategoryChipsBar 行尾 ⌄ → showCategorySheet） -->
+    <div class="sheet-mask hidden" id="sheet-cat-1">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3>全部分类</h3>
+        <div style="padding:0 var(--space-5) var(--space-2);display:flex;flex-wrap:wrap;gap:8px">
+          <span class="pill solid" style="height:30px;font-size:12.5px">推荐</span>
+          <span class="pill" style="height:30px;font-size:12.5px">电影</span>
+          <span class="pill" style="height:30px;font-size:12.5px">电视剧</span>
+          <span class="pill" style="height:30px;font-size:12.5px">综艺</span>
+          <span class="pill" style="height:30px;font-size:12.5px">动漫</span>
+          <span class="pill" style="height:30px;font-size:12.5px">纪录片</span>
+          <span class="pill" style="height:30px;font-size:12.5px">短剧</span>
+          <span class="pill" style="height:30px;font-size:12.5px">体育</span>
+          <span class="pill" style="height:30px;font-size:12.5px">少儿</span>
+        </div>
+        <div class="ann">选中后关面板，chips 行自动滚到该项（<code>ensureChipVisible</code>）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 帧 2：首屏加载态（骨架屏 / 进度线 / 下拉刷新） ================= -->
+<div class="phone" id="f2">
+  <div class="statusbar">
+    <span>9:41</span>
+    <span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span>
+  </div>
+  <div class="screen">
+    <div class="shead rec"><span class="bar"></span><span class="t">为你推荐</span></div>
+    <!-- 轮播/热播行在首屏数据回来前不占位（banners.isEmpty → SizedBox.shrink） -->
+    <div class="shead">
+      <span class="bar"></span><span class="t">分类</span>
+      <div class="slot">
+        <div class="lay-btn"><i class="ic" data-ic="grid" data-sz="18"></i></div>
+        <span class="src-entry"><span class="port">DS</span>DS音乐<i class="ic" data-ic="chev_down" data-sz="18"></i></span>
+      </div>
+    </div>
+    <!-- 分类未就绪 → 骨架胶囊（5 个固定宽度） -->
+    <div class="chips-row">
+      <div class="sc">
+        <span class="skchip" style="width:56px"></span>
+        <span class="skchip" style="width:44px"></span>
+        <span class="skchip" style="width:64px"></span>
+        <span class="skchip" style="width:50px"></span>
+        <span class="skchip" style="width:58px"></span>
+      </div>
+      <div class="chexp" style="color:var(--text-3)"><i class="ic" data-ic="chev_down" data-sz="16"></i></div>
+    </div>
+    <!-- 2px 切换进度线：loading 期间显示 -->
+    <div class="pline"><i></i></div>
+    <div class="scroll-wrap">
+      <div class="scroll">
+        <!-- 下拉刷新（RefreshIndicator，仅网格滚动区有效） -->
+        <div class="pull"><span class="sp"></span>下拉刷新…</div>
+        <div class="skgrid" id="sk-1"></div>
+        <div class="ann" style="padding:0 16px 6px">骨架网格 <code>VodSkeletonGrid</code>：<b>12 卡</b>（此处画出前 6 以便同框看到下拉刷新与 footer），列数 = <code>vodGridColumns(390) = 3</code></div>
+        <div class="lmf"><span class="sp"></span></div>
+      </div>
+    </div>
+    <div class="navbar">
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 帧 3：分类浏览态（轮播/热播消失，选中分类内嵌漏斗） ================= -->
+<div class="phone" id="f3">
+  <div class="statusbar">
+    <span>9:41</span>
+    <span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span>
+  </div>
+  <div class="screen">
+    <div class="shead">
+      <span class="bar"></span><span class="t">分类</span>
+      <div class="slot">
+        <div class="lay-btn" data-ic="grid" data-sz="18" title="布局"
+             data-sheet="sheet-layout-3" data-layout-trigger="#list-3"></div>
+        <span class="src-entry" data-sheet="sheet-site-3" title="选择首页源">
+          <span class="port">DS</span>DS音乐<i class="ic" data-ic="chev_down" data-sz="18"></i>
+        </span>
+      </div>
+    </div>
+    <div class="chips-row">
+      <div class="sc">
+        <span class="cchip" data-cat="推荐">推荐</span>
+        <!-- 选中分类 + 有筛选 → chip 内嵌漏斗；点击 chip 任意位置弹筛选面板 -->
+        <span class="cchip on" data-sheet="sheet-filter-3" data-cat="电影">电影<i class="ic fn" data-ic="funnel" data-sz="13"></i></span>
+        <span class="cchip" data-cat="电视剧">电视剧</span>
+        <span class="cchip" data-cat="综艺">综艺</span>
+        <span class="cchip" data-cat="动漫">动漫</span>
+        <span class="cchip" data-cat="纪录片">纪录片</span>
+        <span class="cchip" data-cat="短剧">短剧</span>
+      </div>
+      <div class="chexp" data-ic="chev_down" data-sz="16" title="全部分类" data-sheet="sheet-cat-3"></div>
+    </div>
+    <div class="scroll-wrap">
+      <div class="scroll">
+        <div data-vod-list data-layout="grid" id="list-3"></div>
+        <div class="lmf end"><span class="ed">没有更多了</span></div>
+      </div>
+      <div class="totop" title="回到顶部"><i class="ic" data-ic="chev_down" data-sz="20"></i></div>
+    </div>
+    <div class="navbar">
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+
+    <div class="sheet-mask hidden" id="sheet-site-3">
+      <div class="sheet sp-sheet" style="max-height:80%;height:80%" data-site-picker
+           data-title="选择首页源" data-apply="home"></div>
+    </div>
+    <div class="sheet-mask hidden" id="sheet-layout-3">
+      <div class="sheet" data-layout-picker data-target="#list-3" data-current="grid" style="max-height:78%"></div>
+    </div>
+    <div class="sheet-mask hidden" id="sheet-cat-3">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3>全部分类</h3>
+        <div style="padding:0 var(--space-5) var(--space-2);display:flex;flex-wrap:wrap;gap:8px">
+          <span class="pill" style="height:30px;font-size:12.5px">推荐</span>
+          <span class="pill solid" style="height:30px;font-size:12.5px">电影</span>
+          <span class="pill" style="height:30px;font-size:12.5px">电视剧</span>
+          <span class="pill" style="height:30px;font-size:12.5px">综艺</span>
+          <span class="pill" style="height:30px;font-size:12.5px">动漫</span>
+          <span class="pill" style="height:30px;font-size:12.5px">纪录片</span>
+          <span class="pill" style="height:30px;font-size:12.5px">短剧</span>
+        </div>
+      </div>
+    </div>
+    <!-- 筛选面板：代码无「重置 / 查看结果」底部按钮，选中即生效 -->
+    <div class="sheet-mask hidden" id="sheet-filter-3">
+      <div class="sheet" style="max-height:65%">
+        <div class="handle"></div>
+        <h3>筛选</h3>
+        <div class="ann left" style="padding:0 var(--space-5) var(--space-3)">
+          分组名与选项<b>由源 <code>filters</code> 动态返回</b>（此处为示意形态，不是写死的类型/年份/排序）
+        </div>
+        <div style="padding:0 var(--space-4)">
+          <div style="margin-bottom:6px">
+            <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 6px">类型</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 0">
+              <span class="cchip on">动作</span><span class="cchip">喜剧</span><span class="cchip">爱情</span><span class="cchip">科幻</span><span class="cchip">悬疑</span>
+            </div>
+          </div>
+          <div style="margin-bottom:6px">
+            <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 6px">地区</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 0">
+              <span class="cchip on">大陆</span><span class="cchip">香港</span><span class="cchip">美国</span><span class="cchip">韩国</span>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 6px">排序</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 0">
+              <span class="cchip on">最新</span><span class="cchip">最热</span><span class="cchip">评分</span>
+            </div>
+          </div>
+        </div>
+        <div class="ann">选中即生效（<code>setFilter</code> → 网格就地刷新 + 回顶）；<b>无「重置 / 查看结果」按钮</b>（重置在桌面侧栏底部）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 帧 4：状态小样（错误 / 无源 / footer 四态 / 空网格） ================= -->
+<div class="phone" id="f4">
+  <div class="statusbar">
+    <span>9:41</span>
+    <span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span>
+  </div>
+  <div class="screen">
+    <div class="scroll" style="padding:var(--space-4) 0">
+      <div class="ann left" style="padding-left:16px"><b>① 整页错误态</b>：<code>controller.error</code> 非空 → <b>连推荐行 / 轮播 / 分类行一起</b>替换为 <code>ErrorRetry</code>（首页不做部分保留）</div>
+      <div class="error-retry">
+        <div class="t">加载失败：Connection refused (127.0.0.1:5757)</div>
+        <span class="pill solid">重试</span>
+      </div>
+
+      <div class="ann left" style="padding-left:16px;border-top:1px solid var(--border);padding-top:12px"><b>② 无源提示</b>：<code>precheck()</code> 返回文案 → 同样走 ErrorRetry，点「重试」重走 precheck</div>
+      <div class="ann left" style="padding-left:16px;padding-top:0"><b>②b 无源时的分类行源入口</b>：只渲染「未配置源」纯文字（<b>无图标、无箭头</b>），点击照常唤起首页源选择</div>
+      <div class="shead">
+        <span class="bar"></span><span class="t">分类</span>
+        <div class="slot">
+          <div class="lay-btn"><i class="ic" data-ic="grid" data-sz="18"></i></div>
+          <span class="src-entry none" title="静态小样（弹层见帧 1）">未配置源</span>
+        </div>
+      </div>
+      <div class="chips-row"><div class="sc"><span class="skchip" style="width:56px"></span><span class="skchip" style="width:44px"></span><span class="skchip" style="width:64px"></span></div></div>
+      <div class="error-retry">
+        <div class="t">请先在「我的 → 源管理」配置 T4 站点</div>
+        <span class="pill solid">重试</span>
+      </div>
+
+      <div class="ann left" style="padding-left:16px;border-top:1px solid var(--border);padding-top:12px"><b>③ 加载更多 footer 四态</b>（<code>LoadMoreFooter</code> / <code>loadMoreState</code>）</div>
+      <div class="lmf"><span class="sp"></span><span class="ann" style="padding:0">state=1 加载中（20px 转圈）</span></div>
+      <div class="lmf"><span class="rt">加载失败，点击重试</span><span class="ann" style="padding:0">state=2 失败可点重试</span></div>
+      <div class="lmf end"><span class="ed">没有更多了</span><span class="ann" style="padding:0">到底（!hasNext && 非 loading）</span></div>
+      <div class="lmf blank"></div>
+      <div class="ann" style="padding-top:0">空闲态：只留 12px 留白（不占视觉）</div>
+
+      <div class="ann left" style="padding-left:16px;border-top:1px solid var(--border);padding-top:12px"><b>④ 空网格</b>：首页<b>未传 <code>emptyText</code></b> → 不渲染 EmptyState，只有空网格 + footer；触底再上滑由 <code>ScrollEndHint</code> 弹 toast「没有更多了」</div>
+      <div class="emptygrid"></div>
+      <div class="lmf end"><span class="ed">没有更多了</span></div>
+
+      <div class="ann left" style="padding-left:16px;border-top:1px solid var(--border);padding-top:12px"><b>⑤ 触底加载判据</b>：距底 <code>600px</code> 触发，滚动中挂起、<b>停稳 300ms</b> 后取下一页；首屏不足 <code>9</code> 条自动连翻补齐（最多 6 页）</div>
+      <div class="ann left" style="padding-left:16px"><b>⑥ 回顶钮</b>：滚动 &gt; <code>2×视口</code> 淡入，右下 (12,12)，点击 <code>animateTo(0)</code>（时长随进度 200–600ms，见帧 1 右下角）</div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 帧 5：桌面档 1100（Rail 8 项 + 220 筛选侧栏 + 状态条） ================= -->
+<div class="phone wide" id="f5" style="height:844px;width:1100px">
+  <div class="statusbar">
+    <span>9:41</span>
+    <span class="sb-right"><span style="font-size:11px">局域网 · 5G</span><span style="font-size:11px">100%</span></span>
+  </div>
+  <div class="screen">
+    <div class="body-row">
+      <!-- NavigationRail：leading 装饰图标 + 8 项（首页/点播/电视/书架/搜索/收藏/历史/设置）+ 折叠 chevron -->
+      <div class="rail">
+        <i class="ic lead" data-ic="play" data-sz="28" title="应用标识（装饰，不可点）"></i>
+        <div class="ritem on"><i class="ic" data-ic="home" data-sz="24"></i><span>首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie" data-sz="24"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="book" data-sz="24"></i><span>书架</span></div>
+        <div class="ritem"><i class="ic" data-ic="search" data-sz="24"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="24"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="24"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="24"></i><span>设置</span></div>
+        <div class="trail" title="展开 / 收起侧栏"><i class="ic" data-ic="chev_right" data-sz="20"></i></div>
+      </div>
+
+      <!-- FilterPanel(isSidebar:true) 220：分组由源动态返回 + 底部「重置筛选(N)」 -->
+      <div class="filter-panel">
+        <div class="fp-scroll">
+          <div style="padding:0 10px 6px;font-size:11px;color:var(--text-3);line-height:1.5">
+            筛选侧栏：<code>≥1100 且已选分类且 filters 非空</code> 时出现
+          </div>
+          <div style="padding:0 6px 6px">
+            <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 4px">类型</div>
+            <div class="opts"><span class="cchip on">动作</span><span class="cchip">喜剧</span><span class="cchip">爱情</span><span class="cchip">科幻</span><span class="cchip">悬疑</span></div>
+          </div>
+          <div style="padding:0 6px 6px">
+            <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 4px">地区</div>
+            <div class="opts"><span class="cchip on">大陆</span><span class="cchip">香港</span><span class="cchip">美国</span><span class="cchip">韩国</span></div>
+          </div>
+          <div style="padding:0 6px 6px">
+            <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 4px">排序</div>
+            <div class="opts"><span class="cchip on">最新</span><span class="cchip">最热</span><span class="cchip">评分</span></div>
+          </div>
+        </div>
+        <div class="foot">
+          <span class="pill"><i class="ic" data-ic="refresh" data-sz="16"></i>重置筛选(2)</span>
+        </div>
+      </div>
+
+      <div class="main-col">
+        <div class="shead">
+          <span class="bar"></span><span class="t">分类</span>
+          <div class="slot">
+            <div class="lay-btn" data-ic="grid" data-sz="18" title="布局"
+                 data-sheet="sheet-layout-5" data-layout-trigger="#list-5"></div>
+            <span class="src-entry" data-sheet="sheet-site-5" title="选择首页源">
+              <span class="port">DS</span>DS音乐<i class="ic" data-ic="chev_down" data-sz="18"></i>
+            </span>
+          </div>
+        </div>
+        <div class="chips-row" style="padding-left:4px">
+          <div class="sc">
+            <span class="cchip" data-cat="推荐">推荐</span>
+            <span class="cchip on" data-sheet="sheet-filter-5" data-cat="电影">电影<i class="ic fn" data-ic="funnel" data-sz="13"></i></span>
+            <span class="cchip" data-cat="电视剧">电视剧</span>
+            <span class="cchip" data-cat="综艺">综艺</span>
+            <span class="cchip" data-cat="动漫">动漫</span>
+            <span class="cchip" data-cat="纪录片">纪录片</span>
+          </div>
+          <div class="chexp" data-ic="chev_down" data-sz="16" title="全部分类" data-sheet="sheet-cat-5"></div>
+        </div>
+        <div class="scroll">
+          <div data-vod-list data-layout="grid" id="list-5"></div>
+          <div class="lmf end"><span class="ed">没有更多了</span></div>
+        </div>
+        <!-- 桌面状态条（shell_page.dart _buildStatusBar）：左版本、右当前源 -->
+        <div class="dsbar"><span>DsPlayer v0.4.7</span><span>当前源：DS音乐</span></div>
+      </div>
+    </div>
+
+    <div class="sheet-mask hidden" id="sheet-site-5">
+      <div class="sheet sp-sheet" style="max-height:80%;height:80%" data-site-picker
+           data-title="选择首页源" data-apply="home"></div>
+    </div>
+    <div class="sheet-mask hidden" id="sheet-layout-5">
+      <div class="sheet" data-layout-picker data-target="#list-5" data-current="grid" style="max-height:78%"></div>
+    </div>
+    <div class="sheet-mask hidden" id="sheet-cat-5">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3>全部分类</h3>
+        <div style="padding:0 var(--space-5) var(--space-2);display:flex;flex-wrap:wrap;gap:8px">
+          <span class="pill" style="height:30px;font-size:12.5px">推荐</span>
+          <span class="pill solid" style="height:30px;font-size:12.5px">电影</span>
+          <span class="pill" style="height:30px;font-size:12.5px">电视剧</span>
+          <span class="pill" style="height:30px;font-size:12.5px">综艺</span>
+          <span class="pill" style="height:30px;font-size:12.5px">动漫</span>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-mask hidden" id="sheet-filter-5">
+      <div class="sheet" style="max-height:65%">
+        <div class="handle"></div>
+        <h3>筛选</h3>
+        <div class="ann left" style="padding:0 var(--space-5) var(--space-3)">桌面已有常驻侧栏；chip 漏斗仍可开面板（同一份 <code>FilterPanel</code>）</div>
+        <div style="padding:0 var(--space-4)">
+          <div style="font-size:12px;font-weight:600;color:var(--text-2);padding:2px 6px">类型</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 0">
+            <span class="cchip on">动作</span><span class="cchip">喜剧</span><span class="cchip">爱情</span><span class="cchip">科幻</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>01 · 壳与首页</h1>
+  <p class="t2">首页 = 推荐流（轮播 / 热播 / 网格）+ 分类浏览。<b>头部与滚动区分层</b>：轮播与分类行常驻不滚，只有热播行与网格随滚动。本屏按 <code>home_page.dart</code> 逐条重画，<b>删掉了此前原型自造的元素</b>。</p>
+
+  <h2>这一屏改了什么（含删掉的自造项）</h2>
+  <ul>
+    <li><b>删｜顶部品牌行</b>（D mark + DsPlayer 字标 + 搜索/历史图标）：首页<b>无头部、无搜索入口</b>（搜索走底栏 tab 或点播页顶栏）。</li>
+    <li><b>删｜「为你推荐」的「换一批」</b>：代码是 <code>SectionHeader(title:'为你推荐')</code>，无 trailing（换一批只在「正在热播」行）。</li>
+    <li><b>删｜卡片副标题「类型 · 年份」</b>：首页/点播都<b>未传 <code>subtitleOf</code></b>——网格族只有片名 + remarks 角标；列表族副标题回落 remarks。</li>
+    <li><b>删｜封面悬浮播放键</b>：<code>vod_card.dart</code> 全系无此键（<code>.vodlist .play</code> 已隐藏，见页面 CSS）。</li>
+    <li><b>删｜「推荐影视 + 共 1,284 部」区块头</b>：代码里网格直接跟在热播行之后，无 header、无总数。<span class="t3">（页数信息改由 footer 表达。）</span></li>
+    <li><b>删｜自造的「音乐挂件形态」弹层</b>：三形态描述与代码不符（真实形态见 08 屏）；首页只保留<b>悬浮球入口</b>（56 封面碟，位置/形态对齐 08 屏）。</li>
+    <li><b>改｜轮播按代码参数</b>：<code>5s</code> 自动（交互/翻页重置计时）、<code>viewportFraction .92</code>（相邻页侧露）、高度 <code>min(净宽×6/16, 260)</code>=146、最多 <code>6</code> 条、<b>圆点不可点</b>（代码无点击手势）、caption 只有<b>片名 + remarks</b>（删掉「热映 / 独播 / 新番」标签）、圆角 8、底部渐隐 <code>0xD9000000</code>。</li>
+    <li><b>改｜分类行按代码接线</b>：布局按钮（<code>grid_view_outlined</code> 18，30×30 触摸区）真的打开 <b>7 档布局面板</b>（原来点了没反应）；chips 首项改「<b>推荐</b>」（tid 空）；漏斗<b>仅「选中分类且有筛选」</b>时内嵌（原来恒显）；行尾独立 <b>28px ⌄</b> 开「全部分类」面板（原来错做成一个 chip）；<code>classes</code> 空时渲染<b>骨架胶囊</b>。</li>
+    <li><b>改｜「正在热播」换一批 = 本地洗牌</b>：池 = 推荐列表<b>前 12</b>，<b>≥4 条才显示该行</b>；点击只做本地 shuffle，不请求新数据。</li>
+    <li><b>补｜骨架网格</b>：12 卡 shimmer（列数随净宽），替换原来「用 2px 细线代替骨架屏」的说法。</li>
+    <li><b>补｜下拉刷新</b>：<code>RefreshIndicator</code> 只作用于网格滚动区（头部轮播/分类不跟着刷新）。</li>
+    <li><b>补｜footer 四态</b>：转圈 / 「加载失败，点击重试」/「没有更多了」/ 留白。</li>
+    <li><b>补｜回顶钮</b>：滚动 <code>&gt;2×视口</code> 淡入，右下 (12,12)（帧 1 右下角、帧 3 同位置）。</li>
+    <li><b>补｜错误与空态</b>：整页 <code>ErrorRetry</code>（连推荐行一起换）、无源 precheck 提示、空网格（首页不传 <code>emptyText</code>，不画 EmptyState）。</li>
+    <li><b>补｜反馈</b>：布局切换 toast「已切换「X」布局」、首页源切换 toast「首页源已切换为「X」」（<code>SmartDialog.showToast</code>）；无源时分类行源入口退化为「未配置源」纯文字（帧 4 的 ②b 小样）。</li>
+    <li><b>补｜推荐为空兜底</b>：<code>recommendHidden</code> → 隐藏首项「推荐」chip、自动落第一个分类并刷新（形态即帧 3：轮播与热播行消失）；源就绪前冷启动失败有 3s×2 静默重试。</li>
+    <li><b>补｜桌面档（帧 5）</b>：≥1100 且「已选分类 + 筛选非空」→ 左侧常驻 <code>FilterPanel(220)</code>（底部「重置筛选(N)」）；Rail <b>8 项含「历史」</b>、顺序<b>首页在前</b>、底部<b>折叠 chevron</b>；顶部播放图标是<b>装饰</b>（<code>play_circle_fill_rounded</code> 28 主色，不可点，原来画成了可点圆钮）；状态条只有「版本 + 当前源」（<b>删掉自造的「在线 128ms」</b>）。</li>
+    <li><b>保留｜2px 切换进度线</b>：贴分类栏下方，<b>仅切分类/筛选/刷新期间</b>显示（帧 2）。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li>帧 1 / 帧 3 / 帧 5：<b>布局按钮 → 7 档面板</b>，选哪档网格就真按那档重排（共享 <code>layouts.js</code>，列数由 <code>vodGridColumns</code> 实算）。</li>
+    <li>帧 1：「换一批」= 热播行本地洗牌；分类行源入口 → <b>完整换源弹层</b>（搜索 / tag / 刷新 / 统计 / 四布局，见 13 屏）；行尾 ⌄ → 全部分类面板；底栏 tab 可点。</li>
+    <li>帧 3：选中「电影」chip（带漏斗）→ 筛选面板（<b>选中即生效，无重置/查看结果按钮</b>）；「推荐」chip 可点回推荐流。</li>
+    <li>帧 5：Rail 8 项、折叠 chevron（装饰图标不可点）；侧栏选项可点，底部「重置筛选(2)」常驻。</li>
+  </ul>
+
+  <h2>仍待实施项（原型已按代码画，落地时确认）</h2>
+  <ul>
+    <li><s><b>分类行源入口箭头方向</b>：代码用 <code>Icons.chevron_right</code>（语义上更像 <code>chevron_down</code>）——原型照代码画，<b>已记入代码侧待修</b>（AUDIT 01 行）。</s> <b>2026-09-21 已修</b>（c626e69）：代码改 <code>Icons.keyboard_arrow_down</code>，本页源入口已同步 ▾。</li>
+    <li><b>首页搜索入口</b>：删除品牌行后首页确实没有搜索入口（代码如此）；若要加属新需求，不在本次范围。</li>
+    <li><b>下拉刷新</b>在桌面无触摸手势；Rail 折叠后是「图标+文字竖向 rail」（原型画的是收起宽度 + 图标下文字，展开态另见 12 屏）。</li>
+    <li><s>回顶钮 <code>FloatingActionButton.small</code> 底色是代码里的字面 <code>Colors.white</code>（夜场也是白底），非令牌项。</s> <b>2026-09-21 已令牌化</b>：代码改 <code>AppColors.bgSurface</code>（亮场仍纯白、夜场随墨夜表面），原型同步 <code>var(--bg-surface)</code>。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/home/home_page.dart</code> — 头部（<code>SectionHeader</code> 两行）+ 分类行 trailing + 轮播参数 + 热播池洗牌 + 错误态</li>
+    <li><code>lib/pages/home/home_controller.dart</code> — <code>precheck</code> 无源文案、<code>recommendHidden</code>、分类/筛选</li>
+    <li><code>lib/pages/common/paged_vod_scroll_view.dart</code> — 下拉刷新 / 骨架 / footer / 回顶钮的统一宿主</li>
+    <li><code>lib/pages/common/category_chips_bar.dart</code> — chips（含漏斗与 ⌄）/ 全部分类面板 / 骨架胶囊</li>
+    <li><code>lib/pages/common/filter_panel.dart</code> — 筛选面板（侧栏「重置筛选(N)」）</li>
+    <li><code>lib/pages/common/vod_grid.dart</code> + <code>skeleton_grid.dart</code> — 7 档网格、列数、骨架 12 卡</li>
+    <li><code>lib/pages/common/vod_layout_sheet.dart</code> — 7 档布局面板（无标题无描述）</li>
+    <li><code>lib/pages/common/states.dart</code> · <code>scroll_top_button.dart</code> — ErrorRetry / 回顶钮</li>
+    <li><code>lib/pages/shell/shell_page.dart</code> — 桌面 Rail 8 项与折叠、底栏 tab、桌面状态条</li>
+    <li><code>lib/utils/app_colors.dart</code> — 全部色值来源</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script src="layouts.js"></script>
+<script src="site-picker.js"></script>
+<script>
+  /* ============================================================
+     页面脚本：① 轮播（5s / 侧露 .92 / 圆点不可点）
+              ② 热播行 = 推荐前 12，本地洗牌
+              ③ 骨架网格 12 卡
+              ④ toast 反馈（布局切换 / 首页源切换）
+              ⑤ 卡片修正（layouts.js 是四页共享渲染器不改，在两页侧收敛）
+     ============================================================ */
+
+  /* ⑤ 卡片修正：网格族无副标题；列表族副标题回落 remarks；封面无悬浮播放键 */
+  function fixVodCards() {
+    document.querySelectorAll('.vodlist').forEach(box => {
+      box.querySelectorAll('.vsub, .play').forEach(el => el.remove());
+      box.querySelectorAll('.vrow-list').forEach(r => {
+        const vs = r.querySelector('.vs'), b = r.querySelector('.vbadge');
+        if (vs && b && vs.textContent !== b.textContent) vs.textContent = b.textContent;
+      });
+    });
+  }
+  // 渲染后修正（layouts.js 切档会整块重写 innerHTML）——断开观察者防自触发死循环
+  let _fixRaf = null;
+  const _mo = new MutationObserver(() => {
+    if (_fixRaf) return;
+    _fixRaf = requestAnimationFrame(() => {
+      _fixRaf = null;
+      _mo.disconnect();
+      fixVodCards();
+      _mo.observe(document.body, { childList: true, subtree: true });
+    });
+  });
+
+  /* ③ 骨架网格：12 卡（原型画前 6），列数 = vodGridColumns(390) = 3 */
+  function paintSkeleton() {
+    const el = document.getElementById('sk-1');
+    if (!el) return;
+    el.innerHTML = Array.from({ length: 6 }, () =>
+      `<div class="skcard"><span class="sk cov"></span><span class="sk l1"></span><span class="sk l2"></span></div>`).join('');
+  }
+
+  /* ② 正在热播：池 = 推荐列表前 12（_hotPool = list.take(12)），条目规格同 VodCard（无副标题） */
+  function paintHot() {
+    const el = document.getElementById('hotrow-1');
+    if (!el || !window.DSLayouts) return;
+    el.innerHTML = DSLayouts.VODS.map(([n, s, r, g]) =>
+      `<div class="vcard"><span class="vcover" style="background:${g}"><span class="vbadge">${r}</span></span><span class="vname">${n}</span></div>`).join('');
+  }
+  function shuffleHot() {
+    const el = document.getElementById('hotrow-1');
+    if (!el) return;
+    const cards = [...el.children];
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
+    cards.forEach(c => el.appendChild(c));
+    toast('f1', '已换一批（本地洗牌，不重新请求）');
+  }
+
+  /* ④ 帧内 toast */
+  function toast(frameId, msg) {
+    const frame = document.getElementById(frameId);
+    if (!frame) return;
+    frame.querySelectorAll('.ptoast').forEach(e => e.remove());
+    const t = document.createElement('div');
+    t.className = 'ptoast';
+    t.textContent = msg;
+    frame.querySelector('.screen').appendChild(t);
+    setTimeout(() => t.remove(), 2000);
+  }
+
+  /* ① 轮播：5s 自动；viewportFraction .92 → 当前页居中、左右各露一角；圆点不可点 */
+  function initBanner() {
+    const track = document.getElementById('btrack');
+    const strip = document.getElementById('bslides');
+    const dots = document.getElementById('bdots');
+    if (!track || !strip) return;
+    const slides = [...strip.children];
+    dots.innerHTML = slides.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('');
+    const dotEls = [...dots.children];
+    let i = 0, timer = null;
+    function go(n) {
+      i = (n + slides.length) % slides.length;
+      const w = slides[0].offsetWidth + 8;                      // 页宽 + gap
+      const pad = (track.clientWidth - slides[0].offsetWidth) / 2; // 侧露留白
+      strip.style.transform = `translateX(${pad - i * w}px)`;
+      dotEls.forEach((d, k) => d.classList.toggle('on', k === i));
+    }
+    function auto() { clearInterval(timer); timer = setInterval(() => go(i + 1), 5000); }
+    go(0); auto();
+    window.addEventListener('resize', () => go(i));
+    // 交互重置计时（圆点不可点，仅轮播自身节拍）
+    track.addEventListener('mouseenter', () => clearInterval(timer));
+    track.addEventListener('mouseleave', auto);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    paintSkeleton(); paintHot(); initBanner();
+    fixVodCards();
+    _mo.observe(document.body, { childList: true, subtree: true });
+
+    document.getElementById('shuffle-1').onclick = shuffleHot;
+    // 悬浮球入口：真实形态与三态互斥在 08 屏，本页只给一句指向
+    document.getElementById('music-ball').onclick = () =>
+      toast('f1', '音乐挂件：封面碟悬浮球 / 迷你条 / 灵动岛三形态，见 08 屏');
+
+    // 分类 chip：点未选中项 = 切分类（推荐流 ↔ 分类浏览，两种形态分处两帧）
+    // 选中项若有筛选（带 data-sheet）则由 proto.js 的弹层开关接管
+    document.querySelectorAll('.cchip[data-cat]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        if (chip.dataset.sheet) return;
+        const frame = chip.closest('.phone');
+        const target = chip.dataset.cat === '推荐'
+          ? document.getElementById('f1')
+          : document.getElementById('f3');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        if (frame) toast(frame.id, chip.dataset.cat === '推荐'
+          ? '回到推荐流（轮播 / 热播行恢复）'
+          : `切到「${chip.dataset.cat}」分类：轮播与热播行消失，仅网格区刷新 + 回顶`);
+      });
+    });
+
+    // 布局切换 / 首页源切换的 toast 反馈
+    document.querySelectorAll('.sheet-mask').forEach(mask => {
+      mask.addEventListener('click', e => {
+        const frame = mask.closest('.phone');
+        if (!frame) return;
+        const row = e.target.closest('[data-layout]');
+        if (row && window.DSLayouts) {
+          const hit = DSLayouts.LAYOUTS.find(x => x[0] === row.dataset.layout);
+          if (hit) toast(frame.id, `已切换「${hit[1]}」布局`);
+        }
+        const site = e.target.closest('[data-key]');
+        if (site && mask.querySelector('[data-site-picker]')) {
+          const sel = site.querySelector('.sp-rowname') || site.querySelector('.sp-name');
+          const nm = (sel ? sel.textContent : '').trim();
+          // 代码里选完即关弹层再 toast（showSitePicker 返回后 showToast）
+          mask.classList.add('hidden');
+          if (nm) toast(frame.id, `首页源已切换为「${nm}」`);
+        }
+      });
+    });
+  });
+</script>
+</body>
+</html>

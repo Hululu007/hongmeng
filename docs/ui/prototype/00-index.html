@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 全站 UI 原型 · 总览</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { align-items: flex-start; }
+  .wrap { max-width: 1180px; width: 100%; }
+  .hero {
+    padding: 40px 36px; border-radius: 28px; color: #fff; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #ff512f 0%, #c03215 62%, #7a1c0a 100%);
+    box-shadow: 0 24px 60px rgba(255, 81, 47, 0.28);
+  }
+  .hero::after {
+    content: ''; position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    right: -120px; top: -180px; background: radial-gradient(circle, rgba(255,255,255,.28), transparent 68%);
+  }
+  .hero .eyebrow { font-size: 12px; letter-spacing: .34em; text-transform: uppercase; opacity: .82; }
+  .hero h1 { font-size: 44px; margin: 12px 0 10px; letter-spacing: -.03em; line-height: 1.06; }
+  .hero p { max-width: 640px; margin: 0; font-size: 14.5px; line-height: 1.75; opacity: .92; }
+  .hero .meta { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  .hero .meta span { font-size: 12px; padding: 5px 13px; border-radius: 999px; background: rgba(255,255,255,.16); backdrop-filter: blur(8px); }
+
+  .grid-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 16px; margin-top: 28px; }
+  .navcard {
+    display: block; text-decoration: none; color: inherit; padding: 20px;
+    background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 18px; transition: transform 220ms var(--ease-out), box-shadow 220ms;
+  }
+  .navcard:hover { transform: translateY(-4px); box-shadow: 0 16px 36px rgba(22,22,26,.12); }
+  .navcard .no { font-size: 11px; letter-spacing: .18em; color: var(--primary); font-weight: 700; }
+  .navcard .nm { font-size: 17px; font-weight: 700; margin: 6px 0 6px; letter-spacing: -.01em; }
+  .navcard .ds { font-size: 12.5px; line-height: 1.65; color: var(--text-3); }
+  .navcard .tag { display: inline-block; margin-top: 12px; font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+  .sect { margin-top: 40px; }
+  .sect > h2 { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--text-3); font-weight: 700; margin: 0 0 16px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .sw { border-radius: 14px; overflow: hidden; border: var(--card-border); box-shadow: var(--shadow-card); background: var(--bg-surface); }
+  .sw .chip-c { height: 62px; }
+  .sw .lb { padding: 9px 12px; font-size: 11.5px; line-height: 1.5; }
+  .sw .lb b { display: block; font-size: 12.5px; }
+  .sw .lb code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--text-3); }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .panel { padding: 22px; border-radius: 18px; background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card); font-size: 13px; line-height: 1.8; }
+  .panel h3 { margin: 0 0 12px; font-size: 15px; }
+  .panel ul { margin: 0; padding-left: 18px; }
+  .panel li { margin: 6px 0; }
+  .panel code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: rgba(22,22,26,.06); padding: 1px 5px; border-radius: 5px; }
+  [data-theme='night'] .panel code { background: rgba(255,255,255,.1); }
+  .bad { color: var(--danger); font-weight: 600; }
+  .good { color: var(--success); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="theme-toggle">
+  <button data-set="day" class="on">日场</button>
+  <button data-set="night">夜场</button>
+</div>
+
+<div class="wrap">
+  <section class="hero">
+    <div class="eyebrow">DsPlayer · Design Prototype</div>
+    <h1>全站 UI 美化原型</h1>
+    <p>「放映手册」设计语言的完整落地稿：纸白底、暖橙红主色、海报为主角。全部页面 1:1 可交互原型，全部按 <code>tokens.css</code> 的令牌双轨渲染——切一次夜场，所有页面同步变。</p>
+    <div class="meta">
+      <span>20 屏 · 交互原型</span>
+      <span>逐页对齐代码（含 <a href="../UI-POLISH-PROTOTYPE-AUDIT.md" style="color:inherit">核对表</a>）</span>
+      <span>日/夜双轨</span>
+      <span>1:1 移动版 390×844</span>
+      <span>桌面档 1100 宽 1:1</span>
+      <span>令牌唯一来源</span>
+      <span>主题色 / 背景图全局联动（右上「外观」浮钮）</span>
+    </div>
+  </section>
+
+  <div class="grid-nav">
+    <a class="navcard" href="01-shell-home.html"><div class="no">01</div><div class="nm">壳 · 首页</div><div class="ds">底栏四 tab + 毛玻璃导航条；推荐轮播、分类 chips、热播横滑、海报网格、换源入口。</div><span class="tag">入口页</span></a>
+    <a class="navcard" href="02-vod.html"><div class="no">02</div><div class="nm">点播</div><div class="ds">源信息头 + 动作行（含推送与 ⚡ 全局动作面板）+ 分类 chips + 7 档卡片布局；桌面 1100 档展开 220px 筛选侧栏。</div><span class="tag">列表页</span></a>
+    <a class="navcard" href="03-detail.html"><div class="no">03</div><div class="nm">详情（含播放器）</div><div class="ds">沉浸背景 + 详情头部 + 线路/选集板；同页含播放器控制栏全展开态与选集弹层。</div><span class="tag">核心转化页</span></a>
+    <a class="navcard" href="04-live.html"><div class="no">04</div><div class="nm">电视</div><div class="ds">无 AppBar；移动三列（分组 104 / 频道 / 源N 68）含「我的收藏」组与 24px 全局序号列，桌面档 160/240/播放器+频道面板；状态墙含连接中/错误/备线轮换/假电视。</div><span class="tag">实时页</span></a>
+    <a class="navcard" href="05-search.html"><div class="no">05</div><div class="nm">搜索 · 收藏 · 历史</div><div class="ds">同页滚动（热搜 ⇄ 结果）+ 7/8 档布局 + 关键词高亮；收藏/历史共用卡片网格与进度条。</div><span class="tag">检索组</span></a>
+    <a class="navcard" href="06-profile.html"><div class="no">06</div><div class="nm">我的</div><div class="ds">品牌卡（渐变光斑 + 三统计）、快捷宫格、主题卡（换肤即时生效）、底部菜单卡。</div><span class="tag">个人中心</span></a>
+    <a class="navcard" href="07-settings.html"><div class="no">07</div><div class="nm">设置 · 六 tab</div><div class="ds">源管理 / 播放器 / 外观 / AI / 数据 / 关于，逐项对齐设置页代码（含条件态与空态）。</div><span class="tag">配置页</span></a>
+    <a class="navcard" href="08-music.html"><div class="no">08</div><div class="nm">音乐 · 悬浮形态</div><div class="ds">唱片页（8s/圈 + 剩余时间 + 3 键控制排）+ 球态 morph 迷你条 / 灵动岛（5 键展开）/ 熔断区 / 恢复 pill + 长按 4 项菜单；系统通知、锁屏、后台灵动岛与权限引导。</div><span class="tag">伴生能力</span></a>
+    <a class="navcard" href="09-reader.html"><div class="no">09</div><div class="nm">阅读器</div><div class="ds">沉浸全屏小说阅读（续滑翻章）+ 章节/设置/选章下载弹层 + 漫画形态 + 书架双维筛选与 7 档布局。</div><span class="tag">阅读</span></a>
+    <a class="navcard" href="10-plugins.html"><div class="no">10</div><div class="nm">插件中心</div><div class="ds">插件 / 服务 / 市场三 tab（AppBar 动作与 FAB 随 tab 换）；插件卡含状态行/固化/specialActions/卸载，另含 binary、runtime、ABI 降级三类卡；服务表单与运行日志、市场过滤与管理弹层。</div><span class="tag">扩展</span></a>
+    <a class="navcard" href="11-motion.html"><div class="no">11</div><div class="nm">动效与间距规范</div><div class="ds">动效常量表（150/220/350）、间距六档、图标栅格、按压反馈的真实演示。</div><span class="tag">基建</span></a>
+    <a class="navcard" href="12-desktop.html"><div class="no">12</div><div class="nm">桌面档（断点）</div><div class="ds">三档断点 Bp + 卡片列数的真实算法（1100 窗口净宽 808 → 4 列，反直觉但要讲清）。</div><span class="tag">响应式</span></a>
+    <a class="navcard" href="14-layouts.html"><div class="no">14</div><div class="nm">卡片布局七档</div><div class="ds">七档实时切换真渲染（海报网格/大海报/横向剧照/图文/紧凑/无图文字/宽幅）+ 各页布局键对照。</div><span class="tag">布局完整性</span></a>
+    <a class="navcard" href="13-site-picker.html"><div class="no">13</div><div class="nm">换源弹层</div><div class="ds">搜索 + 家族 tag 筛选 + 刷新反馈 + 源统计 + 四档布局，四入口共用的共享组件。</div><span class="tag">易用性返工</span></a>
+    <a class="navcard" href="17-log.html"><div class="no">17</div><div class="nm">悬浮日志窗</div><div class="ds">悬浮球（角标 / 拖动吸边 / 三档透明度）+ 窗口四档 + 三把手缩放 + 标题栏/过滤条/状态栏/日志行；⋮ 菜单、球长按菜单、行/tag/导出面板、精简模式。</div><span class="tag">新增屏</span></a>
+    <a class="navcard" href="18-py-sources.html"><div class="no">18</div><div class="nm">Py 源管理</div><div class="ds">在线源缓存 / 本地源双 tab（各自搜索与多选）+ 形态角标 PYC·SO + 失效条目置灰 + 批量设置/重置元数据/清理 + 性能开关 + 两个门态。</div><span class="tag">新增屏</span></a>
+    <a class="navcard" href="15-music-library.html"><div class="no">15</div><div class="nm">我的音乐</div><div class="ds">收藏曲目整页：统计「共 N 首 · 失效 M」+ 播放全部/随机 + <code>.ext</code> 角标曲目卡 + 失效置灰 + 长按移出 + 清空二次确认 + 空态。</div><span class="tag">音乐收藏</span></a>
+    <a class="navcard" href="16-downloads.html"><div class="no">16</div><div class="nm">下载管理</div><div class="ds">任务卡进度 + 速度/ETA + 暂停继续·重试失败章·删除 + 逐章状态展开（已下/失败/未选/待下）+ 空态。</div><span class="tag">阅读配套</span></a>
+    <a class="navcard" href="19-tv-landscape.html"><div class="no">19</div><div class="nm">横屏模式 / TV</div><div class="ds">960×540dp TV 逻辑视口 6 屏：首页 / 点播筛选网格 / 详情选集 / 播放器控制层 / 搜索九宫格 / 设置外观；含 D-pad 焦点态（朱红描边 + scale）与遥控键位提示。</div><span class="tag">TV 形态</span></a>
+  </div>
+
+  <div class="sect">
+    <h2>设计令牌 · 日场</h2>
+    <div class="swatches" id="sw-day"></div>
+  </div>
+
+  <div class="sect">
+    <h2>设计令牌 · 夜场</h2>
+    <div class="swatches" id="sw-night"></div>
+  </div>
+
+  <div class="sect">
+    <h2>这次美化改了什么</h2>
+    <div class="cols">
+      <div class="panel">
+        <h3>四条骨架变动</h3>
+        <ul>
+          <li><b>间距令牌化</b>：<code>space1..6 = 4/8/12/16/20/24</code>，消灭 13/14/15/18 这类随手数。页面内边距一律取档。</li>
+          <li><b>动效常量表</b>：<code>fast 150 / norm 220 / slow 350</code> + 三条曲线。按压、转场、morph 各自归位，不再一屏四套时长。</li>
+          <li><b>断点三档</b>：<code>Bp.phone 600 / tablet 900 / desktop 1100</code>。移动与桌面走同一套判断来源。</li>
+          <li><b>层次收敛</b>：卡片圆角统一 14，弹层 20，胶囊全圆——只有三级，不再出现 13/15/16 混排。</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>刻意不动的东西</h3>
+        <ul>
+          <li><span class="good">主色不换</span>：默认主题色 = 调色板索引 16「落日焰火」<code>#FF512F</code>（代码 <code>Pref.customColor</code> 默认值，2026-09-21 拍板）；影院红 <code>#E23E2B</code> 仍是索引 0，用户可自选。</li>
+          <li><span class="good">纸白底不用纯白</span>：<code>#F7F6F3</code> 的暖度让海报浮起来，纯白会把画面压平。</li>
+          <li><span class="good">夜场不用纯黑</span>：<code>#151417</code> 带一丝暖，长时间看视频不刺眼；纯黑作为独立入口保留。</li>
+          <li><span class="bad">不引入</span> screenutil / GoogleFonts / provider：分别与令牌密度体系、离线铁律、GetX 冲突。</li>
+          <li><span class="bad">不铺玻璃</span>：玻璃只用于底栏与弹层这两种「浮在内容上」的层，卡片保持实体。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="sect">
+    <h2>易用性红线（比美观更硬的一条）</h2>
+    <div class="cols">
+      <div class="panel">
+        <h3>只准减步骤，不准加步骤</h3>
+        <ul>
+          <li><b>美化只动呈现</b>（间距、层级、反馈），不动<b>操作路径</b>。原来两步能做完的事，改版后不许变三步。</li>
+          <li><b>功能一个都不能砍</b>：第一版原型曾把换源弹层的搜索与 tag 筛选简化掉，被判定为倒退并整页返工（见 <a href="13-site-picker.html">13 屏</a>）。</li>
+          <li><b>入口不藏</b>：常用入口保持一级可见（换源常驻分类行、选集在底部主按钮旁、布局在动作行）。</li>
+          <li><b>状态可见</b>：当前源、已看进度、在线/离线、刷新结果——用户不该靠猜。</li>
+          <li><b>把「循环点」改成「一次选」</b>这类才是合格的优化方向（布局从连点三次变一次选档）。</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>怎么看这些原型</h3>
+        <ul>
+          <li>右上角 <span class="kbd">日场 / 夜场</span> 与 <span class="kbd">外观</span> 都是全局的：日/夜、主题色（28 色）、背景来源与四个参数（不透明度/模糊/蒙层/玻璃）改一次，所有页面跟着变并跨页持久。</li>
+          <li>页面上<b>所有看起来像按钮的东西都能点</b>：tab 会切、开关会跳、弹层会升起来、换源能搜索筛选、播放器会显隐控制栏。</li>
+          <li>每页右侧说明卡写着这一屏改了哪几处、对应 Flutter 侧哪个文件——直接对着改代码即可。</li>
+          <li>原型是<b>尺寸稿</b>不是截图：手机框 390×844；桌面档用 844 宽框表示 ≥<code>Bp.tablet</code> 的布局切换。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DAY = [
+  ['bgApp', '#F7F6F3', '纸白 · 页面底'],
+  ['bgSurface', '#FFFFFF', '卡面'],
+  ['border', '#E5E3DE', '分隔线'],
+  ['text1', '#16161A', '主文字'],
+  ['text2', '#5C5F66', '次要文字'],
+  ['text3', '#9B9EA6', '辅助文字'],
+  ['primary', '#FF512F', '落日焰火（默认主题色）'],
+  ['gold', '#C9A227', '评分 / 收藏'],
+  ['success', '#22C55E', '在线 / 成功'],
+  ['danger', '#EF4444', '危险操作'],
+];
+const NIGHT = [
+  ['bgApp', '#151417', '墨夜纸 · 暖近黑'],
+  ['bgSurface', '#1E1E23', '卡面'],
+  ['border', '#2E2E35', '描边（夜场无影）'],
+  ['text1', '#ECEAE6', '暖白'],
+  ['text2', '#A8ABB3', '次要文字'],
+  ['text3', '#6B6E76', '辅助文字'],
+  ['primary', '#F56347', '夜场提亮（resolvePrimary）'],
+  ['gold', '#E0BC4E', '评分 / 收藏'],
+  ['success', '#4ADE80', '在线 / 成功'],
+  ['danger', '#F87171', '危险操作'],
+];
+function swatch(list, fg) {
+  return list.map(([n, hex, d]) => `
+    <div class="sw">
+      <div class="chip-c" style="background:${hex};border-bottom:1px solid rgba(128,128,128,.18)"></div>
+      <div class="lb"><b>${n}</b><code>${hex}</code><div class="t3" style="font-size:11px">${d}</div></div>
+    </div>`).join('');
+}
+document.getElementById('sw-day').innerHTML = swatch(DAY);
+document.getElementById('sw-night').innerHTML = swatch(NIGHT);
+
+// 主题切换（跨页持久：localStorage）
+const root = document.documentElement;
+function apply(t) {
+  root.dataset.theme = t;
+  document.querySelectorAll('.theme-toggle button').forEach(b => b.classList.toggle('on', b.dataset.set === t));
+  try { localStorage.setItem('ds-theme', t); } catch (e) {}
+}
+const saved = (() => { try { return localStorage.getItem('ds-theme'); } catch (e) { return null; } })();
+apply(saved || 'day');
+document.querySelectorAll('.theme-toggle button').forEach(b => b.onclick = () => apply(b.dataset.set));
+</script>
+</body>
+</html>

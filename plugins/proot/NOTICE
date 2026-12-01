@@ -1,0 +1,39 @@
+# proot 插件——第三方二进制来源与许可证
+
+## 组成（Termux 官方包池 pinned 二进制）
+
+| 文件 | 上游 | 许可证 |
+|---|---|---|
+| bin/libproot_exec.so | PRoot 5.1.107.92（termux pool `proot_5.1.107.92_aarch64.deb`） | GPL-2.0-or-later |
+| bin/libproot_loader.so | 同上 | GPL-2.0-or-later |
+| bin/libtalloc.so | Samba talloc 2.4.3（proot 的 DT_NEEDED，SONAME libtalloc.so.2 由本体运行时复制暂存） | LGPL-3.0-or-later |
+| bin/libandroid-shmem.so | termux/libandroid-shmem 0.7（proot DT_NEEDED） | BSD-3-Clause |
+
+上游：<https://github.com/termux/proot> · <https://proot-me.github.io>
+池：`https://packages.termux.dev/apt/termux-main/pool/main/p/proot/`
+
+## SHA-256（arm64 四件，与上游 deb 一致）
+
+```
+ea47e17da8e6ff4882c169c6508861e5b4be9227e477c6020f4f14facc85c10d  bin/libproot_exec.so
+44ef39c1e1a18c09f6e4c4b5d6f8bba82d30596598bd155ec162d05c5122ff04  bin/libproot_loader.so
+3c9b207c0a6ea2896b7523e03f55d9ab0d9e88baa115d4c32b84058ff4246fbb  bin/libtalloc.so
+84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731  bin/libandroid-shmem.so
+```
+
+## 许可证口径
+
+GPL/LGPL 二进制以**独立进程执行**（DsPlayer 经 Process.start spawn，
+不链接进宿主 APK），无传染；对应源码为 Termux proot 树同版本。
+
+二进制提取自 Kelivo 仓库 pinned 存档
+（`dependencies/termux/proot-5.1.107.92.tar.xz`，
+github.com/Chevey339/kelivo，AGPL-3.0——仅取其归档的 Termux 官方
+二进制，不含其代码）。
+
+## 更新流程
+
+新版本：从 Termux pool 下载新版 aarch64 deb → 解出
+`data/data/com.termux/files/usr/lib/*` 四件（.deb 内 tar.data）→
+替换 `bin/` → 更新本文件 SHA-256 → 升 plugin.json 两处版本 →
+`python build_zip.py` 重打。

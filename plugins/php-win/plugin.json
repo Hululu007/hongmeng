@@ -1,0 +1,11 @@
+{
+  "name": "php-win",
+  "title": "PHP 运行时（Windows）",
+  "version": "1.0.1",
+  "desc": "PHP 8 运行时（Windows x64 官方 NTS 发行版，php -S 内置服务器场景无需线程安全版）：承载 T4-PHP 站点服务与 drpys 的 php 桥（PHP_PATH）。依赖 VC++ Redistributable（vs17）——未安装时 php.exe 无法启动，请先装 Microsoft Visual C++ Redistributable。",
+  "author": "DsPlayer",
+  "runtime": "binary-runtime",
+  "binaries": {
+    "win32": "bin/php.exe"
+  }
+}

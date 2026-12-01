@@ -1,0 +1,2319 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 07 · 设置（六 tab 逐项对齐代码）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     07 页局部类（视觉令牌仍全部取自 tokens.css，此处只排版式骨架）
+     对应代码：lib/pages/settings/settings_page.dart + tabs/*.dart
+     ============================================================ */
+  .pair { display: flex; gap: var(--space-6); align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+
+  /* 面板显隐：每屏只显示一个 tab 的面板（六 tab 可切） */
+  .panel { display: none; }
+  .panel.on { display: block; padding-bottom: var(--space-2); }
+
+  /* 六 tab 条：6 × 3 字在 358px 内放下（代码 labelPadding 6 同源诉求） */
+  .tabbar { padding: 0 var(--space-2); }
+  .tabbar .tab { font-size: 12.5px; padding: 9px 0 10px; }
+
+  /* 分组标题：site=左竖条 / appearance=15px w700 / 其余=12px w600（照代码三套） */
+  .gt { font-size: 12px; font-weight: 600; color: var(--primary); padding: 6px 2px; margin: 0 var(--space-4); }
+  .gt.big { font-size: 15px; font-weight: 700; }
+  .gt.bar { display: flex; align-items: center; gap: 6px; }
+  .gt.bar::before { content: ''; width: 4px; height: 14px; border-radius: 2px; background: var(--primary); }
+
+  /* Card */
+  .box { background: var(--bg-surface); border-radius: var(--r-4); border: var(--card-border); box-shadow: var(--shadow-card); overflow: hidden; margin: 0 var(--space-4) var(--space-3); }
+  .box.tight { margin-bottom: 6px; }
+
+  /* 行内元素 */
+  .row .lic { width: 20px; flex: 0 0 20px; display: grid; place-items: center; color: var(--text-2); }
+  .row .rtx .rt { font-size: 13px; }
+  .ibtn { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); cursor: pointer; }
+  .ibtn:hover { background: var(--bg-hover); }
+  .ibtn.off { opacity: .32; cursor: not-allowed; }
+  .chev { color: var(--text-3); }
+
+  /* 三段/二段控件（SegmentedButton） */
+  .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-full); overflow: hidden; background: var(--bg-app); flex: none; }
+  .segmented .seg { padding: 5px 11px; font-size: 12px; color: var(--text-2); cursor: pointer; border-left: 1px solid var(--border); white-space: nowrap; }
+  .segmented .seg:first-child { border-left: 0; }
+  .segmented .seg.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .segmented .seg.dis { opacity: .38; cursor: not-allowed; }
+
+  /* 滑条行（value 在标题右侧 = 播放器写法；跟随标题 = 外观写法） */
+  .slider-row { padding: 10px var(--space-4) 14px; }
+  .slider-row .lbl { display: flex; align-items: baseline; gap: 8px; font-size: 13px; margin-bottom: 12px; }
+  .slider-row .lbl.split .v { margin-left: auto; }
+  .slider-row .lbl .v { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .slider-row .lbl .d { font-size: 11px; color: var(--text-3); }
+  .slider-row + .slider-row { border-top: 1px solid var(--border); }
+
+  /* 搜索框（ClearableTextField isDense + prefixIcon） */
+  .search-pill { display: flex; align-items: center; gap: 8px; margin: 6px var(--space-4) 8px; padding: 0 var(--space-3); height: 36px; border-radius: var(--r-full); background: var(--bg-app); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-3); }
+
+  /* 源条目卡（手动源/接口源/profile/电视地址 共用骨架） */
+  .pcard { display: flex; align-items: center; gap: 10px; padding: 10px var(--space-4); position: relative; cursor: pointer; }
+  .pcard + .pcard::before { content: ''; position: absolute; top: 0; left: var(--space-4); right: 0; height: 1px; background: var(--border); }
+  .pcard .mid { flex: 1; min-width: 0; }
+  .pcard .nm { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .pcard .meta { font-size: 10.5px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pcard.cur-src { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
+  .grip { width: 18px; flex: 0 0 18px; display: grid; place-items: center; color: var(--text-3); cursor: grab; }
+  .radio { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 50%; border: 2px solid var(--text-3); cursor: pointer; }
+  .radio.on { border-color: var(--primary); box-shadow: inset 0 0 0 4px var(--primary); }
+  .badge { font-size: 9px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary); font-weight: 700; }
+  .badge.local { background: none; border: 1px solid var(--text-3); color: var(--text-2); font-weight: 400; }
+  .cur { font-size: 10px; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); font-weight: 600; }
+
+  /* 手动源操作按钮行（Wrap：窄屏不 overflow） */
+  .btnrow { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 var(--space-4) 8px; }
+  .tbtn { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--primary); font-weight: 600; padding: 6px 9px; border-radius: var(--r-2); cursor: pointer; }
+  .tbtn:hover { background: var(--primary-soft); }
+  .tbtn .ic { width: 16px; height: 16px; }
+
+  /* 条件/空态注记条（原型说明用，非 UI） */
+  .cond { border: 1px dashed color-mix(in srgb, var(--text-3) 30%, transparent); border-radius: var(--r-2); margin: 0 var(--space-4) var(--space-2); padding: 6px 9px; font-size: 10.5px; line-height: 1.65; color: var(--text-3); }
+  .cond b { color: var(--primary); font-weight: 700; }
+  .empty-hint { text-align: center; color: var(--text-3); font-size: 12px; padding: 16px var(--space-4); line-height: 1.7; }
+
+  /* 输入框（OutlineInputBorder 观感） */
+  .field { margin: 8px var(--space-4) 10px; }
+  .field label { display: block; font-size: 11.5px; color: var(--text-3); margin-bottom: 6px; }
+  .field .inp { display: flex; align-items: center; gap: 8px; min-height: 40px; border: 1px solid color-mix(in srgb, var(--text-3) 45%, transparent); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+  .field .inp.mono { font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 11px; }
+  .field .inp .ph { color: var(--text-3); }
+  .field .inp .suffix { margin-left: auto; color: var(--text-2); display: grid; place-items: center; }
+  .numfield { width: 80px; height: 32px; flex: none; border: 1px solid color-mix(in srgb, var(--text-3) 45%, transparent); border-radius: 4px; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .stepper { display: flex; align-items: center; gap: 2px; }
+  .stepper .n { min-width: 56px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .chipwrap { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px var(--space-4) 12px; }
+
+  /* 主题色 28 色网格（4 列，代码 GridView crossAxisCount 4） */
+  .swatch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 6px var(--space-4) 12px; }
+  .swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border-radius: 10px; border: 1.4px solid transparent; cursor: pointer; }
+  .swatch.on { border-color: var(--primary); }
+  .swatch .sw { width: 40px; height: 28px; border-radius: 7px; position: relative; display: grid; place-items: center; }
+  .swatch .sw .ck { position: absolute; inset: 0; border-radius: 7px; background: rgba(0, 0, 0, .26); color: #fff; font-size: 13px; font-weight: 800; display: grid; place-items: center; }
+  .swatch .nm { font-size: 10px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .swatch.on .nm { color: var(--primary); font-weight: 700; }
+
+  /* 背景图来源横滑（46dp / 110 高预览） */
+  .bgrow { display: flex; gap: 10px; overflow-x: auto; padding: 2px var(--space-4) 8px; scrollbar-width: none; }
+  .bgrow::-webkit-scrollbar { display: none; }
+  .bgopt { flex: 0 0 auto; width: 46px; text-align: center; cursor: pointer; }
+  .bgopt .bx { width: 46px; height: 46px; border-radius: 10px; border: 1.4px solid transparent; padding: 3px; }
+  .bgopt.on .bx { border-color: var(--primary); }
+  .bgopt .bx i { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 7px; border: .8px solid color-mix(in srgb, var(--text-3) 30%, transparent); font-size: 10px; font-style: normal; color: var(--text-4, var(--text-3)); overflow: hidden; }
+  .bgopt .cap { font-size: 10px; color: var(--text-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bgopt.on .cap { color: var(--primary); font-weight: 700; }
+  .preview110 { height: 110px; margin: 4px var(--space-4) 8px; border-radius: 12px; overflow: hidden; position: relative; border: 1px solid var(--border); }
+  .preview110 .dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .30); }
+  .preview110 .lb { position: absolute; left: 8px; bottom: 7px; font-size: 10px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+
+  /* 七段 LED（child_lock/widgets/seven_segment_lock.dart 等比简画） */
+  .seg7 { position: relative; width: 96px; height: 150px; margin: 10px auto 4px; }
+  .seg7 .sg { position: absolute; background: var(--bg-hover); border-radius: 3px; cursor: pointer; transition: background var(--fast) var(--ease-out); }
+  .seg7 .sg.on { background: var(--primary); box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 45%, transparent); }
+  .seg7 .a { left: 18px; top: 0; width: 60px; height: 10px; }
+  .seg7 .g { left: 18px; top: 70px; width: 60px; height: 10px; }
+  .seg7 .d { left: 18px; top: 140px; width: 60px; height: 10px; }
+  .seg7 .f { left: 0; top: 8px; width: 10px; height: 60px; }
+  .seg7 .b { right: 0; top: 8px; width: 10px; height: 60px; }
+  .seg7 .e { left: 0; top: 78px; width: 10px; height: 60px; }
+  .seg7 .c { right: 0; top: 78px; width: 10px; height: 60px; }
+
+  /* 弹层内小件 */
+  .dlg-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-radius: var(--r-2); cursor: pointer; }
+  .dlg-row:hover { background: var(--bg-hover); }
+  .dlg-thumb { width: 40px; height: 56px; border-radius: 6px; flex: 0 0 40px; }
+  .dlg-dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 12px; }
+  .sheet-row { display: flex; align-items: center; gap: 10px; padding: 9px var(--space-5); font-size: 13px; font-family: ui-monospace, Consolas, monospace; cursor: pointer; }
+  .sheet-row:hover { background: var(--bg-hover); }
+  .sheet-row .ck { margin-left: auto; color: var(--primary); }
+  .toast { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--text-1); color: var(--bg-app); font-size: 12px; padding: 7px 14px; border-radius: var(--r-full); z-index: 60; box-shadow: 0 8px 20px rgba(0, 0, 0, .2); }
+  .caption { position: absolute; right: 10px; top: 56px; z-index: 6; font-size: 11px; font-weight: 700; color: var(--primary); background: var(--primary-soft); padding: 3px 10px; border-radius: var(--r-full); white-space: nowrap; }
+
+  /* ============================================================
+     拖拽排序「真演」（对应 ReorderableListView + ReorderableDragStartListener）
+     代码：site_manage_tab.dart:379-402（接口配置 profile）· 648-666（手动电视地址）
+     只有这两个列表可拖；手动源/接口源列表按固定规则排序，代码里没有 ReorderableListView
+     ============================================================ */
+  [data-reorder] { position: relative; }
+  [data-reorder].reordering { cursor: grabbing; }
+  .grip { touch-action: none; user-select: none; -webkit-user-select: none; }
+  /* 提起态（草稿阴影 + 主题色描边，代码长按拖动时的 elevate 观感） */
+  .pcard.drag-lift {
+    position: relative; z-index: 5; background: var(--bg-surface);
+    border-radius: var(--r-2); cursor: grabbing;
+    box-shadow: 0 14px 30px rgba(22, 22, 26, .22), 0 0 0 1px color-mix(in srgb, var(--primary) 32%, transparent);
+  }
+  .pcard.drag-lift .grip { cursor: grabbing; color: var(--primary); }
+  /* 让位动画：被挤走的卡从「原来的相对位置」滑回原位 */
+  .pcard.slot-move { animation: slot-shift 170ms var(--ease-out); }
+  @keyframes slot-shift { from { transform: translateY(var(--shift, 10px)); } to { transform: none; } }
+  .drag-hint { display: flex; align-items: center; gap: 5px; padding: 0 var(--space-4) 6px; font-size: 10.5px; color: var(--text-3); }
+
+  /* ⋮ 弹出菜单（MenuAnchor）——挂 .screen 层，避免被 .box overflow:hidden 裁掉 */
+  .popmenu {
+    position: absolute; z-index: 55; min-width: 148px;
+    background: var(--bg-surface); border-radius: 12px; border: var(--card-border);
+    box-shadow: 0 12px 32px rgba(22, 22, 26, .24); padding: 6px 0;
+  }
+  .popmenu div { padding: 9px 16px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .popmenu div:hover { background: var(--bg-hover); }
+  .popmenu div.red { color: var(--danger); }
+
+  /* 折叠行真折叠（_showManualList / _showSiteList，代码默认折叠；
+     原型默认画成展开态，箭头朝下 = 展开中） */
+  [data-collapse].hidden { display: none !important; }
+  [data-collapse-toggle] { cursor: pointer; }
+  .collapse-ic { transform: rotate(90deg); transition: transform var(--fast) var(--ease-out); }
+  .collapse-ic.closed { transform: none; }
+
+  /* ============================================================
+     仿系统文件选择器（SAF / DocumentsUI 观感）
+     真实实现：FilePicker.pickFiles / saveFile（file_picker）+ 自家 openTreePicker /
+     openDocumentPicker（PyPluginBridge，ACTION_OPEN_DOCUMENT(_TREE)）
+     ============================================================ */
+  .saf-mask { position: absolute; inset: 0; background: var(--scrim); z-index: 52; animation: fade var(--norm) var(--ease-out); }
+  .saf {
+    position: absolute; left: 6px; right: 6px; top: 26px; bottom: 6px;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg-app); border-radius: var(--r-4);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .3); animation: pop var(--norm) var(--ease-back);
+  }
+  .saf-top { display: flex; align-items: center; gap: 8px; padding: 10px 10px 4px; }
+  .saf-top .t { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; }
+  .saf-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 0 14px 8px; font-size: 11.5px; color: var(--text-2); }
+  .saf-crumbs b { color: var(--primary); font-weight: 600; cursor: pointer; }
+  .saf-crumbs b.on { color: var(--text-1); }
+  .saf-crumbs .sep { color: var(--text-3); }
+  .saf-filter { display: flex; gap: 6px; padding: 0 14px 8px; flex-wrap: wrap; }
+  .saf-filter .chip { height: 26px; font-size: 11.5px; padding: 0 10px; }
+  .saf-list { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--border); scrollbar-width: none; }
+  .saf-list::-webkit-scrollbar { display: none; }
+  .saf-item { display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 13px; cursor: pointer; }
+  .saf-item:hover { background: var(--bg-hover); }
+  .saf-item.on { background: var(--primary-soft); }
+  .saf-item .si { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; color: var(--text-2); }
+  .saf-item.dir .si { color: var(--primary); }
+  .saf-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saf-item .sz { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .saf-item.off { opacity: .38; cursor: not-allowed; }
+  .saf-item.off:hover { background: none; }
+  .saf-item.off.on { background: none; }
+  .saf-empty { padding: 34px 14px; text-align: center; font-size: 12px; color: var(--text-3); line-height: 1.7; }
+  .saf-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+  .saf-foot .grow { flex: 1; }
+  .saf-foot .pill { height: 32px; font-size: 12.5px; font-family: inherit; }
+  .saf-foot .pill[disabled] { opacity: .45; cursor: not-allowed; }
+  .saf-note { padding: 6px 14px; font-size: 10.5px; color: var(--text-3); line-height: 1.6; border-top: 1px solid var(--border); background: var(--bg-surface); }
+  .saf-note code { font-family: ui-monospace, Consolas, monospace; }
+  .ic-up { transform: rotate(90deg); }
+</style>
+</head>
+<body>
+
+<!-- ==================================================================
+     ① 源管理（上：接口配置 / 首页源 / 电视源）
+     ================================================================== -->
+<div class="pair">
+  <div class="phone" data-app data-screen="site" data-initial="site">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <!-- 添加接口弹窗（_nameUrlDialog，字段顺序：地址在上、名称在下） -->
+    <div class="dialog-mask hidden" data-dialog="add-profile">
+      <div class="dialog">
+        <div class="dt">添加接口</div>
+        <div class="field"><label>地址</label><div class="inp"><span class="ph">.../config/xxx?pwd=xxx</span></div></div>
+        <div class="field"><label>名称（留空取域名）</label><div class="inp"><span class="ph">留空则取域名</span></div></div>
+        <div class="cond" style="margin:0 0 6px"><b>行为</b>· 添加即启用：自动切换并拉取校验（10s 超时），失败自动回退原接口，失败接口保留可重试/删除</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>添加</span></div>
+      </div>
+    </div>
+    <!-- 添加电视地址弹窗（liveFields：地址/名称/UA/EPG） -->
+    <div class="dialog-mask hidden" data-dialog="add-live">
+      <div class="dialog">
+        <div class="dt">添加电视地址</div>
+        <div class="field"><label>地址</label><div class="inp"><span class="ph">http://.../live.txt 或 .m3u</span></div></div>
+        <div class="field"><label>名称（选填，如「我的IPTV」）</label><div class="inp"><span class="ph">留空取地址尾段</span></div></div>
+        <div class="field"><label>User-Agent（选填）</label><div class="inp"><span class="ph">如 okhttp/3.12.13；留空用设置里的全局 UA</span></div></div>
+        <div class="field"><label>EPG 地址（选填）</label><div class="inp"><span class="ph">https://.../epg?ch={name}&amp;date={date}</span></div></div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>添加</span></div>
+      </div>
+    </div>
+    <!-- 手动添加源弹窗（名称/地址/SAF 选文件/类型三选/测试·取消·添加·添加并关闭）
+         「从 sdcard 选文件」真接 SAF 弹层：site_manage_tab.dart:1310-1334 -->
+    <div class="dialog-mask hidden" data-dialog="add-manual">
+      <div class="dialog">
+        <div class="dt">手动添加源</div>
+        <div class="field" style="margin:2px 0 8px"><label>名称</label><div class="inp"><span class="ph" data-saf-target="name">我的源</span></div></div>
+        <div class="field" style="margin:0 0 6px"><label>T4 接口地址（完整 URL）</label><div class="inp"><span class="ph" data-saf-target="api">http://…/api.php/provide/vod</span></div></div>
+        <div class="tbtn" style="margin:0 0 10px" data-saf="manualfile"><i class="ic" data-ic="folder" data-sz="18"></i>从 sdcard 选文件</div>
+        <div class="btnrow" style="margin:0 0 4px">
+          <span class="pill ghost" style="flex:1;justify-content:center">T4<span class="fs-11 t3"> drpyS 接口</span></span>
+          <span class="pill" style="flex:1;justify-content:center">CMS XML<span class="fs-11 t3"> XML 采集</span></span>
+          <span class="pill" style="flex:1;justify-content:center">CMS JSON<span class="fs-11 t3"> JSON 采集</span></span>
+        </div>
+        <div class="cond" style="margin:6px 0 4px"><b>类型三选</b>· t4 / cms0（type=0 XML）/ cms1（type=1 JSON）；编辑已有源时类型退回 t4 防御</div>
+        <div class="da" style="justify-content:space-between">
+          <span class="pill" style="border:0"><i class="ic" data-ic="bolt" data-sz="18"></i>测试</span>
+          <span style="display:flex;gap:8px"><span class="pill" data-close>取消</span><span class="pill" data-close>添加</span><span class="pill solid" data-close>添加并关闭</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 源管理（下：手动源 / 接口源）——同一 tab 的下半屏 -->
+  <div class="phone" data-app data-screen="site-lower" data-initial="site" data-anchor="manual">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <div class="caption">同一屏向下滚动 · 手动源 / 接口源</div>
+  </div>
+
+  <!-- ③ 源管理 · 折叠态与空态 -->
+  <div class="phone" data-app data-screen="site-empty" data-initial="site-empty" data-site-panel="site-empty">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h1>07 · 1 源管理</h1>
+    <p class="t2">源管理不是独立页，而是设置页的第 1 个 tab。三屏分别是它的<b>上半 / 下半 / 折叠与空态</b>；信息架构按 <code>site_manage_tab.dart</code>（1694 行）重画。</p>
+
+    <h2>对应代码</h2>
+    <ul>
+      <li><code>lib/pages/settings/tabs/site_manage_tab.dart</code>——本屏全部区块</li>
+      <li><code>lib/pages/settings/settings_page.dart</code>——AppBar「设置」+ 六 tab 条（TabBar，labelPadding 6）</li>
+      <li><code>lib/services/site_service.dart</code>——profile 激活 / 站点计数 / 拖拽排序</li>
+    </ul>
+
+    <h2>我按代码纠正的（旧原型全错）</h2>
+    <ul>
+      <li><b>信息架构</b>：旧版把源管理画成独立页（AppBar「源管理」+ 手动源/接口源/配置组 三 tab + 页顶通用搜索框）。代码里它是<b>设置页第 1 个 tab</b>，内部是<b>纵向 5 个区块</b>：接口配置 / 首页源 / 电视源 / 手动源 / 接口源。</li>
+      <li><b>接口 profile 卡</b>：拖拽把手 + 名称 +「当前使用」胶囊 + 副标题「N 个站点 · 上次刷新 HH:MM」（0 站点时为「未拉取到站点」，无刷新时间为纯计数）+ Radio 单选 + ⋮（刷新 / 编辑 / 删除）。<b>刷新从 AppBar 挪回 ⋮</b>。</li>
+      <li><b>首页源</b>（旧版没有）：三态副标题「未配置源 / 固定为「X」，点播换源不影响首页 / 跟随点播源（X）」+ 仅固定态出现「跟随点播」文字按钮。</li>
+      <li><b>电视源</b>（旧版没有）：接口默认行（「当前使用」胶囊 + 副标题「名称 · URL」）+ lives 子列表（lives&gt;1 才给展开钮，子条目 Radio + 「已调」胶囊）+ 手动电视地址可拖拽（Radio + ⋮ 编辑/删除）+ 添加电视地址（地址/名称/UA/EPG）。</li>
+      <li><b>手动源条目 = Radio 单选当前源</b>，不是旧版的启停开关；带<b>类型徽标</b>（T4 / CMS XML / CMS JSON / PY / PY·本地 / QJS / JS·本地 / DR3 / DR3·本地 / DR2·本地 共 10 种）+ <b>api 地址</b> + 测活 / 编辑 / 删除。本地扫描源徽标为描边样式且<b>无编辑钮</b>（名称由扫描器管理）。</li>
+      <li><b>操作按钮行在列表上方</b>（添加 · 导出 · 导入 · DR3，Wrap 防窄屏溢出），旧版没有按钮行。</li>
+      <li><b>两个折叠行</b>（手动源列表 / 接口源列表，默认折叠、带计数与说明）+ 各自的搜索框：手动源 <b>&gt; 8 条才显示</b>（<code>_manualSearchThreshold = 8</code>），接口源<b>展开即常显</b>。旧版是页顶一个通用搜索条 + 恒展开。</li>
+      <li><b>接口源列表内层固定高 420</b>、<code>ListView.builder</code> 惰性构建（几百个源不卡打开）。</li>
+      <li><b>空态 5 条</b>（4 类场景）文案照抄代码，见第 3 屏。</li>
+    </ul>
+
+    <h2>可交互点</h2>
+    <ul>
+      <li>点「添加接口」「添加电视地址」「手动源·添加」开对应弹窗（真实调参的字段顺序：地址在上、名称在下）。</li>
+      <li>滑条/开关/tab 都可操作；Radio 组内单选。</li>
+      <li>第 2 屏进入时自动滚到「手动源」锚点。</li>
+      <li><b>两处列表真拖拽排序</b>（接口配置 / 手动电视地址）：按住 ≡ 拖动，卡片提起有草稿阴影 + 主题色描边，被挤走的卡有让位动画，松手顺序真的变（并弹一条「第 a 位 → 第 b 位」的结果提示，对应代码里 onReorder 落盘）。详见下节。</li>
+      <li><b>⋮ 菜单真弹出</b>：接口配置卡 = 刷新 / 编辑 / 删除；接口电视源卡 = 编辑（UA/EPG 本地调整）/ 复制链接；手动电视地址卡 = 编辑 / 删除。点菜单项有对应反馈（编辑开同名弹窗并把标题切成「编辑接口 / 编辑电视地址」，与代码 <code>_rename</code>/<code>_renameLive</code> 复用同一弹窗一致）。</li>
+      <li><b>折叠行真折叠</b>：点「收起列表」行即收起内容并把标题切成「手动源列表 / 接口源列表」（箭头同步）。<b>注</b>：代码里 <code>_showManualList</code>/<code>_showSiteList</code> 默认 <b>false（折叠）</b>，原型默认画成展开态只为让内容可见。</li>
+      <li><b>SAF 文件选择器真开关</b>：手动源弹窗里「从 sdcard 选文件」→ 弹出仿系统选择器，可进目录 / 切类型筛选 / 取消 / 选择；选中后地址自动填 <code>file:///sdcard/…</code>、名称自动取文件名（去扩展名）——与 <code>site_manage_tab.dart:1319-1328</code> 一致。</li>
+    </ul>
+
+    <h2>拖拽排序「真演」（2026-09-21 补）</h2>
+    <p class="t2">旧版只在卡左侧画了一个 ≡ 把手，拖动没有任何效果。现在两处<b>真的能拖</b>，视觉与语义都对齐代码：</p>
+    <ul>
+      <li><b>可拖的只有两处</b>：
+        <br>① <b>接口配置 profile 列表</b> —— <code>site_manage_tab.dart:379-402</code>，<code>ReorderableListView.builder</code>，
+        <code>buildDefaultDragHandles: false</code> + <code>ReorderableDragStartListener(index: i, child: Icon(Icons.drag_indicator))</code>
+        ⇒ <b>只有 ≡ 把手能起拖</b>（不是整卡长按）；<code>onReorder: site.reorderProfiles</code>
+        （<code>services/site_service.dart:791-796</code>：先 <code>removeAt</code> 再 <code>insert(newIndex.clamp(...))</code>，然后 <code>_persistProfiles()</code> 落 Hive），key = <code>ValueKey(p.id)</code>。
+        <br>② <b>手动电视地址列表</b> —— <code>site_manage_tab.dart:648-666</code>，同款 ReorderableListView；
+        <code>onReorder: _reorderLiveProfiles</code>（<code>331-337</code>：<code>if (newIndex&gt;oldIndex) newIndex--</code> 后 insert+removeAt，再 <code>_saveLiveProfiles</code>），key = <code>ValueKey(p.url)</code>。</li>
+      <li><b>不可拖的两处（本次专门加了注记，别混为一谈）</b>：
+        <br>· <b>手动源列表</b> —— 顺序写死在 <code>site_manage_tab.dart:820-828</code>：先按 <code>SiteController.isManualOrLocalSite</code> 过滤，再 <code>sort</code>「<code>manual_</code> 前缀（手动添加）在前、新加的最上（<code>b.key.compareTo(a.key)</code>）、本地扫描源在后」，<b>没有 ≡ 把手也没有 ReorderableListView</b>。
+        <br>· <b>接口源列表</b> —— 顺序由接口下发决定（渲染时过滤手动源后按原序），同样没有拖拽。
+        原型在这两块都加了「⚠ 不可拖拽」注记条以正视听。</li>
+      <li><b>实现要点</b>：pointer 事件 + <code>setPointerCapture</code>（不用 HTML5 DnD，避免与页面滚动/点击打架）；
+        <b>监听器必须挂在容器上做事件委托</b>——<code>proto.js</code> 的 <code>renderIcons()</code> 会把 <code>[data-ic]</code> 占位节点整个换掉，
+        直接挂 <code>.grip</code> 上的监听器会随节点被替换而静默失效（本页实测踩过：拖不动、<code>drag-lift</code> 类都加不上）。
+        拖动中按「被拖卡中心是否越过邻卡中心」决定插入位，插完重算基准让卡片继续停在指针下；让位动画用 <code>--shift</code> 变量反推位移量。</li>
+    </ul>
+
+    <h2>仿系统文件选择器（SAF）「真演」（2026-09-21 补）</h2>
+    <p class="t2">原型里的系统选文件入口，以前只有文字描述；现在统一画成<b>仿 Android DocumentsUI 的弹层</b>（路径面包屑 + 目录/文件列表 + 类型筛选 + 取消/选择），并按各入口的真实参数分型：</p>
+    <ul>
+      <li><b>手动源「从 sdcard 选文件」</b>（<code>site_manage_tab.dart:1310-1334</code>）：
+        底层 <code>FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['json','txt','js'], initialDirectory: '/sdcard/dsplayer')</code>
+        ⇒ 原型筛选 chips = 全部 / .json / .js / .txt，打开位置在 <code>dsplayer</code>。选中后：地址填 <code>file:///sdcard/…</code>、
+        名称自动填文件名（去扩展名，用户可改）、toast「已选文件，可点「测试」验证」。</li>
+      <li><b>导入收藏 / 导入历史</b>（<code>tabs/data_tab.dart:258-277</code>）：
+        <code>allowedExtensions: ['json']</code> ⇒ 只有「全部 / .json」两个筛选；选中 → toast「导入完成：N 条」（失败路径是「导入失败：…」）。</li>
+      <li><b>自定义背景选图</b>（外观 tab）：点背景来源里的「自定义」→ 弹选择器（<code>FileType.image</code> ⇒ 非图片行置灰不可选）；
+        选中 → 走 <code>AppBackground.pickCustomImage()</code> 语义：图拷贝进应用目录（文件名带时间戳防图片缓存命中）、
+        <code>bgType=custom</code>、<code>forceAppUpdate</code>、toast「自定义背景已启用」，预览条文案同步成「当前：自定义（文件名）」。</li>
+      <li><b>既有约定（SERVICE-PATH-INSERT-DESIGN.md §3.2/§3.3）</b>：SAF <b>不回物理路径</b>——externalstorage 的
+        <code>tree/</code>、<code>document/</code> URI 本身编码路径（<code>primary:&lt;相对路径&gt;</code>，%2F = /），
+        纯 Dart <code>decodeSafPath()</code> 解出 <code>/storage/emulated/0/…</code>，再由 <code>toSdcardPlaceholder()</code>
+        归一成 <code>__sdcard__…</code>（可移植、与 demo/预置配置同风格）；选中非「内部存储」来源（最近文件等 provider）解不出 → toast 引导改从「内部存储」进。
+        原型弹层底部把这条映射实时写出来（如 <code>/sdcard/dsplayer/spider/dr2/xyq.json → __sdcard__dsplayer/spider/dr2/xyq.json</code>），
+        让「为什么填进去的不是原路径」一眼可解。</li>
+    </ul>
+
+    <h2>待实施 / 注记</h2>
+    <ul>
+      <li><b>仍未画</b>：<b>目录选择（tree）</b>那一支没有实演入口——<code>services_tab.dart</code> 的
+        「选择目录路径」走的是自家 <code>PyPluginManager.openTreePicker()</code>（<code>ACTION_OPEN_DOCUMENT_TREE</code> + 持久化读写授权，Android 11+ 同步放行 FUSE 直接路径），
+        属「服务表单」区块（<a href="10-plugins.html">10 插件中心</a> G 帧），本页没有对应入口故不画；<code>openSaf()</code> 已预留 <code>dir</code> 位的扩展点（改标题与 footer 文案即可）。</li>
+      <li><b>仍未画</b>：<b>另存对话框</b>（导出收藏 / 导出历史 / 导出日志 / 导出服务走 <code>FilePicker.saveFile</code> → Android <code>ACTION_CREATE_DOCUMENT</code>），
+        与本次实演的「打开」侧是两套系统 UI（新建文件 + 文件名输入），未合并进同一个仿弹层；本页只在「导出收藏/历史」行加了副标题说明。</li>
+      <li><b>原型态 vs 代码态</b>：折叠行与拖拽顺序都只是页面内状态，刷新即恢复；代码里分别落 <code>_showManualList</code>（State，不持久化）与 Hive（profile / liveProfiles 顺序持久化）。</li>
+      <li>接口默认行的「接口未提供电视源」态下 <code>onTap = null</code>（不可点）——见第 3 屏注记。</li>
+      <li>手动源与接口源两块的搜索框是静态示意（本地过滤、零请求），未接输入。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================================================================
+     ④ 播放器
+     ================================================================== -->
+<div class="pair">
+  <div class="phone" data-app data-screen="player" data-initial="player">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+  </div>
+
+  <!-- 播放器 · 切到 MPV 内核：硬件直渲 / 复制插件链接 / 安装按钮 都是条件项 -->
+  <div class="phone" data-app data-screen="player-mpv" data-initial="player" data-preset-seg="kernel:mpv">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <div class="caption">内核切到 MPV 后的条件项</div>
+  </div>
+
+  <div class="notes">
+    <h1>07 · 2 播放器</h1>
+    <p class="t2">旧原型<b>整屏没有</b>。此屏按 <code>player_tab.dart</code> 的 7 个分组、33 个条目 1:1 补全，含全部条件显示项。</p>
+
+    <h2>对应代码</h2>
+    <ul>
+      <li><code>lib/pages/settings/tabs/player_tab.dart</code>——7 组：播放器内核 / 播放行为 / 音乐播放器 / 渲染与解码 / 弹幕 / 嗅探与解析 / 网络</li>
+      <li><code>lib/utils/storage_pref.dart</code>——默认值唯一来源（下列值均照它写死）</li>
+      <li><code>lib/plugin/player_kernel/kernel_id.dart</code>、<code>services/kernel_plugin.dart</code>——内核二段与插件检测</li>
+    </ul>
+
+    <h2>条件即功能（原型可切）</h2>
+    <ul>
+      <li><b>播放内核</b> Exo/MPV 二段；副标题三态照 <code>_pluginSubtitle()</code>：检测中「当前：X，重进播放生效 · 插件检测中…」/ 未安装「未安装 · 仅 Exo 内核 · 当前：ExoPlayer」/ 已安装「已安装（插件中心）v1.0.4 · 当前：Exo」。</li>
+      <li>点内核二段可切：切到 <b>MPV</b> 才出现「硬件直渲（Surface 直通）」；切到 <b>Exo</b> 才出现「解码方式（Exo）」。<b>左侧第 2 个手机框就是这个 MPV 态</b>（默认 Exo 态看不到硬件直渲）。</li>
+      <li><b>解码方式三段</b>自动/硬解/软解，<b>模拟器上「硬解」禁用</b>（<code>PlatformUtils.isEmulator</code>，副标题追加「模拟器无硬件解码」，选择后回退自动）。</li>
+      <li>未装插件时出现「安装 MPV 内核插件」按钮；已装且选中 MPV 但未加载时出现「复制插件下载链接（更新插件）」。</li>
+      <li><b>代理播放</b>打开后才出现「代理模板」输入框与「恢复默认模板」按钮。</li>
+    </ul>
+
+    <h2>值域与默认值（照 <code>storage_pref.dart</code>）</h2>
+    <ul>
+      <li>后台播放 false / 自动连播 true / 记住手动倍速 true / 控制栏长显 false / 跳过片头 0 / 跳过片尾 0</li>
+      <li>音乐播放器 false；前台挂件形态三选<b>悬浮球融合（默认）</b>· 岛形胶囊 · 关闭；后台灵动岛 false；我的音乐管理 ›</li>
+      <li>硬件解码 true；画质增强（Anime4K 超分）默认 <b>off</b>（<code>superResolutionType = disable</code>）</li>
+      <li>显示弹幕 true / 自动匹配弹幕 true / 弹幕接口地址 <code>http://127.0.0.1:9321/87654321</code></li>
+      <li>弹幕 6 滑条：不透明度 0.1–1.0（1.0）· 字号缩放 0.5–3.0（1.0）· 显示区域 0.1–1.0（50%）· 滚动速度 3–15 秒（7s）· 描边宽度 0–4（1.5）· 时间偏移 −10~+10（0，标注「（默认）」）</li>
+      <li>嗅探超时 15000 ms；UA 默认空（留空 = 不发送 UA，源返回的 UA 优先）；代理播放 false</li>
+    </ul>
+
+    <h2>可交互点</h2>
+    <ul>
+      <li>内核二段切换 → 硬件直渲 / 解码方式两块跟着换；代理开关 → 模板与恢复按钮显隐；6 条弹幕滑条可拖且数值联动。</li>
+      <li>「站点嗅探规则」「解析管理」是 push 子页（<code>sniff_rules_page</code> / <code>parse_manage_page</code>），本屏只画入口。</li>
+    </ul>
+
+    <h2>待实施</h2>
+    <ul>
+      <li><b>弹幕颜色</b>：<code>Pref.danmakuColorMode</code>（原色/固定色/随机）与 <code>danmakuFixedColor</code> 已在数据层存在，<b>设置页未暴露 UI → 待实施</b>（本原型不画，避免把未实现项画成既成事实）。</li>
+      <li>「硬件直渲」的切换提示「已开启/关闭，重新进入播放页生效」为 toast，原型未画。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================================================================
+     ⑤ 外观
+     ================================================================== -->
+<div class="pair">
+  <div class="phone" data-app data-screen="appearance" data-initial="appearance">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <!-- 推荐配置选择盒（_showPresetPicker：3 套预设） -->
+    <div class="dialog-mask hidden" data-dialog="preset">
+      <div class="dialog">
+        <div class="dt">推荐配置</div>
+        <div class="dlg-row"><span class="dlg-thumb" style="background:linear-gradient(160deg,#e8f3ec,#8CC998)"></span>
+          <span><span style="display:flex;align-items:center;gap:6px"><span class="dlg-dot" style="background:linear-gradient(135deg,#11998E,#38EF7D)"></span><b style="font-size:14px">道长主题</b></span>
+          <span class="t3 fs-11">主题色 森野晨绿 · 背景图 13 · 玻璃质感 60%</span></span>
+        </div>
+        <div class="dlg-row"><span class="dlg-thumb" style="background:linear-gradient(160deg,#FFE9D6,#FFA98A)"></span>
+          <span><span style="display:flex;align-items:center;gap:6px"><span class="dlg-dot" style="background:linear-gradient(135deg,#F2994A,#F2C94C)"></span><b style="font-size:14px">琥珀黄昏</b></span>
+          <span class="t3 fs-11">主题色 琥珀黄昏 · 背景图 1 · 玻璃质感 60%</span></span>
+        </div>
+        <div class="dlg-row"><span class="dlg-thumb" style="background:linear-gradient(160deg,#FFD9DD,#FECFEF)"></span>
+          <span><span style="display:flex;align-items:center;gap:6px"><span class="dlg-dot" style="background:linear-gradient(135deg,#FF9A9E,#FECFEF)"></span><b style="font-size:14px">蜜桃仙境</b></span>
+          <span class="t3 fs-11">主题色 蜜桃仙境 · 背景图 5 · 玻璃质感 60%</span></span>
+        </div>
+        <div class="cond" style="margin:6px 0 2px"><b>点选即全量落盘</b>· 主题色 + 背景图(image) + 不透明度 1.0 + 模糊 0 + 蒙层 0 + 玻璃质感开 + 浓度 0.60，并 toast「已应用「X」」</div>
+        <div class="da"><span class="pill" data-close>关闭</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h1>07 · 3 外观</h1>
+    <p class="t2">旧原型这一屏<b>控件类型与值域全错</b>（主题模式画成开关、三个滑条值域 0.2–0.7 / σ4–24 / 0.2–1 全是自造值、缺主题色网格与背景图来源）。现按 <code>appearance_tab.dart</code> 重画。</p>
+
+    <h2>对应代码</h2>
+    <ul>
+      <li><code>lib/pages/settings/tabs/appearance_tab.dart</code></li>
+      <li><code>lib/utils/storage_pref.dart</code>——默认值（主题模式默认<b>亮色</b> / customColor 默认 <b>16 落日焰火</b> / bgImageIndex 默认 <b>4</b> / bgDim <b>0.30</b> / bgGlass <b>true</b> / bgGlassOpacity <b>0.60</b>）</li>
+      <li><code>lib/models/common/theme/theme_color_type.dart</code>——<b>colorThemeTypes 共 28 项</b>（16 纯色 + 12 渐变）</li>
+      <li><code>lib/utils/app_background.dart</code>——<b>6 个内置渐变</b> + <b>21 张内置图片</b>（assets/bg/01–21.webp）+ 自定义</li>
+    </ul>
+
+    <h2>按代码纠正/补全</h2>
+    <ul>
+      <li><b>主题模式</b>：开关 → <b>三段</b>（亮色 / 暗色 / 跟随系统），默认亮色。</li>
+      <li><b>纯黑主题</b>：<b>仅当主题模式 ≠ 亮色</b>时出现（默认亮色 → 默认不显示；点上面的「暗色/跟随系统」即可看到，本原型已接线）。</li>
+      <li><b>主题色 28 色网格</b>：4 列带中文色名，选中主色描边 + 黑色 26% 遮罩上 ✓；动态取色生效时整块 <code>IgnorePointer + Opacity 0.45</code> 置灰。</li>
+      <li><b>推荐配置</b>（旧版缺）：道长主题 / 琥珀黄昏 / 蜜桃仙境三套，点按弹选择盒（点「推荐配置」行可开）。</li>
+      <li><b>界面密度</b>：三段 标准 / 紧凑 / 特紧凑（对应 uiScale 1.0 / 1.06 / 1.12 + textScale 1.0 / 0.96 / 0.92）；旧版是「全局缩放滑条 + 紧凑模式开关」，两者都不存在。</li>
+      <li><b>剧名跑马灯</b>开关（默认关）。</li>
+      <li><b>背景图来源</b>（旧版缺）：110 高<b>实时预览</b>（含蒙层，所见即所得）→ 第一行「无 + 6 内置渐变 + 自定义」→ 第二行「21 张内置图片」（横滑，46dp 缩略）。旧版完全没有这块。</li>
+      <li><b>四条滑条的控件与值域全部纠正</b>：背景不透明度 <b>0–1（1.0）</b>、模糊强度 <b>0–30（0，显示「关」）</b>、蒙层浓度 <b>0–0.7（0.30）</b>、玻璃浓度 <b>0.30–0.85（0.60）</b>。旧版写的是 0.2–0.7 / σ4–24 / 0.2–1，且把「玻璃浓度」当独立项。</li>
+      <li><b>条件</b>：背景相关（预览 + 滑条）仅在「来源 ≠ 无」时出现；<b>模糊强度仅图片/自定义背景</b>时出现（纯色/渐变背景没有模糊）；<b>玻璃浓度仅「玻璃质感」打开且背景启用</b>时出现。</li>
+      <li><b>底栏常驻首页</b>（默认<b>开</b>）/ <b>底栏常驻搜索</b>（默认<b>关</b>）——旧版两项都没有。</li>
+    </ul>
+
+    <h2>可交互点</h2>
+    <ul>
+      <li><b>这一屏的外观控件真的会改全局外观</b>（2026-09-21 接线）：主题色网格、背景来源（无 / 内置渐变 / 内置图片 / 自定义）、四条滑条（不透明度 / 模糊 / 蒙层 / 玻璃浓度）、玻璃质感开关，全部读写共享外观状态 <code>DS.appearance</code>——改动<b>立即落到 documentElement 与所有机框</b>，<b>19 个原型页同步</b>（换页 / 刷新 / 新开标签都保持，与 <code>?tc=</code> <code>?bg=</code> 覆盖参数同一份状态）；与 06「我的」的色带 / 色板也是同一份，两处互相看得见。控件选中态一律<b>由状态回填</b>（不再写死默认值），因此从别处改完回到本页，点亮的仍是当前这一格。</li>
+      <li>点背景来源的「无」→ 机框背景关闭（<code>.phone[data-bg="off"]</code>）、预览与三条滑条消失；点任一图片 → 模糊滑条出现（条件接线与代码一致）。</li>
+      <li>主题模式三段可切（切到暗色 → 纯黑行出现）。滑条可拖、开关可点、主题色格子可点选、推荐配置弹窗可开。</li>
+    </ul>
+
+    <h2>待实施 / 注记</h2>
+    <ul>
+      <li><b>自定义背景选图已实演</b>（2026-09-21 补）：点背景来源行的「自定义」→ 弹出<b>仿系统文件选择器</b>（图片模式：<code>FilePicker.pickFiles(type: FileType.image)</code>，
+        <code>app_background.dart:266-291</code>；非图片文件置灰不可选）。选中后按代码语义落地：<code>bgType=custom</code> + 时间戳命名防图片缓存 +
+        <code>forceAppUpdate</code> + toast「自定义背景已启用」，预览条同步为「当前：自定义（文件名）」。<b>注</b>：现在点「自定义」不再直接选中，
+        而是先开选择器（与代码一致）；取消会 toast「已取消」且不改选中态。</li>
+      <li><b>待实施</b>：21 张内置图片在原型里是渐变色占位（真实资源 <code>assets/bg/NN.webp</code> 不进原型）——外观面板与 07 的两处缩略图<b>都取自同一份 <code>DS.appearance.images()</code> 占位渐变</b>，所以「点哪张」与「背景变成什么样」始终对得上，只是都不是真实图片。</li>
+      <li><b>2 处数据已单源化</b>（2026-09-21）：本页原自带的 28 色 <code>COLORS</code> 与 6 内置渐变 <code>BUILTIN</code> 数组已删除，改用 <code>DS.palette</code> / <code>DS.appearance.gradients()</code> / <code>images()</code>——原数组值域与共享 API 一致但字段序不同，留着就是两份真相（改一边另一边不跟）。</li>
+      <li>夜场垫暗提示「夜场模式下亮色背景将自动垫暗」仅当 <code>AppColors.isDark</code> 且当前不是深色内置背景时出现——本页默认日场，故以注记说明而不画出（避免恒显）。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================================================================
+     ⑥ AI
+     ================================================================== -->
+<div class="pair">
+  <div class="phone" data-app data-screen="ai" data-initial="ai">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <!-- 清空凭据二次确认（confirmAction） -->
+    <div class="dialog-mask hidden" data-dialog="clear-cred">
+      <div class="dialog">
+        <div class="dt">清空凭据</div>
+        <div class="dd">将清空 AI 助手的 API 基址、Key 与模型配置，确定继续？</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>清空</span></div>
+      </div>
+    </div>
+    <!-- 模型拉取列表（_ModelPickerSheet：过滤 + 当前项打勾） -->
+    <div class="sheet-mask hidden" data-dialog="model-sheet">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3 style="display:flex;align-items:center">选择模型（128）<span style="margin-left:auto;color:var(--text-3);font-size:12px">✕</span></h3>
+        <div class="search-pill" style="margin:0 var(--space-5) 8px"><i class="ic" data-ic="search" data-sz="18"></i>过滤（回车选中首个匹配）</div>
+        <div class="sheet-row">gpt-4o-mini</div>
+        <div class="sheet-row">deepseek-chat</div>
+        <div class="sheet-row">deepseek-reasoner<span class="ck">✓</span></div>
+        <div class="sheet-row">qwen2.5-72b-instruct</div>
+        <div class="sheet-row">glm-4-plus</div>
+        <div class="cond" style="margin:8px var(--space-5) 0"><b>空态</b>· 过滤无结果时居中显示「无匹配模型」；接口返回空列表则 toast「接口返回的模型列表为空」</div>
+        <div style="padding:10px var(--space-5) 0"><span class="pill" style="width:100%;justify-content:center" data-close>关闭</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h1>07 · 4 AI</h1>
+    <p class="t2">旧原型<b>整屏没有</b>。此屏按 <code>agent_tab.dart</code> 补全：两个分组、7 个条目 + 2 个弹层。</p>
+
+    <h2>对应代码</h2>
+    <ul>
+      <li><code>lib/pages/settings/tabs/agent_tab.dart</code></li>
+      <li><code>lib/services/agent/llm_client.dart</code>——拉模型列表 / probe 测试</li>
+      <li><code>lib/utils/storage_pref.dart</code>——基址/Key/模型默认空串，<code>agentMaxLoops</code> 默认 <b>3</b>（范围 1–10，UI 滑条只给 1–6）</li>
+    </ul>
+
+    <h2>按代码落实的项</h2>
+    <ul>
+      <li><b>打开 AI 助手</b>：NextChat 对话界面，支持本地脚本执行任务（push <code>Routes.agent</code>）。</li>
+      <li><b>API 基址</b>（/v1 可省略）、<b>API Key</b>（<code>obscureText</code> 密码框 + 👁 切换可见）、<b>模型</b>（手填，右侧 ▾ 从 API 拉取列表）。三个输入框都是 onChanged 即时落库、回车提交才 toast「已保存」。</li>
+      <li><b>测试当前模型可用性</b>：trailing 图标 <code>network_check</code>，测试中转圈；结果 toast「可用 · Nms · 回复：X」/「不可用：…」。</li>
+      <li><b>自检循环上限</b>：标题即「自检循环上限：3 轮」，右侧 <b>1–6 滑条</b>（默认 3），副标题「脚本执行失败后自动修正重试的最大轮数」。</li>
+      <li><b>清空凭据</b>：二次确认「将清空…基址、Key 与模型配置，确定继续？」，确认按钮「清空」。</li>
+    </ul>
+
+    <h2>可交互点</h2>
+    <ul>
+      <li>点「清空凭据」→ 二次确认弹窗；点模型框右侧 ▾ → 底部模型列表 sheet（带过滤框、当前项 ✓、无匹配空态）。</li>
+      <li>自检轮数滑条可拖（1–6）。</li>
+    </ul>
+
+    <h2>待实施 / 注记</h2>
+    <ul>
+      <li>Key 输入框的 👁 与模型的 ▾/转圈三态在原型里是静态示意（无真实请求）。</li>
+      <li>无「待实施」缺口：本 tab 的代码元素已全部落画。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================================================================
+     ⑦ 数据（+ ⑨ 童锁验证弹窗态）
+     ================================================================== -->
+<div class="pair">
+  <div class="phone" data-app data-screen="data" data-initial="data">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <!-- 清空搜索历史二次确认 -->
+    <div class="dialog-mask hidden" data-dialog="clear-search">
+      <div class="dialog">
+        <div class="dt">清空搜索历史</div>
+        <div class="dd">确定清空全部搜索历史？清空后不可恢复。</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>清空</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑨ 数据 · 童锁验证弹窗态（showChildLockVerifyDialog） -->
+  <div class="phone" data-app data-screen="childlock" data-initial="data">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <div class="caption">关童锁 → 必须先过七段验证</div>
+    <div class="dialog-mask" data-dialog="childlock-verify">
+      <div class="dialog">
+        <div class="dt">关闭童锁</div>
+        <div class="dd" style="text-align:center">请点亮 LED 拼出下方数字，确认是本人操作。</div>
+        <div style="text-align:center;font-size:40px;font-weight:700;line-height:1;color:var(--primary);margin:10px 0 0">5</div>
+        <div class="seg7">
+          <span class="sg a on" data-sg="a"></span>
+          <span class="sg b" data-sg="b"></span>
+          <span class="sg c on" data-sg="c"></span>
+          <span class="sg d on" data-sg="d"></span>
+          <span class="sg e" data-sg="e"></span>
+          <span class="sg f on" data-sg="f"></span>
+          <span class="sg g on" data-sg="g"></span>
+        </div>
+        <div class="dd" style="text-align:center">七段可点亮/熄灭（跟 <code>seven_segment_lock.dart</code> 同语义）</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>确认关闭</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h1>07 · 5 数据</h1>
+    <p class="t2">旧原型<b>整屏没有</b>。此屏按 <code>data_tab.dart</code> 补全，并单独画了关童锁的七段验证弹窗态。</p>
+
+    <h2>对应代码</h2>
+    <ul>
+      <li><code>lib/pages/settings/tabs/data_tab.dart</code></li>
+      <li><code>lib/pages/child_lock/child_lock_verify_dialog.dart</code> + <code>widgets/seven_segment_lock.dart</code>——验证弹窗（第 2 屏）</li>
+      <li><code>lib/services/image_cache.dart</code>——并发数热切原生下载池 + 调小上限立即 prune</li>
+      <li><code>lib/utils/storage_pref.dart</code>——童锁默认 <b>true</b> / imageWorkers 默认 <b>16</b>（clamp 1–16）/ diskCacheMaxMb 默认 <b>512</b>（clamp 128–2048）</li>
+    </ul>
+
+    <h2>按代码落实的项</h2>
+    <ul>
+      <li><b>童锁</b>：默认开；副标题「启动时需点亮七段 LED 拼出随机数字才能进入软件；关闭童锁同样需先通过验证」。<b>开启即生效（toast「已开启，下次启动生效」）；关闭必须先过七段验证</b>，取消/失败则开关回弹（不动存储）。</li>
+      <li><b>验证弹窗</b>（第 2 屏）：标题「关闭童锁」/ 提示语 / 40px 主色目标数字 / 140 高七段 LED / 失败文案「拼错了，请重试」+ 换一道题 / 动作「取消」+「确认关闭」。与启动锁页共用组件，但<b>失败不退出应用</b>。</li>
+      <li><b>图片下载并发数</b>：<b>− 16 +</b> 步进（1–16，到头禁用），下方说明「默认 16：…个别图床限流严格出现灰图（429）时调小」。</li>
+      <li><b>图片缓存上限</b>：<b>− 512MB +</b> 步进 128（128–2048，≥1024 显示 GB），说明「默认 512MB … 30 天未访问的图也会清理」。</li>
+      <li><b>导出收藏 / 导出历史 / 导入收藏 / 导入历史 / 清空搜索历史</b>：前四项走 FilePicker（文件名 <code>dsplayer_favorites.json</code> / <code>dsplayer_histories.json</code>）；清空搜索历史带二次确认「确定清空全部搜索历史？清空后不可恢复。」</li>
+    </ul>
+
+    <h2>可交互点</h2>
+    <ul>
+      <li>并发/缓存两个 stepper 可点（到边界按钮置灰、显示数值联动，缓存 ≥1024 自动换 GB）。</li>
+      <li>点「清空搜索历史」→ 二次确认弹窗；第 2 屏的七段 LED 逐段可点亮/熄灭。</li>
+    </ul>
+
+    <h2>待实施 / 注记</h2>
+    <ul>
+      <li><b>导入侧已实演</b>（2026-09-21 补）：点「导入收藏 / 导入历史」→ 弹出<b>仿系统文件选择器</b>（SAF / DocumentsUI 观感：面包屑 + 目录文件列表 + 类型筛选 + 取消/选择），
+        筛选只有「全部 / .json」（对应 <code>FilePicker.pickFiles(allowedExtensions: ['json'])</code>，<code>data_tab.dart:262-265</code>），
+        选中 → toast「导入完成：N 条」（失败路径「导入失败：…」）。弹层实现与约定见 [07 · 1 源管理] 的 SAF 小节。</li>
+      <li><b>仍未画</b>：<b>导出侧</b>走的是另存对话框（<code>FilePicker.saveFile(fileName: 'dsplayer_$name.json')</code>，<code>data_tab.dart:241-256</code>，
+        Android <code>ACTION_CREATE_DOCUMENT</code>）——系统 UI 形态与「打开」不同（新建文件 + 文件名输入），本次未合并进同一个仿弹层，仅在两行的副标题里注明。</li>
+      <li>导出成功的 toast「已导出」与 <code>Audit.log('data.export')</code> 属无 UI 的落库细节，不单独占帧。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================================================================
+     ⑧ 关于
+     ================================================================== -->
+<div class="pair">
+  <div class="phone" data-app data-screen="about" data-initial="about">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <div class="appbar"><span class="ic-btn" data-ic="back"></span><span class="title">设置</span></div>
+      <div class="tabbar">
+        <div class="tab" data-tab="site">源管理</div>
+        <div class="tab" data-tab="player">播放器</div>
+        <div class="tab" data-tab="appearance">外观</div>
+        <div class="tab" data-tab="ai">AI</div>
+        <div class="tab" data-tab="data">数据</div>
+        <div class="tab" data-tab="about">关于</div>
+      </div>
+      <div class="scroll" data-host></div>
+    </div>
+    <div class="toast hidden" data-tap-toast>再按 4 次解锁审计记录</div>
+    <!-- 日志级别 PopupMenuButton -->
+    <div class="dialog-mask hidden" data-dialog="log-level">
+      <div class="dialog" style="max-width:280px">
+        <div class="dt">日志级别</div>
+        <div class="dlg-row" data-close>跟随默认（release 信息级 / debug 全部）</div>
+        <div class="dlg-row" data-close>冗长（V 以上）</div>
+        <div class="dlg-row" data-close>调试（D 以上）</div>
+        <div class="dlg-row" data-close>信息（I 以上）</div>
+        <div class="dlg-row" data-close>警告（W 以上）</div>
+        <div class="dlg-row" data-close>错误（E 以上）</div>
+        <div class="dlg-row" data-close>审计（A 以上）</div>
+        <div class="da"><span class="pill" data-close>取消</span></div>
+      </div>
+    </div>
+    <!-- 导出日志 sheet -->
+    <div class="sheet-mask hidden" data-dialog="log-export">
+      <div class="sheet">
+        <div class="handle"></div>
+        <h3>导出日志</h3>
+        <div class="sheet-row" data-close>复制到剪贴板</div>
+        <div class="sheet-row" data-close>保存为文件（<span class="mono" style="font-family:inherit">dsplayer_log_YYYYMMDD_HHMMSS.txt</span>）</div>
+        <div class="sheet-row" data-close>分享给其他应用</div>
+        <div class="cond" style="margin:8px var(--space-5) 0"><b>配套通道</b>· <code>adb broadcast --es action logpull</code> 走这同一条落盘链路（荣耀/华为 logcat 被封时的唯一日志来源）</div>
+        <div style="padding:10px var(--space-5) 0"><span class="pill" style="width:100%;justify-content:center" data-close>取消</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h1>07 · 6 关于</h1>
+    <p class="t2">旧原型<b>整屏没有</b>。此屏按 <code>about_tab.dart</code> 补全，画的是<b>长按版本号 5 次解锁之后</b>的态（多出「记录操作审计」）。</p>
+
+    <h2>对应代码</h2>
+    <ul>
+      <li><code>lib/pages/settings/tabs/about_tab.dart</code></li>
+      <li><code>lib/services/log/audit_log.dart</code>、<code>log_bus.dart</code>、<code>log_exporter.dart</code>、<code>log_settings.dart</code>、<code>log_level.dart</code></li>
+      <li><code>lib/common/constants.dart</code>——应用名 <code>DsPlayer</code>、版本由 PackageInfo 回填（当前 pubspec 0.4.7）</li>
+    </ul>
+
+    <h2>按代码落实的项</h2>
+    <ul>
+      <li><b>应用图标 64 正圆</b> + 名称（20px bold）+ <b>版本号</b>（12px 弱化）+ 三行说明「跨平台 drpyS (T4) 影视聚合播放器壳子 / Flutter 3.47.2 · GetX · media_kit · Hive」。</li>
+      <li><b>长按版本号 5 次解锁审计</b>：未到 5 次 toast「再按 N 次解锁审计记录」，到 5 次 toast「审计记录已解锁」，已解锁再按 toast「审计记录已解锁（开关在下方诊断分组）」。<b>本屏已点可用</b>（点版本号看 toast；「记录操作审计」行只有解锁后才存在）。</li>
+      <li><b>悬浮日志</b>开关（默认关）。</li>
+      <li><b>日志级别</b>：trailing 弹出菜单，首项「跟随默认（release 信息级 / debug 全部）」，其余 6 级「冗长 V / 调试 D / 信息 I / 警告 W / 错误 E / 审计 A（x 以上）」；副标题显示「低于该级别的日志不入缓冲（当前：默认·信息）」。点该行可开菜单。</li>
+      <li><b>记录操作审计</b>（解锁后）：副标题「记录换源/起播/设置变更等操作流水（只记事实不记内容）」。</li>
+      <li><b>导出日志</b>：副标题是 <code>ValueListenableBuilder</code> 订阅 <code>LogBus.instance.revision</code> 的实时计数「当前缓冲 1,284 条」——计数随日志刷新，原型里标注了这一点。</li>
+      <li><b>生成播放诊断报告</b>：设备信息 + 播放时间线，toast「报告已脱敏，可直接转发」后弹导出 sheet（<code>dsplayer_diag</code> 前缀）。</li>
+    </ul>
+
+    <h2>可交互点</h2>
+    <ul>
+      <li>点版本号 → 解锁 toast 序列；点「日志级别」行 → 级别菜单；点「导出日志」→ 导出 sheet（三项 + 取消）。</li>
+    </ul>
+
+    <h2>待实施 / 注记</h2>
+    <ul>
+      <li><b>待实施</b>：应用图标在原型里是占位（真实资源 <code>assets/images/app_icon.png</code>，与「我的」页 hero 图标同源）。</li>
+      <li>导出 sheet 的三种去向（剪贴板/文件/分享）按 <code>LogExporter.showExportSheet</code> 语义示意，具体项文案以代码为准。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================================================================
+     面板模板（每个手机框各克隆一份 → 六 tab 在每屏都能真切）
+     ================================================================== -->
+<template id="panels">
+
+<!-- ============ 面板 1 · 源管理 ============ -->
+<div class="panel" data-panel-id="site">
+  <div class="gt bar">接口配置</div>
+  <div class="box tight">
+    <div class="row" data-open="add-profile">
+      <span class="lic" data-ic="add" data-sz="18"></span>
+      <div class="rtx"><div class="rt">添加接口</div><div class="rs">一份配置 URL 一个接口，可单选启用、整体切换</div></div>
+    </div>
+  </div>
+  <div class="box tight" data-radio-group data-reorder="profiles">
+    <div class="pcard cur-src">
+      <span class="grip" data-ic="drag" data-sz="18" title="按住拖动排序"></span>
+      <div class="mid">
+        <div class="nm">道长接口 <span class="cur">当前使用</span></div>
+        <div class="meta">128 个站点 · 上次刷新 21:04</div>
+      </div>
+      <span class="radio on"></span>
+      <span class="ibtn" data-ic="more" data-sz="18" data-menu="profile" title="刷新 / 编辑 / 删除"></span>
+    </div>
+    <div class="pcard">
+      <span class="grip" data-ic="drag" data-sz="18" title="按住拖动排序"></span>
+      <div class="mid">
+        <div class="nm">备用接口</div>
+        <div class="meta">未拉取到站点 · 上次刷新 09:12</div>
+      </div>
+      <span class="radio"></span>
+      <span class="ibtn" data-ic="more" data-sz="18" data-menu="profile" title="刷新 / 编辑 / 删除"></span>
+    </div>
+  </div>
+  <div class="drag-hint"><span data-ic="drag" data-sz="14"></span>按住 ≡ 真拖动排序（本屏可拖，松手顺序即变）</div>
+  <div class="cond"><b>可拖拽 ①</b>· 代码 <code>ReorderableListView.builder</code>（<code>site_manage_tab.dart:379-402</code>）：<code>buildDefaultDragHandles: false</code> + <code>ReorderableDragStartListener</code> 包住 ≡ 图标 ⇒ <b>只有把手能起拖</b>（不是整卡长按）；<code>onReorder: site.reorderProfiles</code>（<code>site_service.dart:791-796</code>）先 removeAt 再 insert 并 <code>_persistProfiles()</code> 落 Hive。<br><b>⋮ 菜单</b>· 刷新 / 编辑（名称+地址可改，可查看复制更新）/ 删除；副标题为「N 个站点 · 上次刷新 HH:MM」，0 站点时显示「未拉取到站点」</div>
+
+  <div class="gt bar">首页源</div>
+  <div class="box tight">
+    <div class="row">
+      <span class="lic" data-ic="home" data-sz="18"></span>
+      <div class="rtx"><div class="rt">首页源</div><div class="rs">固定为「道长接口」，点播换源不影响首页</div></div>
+      <span class="tbtn" style="font-size:11px">跟随点播</span>
+      <span class="chev" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+  <div class="cond"><b>三态副标题</b>· 未配置源 →「未配置源」｜跟随点播 →「跟随点播源（X）」｜固定 →「固定为「X」，点播换源不影响首页」。<b>「跟随点播」按钮只在固定态出现</b>（点按 → setHomeSiteKey(null)）；点行本身开换源弹层（applyCurrent=false，标题「选择首页源」）</div>
+
+  <div class="gt bar">电视源</div>
+  <div class="box tight" data-radio-group>
+    <div class="row">
+      <span class="lic" data-ic="live" data-sz="18"></span>
+      <div class="rtx"><div class="rt">默认 <span class="cur">当前使用</span></div><div class="rs">我的IPTV · http://iptv.example.com/live.txt</div></div>
+      <span class="ibtn" data-ic="chev_down" data-sz="18"></span>
+    </div>
+    <div class="pcard" style="padding-left:24px">
+      <span class="radio on"></span>
+      <div class="mid"><div class="nm">我的IPTV</div><div class="meta">http://iptv.example.com/live.txt</div></div>
+      <span class="ibtn" data-ic="more" data-sz="18" data-menu="lives" title="编辑（UA/EPG 本地调整）/ 复制链接"></span>
+    </div>
+    <div class="pcard" style="padding-left:24px">
+      <span class="radio"></span>
+      <div class="mid"><div class="nm">IPv6 备线 <span class="cur">已调</span></div><div class="meta">http://iptv.example.com/live6.txt</div></div>
+      <span class="ibtn" data-ic="more" data-sz="18" data-menu="lives" title="编辑（UA/EPG 本地调整）/ 复制链接"></span>
+    </div>
+  </div>
+  <div class="cond"><b>条件</b>· 接口 lives &gt; 1 才有展开钮与上面这段子列表（Radio 单选作为接口默认源，非第一条会打「已调」胶囊）；<b>只有一条时右侧是 ⋮</b>（编辑 UA/EPG 本地调整 · 复制链接）；接口未提供电视源时副标题「接口未提供电视源」且整行不可点。<b>⋮ 可点开</b>（MenuAnchor，与代码 <code>_livesMenuAnchor</code> 同两项）</div>
+
+  <div class="box tight" data-radio-group data-reorder="liveprofiles">
+    <div class="pcard">
+      <span class="grip" data-ic="drag" data-sz="18" title="按住拖动排序"></span>
+      <div class="mid"><div class="nm">我的IPTV <span class="cur">当前使用</span></div><div class="meta">http://iptv.example.com/live.txt</div></div>
+      <span class="radio on"></span>
+      <span class="ibtn" data-ic="more" data-sz="18" data-menu="live" title="编辑 / 删除"></span>
+    </div>
+    <div class="pcard">
+      <span class="grip" data-ic="drag" data-sz="18" title="按住拖动排序"></span>
+      <div class="mid"><div class="nm">备用电视</div><div class="meta">http://iptv.example.com/bak.m3u</div></div>
+      <span class="radio"></span>
+      <span class="ibtn" data-ic="more" data-sz="18" data-menu="live" title="编辑 / 删除"></span>
+    </div>
+  </div>
+  <div class="drag-hint"><span data-ic="drag" data-sz="14"></span>按住 ≡ 真拖动排序（本屏可拖，松手顺序即变）</div>
+  <div class="cond"><b>可拖拽 ②</b>· <code>ReorderableListView.builder</code>（<code>site_manage_tab.dart:648-666</code>）· <code>onReorder: _reorderLiveProfiles</code>（<code>331-337</code>）→ <code>_saveLiveProfiles</code> 落盘。<br><b>手动电视地址</b>（site box <code>liveProfiles</code>）：可拖拽排序 · Radio 单选启用（空 = 接口默认）· ⋮ 编辑/删除；删除正在启用的一条会同时清空 customLiveUrl</div>
+
+  <div class="box tight">
+    <div class="row" data-open="add-live">
+      <span class="lic" data-ic="add" data-sz="18"></span>
+      <div class="rtx"><div class="rt">添加电视地址</div><div class="rs">保存多个电视地址随时单选切换；重新进入电视页生效</div></div>
+    </div>
+  </div>
+
+  <div class="gt bar" data-anchor="manual">手动源</div>
+  <div class="btnrow">
+    <span class="tbtn" data-open="add-manual"><i class="ic" data-ic="add" data-sz="16"></i>添加</span>
+    <span class="tbtn"><i class="ic" data-ic="send" data-sz="16"></i>导出</span>
+    <span class="tbtn"><i class="ic" data-ic="download" data-sz="16"></i>导入</span>
+    <span class="tbtn"><i class="ic" data-ic="sparkle" data-sz="16"></i>DR3</span>
+  </div>
+  <div class="cond"><b>按钮行在列表上方</b>（源多了滚到底够不着）；DR3 = 放入示例源「百忙无果1.js」到 spider/dr3/ 并触发 sync（已存在不覆盖）</div>
+  <div class="box tight">
+    <div class="row" data-collapse-toggle="manual">
+      <span class="lic" data-ic="rows" data-sz="19"></span>
+      <div class="rtx"><div class="rt" data-collapse-title>收起列表</div><div class="rs">手动添加 / 本地扫描源 · 操作按钮见上方</div></div>
+      <span class="rv">12</span>
+      <span class="chev collapse-ic" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+  <div data-collapse="manual">
+  <div class="search-pill"><i class="ic" data-ic="search" data-sz="20"></i>搜索手动源（名称 / 地址）</div>
+  <div class="cond"><b>条件</b>· 手动源条目 <b>&gt; 8 条</b>才显示搜索框（<code>_manualSearchThreshold = 8</code>）；本地过滤，零请求。<b>本行可点：真折叠/展开</b>（点一下看内容收起、标题变「手动源列表」）——代码里 <code>_showManualList</code> 与 <code>_showSiteList</code> 默认都是 <b>false（折叠）</b>，原型默认画成展开态只为让内容可见</div>
+  <div class="box tight" data-radio-group>
+    <div class="pcard cur-src">
+      <span class="radio on"></span>
+      <div class="mid"><div class="nm">DS音乐 <span class="badge">T4</span></div><div class="meta">http://127.0.0.1:5757/api/…</div></div>
+      <span class="ibtn" data-ic="cast" data-sz="18" title="测活"></span>
+      <span class="ibtn" data-ic="edit" data-sz="18" title="编辑"></span>
+      <span class="ibtn" data-ic="trash" data-sz="18" title="删除"></span>
+    </div>
+    <div class="pcard">
+      <span class="radio"></span>
+      <div class="mid"><div class="nm">PY 聚合 <span class="badge">PY</span></div><div class="meta">file:///sdcard/dsplayer/spider/py/ds.py</div></div>
+      <span class="ibtn" data-ic="cast" data-sz="18" title="测活"></span>
+      <span class="ibtn" data-ic="edit" data-sz="18" title="编辑"></span>
+      <span class="ibtn" data-ic="trash" data-sz="18" title="删除"></span>
+    </div>
+    <div class="pcard">
+      <span class="radio"></span>
+      <div class="mid"><div class="nm">本地扫描源 <span class="badge local">DR2·本地</span></div><div class="meta">file:///sdcard/dsplayer/spider/dr2/xyq.json</div></div>
+      <span class="ibtn" data-ic="cast" data-sz="18" title="测活"></span>
+      <span class="ibtn" data-ic="trash" data-sz="18" title="删除"></span>
+    </div>
+  </div>
+  </div>
+  <div class="cond"><b>条目 = Radio 单选当前源</b>（<b>不是启停开关</b>）；徽标 10 种：T4 / CMS XML / CMS JSON / PY / PY·本地 / QJS / JS·本地 / DR3 / DR3·本地 / DR2·本地；<b>本地扫描源徽标描边且无编辑钮</b>（名称地址由扫描器管理，改了会被 sync 覆盖）</div>
+  <div class="cond"><b>⚠ 手动源列表不可拖拽</b>（只有接口配置与手动电视地址两处有拖拽）——顺序由代码写死：
+    <code>site_manage_tab.dart:820-828</code> 先 <code>isManualOrLocalSite</code> 过滤，再按 key 排序「<b>手动添加在前（<code>manual_</code> 前缀，新加的最上 <code>b.key.compareTo(a.key)</code>）· 本地扫描源在后</b>」。
+    因此这里<b>没有 ≡ 把手</b>，也不能拖动——要调顺序只能删了重加，或等后续给这两块也补 ReorderableListView。</div>
+
+  <div class="gt bar">接口源</div>
+  <div class="box tight">
+    <div class="row" data-collapse-toggle="sites">
+      <span class="lic" data-ic="rows" data-sz="19"></span>
+      <div class="rtx"><div class="rt" data-collapse-title>接口源列表</div><div class="rs">仅接口配置源 · 手动源见上方区块</div></div>
+      <span class="rv">128</span>
+      <span class="chev collapse-ic" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+  <div data-collapse="sites">
+  <div class="search-pill"><i class="ic" data-ic="search" data-sz="20"></i>搜索接口源（名称 / 地址）</div>
+  <div class="box tight" style="max-height:420px" data-radio-group>
+    <div class="pcard cur-src">
+      <span class="radio on"></span>
+      <div class="mid"><div class="nm" style="font-weight:400;font-size:14px">道长影视</div><div class="meta">http://example.com/api.php/provide/vod</div></div>
+      <span class="ibtn" data-ic="cast" data-sz="18" title="测活"></span>
+      <span class="ibtn" data-ic="close" data-sz="18" title="删除"></span>
+    </div>
+    <div class="pcard">
+      <span class="radio"></span>
+      <div class="mid"><div class="nm" style="font-weight:400;font-size:14px">DR3 规则源</div><div class="meta">file:///sdcard/dsplayer/spider/dr3/百忙无果1.js</div></div>
+      <span class="ibtn" data-ic="cast" data-sz="18" title="测活"></span>
+      <span class="ibtn" data-ic="close" data-sz="18" title="删除"></span>
+    </div>
+  </div>
+  </div>
+  <div class="cond"><b>懒加载</b>· 折叠行默认收起，展开才构建（几百条 Card 一次性 build 会卡打开）；内层容器固定高 420 + <code>ListView.builder</code>；测活 = CMS 走 probe 诊断文案 / 其余走 T4Client.ping；删除二次确认「接口刷新后该源会重新出现」。<b>本行可点：真折叠/展开</b>；接口源列表同样<b>不可拖拽</b>（排序由接口下发顺序决定，代码里没有 ReorderableListView）</div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+<!-- ============ 面板 2 · 播放器 ============ -->
+<div class="panel" data-panel-id="player">
+  <div class="gt">播放器内核</div>
+  <div class="box">
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">播放内核</div><div class="d">已安装 v1.0.4 · 当前：Exo</div></div>
+      <div class="segmented" data-seg-group="kernel">
+        <span class="seg on" data-seg-val="exo">Exo</span>
+        <span class="seg" data-seg-val="mpv">MPV</span>
+      </div>
+    </div>
+    <div class="row" data-when-seg="kernel:mpv" style="padding-left:var(--space-4)">
+      <span class="lic" data-ic="link" data-sz="16"></span>
+      <div class="rtx"><div class="rt">复制插件下载链接（更新插件）</div><div class="rs">条件：已装插件 + 选中 MPV + 插件未加载</div></div>
+    </div>
+    <div class="row" data-when-seg="kernel:mpv" style="padding-left:var(--space-4)">
+      <span class="lic" data-ic="download" data-sz="16"></span>
+      <div class="rtx"><div class="rt">安装 MPV 内核插件</div><div class="rs">条件：插件未安装（探测完成）· 点按开安装说明弹窗</div></div>
+    </div>
+    <div class="form-row" data-when-seg="kernel:mpv">
+      <div class="fl"><div class="t" style="font-size:13px">硬件直渲（Surface 直通）</div><div class="d">开：MediaCodec 直渲 Surface，省电低延迟，无画质增强；关：硬解拷回走渲染管线，画质增强（Anime4K）可用、CPU 略高。切换后重新进入播放页生效</div></div>
+      <div class="switch"></div>
+    </div>
+    <div class="form-row" data-when-seg="kernel:exo">
+      <div class="fl"><div class="t" style="font-size:13px">解码方式（Exo）</div><div class="d">自动（硬解优先，失败自动回退）· 切换后下次播放生效</div></div>
+      <div class="segmented">
+        <span class="seg on">自动</span><span class="seg dis" title="模拟器无硬件解码">硬解</span><span class="seg">软解</span>
+      </div>
+    </div>
+    <div class="cond" style="margin:8px var(--space-4)"><b>三段说明</b>· 自动（硬解优先，失败自动回退）｜硬解优先（失败自动回退软解）｜软解置前（兼容性最好）；<b>模拟器上「硬解」禁用</b>且副标题追加「· 模拟器无硬件解码」，选择后被 normalize 回自动</div>
+  </div>
+
+  <div class="gt">播放行为</div>
+  <div class="box">
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">后台播放（锁屏继续出声，适合听歌）</div></div><div class="switch"></div></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">自动连播（播完自动下一集）</div></div><div class="switch on"></div></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">记住手动倍速（菜单变速写回默认）</div></div><div class="switch on"></div></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">控制栏长时间显示（唤起后 30 秒才自动隐藏，排查切播加载更从容；关闭为 3 秒）</div></div><div class="switch"></div></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">跳过片头（秒）</div></div><span class="numfield">0</span></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">跳过片尾（秒）</div></div><span class="numfield">0</span></div>
+  </div>
+
+  <div class="gt">音乐播放器</div>
+  <div class="box">
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">音乐播放器</div><div class="d">关：详情页选集照旧 Exo/MPV 视频内核播放（默认）</div></div><div class="switch"></div></div>
+    <div class="form-row" style="align-items:flex-start">
+      <div class="fl"><div class="t" style="font-size:13px">前台挂件形态</div><div class="d">常态旋转悬浮球 · 单击原地展开迷你条 · 长按/拖底熔断区隐藏（播放不停）</div></div>
+    </div>
+    <div class="chipwrap">
+      <span class="chip on">悬浮球融合</span><span class="chip">岛形胶囊</span><span class="chip">关闭</span>
+    </div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">后台灵动岛（悬浮窗）</div><div class="d">岛形胶囊形态下退后台仍显示 · 需「显示在其他应用上层」权限；MIUI 点岛拉起还需「后台弹出界面」权限</div></div><div class="switch"></div></div>
+    <div class="row">
+      <div class="rtx"><div class="rt" style="font-size:13px">我的音乐管理</div><div class="rs">收藏列表 / 播放全部 / 清理失效</div></div>
+      <span class="chev" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+  <div class="cond"><b>三形态互斥</b>· 悬浮球融合（ball，默认）/ 岛形胶囊（island）/ 关闭（off）；副标题随当前形态变化（岛形 = 「前台贴顶包住挖孔摄像头的岛形胶囊 · 后台可选悬浮窗岛接力」，关闭 = 「无前台挂件，仅系统通知/锁屏控制」）</div>
+
+  <div class="gt">渲染与解码</div>
+  <div class="box">
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">硬件解码</div></div><div class="switch on"></div></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">画质增强（Anime4K 超分）</div></div><div class="switch"></div></div>
+  </div>
+  <div class="cond"><b>默认值</b>· 硬件解码 <code>enableHA</code> = true；画质增强由 <code>superResolutionType != disable</code> 推导，<b>默认 disable → 关</b>（标题里的「默认开启」是历史文案，实际以 Pref 值为准）</div>
+
+  <div class="gt">弹幕</div>
+  <div class="box">
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">显示弹幕（源提供 danmaku 字段时）</div></div><div class="switch on"></div></div>
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">自动匹配弹幕（源未提供时按片名从弹幕接口获取）</div></div><div class="switch on"></div></div>
+    <div class="field"><label>弹幕接口地址（dandanplay 协议兼容）</label>
+      <div class="inp"><span>http://127.0.0.1:9321/87654321</span><span class="suffix" data-ic="close" data-sz="16"></span></div>
+      <div class="rs" style="font-size:11px;color:var(--text-3);margin-top:5px">官方端点不可用时填自建 proxy/镜像地址</div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span>不透明度</span><span class="v">100%</span></div>
+      <div class="slider" data-min="0.1" data-max="1.0" data-val="1.0" data-step="0.1" data-key="danmaku-opacity" data-fmt="pct"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span>字号缩放</span><span class="v">1.0</span></div>
+      <div class="slider" data-min="0.5" data-max="3.0" data-val="1.0" data-step="0.1" data-key="danmaku-fontscale" data-fmt="num1"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span>显示区域</span><span class="v">50%</span></div>
+      <div class="slider" data-min="0.1" data-max="1.0" data-val="0.5" data-step="0.1" data-key="danmaku-showarea" data-fmt="pct"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span>滚动速度（秒）</span><span class="v">7s</span></div>
+      <div class="slider" data-min="3" data-max="15" data-val="7" data-step="1" data-key="danmaku-duration" data-fmt="sec"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span>描边宽度</span><span class="v">1.5</span></div>
+      <div class="slider" data-min="0" data-max="4" data-val="1.5" data-step="0.1" data-key="danmaku-stroke" data-fmt="num1"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span>时间偏移（弹幕对不齐时校准）</span><span class="v">0.0s（默认）</span></div>
+      <div class="slider" data-min="-10" data-max="10" data-val="0" data-step="0.1" data-key="danmaku-offset" data-fmt="offset"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+  </div>
+
+  <div class="gt">嗅探与解析</div>
+  <div class="box">
+    <div class="form-row"><div class="fl"><div class="t" style="font-size:13px">嗅探超时（毫秒）</div></div><span class="numfield">15000</span></div>
+    <div class="row">
+      <div class="rtx"><div class="rt" style="font-size:13px">站点嗅探规则</div><div class="rs">自定义正则优先于内置媒体特征</div></div>
+      <span class="chev" data-ic="chev_right" data-sz="18"></span>
+    </div>
+    <div class="row">
+      <div class="rtx"><div class="rt" style="font-size:13px">解析管理</div><div class="rs">jx 解析接口，官源走匹配解析，非官源失败回落嗅探</div></div>
+      <span class="chev" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+
+  <div class="gt">网络</div>
+  <div class="box">
+    <div class="field"><label>自定义 User-Agent（点播/电视生效）</label>
+      <div class="inp mono" style="min-height:52px"><span class="ph">留空 = 不发送 UA（推荐）；源返回的 UA 优先于此处</span></div>
+    </div>
+    <div class="form-row" data-toggle-group-row>
+      <div class="fl"><div class="t" style="font-size:13px">代理播放（unified-proxy 中转）</div><div class="d">经源服务端代理直链（防盗链/统一 headers），需源侧支持</div></div>
+      <div class="switch" data-toggle-group="proxy"></div>
+    </div>
+    <div class="field" data-when-switch="proxy"><label>代理模板</label>
+      <div class="inp mono" style="min-height:56px">&#123;host&#125;/unified-proxy/proxy?form=base64&amp;auth=drpys&amp;url=&#123;url_b64&#125;&amp;headers=&#123;headers_b64&#125;&amp;type=&#123;type&#125;</div>
+    </div>
+    <div class="row" data-when-switch="proxy" style="padding-left:var(--space-4)">
+      <span class="lic" data-ic="refresh" data-sz="16"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">恢复默认模板</div></div>
+    </div>
+    <div class="cond" style="margin:8px var(--space-4)"><b>条件</b>· 模板与恢复按钮仅在代理播放打开后出现；模板清空后回落默认（见 Pref.proxyPlayTemplate 默认值）</div>
+  </div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+<!-- ============ 面板 3 · 外观 ============ -->
+<div class="panel" data-panel-id="appearance">
+  <div class="gt big">主题</div>
+  <div class="box">
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">主题模式</div></div>
+      <div class="segmented" data-seg-group="theme">
+        <span class="seg on" data-seg-val="light">亮色</span>
+        <span class="seg" data-seg-val="dark">暗色</span>
+        <span class="seg" data-seg-val="system">跟随系统</span>
+      </div>
+    </div>
+    <div class="form-row" data-when-seg="theme:!light">
+      <div class="fl"><div class="t" style="font-size:13px">纯黑主题（OLED）</div><div class="d">暗色底压至纯黑，省电且更沉浸</div></div>
+      <div class="switch"></div>
+    </div>
+  </div>
+  <div class="cond"><b>条件</b>· 纯黑主题<b>仅当主题模式 ≠ 亮色</b>时出现（默认亮色 → 默认不显示；把上面切到「暗色/跟随系统」即可见）</div>
+
+  <div class="box">
+    <div style="padding:10px var(--space-4) 0;font-size:13px">主题色</div>
+    <div class="swatch-grid" data-color-grid></div>
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">动态取色（Material You）</div><div class="d">开启后使用系统壁纸取色，应用内主题色选择暂不生效</div></div>
+      <div class="switch" data-toggle-group="dynamic"></div>
+    </div>
+    <div class="row" data-open="preset">
+      <span class="lic" data-ic="palette" data-sz="20"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">推荐配置</div><div class="rs">道长主题 · 琥珀黄昏 · 蜜桃仙境，点按选用</div></div>
+    </div>
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">界面密度</div><div class="d">紧凑档在标准布局上再整体收一档</div></div>
+      <div class="segmented">
+        <span class="seg on">标准</span><span class="seg">紧凑</span><span class="seg">特紧凑</span>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">剧名跑马灯滚动</div><div class="d">片名过长时循环滚动展示，关闭则静态截断</div></div>
+      <div class="switch"></div>
+    </div>
+  </div>
+  <div class="cond"><b>主题色 28 色</b>（16 纯色 + 12 渐变，图例即 <code>colorThemeTypes</code> 顺序）；默认 index 16 = <b>落日焰火</b>；选中态 = 主色 1.4px 描边 + 半透明黑遮罩上的 ✓；<b>动态取色生效时整块 IgnorePointer + Opacity 0.45 置灰</b>（开关可点看置灰效果）。<b>点色即改全局外观</b>——与 06「我的」的色带 / 色板是同一份状态（<code>DS.appearance.setColor</code>，写 localStorage + 立即生效），换页 / 刷新 / 19 个原型页一起变</div>
+
+  <div class="gt big" style="padding-top:14px">背景图</div>
+  <div class="preview110" data-when-bg="!none">
+    <div data-bg-layer style="position:absolute;inset:0;background:linear-gradient(150deg,#c9d6f2,#8fa7d8 55%,#5f6f9c)"></div>
+    <div class="dim"></div>
+    <div class="lb">实时预览 · 当前：内置图 5 · 蒙层 30%</div>
+  </div>
+  <!-- 来源行/图片行恒显（代码里这两行不在 if (enabled) 内，只有预览与滑条才随启用态显隐）
+       —— 否则点「无」之后整行消失，再也切不回任何背景 -->
+  <div class="bgrow" data-bg-group="type"></div>
+  <div class="bgrow" data-bg-img-row></div>
+  <div class="cond"><b>点来源即改全局背景</b>：无 / 6 内置渐变 / 21 内置图片 / 自定义都走 <code>DS.appearance.setBg()</code>——实时预览、滑条值与<b>所有原型页</b>的机框背景同时变（跨页持久）。<b>背景图为占位色</b>：真实资源 <code>assets/bg/NN.webp</code> 不进原型，缩略图与预览都是共享状态里的占位渐变</div>
+  <div class="cond" data-when-bg="none"><b>当前来源 = 无</b>：预览与下方背景滑条均不出现（<code>AppBackground.enabled = false</code>）；<b>来源行与图片行仍照常显示</b>（代码里这两行不在 <code>if (enabled)</code> 内），点任一来源即可恢复。</div>
+  <div class="cond" style="margin-top:-6px"><b>夜场垫暗提示</b>（仅当暗色语境 + 当前非深色内置背景时出现）：「夜场模式下亮色背景将自动垫暗」——本页默认日场故不显示，避免恒显</div>
+  <div class="box" data-when-bg="!none">
+    <div class="slider-row">
+      <div class="lbl"><span>背景透明度 · <b class="v">100%</b></span></div>
+      <div class="slider" data-min="0" data-max="1" data-val="1.0" data-step="0.1" data-key="bg-opacity" data-fmt="pct"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row" data-when-bg="image|custom">
+      <div class="lbl"><span>模糊强度 · <b class="v">关</b></span></div>
+      <div class="slider" data-min="0" data-max="30" data-val="0" data-step="2" data-key="bg-blur" data-fmt="sigma"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <div class="slider-row">
+      <div class="lbl"><span>蒙层浓度 · <b class="v">30%</b></span></div>
+      <div class="slider" data-min="0" data-max="0.7" data-val="0.30" data-step="0.05" data-key="bg-dim" data-fmt="pct"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+  </div>
+  <div class="cond" data-when-bg="!none"><b>条件</b>· 「模糊强度」只在<b>内置图片 / 自定义</b>背景时出现（纯色与渐变没有模糊）；三条滑条均只在背景启用时出现。<b>拖动即改全局</b>（<code>DS.appearance.setBg({opacity|blur|dim})</code>），上方预览与所有原型页的机框实时跟着走</div>
+
+  <div class="gt big" style="padding-top:14px">质感</div>
+  <div class="box">
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">玻璃质感</div><div class="d">顶栏/底部导航/卡片半透明毛玻璃效果</div></div>
+      <div class="switch on" data-toggle-group="glass"></div>
+    </div>
+    <div class="slider-row" data-when-switch="glass">
+      <div class="lbl"><span>玻璃浓度 · <b class="v">60%</b></span></div>
+      <div class="slider" data-min="0.30" data-max="0.85" data-val="0.60" data-step="0.05" data-key="glass-opacity" data-fmt="pct"><span class="fill"></span><span class="knob"></span></div>
+    </div>
+  </div>
+  <div class="cond"><b>条件</b>· 玻璃浓度仅在<b>玻璃质感打开且背景启用</b>时出现；夜场下基准乘 0.92 深一档。<b>开关与浓度滑条都写全局</b>（<code>DS.appearance.setBg({glass|glassOpacity})</code>）——机框的 <code>data-glass</code> 与卡片毛玻璃浓度会立刻跟着变</div>
+
+  <div class="gt big" style="padding-top:14px">底部导航</div>
+  <div class="box">
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">底部导航常驻首页</div><div class="d">关闭时隐藏首页按钮，其余 tab 依次前移</div></div>
+      <div class="switch on"></div>
+    </div>
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">底部导航常驻搜索</div><div class="d">关闭时从点播区右上角进入搜索</div></div>
+      <div class="switch"></div>
+    </div>
+  </div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+<!-- ============ 面板 4 · AI ============ -->
+<div class="panel" data-panel-id="ai">
+  <div class="gt">AI 助手</div>
+  <div class="box">
+    <div class="row">
+      <div class="rtx"><div class="rt" style="font-size:13px">打开 AI 助手</div><div class="rs">NextChat 对话界面，支持本地脚本执行任务</div></div>
+      <span class="chev" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+
+  <div class="gt">LLM 接入（OpenAI 兼容）</div>
+  <div class="box">
+    <div class="field"><label>API 基址（/v1 可省略）</label>
+      <div class="inp"><span>https://api.deepseek.com</span><span class="suffix" data-ic="close" data-sz="16"></span></div>
+      <div class="rs" style="font-size:11px;color:var(--text-3);margin-top:5px">如 https://api.openai.com 或 https://api.deepseek.com</div>
+    </div>
+    <div class="field"><label>API Key（本地存储，不入日志）</label>
+      <div class="inp"><span>••••••••••••••••••••</span><span class="suffix" data-ic="key" data-sz="18" title="👁 显示/隐藏"></span></div>
+    </div>
+    <div class="field"><label>模型</label>
+      <div class="inp"><span>deepseek-reasoner</span>
+        <span class="suffix" data-open="model-sheet" style="cursor:pointer;display:flex;gap:6px;align-items:center">
+          <span data-ic="close" data-sz="16"></span><span data-ic="chev_down" data-sz="22" title="获取模型列表"></span>
+        </span>
+      </div>
+      <div class="rs" style="font-size:11px;color:var(--text-3);margin-top:5px">手填或点右侧从 API 拉取（需支持 function calling）</div>
+    </div>
+    <div class="row">
+      <div class="rtx"><div class="rt" style="font-size:13px">测试当前模型可用性</div><div class="rs">发送一条最小请求验证基址 / Key / 模型是否可用</div></div>
+      <span class="lic" data-ic="bolt" data-sz="18"></span>
+    </div>
+    <div class="slider-row">
+      <div class="lbl split"><span style="font-size:13px">自检循环上限：3 轮</span><span class="v">3</span></div>
+      <div class="slider" data-min="1" data-max="6" data-val="3" data-step="1" data-key="agent-loops" data-fmt="int"><span class="fill"></span><span class="knob"></span></div>
+      <div class="rs" style="font-size:11px;color:var(--text-3)">脚本执行失败后自动修正重试的最大轮数</div>
+    </div>
+    <div class="row" data-open="clear-cred">
+      <span class="lic" data-ic="trash" data-sz="18"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">清空凭据</div><div class="rs">移除基址 / Key / 模型配置</div></div>
+    </div>
+  </div>
+  <div class="cond"><b>输入即保存</b>· 三个输入框 onChanged 即时落库（不 toast），回车提交才有「已保存」；Key 走 obscureText，自动化日志不打内容</div>
+  <div class="cond"><b>测试结果</b>· 成功 toast「可用 · 1234ms · 回复：pong」；失败「不可用：…」；基址或模型为空时直接提示「请先填写 API 基址与模型」</div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+<!-- ============ 面板 5 · 数据 ============ -->
+<div class="panel" data-panel-id="data">
+  <div class="box" style="margin-top:12px">
+    <div class="form-row">
+      <span class="lic" data-ic="lock" data-sz="18" style="color:var(--text-2)"></span>
+      <div class="fl"><div class="t" style="font-size:13px">童锁</div><div class="d">启动时需点亮七段 LED 拼出随机数字才能进入软件；关闭童锁同样需先通过验证。</div></div>
+      <div class="switch on" data-toggle-group="childlock"></div>
+    </div>
+  </div>
+  <div class="cond"><b>默认开</b>· 开启即时生效（toast「已开启，下次启动生效」，不回溯拦截本次会话）；<b>关闭必须先过七段验证</b>，取消或拼错则开关回弹、存储不动——见右侧第 2 屏</div>
+
+  <div class="box">
+    <div class="row" style="min-height:52px">
+      <span class="lic" data-ic="image" data-sz="18"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">图片下载并发数</div></div>
+      <div class="stepper" data-stepper data-min="1" data-max="16" data-step="1" data-val="16" data-key="image-workers">
+        <span class="ibtn" data-dir="-1">−</span><span class="n">16</span><span class="ibtn" data-dir="1">+</span>
+      </div>
+    </div>
+    <div class="note-inline">默认 16：同时从网络下载图片的最大数量，调高加快大列表出图。个别图床限流严格出现灰图（429）时调小；低端机卡顿/发热也可调低。</div>
+    <div class="row" style="min-height:52px">
+      <span class="lic" data-ic="storage" data-sz="18"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">图片缓存上限</div></div>
+      <div class="stepper" data-stepper data-min="128" data-max="2048" data-step="128" data-val="512" data-key="disk-cache" data-unit="mb">
+        <span class="ibtn" data-dir="-1">−</span><span class="n">512MB</span><span class="ibtn" data-dir="1">+</span>
+      </div>
+    </div>
+    <div class="note-inline">默认 512MB：本地海报缓存超过上限自动清理最久未用的图，30 天未访问的图也会清理。立即释放空间用「我的-清理缓存」。</div>
+  </div>
+  <div class="cond"><b>边界</b>· 并发 1–16（到 1 时 − 置灰 / 到 16 时 + 置灰）；缓存 128–2048 步进 128，<b>≥ 1024 显示 GB</b>；调小上限立即后台 prune</div>
+
+  <div class="box">
+    <div class="row"><span class="lic" data-ic="send" data-sz="18"></span><div class="rtx"><div class="rt" style="font-size:13px">导出收藏</div><div class="rs" style="font-size:11px;color:var(--text-3)">写出 dsplayer_favorites.json（保存对话框，见注记）</div></div></div>
+    <div class="row"><span class="lic" data-ic="send" data-sz="18"></span><div class="rtx"><div class="rt" style="font-size:13px">导出历史</div><div class="rs" style="font-size:11px;color:var(--text-3)">写出 dsplayer_histories.json（保存对话框，见注记）</div></div></div>
+    <div class="row" data-saf="import:favorites"><span class="lic" data-ic="download" data-sz="18"></span><div class="rtx"><div class="rt" style="font-size:13px">导入收藏</div><div class="rs" style="font-size:11px;color:var(--text-3)">可点：拉起仿 SAF 选择器（仅 .json）</div></div></div>
+    <div class="row" data-saf="import:histories"><span class="lic" data-ic="download" data-sz="18"></span><div class="rtx"><div class="rt" style="font-size:13px">导入历史</div><div class="rs" style="font-size:11px;color:var(--text-3)">可点：拉起仿 SAF 选择器（仅 .json）</div></div></div>
+    <div class="row" data-open="clear-search"><span class="lic" data-ic="trash" data-sz="18"></span><div class="rtx"><div class="rt" style="font-size:13px">清空搜索历史</div></div></div>
+  </div>
+  <div class="cond"><b>导入导出</b>· 导出文件名 <code>dsplayer_favorites.json</code> / <code>dsplayer_histories.json</code>；导入完成 toast「导入完成：N 条」，失败「导入失败：…」<br>
+    <b>两条链路不同</b>：导入 = 读文件选择器（<code>FilePicker.pickFiles(type: custom, allowedExtensions: ['json'])</code>，<code>data_tab.dart:258-277</code>）——<b>本屏已实演</b>；
+    导出 = 另存对话框（<code>FilePicker.saveFile</code>，<code>data_tab.dart:241-256</code>，Android 走 <code>ACTION_CREATE_DOCUMENT</code>）——<b>本次不画</b>（见页末「仍未画项」）。</div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+<!-- ============ 面板 6 · 关于 ============ -->
+<div class="panel" data-panel-id="about">
+  <div style="height:24px"></div>
+  <div style="display:grid;place-items:center">
+    <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(140deg,var(--primary),#7a1f14);color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px;letter-spacing:-.5px">DS</div>
+  </div>
+  <div style="text-align:center;font-size:20px;font-weight:700;margin-top:12px">DsPlayer</div>
+  <div style="text-align:center;cursor:pointer;user-select:none" data-version><span class="fs-12 t3">v0.4.7</span></div>
+  <div style="text-align:center;font-size:12px;color:var(--text-2);margin-top:16px;line-height:1.6">跨平台 drpyS (T4) 影视聚合播放器壳子<br>Flutter 3.47.2 · GetX · media_kit · Hive</div>
+  <div class="cond" style="margin-top:10px"><b>长按（点）版本号 5 次解锁审计记录</b>：未到 5 次 toast「再按 N 次解锁审计记录」。本屏画的是<b>已解锁态</b>——所以下面能看到「记录操作审计」。点一下版本号即可看到计数 toast。</div>
+  <div style="height:24px"></div>
+
+  <div class="box">
+    <div class="form-row">
+      <div class="fl"><div class="t" style="font-size:13px">悬浮日志</div><div class="d">开启后出现可拖动的日志悬浮按钮与日志窗</div></div>
+      <div class="switch"></div>
+    </div>
+    <div class="row" data-open="log-level">
+      <span class="lic" data-ic="funnel" data-sz="18"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">日志级别</div><div class="rs">低于该级别的日志不入缓冲（当前：默认·信息）</div></div>
+      <span class="rv" style="font-size:13px;color:var(--text-1)">默认</span>
+      <span class="chev" data-ic="chev_down" data-sz="18"></span>
+    </div>
+    <div class="form-row" data-audit-row>
+      <div class="fl"><div class="t" style="font-size:13px">记录操作审计</div><div class="d">记录换源/起播/设置变更等操作流水（只记事实不记内容）</div></div>
+      <div class="switch"></div>
+    </div>
+    <div class="row" data-open="log-export">
+      <span class="lic" data-ic="send" data-sz="18"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">导出日志</div><div class="rs">当前缓冲 1,284 条</div></div>
+    </div>
+    <div class="row">
+      <span class="lic" data-ic="receipt" data-sz="18"></span>
+      <div class="rtx"><div class="rt" style="font-size:13px">生成播放诊断报告</div><div class="rs">播放异常反馈用：设备信息 + 播放时间线，可直接转发给开发者</div></div>
+    </div>
+  </div>
+  <div class="cond"><b>导出日志的副标题是实时的</b>：<code>ValueListenableBuilder</code> 订阅 <code>LogBus.instance.revision</code>，「当前缓冲 N 条」随日志刷新（原型静态写 1,284）。</div>
+  <div class="cond"><b>日志级别菜单</b>· 首项「跟随默认（release 信息级 / debug 全部）」= 存 −1；其余 6 级：冗长 V / 调试 D / 信息 I / 警告 W / 错误 E / 审计 A。trailing 短标显示「默认」或级别字母。</div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+<!-- ============ 面板 7 · 源管理（折叠态与空态） ============ -->
+<div class="panel" data-panel-id="site-empty">
+  <div class="gt bar">接口配置</div>
+  <div class="box tight">
+    <div class="row">
+      <span class="lic" data-ic="add" data-sz="18"></span>
+      <div class="rtx"><div class="rt">添加接口</div><div class="rs">一份配置 URL 一个接口，可单选启用、整体切换</div></div>
+    </div>
+  </div>
+  <div class="empty-hint" style="padding:4px 16px 14px">暂无接口，可添加配置 URL；下方手动添加的源不受接口切换影响<br><span class="fs-11 t3">（profiles 为空时的空态）</span></div>
+
+  <div class="gt bar">首页源</div>
+  <div class="box tight">
+    <div class="row">
+      <span class="lic" data-ic="home" data-sz="18"></span>
+      <div class="rtx"><div class="rt">首页源</div><div class="rs">未配置源</div></div>
+      <span class="chev" data-ic="chev_right" data-sz="18"></span>
+    </div>
+  </div>
+
+  <div class="gt bar">电视源</div>
+  <div class="box tight" data-radio-group>
+    <div class="row">
+      <span class="lic" data-ic="live" data-sz="18"></span>
+      <div class="rtx"><div class="rt">默认</div><div class="rs">接口未提供电视源</div></div>
+    </div>
+  </div>
+  <div class="cond"><b>不可点态</b>· 接口未下发 lives 时该行 <code>onTap = null</code>（无展开钮、无 ⋮），「添加电视地址」仍可用</div>
+
+  <div class="gt bar">手动源</div>
+  <div class="btnrow">
+    <span class="tbtn" data-open="add-manual"><i class="ic" data-ic="add" data-sz="16"></i>添加</span>
+    <span class="tbtn"><i class="ic" data-ic="send" data-sz="16"></i>导出</span>
+    <span class="tbtn"><i class="ic" data-ic="download" data-sz="16"></i>导入</span>
+    <span class="tbtn"><i class="ic" data-ic="sparkle" data-sz="16"></i>DR3</span>
+  </div>
+  <div class="box tight">
+    <div class="row">
+      <span class="lic" data-ic="rows" data-sz="19"></span>
+      <div class="rtx"><div class="rt">手动源列表</div><div class="rs">手动添加 / 本地扫描源 · 操作按钮见上方</div></div>
+      <span class="rv">0</span>
+    </div>
+  </div>
+  <div class="empty-hint">暂无手动源，点上方「添加」创建，或导入含 type=0/1 的接口配置<br><span class="fs-11 t3">（手动源为空 = A）</span></div>
+  <div class="empty-hint">无匹配的手动源<br><span class="fs-11 t3">（有源但搜索无结果 = B；搜索框此时才因 &gt; 8 条而存在）</span></div>
+
+  <div class="gt bar">接口源</div>
+  <div class="box tight">
+    <div class="row">
+      <span class="lic" data-ic="rows" data-sz="19"></span>
+      <div class="rtx"><div class="rt">接口源列表</div><div class="rs">仅接口配置源 · 手动源见上方区块</div></div>
+      <span class="rv">0</span>
+    </div>
+  </div>
+  <div class="empty-hint">暂无接口源，请添加接口配置<br><span class="fs-11 t3">（接口源为空 = C，居中显示）</span></div>
+  <div class="empty-hint">无匹配的接口源<br><span class="fs-11 t3">（搜索无结果 = D）</span></div>
+  <div style="height:var(--space-5)"></div>
+</div>
+
+</template>
+
+<!-- ==================================================================
+     仿系统文件选择器（SAF / DocumentsUI 观感）· 按需克隆进目标手机框的 .screen
+     真实实现（三处入口三种底层）：
+       · 手动源「从 sdcard 选文件」→ FilePicker.pickFiles(type: custom,
+         allowedExtensions: ['json','txt','js'], initialDirectory: '/sdcard/dsplayer')
+         site_manage_tab.dart:1310-1334
+       · 导入收藏/历史 → FilePicker.pickFiles(type: custom, allowedExtensions: ['json'])
+         data_tab.dart:258-277
+       · 自定义背景选图 → FilePicker.pickFiles(type: FileType.image)
+         app_background.dart:266-291
+       · 服务表单选文件/目录 → 自家 openDocumentPicker / openTreePicker
+         （PyPluginBridge，ACTION_OPEN_DOCUMENT(_TREE)）
+         service_sheets.dart:99-125 + py_plugin_manager.dart:114-130
+     既有约定（SERVICE-PATH-INSERT-DESIGN.md §3.2/§3.3）：SAF 不回物理路径，
+     externalstorage 的 tree/document URI 本身编码路径（primary:<相对路径>），
+     纯 Dart decodeSafPath 解出 /storage/emulated/0/… 再用 toSdcardPlaceholder
+     归一成 __sdcard__；非「内部存储」来源（最近文件等）解不出 → toast 引导。
+     ================================================================== -->
+<template id="saf-tpl">
+  <div class="saf-mask" data-saf-mask>
+    <div class="saf">
+      <div class="saf-top">
+        <span class="ic-btn" data-saf-cancel title="取消"><span data-ic="close" data-sz="18"></span></span>
+        <span class="t" data-saf-title>选择文件</span>
+        <span class="ic-btn" data-saf-up title="上一级"><span class="ic-up" data-ic="back" data-sz="18"></span></span>
+      </div>
+      <div class="saf-crumbs" data-saf-crumbs></div>
+      <div class="saf-filter" data-saf-filter></div>
+      <div class="saf-list" data-saf-list></div>
+      <div class="saf-note" data-saf-note></div>
+      <div class="saf-foot">
+        <span class="grow"></span>
+        <button class="pill" data-saf-cancel>取消</button>
+        <button class="pill solid" data-saf-ok disabled>选择</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script src="proto.js"></script>
+<script>
+/* ============================================================
+   07 页脚本：面板克隆 → 六 tab 可切；滑条/开关/条件/弹窗/步进 全部真交互
+   ============================================================ */
+(function () {
+  /* ============================================================
+     外观控件 ↔ 全局外观状态（DS.appearance）
+     —— 色表 / 背景库一律取自共享 API，本页不再自带副本（自带副本 = 点下去
+        改的不是全局那一份，跨页就会分叉）。默认值来自代码：主题色 16
+        「落日焰火」/ 背景 image idx 4 / 不透明度 1.0 / 模糊 0 / 蒙层 0.30
+        / 玻璃质感开 / 浓度 0.60（storage_pref.dart）。
+     ============================================================ */
+  const appState = () => DS.appearance.get();
+  // DS.palette 项 = [hex, 名称, 渐变第二档|null]；渐变项画 135° 双色
+  const colorCss = c => c[2] ? `linear-gradient(135deg,${c[0]},${c[2]})` : c[0];
+  const GRADS = () => DS.appearance.gradients();   // [名称, cssGradient] × 6
+  const IMGS = () => DS.appearance.images();       // [名称, cssGradient] × 21（占位色）
+  // 背景层 css（与 proto.js 的 bgLayerOf 同口径：custom 也走内置图占位）
+  function bgLayer(bg) {
+    if (bg.type === 'gradient') return GRADS()[bg.grad % GRADS().length][1];
+    if (bg.type === 'image' || bg.type === 'custom') return IMGS()[bg.idx % IMGS().length][1];
+    return null;                                    // none
+  }
+  function bgName(bg) {
+    if (bg.type === 'none') return '无';
+    if (bg.type === 'gradient') return GRADS()[bg.grad % GRADS().length][0];
+    if (bg.type === 'custom') return '自定义';
+    return '内置图 ' + String(bg.idx + 1).padStart(2, '0');
+  }
+  // 四条滑条 ↔ bg 字段（其余滑条不在此表内，不受影响）
+  const SLIDER_KEYS = { 'bg-opacity': 'opacity', 'bg-blur': 'blur', 'bg-dim': 'dim', 'glass-opacity': 'glassOpacity' };
+
+  function buildColors(root, sel) {
+    root.querySelectorAll('[data-color-grid]').forEach(g => {
+      g.innerHTML = DS.palette.map((c, i) =>
+        `<div class="swatch${i === sel ? ' on' : ''}" data-color-i="${i}">
+           <span class="sw" style="background:${colorCss(c)}">${i === sel ? '<span class="ck">✓</span>' : ''}</span>
+           <span class="nm">${c[1]}</span>
+         </div>`).join('');
+    });
+  }
+  function buildBg(root, bg) {
+    root.querySelectorAll('[data-bg-group="type"]').forEach(row => {
+      const opts = [`<div class="bgopt${bg.type === 'none' ? ' on' : ''}" data-bgval="none"><div class="bx"><i style="font-size:16px">⊘</i></div><div class="cap">无</div></div>`]
+        // 内置渐变：data-bgval 用真实 state 值 gradient（不再写 'builtin'），
+        // 条件显隐（data-when-bg）按 none/gradient/image/custom 判定
+        .concat(GRADS().map((b, i) =>
+          `<div class="bgopt${bg.type === 'gradient' && i === bg.grad ? ' on' : ''}" data-bgval="gradient" data-grad="${i}" title="${b[0]}"><div class="bx"><i style="background:${b[1]}"></i></div><div class="cap">${b[0]}</div></div>`))
+        // 自定义 = 点按拉起系统图库（FilePicker.pickFiles(type: FileType.image)，
+        // app_background.dart:266-291），不是单纯选中——故带 data-saf 走 SAF 弹层
+        .concat([`<div class="bgopt${bg.type === 'custom' ? ' on' : ''}" data-bgval="custom" data-saf="image" title="从系统图库选图"><div class="bx"><i data-ic="add" data-sz="22"></i></div><div class="cap">自定义</div></div>`]);
+      row.innerHTML = opts.join('');
+      if (window.DS && DS.renderIcons) DS.renderIcons(row);   // 只渲染本行（避免整面板 63 图标一起渲染）
+    });
+    root.querySelectorAll('[data-bg-img-row]').forEach(row => {
+      row.innerHTML = IMGS().map((b, i) =>
+        `<div class="bgopt${bg.type === 'image' && i === bg.idx ? ' on' : ''}" data-bgval="image" data-img="${i}" title="${b[0]}">
+           <div class="bx"><i style="background:${b[1]}"></i></div>
+           <div class="cap">${i + 1}</div>
+         </div>`).join('');
+    });
+  }
+  // 滑条位置 / 玻璃开关 / 110 预览都按全局状态回填
+  function paintSliders(root, bg) {
+    root.querySelectorAll('.slider[data-key]').forEach(s => {
+      const k = SLIDER_KEYS[s.dataset.key];
+      if (k && bg[k] != null) paintSlider(s, bg[k]);
+    });
+    root.querySelectorAll('.switch[data-toggle-group="glass"]').forEach(sw => sw.classList.toggle('on', !!bg.glass));
+  }
+  function paintPreview(root, bg) {
+    root.querySelectorAll('.preview110').forEach(p => {
+      const layer = p.querySelector('[data-bg-layer]');
+      if (layer) {
+        layer.style.backgroundImage = bgLayer(bg) || 'none';
+        layer.style.opacity = String(bg.opacity);
+        layer.style.filter = bg.blur > 0 ? 'blur(' + bg.blur + 'px)' : 'none';
+      }
+      const dim = p.querySelector('.dim');
+      if (dim) dim.style.background = 'rgba(0,0,0,' + bg.dim + ')';
+      const lb = p.querySelector('.lb');
+      if (lb) lb.textContent = '实时预览 · 当前：' + bgName(bg) + ' · 蒙层 ' + Math.round(bg.dim * 100) + '%';
+    });
+  }
+  /// 按全局状态重画本手机框的外观面板（色格 / 背景来源 / 滑条 / 开关 / 预览 / 条件）
+  function paintAppearance(root) {
+    const a = appState();
+    buildColors(root, a.tc);
+    buildBg(root, a.bg);
+    paintSliders(root, a.bg);
+    paintPreview(root, a.bg);
+    root.querySelectorAll('.panel').forEach(applyConditions);
+  }
+  /// 10 个手机框克隆面板共享同一份全局状态 → 改动后全部同步重画
+  function paintAllAppearance() {
+    document.querySelectorAll('.phone[data-app] .scroll[data-host]').forEach(paintAppearance);
+  }
+  // 状态还可能被别处改（右上角「外观」浮钮、面板里的「恢复默认」）——本页控件以状态为
+  // 唯一真相，故给 DS.appearance 的三个写方法套一层「改完就按状态重画」；
+  // RAW 里存未包装的原方法，供滑条拖动用（拖动只回显数值 + 预览，不整面板重画）。
+  // 只在本页生效：proto.js 文件不动，包的是共享对象的运行时方法。
+  const RAW = {};
+  ['setColor', 'setBg', 'reset'].forEach(k => {
+    RAW[k] = DS.appearance[k].bind(DS.appearance);
+    DS.appearance[k] = function () {
+      const r = RAW[k].apply(null, arguments);
+      paintAllAppearance();
+      return r;
+    };
+  });
+  /// 滑条拖动只回显数值 + 预览（不整面板重画，避免拖动中被 innerHTML 重建打断）
+  function onSliderInput(s) {
+    const key = SLIDER_KEYS[s.dataset.key];
+    if (!key) return;
+    const v = +s.dataset.val;
+    if (s._applied === v) return;        // 同值不重复落盘（pointermove 会高频触发）
+    s._applied = v;
+    RAW.setBg({ [key]: v });             // 走未包装方法：状态照写，重画由下面这段精准做
+    const bg = appState().bg;
+    document.querySelectorAll('.phone[data-app] .scroll[data-host]').forEach(root => {
+      paintPreview(root, bg);
+      root.querySelectorAll('.slider[data-key="' + s.dataset.key + '"]').forEach(o => { if (o !== s) paintSlider(o, bg[key]); });
+    });
+  }
+
+  function fmtVal(v, f) {
+    switch (f) {
+      case 'pct': return Math.round(v * 100) + '%';
+      case 'sec': return Math.round(v) + 's';
+      case 'int': return Math.round(v) + '';
+      case 'offset': return (v > 0 ? '+' : '') + v.toFixed(1) + 's' + (v === 0 ? '（默认）' : '');
+      case 'sigma': return v === 0 ? '关' : 'σ ' + Math.round(v);
+      case 'num0': return v.toFixed(0);
+      default: return v.toFixed(1);
+    }
+  }
+  function paintSlider(s, v) {
+    const min = parseFloat(s.dataset.min), max = parseFloat(s.dataset.max);
+    const p = (v - min) / (max - min);
+    s.dataset.val = v;
+    const fill = s.querySelector('.fill'), knob = s.querySelector('.knob');
+    if (fill) fill.style.width = (p * 100) + '%';
+    if (knob) knob.style.left = (p * 100) + '%';
+    const row = s.closest('.slider-row');
+    const out = row && row.querySelector('.v');
+    if (out) out.textContent = fmtVal(v, s.dataset.fmt || 'num1');
+    // 「自检循环上限：3 轮」标题里的轮数同步
+    const head = row && row.querySelector('.lbl span');
+    if (head && /轮$/.test(head.textContent)) head.textContent = '自检循环上限：' + Math.round(v) + ' 轮';
+  }
+  function syncSliders(root) {
+    root.querySelectorAll('.slider').forEach(s => paintSlider(s, parseFloat(s.dataset.val)));
+  }
+  function wireSlider(s) {
+    const step = parseFloat(s.dataset.step || '0.01');
+    const min = parseFloat(s.dataset.min), max = parseFloat(s.dataset.max);
+    let dragging = false;
+    const setFromX = (clientX) => {
+      const r = s.getBoundingClientRect();
+      let p = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+      let v = min + p * (max - min);
+      v = Math.round(v / step) * step;
+      v = Math.max(min, Math.min(max, +v.toFixed(4)));
+      paintSlider(s, v);
+    };
+    s.addEventListener('pointerdown', e => { dragging = true; try { s.setPointerCapture(e.pointerId); } catch (_) {} setFromX(e.clientX); });
+    s.addEventListener('pointermove', e => { if (dragging) setFromX(e.clientX); });
+    s.addEventListener('pointerup', () => { dragging = false; });
+    s.addEventListener('pointercancel', () => { dragging = false; });
+  }
+
+  /* 条件显隐：data-when-seg / data-when-switch / data-when-bg */
+  function applyConditions(root) {
+    const segState = {}, swState = {}, bgState = {};
+    root.querySelectorAll('.segmented[data-seg-group]').forEach(g => {
+      const on = g.querySelector('.seg.on');
+      segState[g.dataset.segGroup] = on ? on.dataset.segVal : null;
+    });
+    root.querySelectorAll('.switch[data-toggle-group]').forEach(s => {
+      swState[s.dataset.toggleGroup] = s.classList.contains('on');
+    });
+    root.querySelectorAll('[data-bg-group="type"]').forEach(row => {
+      const on = row.querySelector('.bgopt.on');
+      bgState.type = on ? on.dataset.bgval : 'image';
+    });
+    root.querySelectorAll('[data-when-seg]').forEach(el => {
+      const [g, want] = el.dataset.whenSeg.split(':');
+      const cur = segState[g];
+      let show;
+      if (want === '!light') show = cur !== 'light';           // 纯黑：非亮色才显示
+      else show = (cur === want);
+      el.classList.toggle('hidden', !show);
+    });
+    root.querySelectorAll('[data-when-switch]').forEach(el => {
+      const ok = swState[el.dataset.whenSwitch];
+      el.classList.toggle('hidden', !ok);
+    });
+    root.querySelectorAll('[data-when-bg]').forEach(el => {
+      const want = el.dataset.whenBg.split('|');
+      const cur = bgState.type || 'image';
+      const show = want.some(w => w.startsWith('!') ? cur !== w.slice(1) : cur === w); // 多值 = 或（image|custom）
+      el.classList.toggle('hidden', !show);
+    });
+  }
+
+  function wireStepper(st) {
+    const min = +st.dataset.min, max = +st.dataset.max, step = +st.dataset.step;
+    const nEl = st.querySelector('.n');
+    const paint = () => {
+      const v = +st.dataset.val;
+      nEl.textContent = st.dataset.unit === 'mb' ? (v >= 1024 ? (v / 1024) + 'GB' : v + 'MB') : v + '';
+      st.querySelector('[data-dir="-1"]').classList.toggle('off', v <= min);
+      st.querySelector('[data-dir="1"]').classList.toggle('off', v >= max);
+    };
+    st.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      let v = +st.dataset.val + (+b.dataset.dir) * step;
+      v = Math.max(min, Math.min(max, v));
+      st.dataset.val = v;
+      paint();
+    }));
+    paint();
+  }
+
+  /* ============================================================
+     ① 轻量 toast（SmartDialog.showToast 的观感）
+     ============================================================ */
+  function toast(phone, text, ms) {
+    const screen = phone.querySelector('.screen');
+    let t = screen.querySelector('.toast[data-dyn]');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.dataset.dyn = '1'; screen.appendChild(t); }
+    t.textContent = text;
+    t.style.maxWidth = '320px';
+    t.style.textAlign = 'center';
+    t.style.lineHeight = '1.5';
+    t.style.whiteSpace = 'normal';
+    t.classList.remove('hidden');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.add('hidden'), ms || 2000);
+  }
+  function hideToast(phone) {
+    const t = phone.querySelector('.toast[data-dyn]');
+    if (t) { clearTimeout(t._timer); t.classList.add('hidden'); }
+  }
+
+  /* ============================================================
+     ② 拖拽排序真演（对应 ReorderableListView + ReorderableDragStartListener）
+     代码锚点：
+       · 接口配置 profile —— site_manage_tab.dart:379-402
+         onReorder: site.reorderProfiles（site_service.dart:791-796，removeAt+insert+落 Hive）
+       · 手动电视地址 —— site_manage_tab.dart:648-666
+         onReorder: _reorderLiveProfiles（site_manage_tab.dart:331-337）
+     两处代码都是 `buildDefaultDragHandles:false` + ReorderableDragStartListener 包 ≡
+     ⇒ **只有把手能起拖**（不是整卡长按），本实现同口径。
+     ============================================================ */
+  function natTop(el) {
+    const t = el.style.transform;
+    el.style.transform = 'none';
+    const y = el.getBoundingClientRect().top;
+    el.style.transform = t;
+    return y;
+  }
+  function slotFlash(el, shift) {
+    el.style.setProperty('--shift', shift.toFixed(1) + 'px');
+    el.classList.remove('slot-move');
+    void el.offsetWidth; // 重启动画
+    el.classList.add('slot-move');
+    el.addEventListener('animationend', () => el.classList.remove('slot-move'), { once: true });
+  }
+
+  // 事件委托（**必须**：proto.js 的 renderIcons 会把 [data-ic] 占位节点整个换掉，
+  // 直接挂在 .grip 上的监听器会随节点被替换而静默失效——本项目已踩过同款坑）
+  function wireReorder(box, phone) {
+    if (box.dataset.reorderWired) return;
+    box.dataset.reorderWired = '1';
+    box.addEventListener('pointerdown', e => {
+      const grip = e.target.closest('.grip');
+      if (!grip || !box.contains(grip)) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const card = grip.closest('.pcard');
+      if (!card) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const list = () => Array.from(box.children).filter(c => c.classList.contains('pcard'));
+      const startIdx = list().indexOf(card);
+      let startY = e.clientY;
+      let moved = false;
+      card.classList.add('drag-lift');
+      box.classList.add('reordering');
+      // 捕获到容器：节点即便被换（renderIcons）也不丢后续事件
+      try { box.setPointerCapture(e.pointerId); } catch (_) {}
+
+      const onMove = ev => {
+        const dy = ev.clientY - startY;
+        if (!moved && Math.abs(dy) < 3) return; // 只是点了一下把手：不动
+        moved = true;
+        card.style.transform = 'translateY(' + dy.toFixed(1) + 'px)';
+        const arr = list();
+        const idx = arr.indexOf(card);
+        const r = card.getBoundingClientRect();
+        const cy = r.top + r.height / 2;
+        let target = idx;
+        for (let i = idx + 1; i < arr.length; i++) {
+          const rr = arr[i].getBoundingClientRect();
+          if (cy > rr.top + rr.height / 2) target = i; else break;
+        }
+        for (let i = idx - 1; i >= 0; i--) {
+          const rr = arr[i].getBoundingClientRect();
+          if (cy < rr.top + rr.height / 2) target = i; else break;
+        }
+        if (target === idx) return;
+        // 让位前记录各卡自然位置（含被拖卡），移动后按位移反推让位动画起点
+        const before = new Map();
+        arr.forEach(el => before.set(el, natTop(el)));
+        const ref = arr[target];
+        if (target > idx) box.insertBefore(card, ref.nextSibling);
+        else box.insertBefore(card, ref);
+        const afterCard = natTop(card);
+        arr.forEach(el => {
+          if (el === card) return;
+          const d = before.get(el) - natTop(el);
+          if (Math.abs(d) > 1) slotFlash(el, d);
+        });
+        // 基准跟随位移，让卡片继续停在指针下（不跳）
+        startY += (afterCard - before.get(card));
+      };
+
+      const finish = () => {
+        box.removeEventListener('pointermove', onMove);
+        box.removeEventListener('pointerup', finish);
+        box.removeEventListener('pointercancel', finish);
+        card.style.transform = '';
+        card.classList.remove('drag-lift');
+        box.classList.remove('reordering');
+        const endIdx = list().indexOf(card);
+        if (moved && endIdx !== startIdx) {
+          // 代码里 onReorder 落盘是一句话的事（Hive），这里同样只提示结果
+          toast(phone, (box.dataset.reorder === 'profiles'
+            ? '接口配置顺序已保存（onReorder → site.reorderProfiles → Hive）'
+            : '电视地址顺序已保存（onReorder → _reorderLiveProfiles → Hive）')
+            + '：第 ' + (startIdx + 1) + ' 位 → 第 ' + (endIdx + 1) + ' 位');
+        }
+      };
+      box.addEventListener('pointermove', onMove);
+      box.addEventListener('pointerup', finish);
+      box.addEventListener('pointercancel', finish);
+    });
+  }
+
+  /* ============================================================
+     ③ ⋮ 弹出菜单（MenuAnchor）——挂 .screen 层，避免 .box overflow:hidden 裁切
+     ============================================================ */
+  function closeMenus(phone) {
+    phone.querySelectorAll('.screen > .popmenu').forEach(m => m.remove());
+  }
+  /// 打开既有 dialog，可临时换标题（代码里 _rename / _renameLive 复用同一弹窗，只换 title）
+  function openDialogAs(phone, key, title) {
+    const d = phone.querySelector('[data-dialog="' + key + '"]');
+    if (!d) return;
+    const dt = d.querySelector('.dt');
+    if (dt) {
+      if (!dt.dataset.orig) dt.dataset.orig = dt.textContent;
+      dt.textContent = title || dt.dataset.orig;
+    }
+    d.classList.remove('hidden');
+  }
+  function hideDialog(m) {
+    const dt = m.querySelector('.dt');
+    if (dt && dt.dataset.orig) dt.textContent = dt.dataset.orig;
+    m.classList.add('hidden');
+  }
+
+  /// ⋮ 菜单项（与代码 MenuAnchor 的 menuChildren 一一对应）
+  function menuItems(phone, kind, anchor) {
+    const card = anchor.closest('.pcard');
+    const nm = card && card.querySelector('.nm');
+    const name = nm ? nm.textContent.replace(/当前使用|已调/g, '').trim() : '该项';
+    const drop = () => { if (card) card.remove(); };
+    if (kind === 'profile') return [
+      { t: '刷新', fn: () => { toast(phone, '正在刷新「' + name + '」…', 900); setTimeout(() => toast(phone, '已刷新「' + name + '」· 128 个站点'), 950); } },
+      { t: '编辑', fn: () => openDialogAs(phone, 'add-profile', '编辑接口') },
+      { t: '删除', red: true, fn: () => { drop(); toast(phone, '已删除「' + name + '」（无二次确认，与代码一致）'); } },
+    ];
+    if (kind === 'live') return [
+      { t: '编辑', fn: () => openDialogAs(phone, 'add-live', '编辑电视地址') },
+      { t: '删除', red: true, fn: () => {
+          const active = !!card && !!card.querySelector('.radio.on');
+          drop();
+          toast(phone, active
+            ? '已删除「' + name + '」并清空 customLiveUrl（删除正在启用的一条会连地址一起清）'
+            : '已删除「' + name + '」', 2400);
+        } },
+    ];
+    if (kind === 'lives') return [
+      { t: '编辑（UA/EPG 本地调整）', fn: () => toast(phone, '打开「编辑本地调整」：名称/链接只读，UA/EPG 可改（本地覆盖层，按 url 键控）', 2600) },
+      { t: '复制链接', fn: () => toast(phone, '已复制链接') },
+    ];
+    return [];
+  }
+
+  function openMenu(phone, anchor, items, ev) {
+    const screen = phone.querySelector('.screen');
+    const willOpen = !screen.querySelector('.popmenu');
+    closeMenus(phone);
+    if (!willOpen) return; // 再点同一个 ⋮ = 关掉
+    const menu = document.createElement('div');
+    menu.className = 'popmenu';
+    menu._openedBy = ev; // 见文末 document 级「点任意处关闭」
+    items.forEach(it => {
+      const d = document.createElement('div');
+      d.textContent = it.t;
+      if (it.red) d.className = 'red';
+      d.addEventListener('click', ev => {
+        ev.stopPropagation();
+        closeMenus(phone);
+        if (it.fn) it.fn();
+      });
+      menu.appendChild(d);
+    });
+    screen.appendChild(menu);
+    const a = anchor.getBoundingClientRect(), s = screen.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    let top = a.bottom - s.top + 4;
+    if (top + mh > s.height - 6) top = a.top - s.top - mh - 4;
+    menu.style.top = Math.max(6, top) + 'px';
+    menu.style.left = Math.max(6, Math.min(a.right - s.left - mw, s.width - mw - 6)) + 'px';
+  }
+
+  /* ============================================================
+     ④ 仿系统文件选择器（SAF / DocumentsUI）
+     真实实现是 OS 原生 UI，无法内嵌；此处 1:1 复刻交互与约定：
+       · 路径面包屑 + 目录/文件列表 + 类型筛选 + 取消/选择
+       · 选中回填：手动源 → 地址填 file:///sdcard/… 且名称自动取文件名（去扩展名）
+         （site_manage_tab.dart:1320-1328）
+       · 约定：SAF 不回物理路径，externalstorage URI 的 primary:<相对路径>
+         由 decodeSafPath 解码、toSdcardPlaceholder 归一（SERVICE-PATH-INSERT-DESIGN.md §3.2/§3.3）
+     ============================================================ */
+  const SAF_VFS = {
+    '': [{ n: 'Android', dir: true }, { n: 'DCIM', dir: true }, { n: 'Download', dir: true },
+      { n: 'Pictures', dir: true }, { n: 'dsplayer', dir: true }],
+    'Android': [{ n: 'data', dir: true }, { n: 'media', dir: true }, { n: 'obb', dir: true }],
+    'Download': [{ n: 'dsplayer_favorites.json', size: '2.4 KB', t: 'json' },
+      { n: 'dsplayer_histories.json', size: '18.1 KB', t: 'json' }],
+    'Pictures': [{ n: 'Screenshots', dir: true }, { n: 'wallpaper_01.png', size: '1.2 MB', t: 'png' },
+      { n: 'poster_demo.webp', size: '486 KB', t: 'webp' }],
+    'Pictures/Screenshots': [{ n: 'Screenshot_20260920_2114.png', size: '842 KB', t: 'png' }],
+    'dsplayer': [{ n: 'logs', dir: true }, { n: 'server', dir: true }, { n: 'spider', dir: true },
+      { n: 'dsplayer_favorites.json', size: '2.4 KB', t: 'json' },
+      { n: 'dsplayer_histories.json', size: '18.1 KB', t: 'json' }],
+    'dsplayer/spider': [{ n: 'dr2', dir: true }, { n: 'dr3', dir: true }, { n: 'js', dir: true }, { n: 'py', dir: true },
+      { n: 'local.json', size: '3.1 KB', t: 'json' }],
+    'dsplayer/spider/dr2': [{ n: 'xyq.json', size: '5.7 KB', t: 'json' }, { n: 'lib.js', size: '12.4 KB', t: 'js' }],
+    'dsplayer/spider/dr3': [{ n: '百忙无果1.js', size: '26.8 KB', t: 'js' }],
+    'dsplayer/spider/js': [{ n: 'demo.js', size: '1.1 KB', t: 'js' }],
+    'dsplayer/spider/py': [{ n: 'ds.py', size: '41.2 KB', t: 'py' }],
+    'dsplayer/server': [{ n: 'node', dir: true }, { n: 'php', dir: true }],
+    'dsplayer/server/node': [{ n: 'drpy-node', dir: true }],
+    'dsplayer/server/node/drpy-node': [{ n: 'index.js', size: '2.9 KB', t: 'js' }, { n: 'package.json', size: '612 B', t: 'json' }],
+    'dsplayer/server/php': [{ n: 't4_demo', dir: true }],
+    'dsplayer/server/php/t4_demo': [{ n: 'index.php', size: '3.4 KB', t: 'php' }],
+    'dsplayer/logs': [{ n: 'dsplayer_log_20260921_210411.txt', size: '128 KB', t: 'txt' }],
+  };
+  const SAF_IMG = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+  const SAF_MODES = {
+    // FilePicker.pickFiles(type: custom, allowedExtensions: ['json','txt','js'],
+    //   initialDirectory: '/sdcard/dsplayer')  site_manage_tab.dart:1314-1318
+    manualfile: {
+      title: '选择文件', filters: [['', '全部'], ['json', '.json'], ['js', '.js'], ['txt', '.txt']],
+      note: '筛选来自 allowedExtensions: [\'json\', \'txt\', \'js\']；打开位置 initialDirectory = /sdcard/dsplayer（file_picker 该参数仅 Android 生效）',
+    },
+    // FilePicker.pickFiles(type: custom, allowedExtensions: ['json'])  data_tab.dart:262-265
+    'import': {
+      title: '选择文件', filters: [['', '全部'], ['json', '.json']],
+      note: 'allowedExtensions: [\'json\'] —— 收藏/历史导出文件，灰掉的行是筛选后不可选的其他类型',
+    },
+    // FilePicker.pickFiles(type: FileType.image)  app_background.dart:268
+    image: {
+      title: '选择图片', filters: [['', '全部'], ['img', '图片']],
+      note: 'FileType.image —— 非图片文件置灰不可选（DocumentsUI 同语义）',
+    },
+  };
+
+  /// 该入口允许选哪些类型（= picker 的 allowedExtensions / FileType，固定不可越）
+  function safAllowed(mode, it) {
+    if (it.dir) return true;
+    if (mode === 'manualfile') return ['json', 'js', 'txt'].includes(it.t);
+    if (mode === 'import') return it.t === 'json';
+    if (mode === 'image') return SAF_IMG.includes(it.t);
+    return true;
+  }
+
+  function safRender(phone, st) {
+    const mode = SAF_MODES[st.mode];
+    const mask = st.mask;
+    const crumbs = mask.querySelector('[data-saf-crumbs]');
+    const parts = ['内部存储'].concat(st.path);
+    crumbs.innerHTML = parts.map((p, i) =>
+      '<b data-saf-nav="' + i + '" class="' + (i === parts.length - 1 ? 'on' : '') + '">' + p + '</b>'
+    ).join('<span class="sep">/</span>');
+    crumbs.querySelectorAll('[data-saf-nav]').forEach(b => b.addEventListener('click', () => {
+      // parts = ['内部存储', ...path] ⇒ 面包屑下标 i 对应 path.slice(0, i)
+      st.path = st.path.slice(0, Math.max(0, +b.dataset.safNav));
+      st.sel = null;
+      safRender(phone, st);
+    }));
+    mask.querySelector('[data-saf-title]').textContent = mode.title;
+    mask.querySelector('[data-saf-note]').innerHTML = mode.note +
+      (st.sel ? '<br>已选：<code>/sdcard/' + st.path.concat(st.sel.n).join('/') + '</code> → 归一为 <code>' +
+        ('__sdcard__' + st.path.concat(st.sel.n).join('/')) + '</code>' : '');
+
+    // 类型筛选 chips
+    const fbox = mask.querySelector('[data-saf-filter]');
+    fbox.innerHTML = mode.filters.map(f =>
+      '<span class="chip' + (st.filter === f[0] ? ' on' : '') + '" data-saf-f="' + f[0] + '">' + f[1] + '</span>').join('');
+    fbox.querySelectorAll('[data-saf-f]').forEach(c => c.addEventListener('click', () => {
+      st.filter = c.dataset.safF; st.sel = null; safRender(phone, st);
+    }));
+
+    // 列表：目录恒在（哪怕筛选别的类型）；「允许选」与「当前显示」是两件事——
+    // 允许集来自 picker 的参数（固定），chips 只决定显示哪些（不属于允许集的行
+    // 恒置灰不可选，用「全部」就能看见被过滤掉的是什么）
+    const list = mask.querySelector('[data-saf-list]');
+    const key = st.path.join('/');
+    const items = (SAF_VFS[key] || []).slice().sort((a, b) => (b.dir ? 1 : 0) - (a.dir ? 1 : 0));
+    const keep = it => {
+      if (it.dir) return true;
+      if (!st.filter) return true;
+      if (st.filter === 'img') return SAF_IMG.includes(it.t);
+      return it.t === st.filter;
+    };
+    const shown = items.filter(keep);
+    list.innerHTML = '';
+    if (!shown.length) {
+      list.innerHTML = '<div class="saf-empty">此文件夹为空或被筛选条件过滤<br>（换一个类型筛选试试）</div>';
+    } else {
+      shown.forEach(it => {
+        const ok = safAllowed(st.mode, it);
+        const row = document.createElement('div');
+        row.className = 'saf-item' + (it.dir ? ' dir' : '') + (ok ? '' : ' off') + (st.sel === it ? ' on' : '');
+        row.innerHTML = '<span class="si" data-ic="' + (it.dir ? 'folder' : (SAF_IMG.includes(it.t) ? 'image' : 'chapters')) + '" data-sz="20"></span>' +
+          '<span class="nm">' + it.n + '</span>' +
+          '<span class="sz">' + (it.dir ? '' : (it.size || '') + ' · ' + it.t.toUpperCase()) + (ok ? '' : ' · 不可选') + '</span>';
+        row.addEventListener('click', () => {
+          if (!ok) { toast(phone, '该类型不在本次选择器的筛选范围内，不可选'); return; }
+          if (it.dir) {
+            st.path = st.path.concat(it.n); st.sel = null; safRender(phone, st);
+          } else {
+            st.sel = (st.sel === it) ? null : it; safRender(phone, st);
+          }
+        });
+        list.appendChild(row);
+      });
+    }
+    if (window.DS && window.DS.renderIcons) window.DS.renderIcons(list);
+    mask.querySelector('[data-saf-ok]').disabled = !st.sel;
+    mask.querySelector('[data-saf-up]').style.opacity = st.path.length ? '1' : '.35';
+  }
+
+  function openSaf(phone, el) {
+    const raw = el.dataset.saf || '';
+    const mode = raw.split(':')[0];
+    if (!SAF_MODES[mode]) return;
+    const cfg = SAF_MODES[mode];
+    const screen = phone.querySelector('.screen');
+    screen.querySelectorAll('.saf-mask').forEach(m => m.remove());
+    const node = document.getElementById('saf-tpl').content.cloneNode(true);
+    const mask = node.querySelector('[data-saf-mask]');
+    screen.appendChild(node);
+    const st = { mode: mode, path: mode === 'image' ? ['Pictures'] : ['dsplayer'], filter: '', sel: null, mask: mask, el: el };
+    mask.querySelectorAll('[data-saf-cancel]').forEach(b => b.addEventListener('click', () => {
+      mask.remove();
+      toast(phone, '已取消');
+    }));
+    mask.querySelector('[data-saf-up]').addEventListener('click', () => {
+      if (!st.path.length) return;
+      st.path = st.path.slice(0, -1); st.sel = null; safRender(phone, st);
+    });
+    mask.querySelector('[data-saf-list]').addEventListener('click', e => {
+      // 点空白处 = 取消选择（DocumentsUI 同：空白点击取消高亮）
+      if (!e.target.closest('.saf-item') && st.sel) { st.sel = null; safRender(phone, st); }
+    });
+    mask.querySelector('[data-saf-ok]').addEventListener('click', () => {
+      if (!st.sel || !safAllowed(st.mode, st.sel)) return;
+      const rel = st.path.concat(st.sel.n).join('/');
+      mask.remove();
+      safApply(phone, el, rel, st.sel, mode);
+    });
+    safRender(phone, st);
+    if (window.DS && window.DS.renderIcons) window.DS.renderIcons(mask);
+  }
+
+  /// 选中回填（三种入口各自的落地动作，代码锚点见 SAF_MODES 注释）
+  function safApply(phone, el, rel, file, mode) {
+    const path = '/sdcard/' + rel;
+    if (mode === 'manualfile') {
+      // site_manage_tab.dart:1319-1328：写 file:// 地址 + 名称自动取文件名（用户可改）
+      const dlg = el.closest('.dialog');
+      const api = dlg.querySelector('[data-saf-target="api"]');
+      const nm = dlg.querySelector('[data-saf-target="name"]');
+      if (api) { api.textContent = 'file://' + path; api.classList.remove('ph'); }
+      if (nm && !nm.dataset.filled) {
+        nm.textContent = rel.split('/').pop().replace(/\.[^.]+$/, '');
+        nm.classList.remove('ph'); nm.dataset.filled = '1';
+      }
+      toast(phone, '已选文件，可点「测试」验证');
+      return;
+    }
+    if (mode === 'import') {
+      // data_tab.dart:266-272：读文件 → importer → toast「导入完成：N 条」
+      const what = (el.dataset.saf.split(':')[1] === 'favorites') ? '收藏' : '历史';
+      toast(phone, '导入完成：' + (what === '收藏' ? 86 : 214) + ' 条（' + file.n + '）', 2400);
+      return;
+    }
+    if (mode === 'image') {
+      // app_background.dart:281-287 + appearance_tab.dart:478-483
+      // 选中态落到全局状态（type=custom），所有手机框由 setBg 钩子一起重画；
+      // 预览条再补上真实文件名（共享状态里只有占位渐变，没有文件名）
+      DS.appearance.setBg({ type: 'custom' });
+      const lb = phone.querySelector('.panel.on .preview110 .lb');
+      if (lb) lb.textContent = '实时预览 · 当前：自定义（' + file.n + '）· 蒙层 ' +
+        Math.round(appState().bg.dim * 100) + '%';
+      toast(phone, '自定义背景已启用');
+    }
+  }
+
+  /* ============================================================
+     ⑤ 折叠行真折叠（_showManualList / _showSiteList）
+     ============================================================ */
+  function wireCollapse(row, panel) {
+    row.addEventListener('click', () => {
+      const key = row.dataset.collapseToggle;
+      const body = panel.querySelector('[data-collapse="' + key + '"]');
+      if (!body) return;
+      const hidden = body.classList.toggle('hidden');
+      const t = row.querySelector('[data-collapse-title]');
+      if (t) t.textContent = hidden ? (key === 'manual' ? '手动源列表' : '接口源列表') : '收起列表';
+      const ic = row.querySelector('.collapse-ic');
+      if (ic) ic.classList.toggle('closed', hidden);
+    });
+  }
+
+  function showPanel(phone, id) {
+    const scroll = phone.querySelector('.scroll[data-host]');
+    const alternates = phone.dataset.sitePanel;
+    const target = (id === 'site' && alternates) ? alternates : id;
+    scroll.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.dataset.panelId === target));
+    const tabKey = (alternates && id === alternates) ? 'site' : id;
+    phone.querySelectorAll('.tabbar .tab').forEach(t => t.classList.toggle('on', t.dataset.tab === tabKey));
+    const on = scroll.querySelector('.panel.on');
+    // 只渲染当前可见面板的图标（全套 63 个面板实例一次全渲染会白等一两秒）
+    if (on && window.DS) window.DS.renderIcons(on);
+    if (on) { applyConditions(on); syncSliders(on); }
+    const anchor = phone.dataset.anchor;
+    if (anchor && on) {
+      const a = on.querySelector('[data-anchor="' + anchor + '"]');
+      if (a) scroll.scrollTop += a.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 4;
+    }
+  }
+
+  function wirePhone(phone) {
+    // tab 切换
+    phone.querySelectorAll('.tabbar .tab').forEach(t => {
+      t.addEventListener('click', () => showPanel(phone, t.dataset.tab));
+    });
+    const scroll = phone.querySelector('.scroll[data-host]');
+    scroll.addEventListener('click', e => {
+      const root = scroll.querySelector('.panel.on');
+      if (!root) return;
+      // 系统文件选择器入口（放最前：自定义背景那格同时是 .bgopt，先拦下来）
+      const safEl = e.target.closest('[data-saf]');
+      if (safEl && root.contains(safEl)) {
+        e.stopPropagation();
+        openSaf(phone, safEl);
+        return;
+      }
+      // 开关
+      const sw = e.target.closest('.switch');
+      if (sw && root.contains(sw)) {
+        sw.classList.toggle('on');
+        // 「玻璃质感」是全局外观状态的一部分：写 setBg 后所有手机框一起变
+        // （重画由上面的 setBg 钩子负责，此处不再重复）
+        if (sw.dataset.toggleGroup === 'glass') {
+          DS.appearance.setBg({ glass: sw.classList.contains('on') });
+        } else {
+          applyConditions(root);
+        }
+        return;
+      }
+      // 分段控件
+      const seg = e.target.closest('.segmented .seg');
+      if (seg && root.contains(seg) && !seg.classList.contains('dis')) {
+        seg.parentElement.querySelectorAll('.seg').forEach(x => x.classList.remove('on'));
+        seg.classList.add('on');
+        applyConditions(root);
+        return;
+      }
+      // chips
+      const chip = e.target.closest('.chip');
+      if (chip && root.contains(chip)) {
+        chip.parentElement.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
+        chip.classList.add('on');
+        return;
+      }
+      // Radio 单选（组内互斥）
+      const radio = e.target.closest('.radio');
+      if (radio && root.contains(radio)) {
+        const group = radio.closest('[data-radio-group]') || root;
+        group.querySelectorAll('.radio').forEach(x => x.classList.remove('on'));
+        group.querySelectorAll('.pcard').forEach(x => x.classList.remove('cur-src'));
+        radio.classList.add('on');
+        const card = radio.closest('.pcard');
+        if (card) card.classList.add('cur-src');
+        return;
+      }
+      // 主题色 → 全局外观状态（选中态由状态回填，不再只改本框 DOM）
+      const swatch = e.target.closest('.swatch');
+      if (swatch && root.contains(swatch)) {
+        DS.appearance.setColor(+swatch.dataset.colorI);   // 重画交给 setColor 钩子
+        return;
+      }
+      // 背景来源 → 全局外观状态（无 / 内置渐变 / 内置图片；自定义走上方的 SAF 分支）
+      const bgopt = e.target.closest('.bgopt');
+      if (bgopt && root.contains(bgopt)) {
+        const v = bgopt.dataset.bgval;
+        if (v === 'none') DS.appearance.setBg({ type: 'none' });
+        else if (v === 'gradient') DS.appearance.setBg({ type: 'gradient', grad: +bgopt.dataset.grad });
+        else if (v === 'image') DS.appearance.setBg({ type: 'image', idx: +bgopt.dataset.img });
+        return;
+      }
+    });
+    // 弹窗（本手机框内的静态弹层）+ ⋮ 菜单 + 弹层内的 SAF 入口
+    phone.addEventListener('click', e => {
+      // ⋮ 弹出菜单（MenuAnchor 口径：刷新/编辑/删除、编辑/删除、编辑(UA/EPG)/复制链接）
+      const mb = e.target.closest('[data-menu]');
+      if (mb) {
+        e.stopPropagation();
+        closeMenus(phone);
+        openMenu(phone, mb, menuItems(phone, mb.dataset.menu, mb), e);
+        return;
+      }
+      if (!e.target.closest('.popmenu')) closeMenus(phone);
+      // 弹层内的 SAF 入口（「从 sdcard 选文件」在 dialog 里，不在 .scroll 内）
+      const safEl = e.target.closest('[data-saf]');
+      if (safEl) {
+        e.stopPropagation();
+        openSaf(phone, safEl);
+        return;
+      }
+      const opener = e.target.closest('[data-open]');
+      if (opener) {
+        e.stopPropagation();
+        const d = phone.querySelector('[data-dialog="' + opener.dataset.open + '"]');
+        if (d) d.classList.remove('hidden');
+        return;
+      }
+      const closer = e.target.closest('[data-close]');
+      if (closer) {
+        e.stopPropagation();
+        const m = closer.closest('.dialog-mask, .sheet-mask');
+        if (m) hideDialog(m);
+      }
+    });
+    phone.querySelectorAll('.dialog-mask, .sheet-mask').forEach(m => {
+      m.addEventListener('click', e => { if (e.target === m) hideDialog(m); });
+    });
+    // 七段 LED
+    phone.querySelectorAll('.seg7 .sg').forEach(sg => {
+      sg.addEventListener('click', e => { e.stopPropagation(); sg.classList.toggle('on'); });
+    });
+    // 版本号 5 次解锁（toast 计数）
+    const ver = phone.querySelector('[data-version]');
+    if (ver) {
+      let taps = 0;
+      const toast = phone.querySelector('[data-tap-toast]');
+      ver.addEventListener('click', () => {
+        taps++;
+        const row = phone.querySelector('[data-audit-row]');
+        if (taps >= 5) {
+          if (row) row.classList.remove('hidden');
+          if (toast) toast.textContent = taps === 5 ? '审计记录已解锁' : '审计记录已解锁（开关在下方诊断分组）';
+        } else if (toast) {
+          toast.textContent = '再按 ' + (5 - taps) + ' 次解锁审计记录';
+        }
+        if (toast) {
+          toast.classList.remove('hidden');
+          clearTimeout(ver._t);
+          ver._t = setTimeout(() => toast.classList.add('hidden'), 1800);
+        }
+      });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const tpl = document.getElementById('panels');
+    document.querySelectorAll('.phone[data-app]').forEach(phone => {
+      const scroll = phone.querySelector('.scroll[data-host]');
+      scroll.appendChild(tpl.content.cloneNode(true));
+      // 外观面板：全部按全局状态回填（主题色选中项 = get().tc；背景来源 / 滑条 /
+      // 玻璃开关 = get().bg），随后再跑条件显隐与滑条位置同步
+      paintAppearance(scroll);
+      scroll.querySelectorAll('.slider').forEach(wireSlider);
+      // 四条外观滑条拖动 → 写全局状态（其余滑条不在 SLIDER_KEYS 表内，不受影响）
+      scroll.querySelectorAll('.slider[data-key]').forEach(s => {
+        if (!SLIDER_KEYS[s.dataset.key]) return;
+        ['pointerdown', 'pointermove', 'pointerup'].forEach(ev =>
+          s.addEventListener(ev, () => onSliderInput(s)));
+      });
+      scroll.querySelectorAll('[data-stepper]').forEach(wireStepper);
+      // 拖拽排序（只有接口配置 profile 与手动电视地址两处带 [data-reorder]）
+      scroll.querySelectorAll('[data-reorder]').forEach(box => wireReorder(box, phone));
+      // 折叠行（手动源列表 / 接口源列表）
+      scroll.querySelectorAll('[data-collapse-toggle]').forEach(row => {
+        const panel = row.closest('.panel');
+        if (panel) wireCollapse(row, panel);
+      });
+      // 点空白关 ⋮ 菜单
+      scroll.addEventListener('click', e => {
+        if (!e.target.closest('[data-menu]') && !e.target.closest('.popmenu')) closeMenus(phone);
+      });
+      scroll.querySelectorAll('.panel').forEach(p => { applyConditions(p); syncSliders(p); });
+      showPanel(phone, phone.dataset.initial);
+      wirePhone(phone);
+      // 条件态屏：按预设点一次分段控件（如把播放内核切到 MPV）
+      if (phone.dataset.presetSeg) {
+        const [g, v] = phone.dataset.presetSeg.split(':');
+        const seg = scroll.querySelector('.panel.on .segmented[data-seg-group="' + g + '"] .seg[data-seg-val="' + v + '"]');
+        if (seg) seg.click();
+      }
+    });
+    // 图标必须在这里补渲染：本页用 <template> 克隆出 10 个手机框，克隆发生在
+    // proto.js 的首次 renderIcons 之后，新节点没人管 → 615 个占位无 SVG（实测踩过）
+    if (window.DS && window.DS.renderIcons) {
+      document.querySelectorAll('.phone[data-app]').forEach(ph => window.DS.renderIcons(ph));
+    }
+  });
+
+  // 点页面任意处关闭 ⋮ 菜单（对应 MenuAnchor 的 modal barrier：菜单外的任何一次
+  // 点击都关）。跳过「正是这次事件把菜单打开」的那一下，否则开完立刻被自己关掉。
+  document.addEventListener('click', e => {
+    document.querySelectorAll('.screen > .popmenu').forEach(m => {
+      if (m._openedBy === e) return;
+      m.remove();
+    });
+  });
+  window.addEventListener('resize', () => document.querySelectorAll('.screen > .popmenu').forEach(m => m.remove()));
+})();
+</script>
+</body>
+</html>

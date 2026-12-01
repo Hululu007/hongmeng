@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 19 · 横屏模式 / TV 布局</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     横屏 / TV 布局原型（第 19 屏）
+     框体 960×540 = TV 逻辑视口（Android TV 1080p @density 2.0 的实际 dp 视口），
+     即 1:1 设计稿：框内 1px = 真机 1dp，1080p 上按 2.0 倍放大。
+     取值只用 tokens.css 的令牌（--space-* / --text-* / --primary / --r-* / --fast|norm|slow）
+     规则来源：TV-FOCUS-NAV-DESIGN.md（焦点体系 / 键位语义 / 界面模式）
+     ============================================================ */
+  body { align-items: flex-start; }
+  .wrap { width: 100%; max-width: 1400px; }
+
+  .hero {
+    padding: 34px 32px; border-radius: 26px; color: #fff; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #2b2b31 0%, #4a2a22 58%, #7a1c0a 100%);
+    box-shadow: 0 22px 54px rgba(22, 22, 26, .26);
+  }
+  .hero::after { content: ''; position: absolute; width: 400px; height: 400px; border-radius: 50%;
+    right: -110px; top: -170px; background: radial-gradient(circle, rgba(255, 81, 47, .34), transparent 68%); }
+  .hero .eyebrow { font-size: 12px; letter-spacing: .32em; text-transform: uppercase; opacity: .82; }
+  .hero h1 { font-size: 38px; margin: 10px 0 10px; letter-spacing: -.03em; line-height: 1.08; }
+  .hero p { max-width: 760px; margin: 0; font-size: 14px; line-height: 1.8; opacity: .9; }
+  .hero .meta { display: flex; gap: 9px; margin-top: 20px; flex-wrap: wrap; }
+  .hero .meta span { font-size: 12px; padding: 5px 13px; border-radius: 999px; background: rgba(255, 255, 255, .15); }
+
+  .rules { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 22px; }
+  .rule { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 16px; padding: 16px 18px; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
+  .rule h4 { margin: 0 0 8px; font-size: 12.5px; letter-spacing: .06em; color: var(--primary); font-weight: 700; }
+  .rule ul { margin: 0; padding-left: 17px; }
+  .rule li { margin: 5px 0; }
+  .rule b { color: var(--text-1); }
+  .kbd { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: var(--r-full);
+    background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+  .rule code, .notes code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    background: rgba(22, 22, 26, .06); padding: 1px 5px; border-radius: 5px; }
+  [data-theme='night'] .rule code, [data-theme='night'] .notes code { background: rgba(255, 255, 255, .1); }
+
+  /* ---------- 屏幕（TV 外框）：960×540，外侧黑边模拟电视机身 ---------- */
+  .stage { display: flex; gap: 22px; align-items: flex-start; margin-top: 26px; }
+  .tv { width: 960px; height: 540px; flex: 0 0 960px; position: relative; overflow: hidden;
+    display: flex; background: var(--bg-app); color: var(--text-1); border-radius: 12px;
+    box-shadow: 0 22px 50px rgba(22, 22, 26, .28), 0 0 0 8px #17171b, 0 0 0 9px #35353c; }
+  .stage .notes { width: 340px; flex: 0 0 340px; max-height: 540px; }
+  .notes .no { font-size: 11px; letter-spacing: .18em; color: var(--primary); font-weight: 700; }
+
+  /* ---------- 左侧 Rail（TV 恒展开，不靠悬停） ---------- */
+  .rail { flex: 0 0 76px; background: var(--bg-surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; padding: 10px 0; }
+  .rail-logo { width: 34px; height: 34px; border-radius: 9px; background: var(--primary); color: var(--primary-ink);
+    display: grid; place-items: center; font-size: 13px; font-weight: 800; margin-bottom: 8px; }
+  .ritem { width: 64px; height: 54px; border-radius: 12px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; color: var(--text-2); position: relative; font-size: 10px; }
+  .ritem.on { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+  .ritem.on::before { content: ''; position: absolute; left: -7px; top: 14px; bottom: 14px;
+    width: 3px; border-radius: 2px; background: var(--primary); }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tbar { height: 54px; flex: 0 0 54px; display: flex; align-items: center; gap: 10px; padding: 0 24px; }
+  .grow { flex: 1; }
+  .sbox { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: var(--r-full);
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-3); font-size: 13px; }
+  .sbox.sm { width: 210px; height: 34px; font-size: 12.5px; }
+  .sbox.big { flex: 1; max-width: 460px; height: 40px; color: var(--text-1); font-size: 15px; font-weight: 600; }
+  .sbox .cur { width: 1.5px; height: 18px; background: var(--primary); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .srcpill { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--r-full);
+    border: 1px solid var(--primary); background: var(--primary-soft); color: var(--primary); font-size: 12.5px; font-weight: 600; }
+  .tstat { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .tbtn { height: 36px; padding: 0 15px; border-radius: var(--r-full); display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 600; background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-1); }
+  .tbtn.solid { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+  .tbtn.sm { height: 34px; font-size: 12.5px; padding: 0 13px; }
+  .tbtn.big { height: 42px; font-size: 14px; padding: 0 18px; }
+  .pico { width: 34px; height: 34px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-2); }
+
+  .body { flex: 1; min-height: 0; padding: 4px 24px 20px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* ---------- 板块头：竖标 + 大标题 ---------- */
+  .sec { display: flex; align-items: center; gap: 8px; height: 26px; }
+  .sbar { width: 5px; height: 20px; border-radius: 3px; background: var(--primary); }
+  .st { font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+  .smore { margin-left: auto; font-size: 12.5px; color: var(--primary); font-weight: 600; }
+
+  /* ---------- 海报占位 + 卡片 ---------- */
+  .ph1 { background: linear-gradient(150deg, #cfbca2, #8d7a62); }
+  .ph2 { background: linear-gradient(150deg, #aebbc9, #6d7d90); }
+  .ph3 { background: linear-gradient(150deg, #d8ab9c, #9d6b5d); }
+  .ph4 { background: linear-gradient(150deg, #b9c5b0, #7c8a73); }
+  .ph5 { background: linear-gradient(150deg, #cbb3c9, #8b7392); }
+  .ph6 { background: linear-gradient(150deg, #dbcea6, #a2905f); }
+  .ph::after { content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(112deg, rgba(255, 255, 255, .07) 0 2px, transparent 2px 9px); }
+  [data-theme='night'] .ph { filter: brightness(.6) saturate(.85); }
+  .vcard { display: flex; flex-direction: column; min-width: 0; }
+  .vc { position: relative; aspect-ratio: .72; border-radius: 12px; overflow: hidden; transition: transform var(--fast) var(--ease-out); }
+  .vname { margin-top: 6px; font-size: 13.5px; font-weight: 600; color: var(--text-1); line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vsub { font-size: 11.5px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vbadge { position: absolute; top: 6px; right: 6px; z-index: 1; background: rgba(22, 22, 26, .8); color: #fff;
+    font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: var(--r-full); }
+
+  /* ---------- 焦点态：朱红 2px 描边 + 5px 光晕 + scale 1.06（只用 transform/box-shadow，不改布局） ---------- */
+  .focus { position: relative; z-index: 4; }
+  .focus::after { content: ''; position: absolute; inset: -7px; border: 2px solid var(--primary);
+    border-radius: 17px; box-shadow: 0 0 0 5px var(--primary-soft); pointer-events: none; }
+  .focus > .vc, .vcard.focus .vc { transform: scale(1.06); box-shadow: 0 14px 30px rgba(22, 22, 26, .26); }
+  .focus.round::after { inset: -8px; border-radius: var(--r-full); }
+  .fbadge { position: absolute; top: -17px; left: -5px; z-index: 6; background: var(--primary); color: var(--primary-ink);
+    font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: var(--r-full); }
+  .row6 { display: flex; gap: 12px; padding: 8px 5px 0; }
+  .row6 .vcard { flex: 1; }
+
+  /* ---------- 01 首页 Banner ---------- */
+  .banner { position: relative; height: 176px; border-radius: 12px; overflow: hidden; flex: 0 0 176px; }
+  .banner::before { content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(0, 0, 0, .62), rgba(0, 0, 0, .18) 52%, transparent); }
+  .bcap { position: absolute; left: 24px; bottom: 20px; color: #fff; }
+  .btag { display: inline-block; font-size: 11px; padding: 2px 9px; border-radius: var(--r-full);
+    background: rgba(255, 255, 255, .2); font-weight: 600; }
+  .btitle { font-size: 27px; font-weight: 800; letter-spacing: -.02em; margin: 7px 0 3px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .4); }
+  .bmeta { font-size: 12.5px; opacity: .88; }
+  .bbtns { position: absolute; right: 22px; bottom: 20px; display: flex; gap: 10px; }
+  .bbtns .tbtn { background: rgba(255, 255, 255, .92); border-color: transparent; }
+  .bbtns .tbtn.solid { background: var(--primary); color: var(--primary-ink); }
+  .bdots { position: absolute; right: 22px; top: 18px; display: flex; gap: 6px; }
+  .bdots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .45); display: block; }
+  .bdots i.on { width: 18px; background: #fff; }
+
+  /* ---------- 02 点播：筛选列 + 网格 ---------- */
+  .vhead { display: flex; align-items: center; gap: 10px; height: 34px; flex: 0 0 34px; }
+  .vbody { flex: 1; min-height: 0; display: flex; gap: 18px; }
+  .filt { flex: 0 0 168px; background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .fh { font-size: 11.5px; color: var(--text-3); font-weight: 700; letter-spacing: .08em; margin-bottom: 2px; }
+  .fitem { height: 26px; border-radius: 8px; display: flex; align-items: center; gap: 6px; padding: 0 8px;
+    font-size: 12.5px; color: var(--text-2); }
+  .fitem.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .freset { margin-top: auto; height: 32px; border-radius: 999px; border: 1px solid var(--primary);
+    color: var(--primary); background: var(--primary-soft); display: grid; place-items: center; font-size: 12.5px; font-weight: 700; }
+  .vodmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .chipsline { display: flex; gap: 8px; height: 30px; align-items: center; }
+  .cch { height: 28px; padding: 0 13px; border-radius: var(--r-full); display: inline-flex; align-items: center;
+    border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-2); font-size: 12.5px; }
+  .cch.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 10px; padding: 6px 8px 0; }
+
+  /* ---------- 03 详情 ---------- */
+  .dwrap { flex: 1; min-height: 0; display: flex; gap: 24px; }
+  .dposter { flex: 0 0 232px; height: 322px; border-radius: 12px; position: relative; overflow: hidden; }
+  .dinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; }
+  .dtitle { font-size: 25px; font-weight: 800; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+  .drate { font-size: 14px; color: var(--gold); font-weight: 700; }
+  .dmeta { font-size: 12.5px; color: var(--text-2); }
+  .dlines { display: flex; gap: 8px; align-items: center; }
+  .linepill { height: 28px; padding: 0 12px; border-radius: var(--r-full); border: 1px solid var(--border);
+    background: var(--bg-surface); color: var(--text-2); font-size: 12px; display: inline-flex; align-items: center; }
+  .linepill.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .ddesc { font-size: 13px; color: var(--text-2); line-height: 1.72; }
+  .dacts { display: flex; gap: 10px; }
+  .epgrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; padding: 6px 5px 0; }
+  .ep { height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 12.5px;
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-2);
+    font-variant-numeric: tabular-nums; }
+  .ep.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .ep.done { color: var(--text-3); }
+
+  /* ---------- 04 播放器（恒深色，不走主题令牌） ---------- */
+  .pv { background: #0b0b0c; color: #fff; display: block; }
+  .pv .scene { position: absolute; inset: 0;
+    background: radial-gradient(circle at 62% 34%, #4a3b46 0%, #241d26 44%, #0b0b0c 100%); }
+  .pv .scene::after { content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(115deg, rgba(255, 255, 255, .03) 0 2px, transparent 2px 7px); }
+  .dmlane { position: absolute; inset: 0; pointer-events: none; }
+  .dmlane span { position: absolute; font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, .82);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
+  .pv-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
+    padding: 14px 22px 26px; background: linear-gradient(180deg, rgba(0, 0, 0, .68), transparent); }
+  .pv-top .pico { color: rgba(255, 255, 255, .92); }
+  .pv-title { font-size: 16px; font-weight: 700; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+  .pv-title .dim { font-size: 12.5px; font-weight: 400; opacity: .72; }
+  .pv-bot { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 22px 18px;
+    background: linear-gradient(0deg, rgba(0, 0, 0, .82), transparent); }
+  .pv-prog { display: flex; align-items: center; gap: 12px; font-size: 12px; font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, .88); }
+  .track { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .26); position: relative; }
+  .track .buf { position: absolute; inset: 0 auto 0 0; width: 78%; background: rgba(255, 255, 255, .34); border-radius: 2px; }
+  .track .done { position: absolute; inset: 0 auto 0 0; width: 28%; background: var(--primary); border-radius: 2px; }
+  .track .dot { position: absolute; top: 50%; left: 28%; width: 13px; height: 13px; border-radius: 50%;
+    background: var(--primary); transform: translate(-50%, -50%); box-shadow: 0 0 0 4px rgba(255, 81, 47, .3); }
+  .pv-ctrl { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+  .pbtn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    color: rgba(255, 255, 255, .92); position: relative; }
+  .pbtn.play { width: 56px; height: 56px; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .26); }
+  .pv-ctrl .grow { flex: 1; }
+  .pv-hint { position: absolute; right: 22px; bottom: 96px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(22, 22, 26, .72); border: 1px solid rgba(255, 255, 255, .16); font-size: 11.5px;
+    line-height: 1.85; color: rgba(255, 255, 255, .88); backdrop-filter: blur(10px); }
+  .pv-hint b { color: #fff; }
+  .kbd2 { display: inline-block; min-width: 22px; text-align: center; padding: 0 5px; margin-right: 5px;
+    border-radius: 5px; background: rgba(255, 255, 255, .16); font-size: 11px; }
+
+  /* ---------- 05 搜索：结果 + 九宫格键盘 ---------- */
+  .sline { display: flex; align-items: center; gap: 12px; height: 40px; flex: 0 0 40px; }
+  .sres2 { flex: 1; min-height: 0; display: flex; gap: 20px; }
+  .sresL { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px 12px; padding: 6px 8px 0; }
+  .hotline { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-3); }
+  .hchip { height: 26px; padding: 0 11px; border-radius: var(--r-full); background: var(--bg-surface);
+    border: 1px solid var(--border); color: var(--text-2); display: inline-flex; align-items: center; font-size: 12px; }
+  .kb { flex: 0 0 250px; background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .cands { display: flex; gap: 6px; }
+  .cands span { flex: 1; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    font-size: 12px; color: var(--text-2); background: var(--bg-hover); }
+  .cands span.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .key { height: 40px; border-radius: 9px; display: grid; place-items: center; font-size: 12.5px;
+    color: var(--text-1); background: var(--bg-app); border: 1px solid var(--border); }
+  .key.fn { color: var(--text-2); font-size: 15px; }
+  .key.go { grid-column: span 3; height: 38px; background: var(--primary); border-color: var(--primary);
+    color: var(--primary-ink); font-weight: 700; }
+
+  /* ---------- 06 设置 ---------- */
+  .snav { flex: 0 0 196px; background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .sni { height: 38px; border-radius: 10px; display: flex; align-items: center; gap: 9px; padding: 0 10px;
+    font-size: 13px; color: var(--text-2); position: relative; }
+  .sni.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .sni.on::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+    border-radius: 2px; background: var(--primary); }
+  .spanel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .rows2 { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 14px; padding: 4px 16px; }
+  .srow { display: flex; align-items: center; gap: 14px; min-height: 56px; position: relative; }
+  .srow + .srow::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--border); }
+  .srow .sl { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; }
+  .srow .sd { font-size: 11.5px; color: var(--text-3); font-weight: 400; margin-top: 2px; line-height: 1.4; }
+  .seg3 { display: flex; gap: 4px; padding: 3px; border-radius: var(--r-full); background: var(--bg-hover); }
+  .seg3 span { height: 28px; padding: 0 15px; border-radius: var(--r-full); display: grid; place-items: center;
+    font-size: 12.5px; color: var(--text-2); }
+  .seg3 span.on { background: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .star { font-size: 11px; color: var(--primary); background: var(--primary-soft); padding: 1px 7px;
+    border-radius: var(--r-full); margin-left: 6px; vertical-align: 1px; }
+  .dots { display: flex; gap: 6px; padding-bottom: 12px; }
+  .dots i { width: 20px; height: 20px; border-radius: 50%; display: block; border: 2px solid transparent; box-sizing: border-box; }
+  .dots i.on { border-color: var(--text-1); box-shadow: 0 0 0 2px var(--bg-surface) inset; }
+  .thumbs { display: flex; gap: 8px; padding-bottom: 12px; }
+  .thumbs i { width: 46px; height: 30px; border-radius: 8px; display: block; border: 2px solid transparent; box-sizing: border-box; }
+  .thumbs i.on { border-color: var(--primary); }
+  .hintk { font-size: 11px; color: var(--primary); display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="hero">
+    <div class="eyebrow">DsPlayer · Landscape / TV Prototype</div>
+    <h1>横屏模式 · TV / 盒子布局原型</h1>
+    <p>同一套 Flutter 代码的<strong>横屏形态</strong>：手机切「界面模式 → 横屏」与 TV 自动横屏共用这份布局。左侧竖向 Rail 替代底栏、内容区走宽屏分支；焦点由遥控器 D-pad 驱动，可见且跟手。框体 960×540 就是 Android TV 1080p 的真实 dp 视口——框内 1px = 真机 1dp。</p>
+    <div class="meta">
+      <span>6 屏 · 横屏骨架</span>
+      <span>960×540dp（1080p @density 2.0）</span>
+      <span>D-pad 焦点态示例</span>
+      <span>日 / 夜双轨</span>
+      <span>令牌唯一来源 tokens.css</span>
+    </div>
+  </section>
+
+  <div class="rules">
+    <div class="rule">
+      <h4>布局规则（4 条）</h4>
+      <ul>
+        <li><b>Shell 换形态</b>：底栏 4 tab → 左侧 <b>76dp Rail</b> 常驻展开（TV 无悬停），项高 54dp，8 项共 494dp，540dp 高度刚好放得下——不再出现竖屏 Rail 溢出。</li>
+        <li><b>安全区 5%</b>：内容左右留 24dp、上下 20dp（1080p 的 overscan 安全线内），标题与按钮不贴边。</li>
+        <li><b>字号放大一档</b>：卡名 13.5 / 正文 13 / 板块标题 17 / 详情片名 25（3m 外可读），密度仍按 6 列海报走。</li>
+        <li><b>不做第二套 UI</b>：与竖屏同一套组件，仅按 <code>isWideLayout</code>（宽 &gt;900 或横屏模式）切分支。</li>
+      </ul>
+    </div>
+    <div class="rule">
+      <h4>焦点规则（4 条）</h4>
+      <ul>
+        <li><b>焦点必须一眼可见</b>：朱红 2px 描边 + 5dp 光晕 + <code>scale 1.06</code>，三重表达不靠颜色单独承载。</li>
+        <li><b>焦点态只用 transform / box-shadow</b>：不改变布局尺寸，避免大图 relayout 造成焦点抖动。</li>
+        <li><b>进入页面焦点落在第一个可交互项</b>：首页 = 第一张卡，详情 = 立即播放，设置 = 首个选项。</li>
+        <li><b>弹层独立焦点陷阱</b>：关闭后焦点必须回到打开它的控件，否则 D-pad 失联。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= 01 首页 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <aside class="rail">
+        <div class="rail-logo">DS</div>
+        <div class="ritem on"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </aside>
+      <div class="main">
+        <header class="tbar">
+          <div class="sbox"><i class="ic" data-ic="search" data-sz="17"></i><span>搜索影视、剧集、电视…</span></div>
+          <div class="grow"></div>
+          <div class="srcpill"><i class="ic" data-ic="link" data-sz="15"></i><b>3Q影视</b><i class="ic" data-ic="chev_down" data-sz="13"></i></div>
+          <div class="tstat">已连 3 源 · 17:32</div>
+        </header>
+        <div class="body">
+          <div class="banner ph ph3">
+            <div class="bdots"><i class="on"></i><i></i><i></i><i></i></div>
+            <div class="bcap">
+              <span class="btag">热播 · 悬疑</span>
+              <div class="btitle">漫长的季节</div>
+              <div class="bmeta">全 12 集 · ★ 9.4 · 2023 · 中国大陆</div>
+            </div>
+            <div class="bbtns"><span class="tbtn solid"><i class="ic" data-ic="play" data-sz="15"></i>立即播放</span><span class="tbtn">详情</span></div>
+          </div>
+          <div class="sec"><span class="sbar"></span><span class="st">正在热播</span><span class="smore">换一批</span></div>
+          <div class="row6" id="hot-row"></div>
+        </div>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="no">01 · 首页</div>
+      <h1>左 Rail + 轮播 + 单行热播</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>顶栏 54dp：全局搜索胶囊（左）＋ 当前源快切（右）＋ 连接状态</li>
+        <li>Banner 176dp（16:5.4）：标题 27dp、右下双按钮、右上轮播点</li>
+        <li>「正在热播」单行 6 卡：卡宽 129dp → 封面 179dp（0.72 比例）</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>焦点默认落<b>第一张卡</b>（图中朱红描边那张），Banner 需 OK 才进入轮播内焦点</li>
+        <li>轮播只在获得焦点后响应 <span class="kbd">←</span> <span class="kbd">→</span>，不抢全局方向键</li>
+        <li>横滑行 = <code>DsFocusGrid</code>，到底自动滚出下一屏</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/pages/shell/shell_page.dart</code>（Rail 形态）</li>
+        <li><code>lib/pages/home/home_page.dart</code>（轮播 + 板块）</li>
+        <li><code>lib/utils/wide_layout.dart</code>（isWideLayout）</li>
+      </ul>
+    </aside>
+  </section>
+
+  <!-- ================= 02 点播 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <aside class="rail">
+        <div class="rail-logo">DS</div>
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem on"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </aside>
+      <div class="main">
+        <header class="tbar">
+          <div class="srcpill"><i class="ic" data-ic="link" data-sz="15"></i><b>3Q影视</b><span style="font-weight:400">· 优 · DS</span><i class="ic" data-ic="chev_down" data-sz="13"></i></div>
+          <div class="sbox sm"><i class="ic" data-ic="search" data-sz="16"></i><span>片内搜索</span></div>
+          <div class="grow"></div>
+          <span class="tbtn sm"><i class="ic" data-ic="funnel" data-sz="15"></i>筛选 · 2</span>
+          <span class="tbtn sm"><i class="ic" data-ic="refresh" data-sz="15"></i>刷新</span>
+          <span class="tstat">共 1,284 部</span>
+        </header>
+        <div class="body">
+          <div class="vbody">
+            <aside class="filt">
+              <div>
+                <div class="fh">类型</div>
+                <div class="fitem on"><i class="ic" data-ic="check" data-sz="14"></i>全部</div>
+                <div class="fitem">动作</div>
+                <div class="fitem">科幻</div>
+                <div class="fitem">悬疑</div>
+                <div class="fitem">喜剧</div>
+              </div>
+              <div>
+                <div class="fh">年份</div>
+                <div class="fitem on"><i class="ic" data-ic="check" data-sz="14"></i>2024</div>
+                <div class="fitem">2023</div>
+                <div class="fitem">更早</div>
+              </div>
+              <div>
+                <div class="fh">地区</div>
+                <div class="fitem">全部</div>
+                <div class="fitem">欧美</div>
+              </div>
+              <div class="freset"><i class="ic" data-ic="refresh" data-sz="14"></i> 一键重置</div>
+            </aside>
+            <div class="vodmain">
+              <div class="chipsline">
+                <span class="cch on">推荐</span><span class="cch">电影</span><span class="cch">剧集</span>
+                <span class="cch">综艺</span><span class="cch">动漫</span><span class="cch">纪录片</span><span class="cch">短剧</span>
+              </div>
+              <div class="grid6" id="vod-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="no">02 · 点播</div>
+      <h1>筛选常驻左栏 + 6 列网格</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>顶栏：源下拉（朱红描边）＋ 片内搜索 ＋ 动作行（筛选 / 刷新 / 总数）</li>
+        <li>筛选列 168dp 常驻（TV 不做 bottom sheet：遥控器在弹层里选 chip 效率低）</li>
+        <li>网格 6 列 × 2 行进视口，每行 6 张；向下滚动连续加载</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>焦点顺序 = 视觉顺序：分类行 → 网格；<span class="kbd">↑</span> 从网格首行回到分类行</li>
+        <li>网格靠 SDK 几何方向查找天然获得<b>列记忆</b>（上下移动停在同一列）</li>
+        <li>筛选列与网格是两个 <code>FocusScope</code>，<span class="kbd">←</span> 从网格左边界进入筛选列并高亮整列</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/pages/vod/</code>（筛选面板 + 网格）</li>
+        <li><code>lib/models/common/ui_form.dart</code>（布局档）</li>
+      </ul>
+    </aside>
+  </section>
+
+  <!-- ================= 03 详情 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <aside class="rail">
+        <div class="rail-logo">DS</div>
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem on"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </aside>
+      <div class="main">
+        <header class="tbar">
+          <span class="pico"><i class="ic" data-ic="back" data-sz="20"></i></span>
+          <div style="font-size:15px;font-weight:700">庆余年 第二季</div>
+          <div class="grow"></div>
+          <span class="pico"><i class="ic" data-ic="heart" data-sz="19"></i></span>
+          <span class="pico"><i class="ic" data-ic="download" data-sz="19"></i></span>
+          <span class="pico"><i class="ic" data-ic="more" data-sz="19"></i></span>
+        </header>
+        <div class="body">
+          <div class="dwrap">
+            <div class="dposter ph ph2"><span class="vbadge">★ 9.2</span></div>
+            <div class="dinfo">
+              <div class="dtitle">庆余年 第二季<span class="drate">★ 9.2</span></div>
+              <div class="dmeta">2024 · 中国大陆 · 剧情 / 古装 / 权谋 · 全 36 集 · 更新至 36</div>
+              <div class="dlines">
+                <span class="linepill on">线路 1 · 蓝光</span>
+                <span class="linepill">线路 2</span>
+                <span class="linepill">线路 3</span>
+                <span class="linepill">换源 ▾</span>
+              </div>
+              <div class="ddesc">范闲带着现代记忆重返京都，在庆国的权力棋局里继续落子。庙堂高处的帝王心术、江湖深处的旧年恩怨，与一饼一酒的诗意，构成了这一季的全部张力。</div>
+              <div class="dacts">
+                <span class="tbtn solid big focus"><i class="ic" data-ic="play" data-sz="17"></i>立即播放 · 第 12 集<span class="fbadge">焦点</span></span>
+                <span class="tbtn big"><i class="ic" data-ic="heart" data-sz="17"></i>收藏</span>
+                <span class="tbtn big"><i class="ic" data-ic="download" data-sz="17"></i>下载</span>
+              </div>
+              <div class="sec" style="margin-top:2px"><span class="sbar"></span><span class="st" style="font-size:15px">选集</span><span class="smore">正序 · 36 集</span></div>
+              <div class="epgrid" id="ep-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="no">03 · 详情</div>
+      <h1>左海报 + 右信息 + 选集 12 列</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>左海报 232×322dp（0.72），右上角评分胶囊</li>
+        <li>右侧一列到底：片名 25dp → 元信息 → 线路胶囊 → 简介 3 行 → 主按钮行 → 选集</li>
+        <li>选集 12 列 × 3 行 = 36 格（每格 42×30dp），当前集朱红实底</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>横屏下详情<b>不滚动</b>：全部信息一屏放下，避免遥控器滚动疲劳</li>
+        <li>焦点默认在「立即播放」（图中朱红框），<span class="kbd">↓</span> 直接进选集网格</li>
+        <li>选集是最需要<b>列记忆</b>的网格：上下移动必须停在同一列（第 12 集上下是第 24 集）</li>
+        <li>集数超过 3 行时，工具行（分页 / 倒序）固定在网格<b>上方</b>，焦点上移先到工具行</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/pages/detail/detail_page.dart</code></li>
+        <li><code>lib/pages/detail/episode_panel.dart</code></li>
+      </ul>
+    </aside>
+  </section>
+
+  <!-- ================= 04 播放器 ================= -->
+  <section class="stage">
+    <div class="tv pv">
+      <div class="scene"></div>
+      <div class="dmlane">
+        <span style="left: 13%; top: 16%">这集也太顶了吧</span>
+        <span style="left: 45%; top: 10%">前方高能预警</span>
+        <span style="left: 70%; top: 22%">庆帝这眼神绝了</span>
+        <span style="left: 28%; top: 26%">弹幕护体</span>
+      </div>
+      <header class="pv-top">
+        <span class="pico"><i class="ic" data-ic="back" data-sz="20"></i></span>
+        <div class="pv-title">庆余年 第二季 <span class="dim">· 第 12 集 · 线路 1 · 1080P</span></div>
+        <div class="grow"></div>
+        <span class="pico"><i class="ic" data-ic="dm" data-sz="20"></i></span>
+        <span class="pico"><i class="ic" data-ic="playlist" data-sz="20"></i></span>
+        <span class="pico"><i class="ic" data-ic="crop" data-sz="20"></i></span>
+        <span class="pico"><i class="ic" data-ic="speed" data-sz="20"></i></span>
+        <span class="pico"><i class="ic" data-ic="more" data-sz="20"></i></span>
+      </header>
+      <div class="pv-hint">
+        <div><span class="kbd2">←</span><span class="kbd2">→</span>控制按钮间移动 · <b>长按</b>连续快退 / 快进</div>
+        <div><span class="kbd2">↑</span><span class="kbd2">↓</span>切换集数　<span class="kbd2">OK</span>播放 / 暂停</div>
+        <div><span class="kbd2">返回</span>退全屏 → 再按退出播放</div>
+      </div>
+      <footer class="pv-bot">
+        <div class="pv-prog">
+          <span>00:12:34</span>
+          <div class="track"><i class="buf"></i><i class="done"></i><i class="dot"></i></div>
+          <span>00:45:00</span>
+        </div>
+        <div class="pv-ctrl">
+          <span class="pbtn"><i class="ic" data-ic="prev" data-sz="24"></i></span>
+          <span class="pbtn"><i class="ic" data-ic="history" data-sz="23"></i></span>
+          <span class="pbtn play focus round"><i class="ic" data-ic="play" data-sz="26"></i><span class="fbadge">焦点</span></span>
+          <span class="pbtn"><i class="ic" data-ic="refresh" data-sz="23"></i></span>
+          <span class="pbtn"><i class="ic" data-ic="next" data-sz="24"></i></span>
+          <div class="grow"></div>
+          <span style="font-size:13px;opacity:.8">第 12 / 36 集</span>
+          <span class="pbtn"><i class="ic" data-ic="playlist" data-sz="21"></i></span>
+          <span class="pbtn"><i class="ic" data-ic="dm" data-sz="21"></i></span>
+          <span class="pbtn"><i class="ic" data-ic="fs" data-sz="21"></i></span>
+        </div>
+      </footer>
+    </div>
+    <aside class="notes">
+      <div class="no">04 · 播放器</div>
+      <h1>控制层与遥控语义</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>顶部渐隐栏：返回 + 片名/线路 + 动作图标（弹幕 / 选集 / 画面 / 倍速 / 更多）</li>
+        <li>底部：进度条 4dp（朱红进度 + 缓冲 + 拖点）＋ 控制排 ＋ 右侧选集与全屏</li>
+        <li>控制层显示时长在 TV 上延至 <b>8s</b>（D-pad 反应比触摸慢）</li>
+      </ul>
+      <h2>遥控语义（框图右下角提示卡）</h2>
+      <ul>
+        <li><span class="kbd">←</span> <span class="kbd">→</span> 在控制按钮之间移动，<b>不做 seek</b>；长按 400ms 后进入连续快退 / 快进（不依赖 KeyRepeatEvent）</li>
+        <li><span class="kbd">↑</span> <span class="kbd">↓</span> 切换集数；<span class="kbd">OK</span> 播放 / 暂停（控制层隐藏时 OK 先唤出）</li>
+        <li><span class="kbd">返回</span> 退全屏 → 再按退出播放；<span class="kbd">菜单</span> 打开「更多」面板</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/plugin/player_kernel/widgets/kernel_control_layer.dart</code></li>
+        <li><code>lib/utils/tv_keys.dart</code>（键位表）</li>
+      </ul>
+    </aside>
+  </section>
+
+  <!-- ================= 05 搜索 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <aside class="rail">
+        <div class="rail-logo">DS</div>
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem on"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </aside>
+      <div class="main">
+        <header class="tbar">
+          <div class="sbox big"><i class="ic" data-ic="search" data-sz="18"></i><span>庆余年</span><span class="cur"></span><i class="ic" data-ic="close" data-sz="15" style="margin-left:auto"></i></div>
+          <span class="tbtn solid">搜索</span>
+          <div class="grow"></div>
+          <span class="tstat">6 个源 · 28 条结果</span>
+        </header>
+        <div class="body">
+          <div class="sres2">
+            <div class="sresL">
+              <div class="grid5" id="search-grid"></div>
+              <div class="hotline">热搜
+                <span class="hchip">庆余年 第二季</span><span class="hchip">繁花</span>
+                <span class="hchip">三体</span><span class="hchip">狂飙</span><span class="hchip">与凤行</span>
+              </div>
+            </div>
+            <aside class="kb">
+              <div class="cands"><span class="on">庆余年</span><span>庆余年二</span><span>庆余年原著</span></div>
+              <div class="keys">
+                <div class="key">ABC</div><div class="key">DEF</div><div class="key">GHI</div>
+                <div class="key">JKL</div><div class="key">MNO</div><div class="key">PQRS</div>
+                <div class="key">TUV</div><div class="key">WXYZ</div><div class="key fn"><i class="ic" data-ic="back" data-sz="17"></i></div>
+                <div class="key fn">123</div><div class="key fn">空格</div><div class="key fn"><i class="ic" data-ic="close" data-sz="17"></i></div>
+                <div class="key go">搜索</div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="no">05 · 搜索</div>
+      <h1>结果网格 + 拼音九宫格</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>顶栏输入框占宽、光标闪烁；右侧「搜索」主按钮</li>
+        <li>左结果区 5 列 × 2 行（卡宽 103dp），下方接热搜词一行——热搜词本身可直接选词，省一次输入</li>
+        <li>右键盘 250dp：候选词行（3）+ 拼音九宫格 3 列（9 键 + 功能键）+ 底部搜索键</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>首选<b>系统 IME</b>（多数盒子可用）；此九宫格是<b>兜底方案</b>，仅在无可用输入法时启用</li>
+        <li>D-pad 流程：输入框 → 候选词（<span class="kbd">←</span> <span class="kbd">→</span> 选词）→ 键盘 → <span class="kbd">OK</span> 上屏</li>
+        <li>搜索中每源进度与失败要在结果区可见（当前源 / 条数），不让用户猜</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/pages/search/search_page.dart</code></li>
+        <li><code>lib/pages/common/clearable_text_field.dart</code></li>
+      </ul>
+    </aside>
+  </section>
+
+  <!-- ================= 06 设置 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <aside class="rail">
+        <div class="rail-logo">DS</div>
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem on"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </aside>
+      <div class="main">
+        <header class="tbar">
+          <span class="pico"><i class="ic" data-ic="back" data-sz="20"></i></span>
+          <div style="font-size:15px;font-weight:700">设置 · 外观</div>
+          <div class="grow"></div>
+          <span class="tstat">v0.3.8 · 横屏模式</span>
+        </header>
+        <div class="body">
+          <div class="dwrap">
+            <aside class="snav">
+              <div class="sni"><i class="ic" data-ic="link" data-sz="18"></i>源管理</div>
+              <div class="sni"><i class="ic" data-ic="play" data-sz="18"></i>播放器</div>
+              <div class="sni on"><i class="ic" data-ic="palette" data-sz="18"></i>外观</div>
+              <div class="sni"><i class="ic" data-ic="sparkle" data-sz="18"></i>AI / Agent</div>
+              <div class="sni"><i class="ic" data-ic="storage" data-sz="18"></i>数据管理</div>
+              <div class="sni"><i class="ic" data-ic="info" data-sz="18"></i>关于</div>
+            </aside>
+            <div class="spanel">
+              <div class="sec"><span class="sbar"></span><span class="st">外观</span><span class="smore">改动立即生效</span></div>
+              <div class="rows2">
+                <div class="srow">
+                  <div class="sl">主题模式<div class="sd">日场（默认）/ 夜场</div></div>
+                  <div class="seg3"><span>跟随系统</span><span class="on">日场</span><span>夜场</span></div>
+                </div>
+                <div class="srow">
+                  <div class="sl">界面模式<span class="star">★ 本屏重点</span>
+                    <div class="sd">同时决定布局形态与屏幕方向锁定；TV 上隐藏（恒横屏），桌面隐藏</div>
+                  </div>
+                  <div class="seg3"><span>跟随设备</span><span>竖屏</span><span class="on">横屏</span></div>
+                </div>
+                <div class="srow" style="align-items:flex-start;flex-direction:column;gap:8px;padding:12px 0">
+                  <div class="sl" style="flex:none">主题色<div class="sd">28 色 / 与 <code>colorThemeTypes</code> 同序，当前「落日焰火」</div></div>
+                  <div class="dots" id="dot-row"></div>
+                </div>
+                <div class="srow" style="align-items:flex-start;flex-direction:column;gap:8px;padding:12px 0">
+                  <div class="sl" style="flex:none">背景来源<div class="sd">内置图 21 张 / 内置渐变 6 档（缩略图直接选，一次到位）</div></div>
+                  <div class="thumbs" id="thumb-row"></div>
+                </div>
+                <div class="srow">
+                  <div class="sl">控制层显示时长<div class="sd">遥控器操作后控制条停留时间（TV 默认 8s）</div></div>
+                  <div style="display:flex;align-items:center;gap:10px;width:230px">
+                    <div class="slider"><i class="fill" style="width:62%"></i><i class="knob" style="left:62%"></i></div>
+                    <b style="font-size:12.5px;font-variant-numeric:tabular-nums">8s</b>
+                  </div>
+                  <span class="hintk"><span class="kbd">←</span><span class="kbd">→</span>调值</span>
+                </div>
+                <div class="srow">
+                  <div class="sl">弹幕<div class="sd">默认开启，播放器内可用顶部图标临时切换</div></div>
+                  <span class="switch on"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="notes">
+      <div class="no">06 · 设置</div>
+      <h1>左分组 + 右行卡</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>左分组栏 196dp（6 组），右侧单列行卡 56dp/行——横屏不用顶部 Tab，省一次切换</li>
+        <li>「界面模式」三选是本轮横屏改造的入口：跟随设备（默认）/ 竖屏 / 横屏，切换立即生效（方向锁 + 布局重建）</li>
+        <li>主题色 28 点、背景缩略图行——把「循环点」改成「一次选」</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>开关 <span class="kbd">OK</span> 切换；滑条 <span class="kbd">←</span> <span class="kbd">→</span> 调值（Slider 原生焦点即可，无需额外代码）</li>
+        <li>六个分组用固定遍历顺序；进入页面焦点落在首个可交互项</li>
+        <li>焦点行整行 8% 朱红底 + 左侧 3dp 指示条</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/pages/settings/tabs/appearance_tab.dart</code></li>
+        <li><code>lib/models/common/ui_form.dart</code> + <code>lib/utils/storage_pref.dart</code></li>
+      </ul>
+    </aside>
+  </section>
+
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* ---------- 卡片 / 选集 / 设置项的填充（原型数据） ---------- */
+const HOT = [
+  ['庆余年 第二季', '更新至 36', 'ph1'], ['繁花', '全 30 集', 'ph2'], ['三体', '全 30 集', 'ph3'],
+  ['狂飙', '全 39 集', 'ph4'], ['漫长的季节', '全 12 集', 'ph5'], ['莲花楼', '全 40 集', 'ph6'],
+];
+const VOD = [
+  ['沙丘 2', '2024 · 科幻', 'ph3'], ['奥本海默', '2023 · 传记', 'ph6'], ['疾速追杀 4', '2023 · 动作', 'ph2'],
+  ['周处除三害', '2024 · 犯罪', 'ph5'], ['热辣滚烫', '2024 · 喜剧', 'ph4'], ['年会不能停', '2023 · 喜剧', 'ph1'],
+  ['流浪地球 3', '2024 · 科幻', 'ph2'], ['飞驰人生 2', '2024 · 喜剧', 'ph6'], ['第二十条', '2024 · 剧情', 'ph4'],
+  ['消失的她', '2023 · 悬疑', 'ph5'], ['坚如磐石', '2023 · 犯罪', 'ph3'], ['孤注一掷', '2023 · 剧情', 'ph1'],
+];
+const SRES = [
+  ['庆余年 第二季', '更新至 36', 'ph1'], ['庆余年 第一季', '全 46 集', 'ph2'], ['庆余年原著', '小说 · 全本', 'ph5'],
+  ['庆余年 特别篇', '全 6 集', 'ph3'], ['庆余年 花絮', '合集', 'ph4'], ['赘婿', '相关推荐', 'ph6'],
+  ['雪中悍刀行', '相关推荐', 'ph2'], ['琅琊榜', '相关推荐', 'ph4'], ['大明王朝 1566', '相关推荐', 'ph5'],
+  ['庆余年 OST', '音乐 · 32 首', 'ph6'],
+];
+
+function card([n, s, c], extra) {
+  return '<div class="vcard' + (extra || '') + '"><div class="vc ph ' + c + '"><span class="vbadge">' + s + '</span></div>' +
+    '<div class="vname">' + n + '</div></div>';
+}
+document.getElementById('hot-row').innerHTML = HOT.map(card).join('');
+document.getElementById('vod-grid').innerHTML = VOD.map(card).join('');
+document.getElementById('search-grid').innerHTML = SRES.map(card).join('');
+/* 首页焦点示例：默认落在第一张卡（图中带「焦点」徽标） */
+const firstHot = document.querySelector('#hot-row .vcard');
+firstHot.classList.add('focus');
+firstHot.insertAdjacentHTML('afterbegin', '<span class="fbadge">焦点</span>');
+
+/* 选集：36 集，第 12 集为当前集 */
+document.getElementById('ep-grid').innerHTML = Array.from({ length: 36 }, (_, i) => {
+  const n = i + 1;
+  const cls = n === 12 ? 'ep on' : (n < 12 ? 'ep done' : 'ep');
+  return '<div class="' + cls + '">' + n + '</div>';
+}).join('');
+
+/* 设置：主题色 14 点 + 背景 7 缩略图 */
+const COLORS = ['#FF512F', '#E23E2B', '#F44336', '#FF9800', '#FFC107', '#5CB67B', '#009688', '#00BCD4',
+  '#2196F3', '#3F51B5', '#9C27B0', '#795548', '#607D8B', '#9E9E9E'];
+document.getElementById('dot-row').innerHTML = COLORS.map((c, i) =>
+  '<i class="' + (i === 0 ? 'on' : '') + '" style="background:' + c + '"></i>').join('');
+const THUMBS = ['linear-gradient(180deg,#F7F3EC,#E7DFD0)', 'linear-gradient(180deg,#232B3A,#0D1119)',
+  'linear-gradient(180deg,#FFE9D6,#FFA98A)', 'linear-gradient(180deg,#E3F2F9,#89B9D8)',
+  'linear-gradient(180deg,#EDE4FA,#9C84E6)', 'linear-gradient(180deg,#E6F3E6,#8CC998)',
+  'linear-gradient(180deg,#FBE7EF,#E6A9C0)'];
+document.getElementById('thumb-row').innerHTML = THUMBS.map((g, i) =>
+  '<i class="' + (i === 4 ? 'on' : '') + '" style="background:' + g + '"></i>').join('');
+</script>
+</body>
+</html>

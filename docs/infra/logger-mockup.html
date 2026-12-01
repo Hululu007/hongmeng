@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN" data-page-node-id="ZwvljcsRAiFz5NQX2O5IOx">
+<head data-page-node-id="lGSutEcJ6vmo16XNSDeJoG">
+<meta charset="UTF-8" data-page-node-id="9imt8uzOHZxIq50cRsLd7D">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="KhYaOCCO6QFGodjWNnTSIn">
+<title>DsPlayer 日志审计与悬浮日志窗 设计稿</title>
+<style>
+  :root {
+    --ink: #1f2329;
+    --ink-dim: #646a73;
+    --blue: #1677ff;
+    --card-border: #e2e5ea;
+    --page-bg: #f5f6f8;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    background: var(--page-bg); color: var(--ink);
+    padding: 40px 32px 80px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+  .sub { font-size: 13px; color: var(--ink-dim); margin-bottom: 8px; line-height: 1.8; }
+  .sub b { color: var(--blue); font-weight: 500; }
+  h2 { font-size: 16px; font-weight: 600; margin: 44px 0 6px; padding-top: 8px; }
+  .h2-sub { font-size: 12.5px; color: var(--ink-dim); margin-bottom: 16px; line-height: 1.75; }
+  .h2-sub code { background: #eef0f3; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+  .duo { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-card { background: #fff; border: 1px solid var(--card-border); border-radius: 12px; padding: 18px; }
+  .tag-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-dim); margin-bottom: 12px; }
+  .tag-chip .chip { background: #e8f1ff; color: var(--blue); padding: 2px 8px; border-radius: 4px; font-weight: 500; }
+  .tag-chip .chip.gray { background: #eef0f3; color: var(--ink-dim); }
+  .note { margin-top: 26px; background: #fff; border: 1px solid var(--card-border); border-radius: 12px; padding: 18px 22px; font-size: 12.5px; color: var(--ink-dim); line-height: 1.9; }
+  .note b { color: var(--ink); }
+  table.spec { border-collapse: collapse; width: 100%; font-size: 12.5px; background: #fff; }
+  table.spec th, table.spec td { border: 1px solid var(--card-border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  table.spec th { background: #fafbfc; font-weight: 600; }
+  table.spec td code { background: #eef0f3; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+
+  /* ============ 手机外框 ============ */
+  .phone {
+    position: relative; width: 375px; height: 720px; flex: 0 0 375px;
+    border-radius: 26px; overflow: hidden; background: var(--bg-app);
+    box-shadow: 0 10px 34px rgba(20,24,32,.16);
+    /* DsPlayer 日场令牌 */
+    --bg-app: #F7F6F3; --bg-surface: #FFFFFF; --bg-hover: #EFEDEA; --border: #E5E3DE;
+    --text1: #16161A; --text2: #5C5F66; --text3: #9B9EA6;
+    --primary: #E23E2B; --warning: #F59E0B; --danger: #EF4444; --gold: #C9A227; --success: #22C55E;
+    --log-fs: 11px;
+    user-select: none;
+  }
+  .phone.dark {
+    --bg-app: #151417; --bg-surface: #1E1E23; --bg-hover: #26262C; --border: #2E2E35;
+    --text1: #ECEAE6; --text2: #A8ABB3; --text3: #6B6E76;
+    --primary: #F2604D; --warning: #FBBF24; --danger: #F87171; --gold: #E0BC4E; --success: #4ADE80;
+  }
+  .phone.small { width: 300px; height: 560px; flex: 0 0 300px; }
+  .mono { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; }
+
+  /* 手机状态栏 */
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 30;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; font-size: 10.5px; color: var(--text2); font-weight: 500;
+    pointer-events: none;
+  }
+  .statusbar .dots { display: flex; gap: 3px; align-items: center; }
+  .statusbar .dots i { display: block; width: 12px; height: 7px; border: 1px solid var(--text3); border-radius: 2px; }
+
+  /* ============ 手机内：关于页 ============ */
+  .about-head { padding: 46px 16px 0; text-align: center; }
+  .about-icon { width: 58px; height: 58px; border-radius: 15px; background: linear-gradient(140deg, var(--primary), #b8341f); margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; }
+  .about-icon svg { width: 28px; height: 28px; fill: #fff; }
+  .about-name { font-size: 17px; font-weight: 600; color: var(--text1); }
+  .about-ver { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .about-desc { font-size: 10.5px; color: var(--text2); line-height: 1.7; margin-top: 8px; padding: 0 12px; }
+  .group-label { font-size: 10.5px; color: var(--text3); letter-spacing: .06em; margin: 22px 20px 6px; display: flex; align-items: center; gap: 8px; }
+  .group-label::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .tile { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-top: 1px solid var(--border); background: var(--bg-surface); }
+  .tile:first-of-type { border-top: none; }
+  .tile .t-main { flex: 1; min-width: 0; }
+  .tile .t-title { font-size: 12.5px; color: var(--text1); }
+  .tile .t-sub { font-size: 10px; color: var(--text3); margin-top: 2px; }
+  .tile .t-val { font-size: 11px; color: var(--text2); }
+  .tile.muted { opacity: .45; }
+  .switch { width: 36px; height: 20px; border-radius: 10px; background: var(--bg-hover); border: 1px solid var(--border); position: relative; cursor: pointer; flex: 0 0 36px; transition: background .18s, border-color .18s; }
+  .switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text3); transition: transform .18s, background .18s; }
+  .switch.on { background: var(--primary); border-color: var(--primary); }
+  .switch.on i { transform: translateX(16px); background: #fff; }
+  .chev { width: 14px; height: 14px; fill: none; stroke: var(--text3); stroke-width: 2; }
+
+  /* ============ 手机内：点播假内容 ============ */
+  .page-bar { height: 44px; display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--text1); }
+  .cat-row { display: flex; gap: 6px; padding: 0 14px 10px; overflow: hidden; }
+  .cat { font-size: 10.5px; padding: 4px 10px; border-radius: 20px; background: var(--bg-surface); color: var(--text2); border: 1px solid var(--border); white-space: nowrap; }
+  .cat.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px; }
+  .card { border-radius: 9px; overflow: hidden; background: var(--bg-surface); }
+  .card .thumb { aspect-ratio: 16/10; background: linear-gradient(150deg, #2a3a4d, #16202c 70%); position: relative; }
+  .card:nth-child(2) .thumb { background: linear-gradient(150deg, #4a3b2a, #241c14 70%); }
+  .card:nth-child(3) .thumb { background: linear-gradient(150deg, #2d2a4a, #171528 70%); }
+  .card:nth-child(4) .thumb { background: linear-gradient(150deg, #2a4a3d, #14241d 70%); }
+  .card:nth-child(5) .thumb { background: linear-gradient(150deg, #4a2a35, #241419 70%); }
+  .card:nth-child(6) .thumb { background: linear-gradient(150deg, #2a3f4a, #141f24 70%); }
+  .card .thumb::after { content: ""; position: absolute; inset: 0; background: radial-gradient(50% 40% at 50% 45%, rgba(255,255,255,.12), transparent 70%); }
+  .card .nm { font-size: 10px; color: var(--text2); padding: 5px 6px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ============ 悬浮按钮 ============ */
+  .fab {
+    position: absolute; z-index: 40; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--primary); display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(226,62,43,.38); cursor: grab;
+    touch-action: none; transition: transform .18s cubic-bezier(.34,1.56,.64,1), opacity .3s, box-shadow .2s;
+  }
+  .fab svg { width: 21px; height: 21px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .fab .badge {
+    position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 9px; background: var(--danger); color: #fff; font-size: 9.5px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--bg-app);
+    font-variant-numeric: tabular-nums;
+  }
+  .fab.dragging { transform: scale(1.06); box-shadow: 0 8px 22px rgba(226,62,43,.5); cursor: grabbing; }
+  .fab.snapping { transition: left .18s cubic-bezier(.33,1,.68,1), top .18s cubic-bezier(.33,1,.68,1), transform .18s, opacity .3s; }
+  .fab.idle { opacity: .35; }
+
+  /* ============ 悬浮日志窗 ============ */
+  .logwin {
+    position: absolute; z-index: 50; display: none; flex-direction: column;
+    --win-a: 100%;
+    background: color-mix(in srgb, var(--bg-surface) var(--win-a), transparent);
+    border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 14px 40px rgba(16,20,28,.28); overflow: hidden;
+    min-width: 260px; min-height: 96px;
+    transition: left .16s cubic-bezier(.22,.9,.3,1), top .16s cubic-bezier(.22,.9,.3,1),
+                width .16s cubic-bezier(.22,.9,.3,1), height .16s cubic-bezier(.22,.9,.3,1);
+  }
+  .logwin.open { display: flex; }
+  .logwin.dragging, .logwin.resizing { transition: none !important; }
+  /* 不透明度：仅容器背景降 alpha，文字与级别色保持 100% */
+  .logwin.a85 { --win-a: 85%; }
+  .logwin.a70 { --win-a: 70%; }
+  .logwin .win-head, .logwin .win-foot { background: color-mix(in srgb, var(--bg-hover) var(--win-a), transparent); }
+
+  /* 自适应密度：矮窗收起非核心区域（保日志区） */
+  .logwin.dense .win-filter {
+    position: absolute; left: 4px; right: 4px; top: 34px; z-index: 9;
+    display: none; flex-wrap: wrap; gap: 5px; border-bottom: none;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 22px rgba(16,20,28,.22); padding: 6px;
+  }
+  .logwin.dense.filter-open .win-filter { display: flex; }
+  .logwin.dense .win-head .wcount { display: none; }
+  .logwin.mini .win-foot { display: none; }
+  .logwin.mini .rz-lb { display: none; }
+  #btnFilter { display: none; }
+  .logwin.dense #btnFilter { display: flex; }
+  .win-head .wlv { display: none; font-size: 9px; color: var(--text3); font-family: ui-monospace, monospace; letter-spacing: .5px; margin-left: 3px; }
+  .logwin.dense .win-head .wlv { display: inline; }
+
+  .win-head {
+    display: flex; align-items: center; gap: 2px; height: 34px; flex: 0 0 34px;
+    background: var(--bg-hover); border-bottom: 1px solid var(--border);
+    padding: 0 4px 0 8px; cursor: grab; touch-action: none;
+  }
+  .win-head .grip { width: 12px; height: 12px; flex: 0 0 12px; opacity: .5; }
+  .win-head .grip svg { width: 12px; height: 12px; fill: var(--text3); }
+  .win-head .wtitle { font-size: 11.5px; font-weight: 600; color: var(--text1); margin-left: 2px; }
+  .win-head .wcount { font-size: 9.5px; color: var(--text3); background: var(--bg-app); border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; height: 15px; display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+  .win-head .spacer { flex: 1; }
+  .ibtn {
+    width: 26px; height: 26px; flex: 0 0 26px; border: none; background: transparent; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative;
+  }
+  .ibtn svg { width: 14px; height: 14px; fill: none; stroke: var(--text2); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .ibtn:hover { background: var(--bg-app); }
+  .ibtn.on svg { stroke: var(--primary); }
+  .ibtn.on { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+
+  .win-filter {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    border-bottom: 1px solid var(--border); flex-wrap: nowrap;
+  }
+  .chips { display: flex; gap: 3px; flex: 0 0 auto; }
+  .lvchip {
+    width: 19px; height: 19px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--bg-surface); color: var(--text3); font-size: 10px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    font-family: ui-monospace, monospace; transition: all .14s;
+  }
+  .lvchip.on[data-lv="V"], .lvchip.on[data-lv="D"] { background: var(--text3); border-color: var(--text3); color: var(--bg-surface); }
+  .lvchip.on[data-lv="I"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .lvchip.on[data-lv="W"] { background: var(--warning); border-color: var(--warning); color: #fff; }
+  .lvchip.on[data-lv="E"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .lvchip.on[data-lv="A"] { background: var(--gold); border-color: var(--gold); color: #fff; }
+  .tagsel {
+    flex: 0 0 auto; max-width: 96px; height: 22px; font-size: 10.5px; color: var(--text2);
+    background: var(--bg-app); border: 1px solid var(--border); border-radius: 6px; padding: 0 2px;
+    font-family: inherit; outline: none; cursor: pointer;
+  }
+  .searchbox { flex: 1; min-width: 40px; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; background: var(--bg-app); border: 1px solid var(--border); border-radius: 6px; }
+  .searchbox svg { width: 11px; height: 11px; flex: 0 0 11px; fill: none; stroke: var(--text3); stroke-width: 2; }
+  .searchbox input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 10.5px; color: var(--text1); font-family: inherit; }
+  .searchbox input::placeholder { color: var(--text3); }
+  .clearbtn { width: 12px; height: 12px; flex: 0 0 12px; cursor: pointer; display: none; }
+  .clearbtn svg { width: 12px; height: 12px; fill: var(--text3); stroke: none; }
+  .searchbox.has .clearbtn { display: block; }
+
+  .win-listwrap { position: relative; flex: 1; min-height: 0; }
+  .win-list { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 0; }
+  .win-list::-webkit-scrollbar { width: 5px; }
+  .win-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .row {
+    display: flex; align-items: flex-start; gap: 5px; padding: 3px 8px 3px 0;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: var(--log-fs);
+    line-height: 1.45; border-left: 3px solid transparent; position: relative;
+  }
+  .row:hover { background: var(--bg-hover); }
+  .row .tm { flex: 0 0 62px; color: var(--text3); font-size: calc(var(--log-fs) - .5px); padding-left: 8px; font-variant-numeric: tabular-nums; }
+  .row .lv { flex: 0 0 11px; font-weight: 700; text-align: center; }
+  .row .tg { flex: 0 0 74px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .ms { flex: 1; min-width: 0; color: var(--text1); word-break: break-all; }
+  .row.lv-V, .row.lv-D { border-left-color: transparent; }
+  .row.lv-V .lv, .row.lv-D .lv { color: var(--text3); }
+  .row.lv-I { border-left-color: var(--primary); }
+  .row.lv-I .lv { color: var(--primary); }
+  .row.lv-W { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 7%, transparent); }
+  .row.lv-W .lv { color: var(--warning); }
+  .row.lv-E { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+  .row.lv-E .lv { color: var(--danger); }
+  .row.lv-A { border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+  .row.lv-A .lv { color: var(--gold); }
+  .row .exp { flex: 0 0 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding-top: 2px; }
+  .row .exp svg { width: 10px; height: 10px; fill: none; stroke: var(--text3); stroke-width: 2.2; transition: transform .15s; }
+  .row.opened .exp svg { transform: rotate(180deg); }
+  .detail {
+    display: none; margin: 2px 0 4px; padding: 6px 8px; border-radius: 5px;
+    background: var(--bg-app); border: 1px solid var(--border);
+    font-size: calc(var(--log-fs) - .5px); color: var(--text2); white-space: pre;
+    overflow-x: auto; line-height: 1.6;
+  }
+  .detail.show { display: block; }
+  mark { background: color-mix(in srgb, var(--warning) 38%, transparent); color: inherit; border-radius: 2px; }
+
+  .newpill {
+    position: absolute; left: 50%; transform: translateX(-50%) translateY(6px);
+    bottom: 10px; z-index: 5; display: none; align-items: center; gap: 4px;
+    height: 24px; padding: 0 11px; border-radius: 12px; background: var(--primary); color: #fff;
+    font-size: 10.5px; font-weight: 500; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.25);
+    opacity: 0; transition: opacity .18s, transform .18s;
+  }
+  .newpill.show { display: flex; opacity: 1; transform: translateX(-50%) translateY(0); }
+  .newpill svg { width: 11px; height: 11px; fill: none; stroke: #fff; stroke-width: 2.4; }
+
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text3); font-size: 11px; }
+  .empty svg { width: 26px; height: 26px; fill: none; stroke: var(--text3); stroke-width: 1.5; }
+
+  .win-foot {
+    display: flex; align-items: center; gap: 6px; height: 26px; flex: 0 0 26px;
+    padding: 0 8px; background: var(--bg-hover); border-top: 1px solid var(--border);
+    font-size: 9.5px; color: var(--text3); font-variant-numeric: tabular-nums;
+  }
+  .win-foot .spacer { flex: 1; }
+  .foot-btn { height: 18px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text2); font-size: 9.5px; cursor: pointer; font-family: inherit; display: flex; align-items: center; gap: 3px; }
+  .foot-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .foot-btn svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+  /* 三处缩放把手：右下(宽+高) / 左下(左向宽+高) / 底边中点(仅高) */
+  .resize { position: absolute; z-index: 6; display: flex; padding: 2px; }
+  .resize::after { content: ""; opacity: .7; }
+  .rz-rb { right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; align-items: flex-end; justify-content: flex-end; }
+  .rz-rb::after { width: 7px; height: 7px; border-right: 2px solid var(--text3); border-bottom: 2px solid var(--text3); }
+  .rz-lb { left: 0; bottom: 0; width: 20px; height: 20px; cursor: nesw-resize; align-items: flex-end; justify-content: flex-start; }
+  .rz-lb::after { width: 7px; height: 7px; border-left: 2px solid var(--text3); border-bottom: 2px solid var(--text3); }
+  .rz-b { left: 50%; bottom: 0; transform: translateX(-50%); width: 30px; height: 13px; cursor: ns-resize; align-items: center; justify-content: center; }
+  .rz-b::after { width: 18px; height: 3px; border-radius: 2px; background: var(--text3); opacity: .4; }
+
+  /* 更多菜单 */
+  .menu {
+    position: absolute; z-index: 60; display: none; min-width: 132px; padding: 4px;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 9px;
+    box-shadow: 0 8px 24px rgba(16,20,28,.22);
+  }
+  .menu.open { display: block; }
+  .menu .mi { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 6px; font-size: 11px; color: var(--text1); cursor: pointer; }
+  .menu .mi:hover { background: var(--bg-hover); }
+  .menu .mi svg { width: 12px; height: 12px; fill: none; stroke: var(--text2); stroke-width: 1.9; }
+  .menu .sep { height: 1px; background: var(--border); margin: 4px 2px; }
+  .menu .mi .k { margin-left: auto; font-size: 9.5px; color: var(--text3); }
+
+  /* 导出预览 modal */
+  .modal { position: absolute; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; background: rgba(10,12,16,.42); }
+  .modal.open { display: flex; }
+  .modal-box { width: 88%; max-height: 74%; background: var(--bg-surface); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .modal-head { display: flex; align-items: center; padding: 9px 10px; border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--text1); }
+  .modal-head .spacer { flex: 1; }
+  .modal-body { flex: 1; overflow: auto; padding: 9px 10px; font-family: ui-monospace, monospace; font-size: 9.5px; color: var(--text2); white-space: pre; line-height: 1.7; }
+  .modal-foot { padding: 8px 10px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 6px; }
+  .btn-primary { height: 26px; padding: 0 14px; border-radius: 6px; border: none; background: var(--primary); color: #fff; font-size: 11px; cursor: pointer; font-family: inherit; }
+
+  /* ============ 迷你条常驻示意（④ 区块用） ============ */
+  .mini-screen {
+    /* 日场令牌（与 .phone 同源，零新增色） */
+    --bg-app: #F7F6F3; --bg-surface: #FFFFFF; --bg-hover: #EFEDEA; --border: #E5E3DE;
+    --text1: #16161A; --text2: #5C5F66; --text3: #9B9EA6;
+    --primary: #E23E2B; --warning: #F59E0B; --gold: #C9A227;
+    position: relative; width: 236px; height: 322px; border-radius: 12px; overflow: hidden;
+    background: var(--bg-app); border: 1px solid var(--card-border);
+    display: flex; flex-direction: column;
+  }
+  .mini-screen .mp-bar { font-size: 11px; font-weight: 600; color: var(--text1); padding: 10px 10px 6px; }
+  .mini-screen .mp-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 10px; align-content: start; }
+  .mini-screen .mp-grid i { display: block; height: 54px; border-radius: 5px; background: var(--border); }
+  .mini-win { margin: 0 8px 8px; border-radius: 9px; overflow: hidden; background: var(--bg-surface);
+    border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(16,20,28,.22); }
+  .mw-head { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; background: var(--bg-hover); border-bottom: 1px solid var(--border); }
+  .mw-head .mw-grip { width: 8px; height: 8px; border-radius: 2px; background: var(--text3); opacity: .5; }
+  .mw-head b { font-size: 9.5px; color: var(--text1); }
+  .mw-head .mw-lv { font-size: 8px; color: var(--text3); font-family: ui-monospace, monospace; letter-spacing: .4px; }
+  .mw-head .mw-sp { flex: 1; }
+  .mw-head .mw-btn { width: 12px; height: 12px; border-radius: 3px; background: var(--text3); opacity: .35; }
+  .mw-row { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px 0 3px;
+    border-left: 2px solid transparent; font-family: ui-monospace, monospace; font-size: 8.5px; }
+  .mw-row .mw-tm { color: var(--text3); }
+  .mw-row .mw-l { font-weight: 700; }
+  .mw-row .mw-tg { flex: 0 0 42px; color: var(--text2); overflow: hidden; white-space: nowrap; }
+  .mw-row .mw-ms { color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mw-row.lv-I { border-left-color: var(--primary); } .mw-row.lv-I .mw-l { color: var(--primary); }
+  .mw-row.lv-W { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); } .mw-row.lv-W .mw-l { color: var(--warning); }
+  .mw-row.lv-A { border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); } .mw-row.lv-A .mw-l { color: var(--gold); }
+  .mw-touch { position: absolute; left: 46px; top: 92px; width: 30px; height: 30px; border-radius: 50%;
+    border: 2px dashed var(--primary); opacity: .55; }
+  .mw-touch::after { content: "点这里"; position: absolute; left: 34px; top: 6px; font-size: 9px; color: var(--primary); white-space: nowrap; font-family: "PingFang SC", sans-serif; }
+
+  /* ============ 控制面板 / 说明卡 ============ */
+  .panel { background: #fff; border: 1px solid var(--card-border); border-radius: 12px; padding: 16px 18px; font-size: 12.5px; color: var(--ink-dim); line-height: 1.85; }
+  .panel h3 { font-size: 13px; color: var(--ink); font-weight: 600; margin-bottom: 8px; }
+  .panel h3:not(:first-child) { margin-top: 16px; }
+  .panel ul { padding-left: 16px; }
+  .panel li { margin: 3px 0; }
+  .panel b { color: var(--ink); }
+  .kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; background: #eef0f3; color: var(--ink); font-size: 11px; font-family: ui-monospace, monospace; }
+  .state { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--card-border); font-size: 12px; }
+  .state:last-of-type { border-bottom: none; }
+  .state span:last-child { color: var(--ink); font-weight: 500; font-family: ui-monospace, monospace; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--card-border); background: #fff; color: var(--ink); font-size: 12px; cursor: pointer; font-family: inherit; }
+  .btn:hover { border-color: var(--blue); color: var(--blue); }
+  .btn-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+  /* 三态卡 */
+  .state-cards { display: flex; gap: 18px; flex-wrap: wrap; }
+  .state-card { width: 168px; height: 150px; background: #fff; border: 1px solid var(--card-border); border-radius: 12px; position: relative; display: flex; align-items: center; justify-content: center; }
+  .state-card .cap { position: absolute; bottom: 9px; left: 0; right: 0; text-align: center; font-size: 11.5px; color: var(--ink-dim); }
+  .state-card .cap b { display: block; color: var(--ink); font-size: 12px; margin-bottom: 1px; }
+  .state-card .phone-bg-mini { position: absolute; inset: 12px 12px 34px; border-radius: 8px; background: linear-gradient(150deg, #2a3a4d, #16202c); opacity: .9; }
+  .state-card .fab { position: absolute; }
+
+  /* 桌面形态 */
+  .desk { position: relative; width: 100%; max-width: 1040px; height: 620px; border-radius: 12px; overflow: hidden; background: #f7f6f3; border: 1px solid var(--card-border);
+    --bg-app: #F7F6F3; --bg-surface: #FFFFFF; --bg-hover: #EFEDEA; --border: #E5E3DE;
+    --text1: #16161A; --text2: #5C5F66; --text3: #9B9EA6;
+    --primary: #E23E2B; --warning: #F59E0B; --danger: #EF4444; --gold: #C9A227;
+    --log-fs: 11px;
+  }
+  .desk-bar { height: 40px; background: #fff; border-bottom: 1px solid #e5e3de; display: flex; align-items: center; padding: 0 16px; gap: 14px; font-size: 12.5px; color: #5c5f66; }
+  .desk-bar .brand { font-weight: 600; color: #16161a; }
+  .desk-bar .nav { display: flex; gap: 12px; }
+  .desk-bar .nav span.on { color: #E23E2B; font-weight: 500; }
+  .desk-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; padding: 18px; }
+  .desk-grid .card .nm { font-size: 11px; }
+  .logwin.desk-win { position: absolute; right: 24px; bottom: 24px; width: 560px; height: 420px; display: flex; }
+  .logwin.desk-win .row .ms { font-size: 11px; }
+
+  /* 规格标注 */
+  .anno { display: inline-block; font-size: 10px; color: #fff; background: #1677ff; border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+
+  /* ============ arm64 手机专项 ============ */
+  .notch { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 96px; height: 22px; background: #151417; border-radius: 0 0 13px 13px; z-index: 36; }
+  .gesture-bar { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 108px; height: 4px; border-radius: 2px; background: var(--text3); opacity: .5; z-index: 36; }
+  .safe-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--blue); opacity: .5; z-index: 37; }
+  .safe-tag { position: absolute; right: 6px; font-size: 9px; color: var(--blue); background: rgba(22,119,255,.1); padding: 1px 5px; border-radius: 4px; z-index: 37; }
+  .screen-land { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden;
+    background: radial-gradient(120% 90% at 78% 34%, rgba(58,110,165,.5) 0%, rgba(58,110,165,0) 55%), linear-gradient(150deg, #1b2129 0%, #12161d 60%, #0e1218 100%); }
+  .screen-land .land-bar { position: absolute; top: 0; left: 0; right: 0; height: 30px; background: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,0)); display: flex; align-items: center; padding: 0 10px; gap: 8px; color: rgba(255,255,255,.85); font-size: 10.5px; }
+  .screen-land .fab-mini { position: absolute; right: 12px; bottom: 12px; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); opacity: .25; display: flex; align-items: center; justify-content: center; }
+  .screen-land .fab-mini svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; }
+  .screen-land .cap-mini { position: absolute; left: 12px; bottom: 12px; font-size: 9.5px; color: rgba(255,255,255,.6); }
+  pre.code { flex: 1 1 300px; background: #fff; border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 12px; font-size: 11px; line-height: 1.75;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; color: #5c5f66; overflow: auto; margin: 0; white-space: pre; }
+  pre.code b { color: #E23E2B; font-weight: 500; }
+  pre.code .cm { color: #9b9ea6; }
+  .mini-cap { font-size: 11.5px; color: var(--ink-dim); line-height: 1.7; margin-top: 8px; }
+  .mini-cap b { color: var(--ink); }
+  .zoom-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-family: ui-monospace, monospace; color: #5c5f66; }
+  .zoom-row .lvb { font-weight: 700; }
+  .zoom-row.big { font-size: 15px; line-height: 1.35; }
+  .zoom-row.clamped { font-size: 12px; line-height: 1.45; }
+  .zoom-row .tg2 { color: #9b9ea6; }
+</style>
+</head>
+<body data-page-node-id="oasfI8QRjinZ0gWTAs2jfT">
+<div class="wrap" data-page-node-id="PkkTj11Qh3Ltrgw8VneJty">
+  <h1 data-page-node-id="3RVDEtpDP71OzLq506PY9L">DsPlayer · 日志审计与悬浮日志窗 设计稿</h1>
+  <p class="sub" data-page-node-id="DiuHM5iOFRsDN1qu0IctL1">
+    配套文档：<b data-page-node-id="FFDluOi6GN2RBWfr0bzw7O">docs/infra/LOGGER-DESIGN.md</b>。本页为<b data-page-node-id="JJLN4zkmrvTDxfHRA8dr9O">可交互原型</b>——悬浮按钮可真实拖动并吸边，日志窗可拖动/缩放，
+    级别筛选、搜索、自动滚动、暂停、清空、错误堆栈展开均可实际操作。
+  </p>
+  <p class="sub" data-page-node-id="mv30C0GcEDJo5ElUJNM3B3">颜色全部取自 <b data-page-node-id="2NID94UiVbcnGPmOuCZBfU">AppColors</b> 双轨令牌（日场 / 夜场），未引入任何新色值。</p>
+  <p class="sub" style="margin-top:-4px;">交付优先级：<b>arm64 Android 手机优先</b>（④）；PC 端 <b>暂缓</b>（⑤）。</p>
+
+  <!-- ============ ① 入口 ============ -->
+  <h2 data-page-node-id="kOXnE7Qko3XSggpoGHFT9w">① 入口 · 设置 → 关于 → 诊断</h2>
+  <p class="h2-sub" data-page-node-id="Jhmupv3EEa01bqeHESVRM0">
+    关于页当前仅 45 行（版本信息），是天然的「诊断」归属地。新增分组含：悬浮日志开关（P0）、日志级别档位、审计记录（需长按版本号 5 次解锁）、导出日志。
+  </p>
+  <div class="duo" data-page-node-id="NasTe06IqnJ95P8vDkuB1G">
+    <div class="phone small" id="aboutPhone" data-page-node-id="eewMnVHig26sxL7KPUoaNm">
+      <div class="statusbar" data-page-node-id="4OIt0yM4aAYME2AlUcHKX2"><span data-page-node-id="ceWhHiXaem55x055d9dJvQ">10:28</span><span class="dots" data-page-node-id="dM2dnpea2lu6SLG3HHAAgY"><i data-page-node-id="CRvn03xBlnXCDGrjKirHFn"></i></span></div>
+      <div class="about-head" data-page-node-id="4eMG4De03Y15HPiSrfysYO">
+        <div class="about-icon" data-page-node-id="HIfqQ4RnZpKPEGr0m0uuVT">
+          <svg viewBox="0 0 24 24" data-page-node-id="ImcytY26b0BxngXXY1nXT3"><path d="M8 5v14l11-7z" data-page-node-id="E6CbNR6eDcvozorMHnXu55"/></svg>
+        </div>
+        <div class="about-name" data-page-node-id="AyTM8jhhbCPL5zdCMjoE0M">DsPlayer</div>
+        <div class="about-ver" data-page-node-id="dQTN6ASaztOX2z6jIDP6SA">v0.1.0</div>
+        <div class="about-desc" data-page-node-id="6e1rl7kYl4FWQTGQO7pEAL">跨平台 drpyS (T4) 影视聚合播放器壳子<br data-page-node-id="qFrkGf8dkCvKDJVh969gFS">Flutter 3.47.2 · GetX · media_kit · Hive</div>
+      </div>
+      <div class="group-label" data-page-node-id="qLlBrBzWX4ygpoHizvI6RY">诊断</div>
+      <div class="tile" data-page-node-id="qtKtg7TexEGcZMLDrvM9v1">
+        <div class="t-main" data-page-node-id="i9MXcErpTbEaPlQsw9prW6">
+          <div class="t-title" data-page-node-id="VCmbIMigJ8xWDMSvWUDgQ3">悬浮日志</div>
+          <div class="t-sub" data-page-node-id="q7nnagnjnuLVoiDRZsddx8">开启后显示可拖动的悬浮日志按钮</div>
+        </div>
+        <div class="switch" id="aboutSwitch" data-page-node-id="6puC3EYCAXt9LgRLaE1DZq"><i data-page-node-id="7qL1F2p4R64E82fYnzooGR"></i></div>
+      </div>
+      <div class="tile" data-page-node-id="sStxkcdGevw11YdV9f56Ub">
+        <div class="t-main" data-page-node-id="TdzebFZ0nxsQCGdsdNWRYc"><div class="t-title" data-page-node-id="LzjtAjjuGFD4z4f7dP2IBu">日志级别</div></div>
+        <div class="t-val" data-page-node-id="4BJkrKF0P27NAVwKtgWIkl">常规 · 3000 条</div>
+        <svg class="chev" viewBox="0 0 24 24" data-page-node-id="nz0MtekaHl7D27Lu1N28wT"><path d="M9 6l6 6-6 6" data-page-node-id="uUsCPVWX130ySUbMfHPPnw"/></svg>
+      </div>
+      <div class="tile" id="auditTile" data-page-node-id="wr0tGjEGzFRt3dFf7NQsDC">
+        <div class="t-main" data-page-node-id="0AyGPA98qAZwtTfoFBwgG0">
+          <div class="t-title" data-page-node-id="FWiZby70TnxGujA9nwG4Px">审计记录</div>
+          <div class="t-sub" data-page-node-id="uQKTs7GcqLnwRgDLgRvbXR">记录操作流水 · 长按版本号解锁</div>
+        </div>
+        <div class="switch" data-page-node-id="XpRJkzRDUVAptcbXmiwGyk"><i data-page-node-id="5aaiXcEX4yGcQiHDpoCQD7"></i></div>
+      </div>
+      <div class="tile" data-page-node-id="d0p7DeXqs4xhMRscEwDBbN">
+        <div class="t-main" data-page-node-id="ug605n3whnfBPZ4ygQdIAH"><div class="t-title" data-page-node-id="qbaEKkenuiE62MWnEGMyG2">导出日志</div></div>
+        <div class="t-val" data-page-node-id="VLXtqGEhg6EjCsVkesyTJs">含环境快照</div>
+        <svg class="chev" viewBox="0 0 24 24" data-page-node-id="OZkFvDmZruDUjLjMxBhmMd"><path d="M9 6l6 6-6 6" data-page-node-id="t3DPph2cST3fgCrI7xZbE8"/></svg>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:1 1 380px; max-width:520px;" data-page-node-id="G0AZFGoR89DyZAsrHIQtUh">
+      <h3 data-page-node-id="Ylh4lKc5oysUQXthXzQGHG">开关语义</h3>
+      <ul data-page-node-id="B02IY436R6YbgeDNWZbyH8">
+        <li data-page-node-id="qR0bMtsDaQzNkYotBLmMen"><b data-page-node-id="cIDrV6DQee9jjWp6IFHDYV">悬浮日志</b>：总开关。开 → 全局悬浮层挂载按钮；关 → 按钮与窗口一并销毁，<b data-page-node-id="J9n9gMt6VIDQWQjodq6HU3">零残留定时器</b>。</li>
+        <li data-page-node-id="dYoIPbohp6iOn0vrcJmCU9"><b data-page-node-id="zEpvBrWlxObKQuuWtbAU2w">日志级别</b>：缓冲档位 500 / 1000 / <b data-page-node-id="FpDtVQizRD3jVKlkWhQUon">3000</b> / 10000，同时决定采集下限。</li>
+        <li data-page-node-id="TKaJoX3tP0YrupLeBSnDCJ"><b data-page-node-id="6SufSlDh59lNHStQQsGZmu">审计记录</b>：独立操作流水轨（默认折叠，长按版本号 5 次解锁）——避免误开导致行为轨迹外泄。</li>
+        <li data-page-node-id="cT7OIWtY9RUDejNla81u5G"><b data-page-node-id="HAQMJVHlEFHBCNEtuVSzFs">导出日志</b>：不必打开悬浮窗即可导出，头部固定带环境快照（版本 / 内核 / 渲染 / 源 / 路由）。</li>
+      </ul>
+      <h3 data-page-node-id="HlTuwwdSpALTSRoOOvrdSs">为什么放在「关于」而不是「外观 / 数据」</h3>
+      <ul data-page-node-id="5UPph8EfkNGLaQ8vXgvJ3G">
+        <li data-page-node-id="qUbUHDhED3AFM2EFOPbENy">外观页语义是「视觉」，日志是诊断，错位；</li>
+        <li data-page-node-id="LxLrAXJc6pWDctruEDZMzF">数据页语义是「用户数据」，日志是「诊断数据」，勉强；</li>
+        <li data-page-node-id="8EqqASTKRAXMZkBDF9SprT">关于页 = 用户遇到问题时的第一反应入口，且仅 45 行、有充足空间。</li>
+      </ul>
+      <h3 data-page-node-id="9OOiBW7WoZSGHFGqp0ofUR">release 包策略</h3>
+      <ul data-page-node-id="abC08p0luXOpSuP5iyQHCK">
+        <li data-page-node-id="qlszynO0Zi8THaVBOOFaYB">默认<b data-page-node-id="XpIxoGolQlgJbyzwov4gHA">不接管</b> <span class="kbd" data-page-node-id="BXy1sX899GSpwDmKkKxK2H">debugPrint</span>（避免生产环境引入正则脱敏与队列开销）；</li>
+        <li data-page-node-id="nqygorfzGMBdxRE4aDCuNa">开关仍可见——交付包需可诊断，对齐 DebugAutomation 的既有决策。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ ② 悬浮按钮三态 ============ -->
+  <h2 data-page-node-id="0AUqCbqKb6rHLxIjxBCaHV">② 悬浮按钮（收起态）</h2>
+  <p class="h2-sub" data-page-node-id="gv16KsHdKgpgaFUsFThjCe">直径 44（热区 ≥48）· 主色 85% 不透明 · 静置 3s 降至 35% · 松手吸边（距边 &lt;40 时 180ms 吸附）· 位置持久化 <code data-page-node-id="ffXJddjDki1xbOIuXZsgeu">Pref.logFabPos</code>。</p>
+  <div class="state-cards" data-page-node-id="FH9nAlaQo7wc4irBFZOyHr">
+    <div class="state-card" data-page-node-id="gR9qUhSAyHB47qsDwcZKc5">
+      <div class="phone-bg-mini" data-page-node-id="FwvDJH50lTLyrcYF9F34uD"></div>
+      <div class="fab" style="right:14px; bottom:44px; position:absolute;" data-page-node-id="CgK4P0ez2AtRen1zTqVHGy">
+        <svg viewBox="0 0 24 24" data-page-node-id="uXnq47Wo2yhDKqDycRP7hH"><path d="M4 17l6-6-6-6" data-page-node-id="DPAjEk3UJ1Tx250ZD3ieHs"/><path d="M12 19h8" data-page-node-id="KGVX7nNzT6or6n3bHKKggX"/></svg>
+      </div>
+      <div class="cap" data-page-node-id="7dQvyrhmvXA3P7sEEty6IW"><b data-page-node-id="HlfV6EnWgJ7iRcOQatm4LN">常态</b>44px 圆 · 主色底</div>
+    </div>
+    <div class="state-card" data-page-node-id="kwGHNU5xmoYtFSIWT7TRpS">
+      <div class="phone-bg-mini" data-page-node-id="bkCAunqeeVubGpd11uZ1S2"></div>
+      <div class="fab dragging" style="right:14px; bottom:44px; position:absolute;" data-page-node-id="LRHyVxqKTBk8nQM4BiugzP">
+        <svg viewBox="0 0 24 24" data-page-node-id="T3T0Bt8y7yrzYjzRYJE8sS"><path d="M4 17l6-6-6-6" data-page-node-id="ycSEdhalqLk4huoiffIuxZ"/><path d="M12 19h8" data-page-node-id="XkWDkl9zOFE3LzChb7mEfh"/></svg>
+      </div>
+      <div class="cap" data-page-node-id="AgyECaVGglAAblmYLpBNnr"><b data-page-node-id="sOm35SxRouCdq8jewnJmMo">拖动中</b>scale 1.06 · 阴影加深</div>
+    </div>
+    <div class="state-card" data-page-node-id="46L3sW4OlJTbONmdgUKcvt">
+      <div class="phone-bg-mini" data-page-node-id="mrVyBGvhQSGhJPSCEEk1GZ"></div>
+      <div class="fab" style="right:14px; bottom:44px; position:absolute;" data-page-node-id="WsxCr5fLB8zqBDTvFqejCI">
+        <svg viewBox="0 0 24 24" data-page-node-id="AAbgHpeUJleYEz2wfzT7BH"><path d="M4 17l6-6-6-6" data-page-node-id="U59f8EHLFftsQ5tpG6PdYb"/><path d="M12 19h8" data-page-node-id="ThIgRncvmhUIrSG9ravGHd"/></svg>
+        <div class="badge" data-page-node-id="khqhBzW5FznbfZBXIKdnor">3</div>
+      </div>
+      <div class="cap" data-page-node-id="CWSw1CAskWDwzmO4rgCXnt"><b data-page-node-id="l1S2AtfxLjtODQR4VrqN4E">错误角标</b>未读 W+E 数 · 有 E 用 danger</div>
+    </div>
+    <div class="panel" style="flex:1 1 300px; max-width:420px;" data-page-node-id="tmDiUz8CNuA4YuGKoyMbDF">
+      <h3 data-page-node-id="ozjUGoYsmt7xXzglCy3UbG">为什么「可拖动 + 吸边」是必需的</h3>
+      <ul data-page-node-id="AwmBQOoKKg5KHoPnB2xwHq">
+        <li data-page-node-id="lY88DoV3SLYWVeONKEDIPu">固定角落必然与内容抢位：点播封面、播放器手势区、进度条都怕遮挡；</li>
+        <li data-page-node-id="6L3FgRbYXuOIzUPbGMDREU">吸边 + 静置降透明度 + 位置记忆，三者组合才能让它在任意页面都不碍事；</li>
+        <li data-page-node-id="BHTcrR1oyKhX8tYQAh46oi">长按按钮 = 快捷菜单（暂停采集 / 清空 / 关闭悬浮日志），不必先开窗口。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ ③ 主交互区 ============ -->
+  <h2 id="stage" data-page-node-id="JFJpmzEbh93EXKHJLrdJPH">③ 悬浮日志窗 · 可交互原型</h2>
+  <p class="h2-sub" data-page-node-id="5iaNTeaW80Lozw6Kzqff5M">
+    直接操作：拖动按钮 → 松手吸边；点按钮 → 开窗；拖动标题栏移动窗口（松手吸附贴边，<b>贴底后继续下滑 = 折叠成迷你条</b>）；
+    <b>三处把手缩放</b>（右下 / 左下 / 底边中点）；⋮ → <b>形态</b>一键切换迷你条 / 半屏 / 大窗 / 全屏、<b>不透明度</b> 70/85/100%；
+    点级别字母筛选；输入搜索；上滑列表 → 出现「↓ N 条新日志」胶囊。右上角 ☀/☾ 切换日场/夜场。
+  </p>
+  <p class="h2-sub" style="margin-top:-8px;">
+    <b>窗口大小与位置完全自由</b>：拖到任意位置、拉到任意尺寸（下限 260×96）。把窗口拉矮 → 筛选行自动折进标题栏、再矮则连状态栏一并隐藏（<b>自适应密度</b>），日志区永不被挤没。
+  </p>
+  <div class="duo" data-page-node-id="353H9bkv9BsCGOpB0aBmCW">
+    <div class="phone" id="phone" data-page-node-id="9XKYbAUPgD8h5ealqF3fG5">
+      <div class="statusbar" data-page-node-id="xLmKOQnuwKip88WCa34PIl"><span data-page-node-id="SLZRJnG5eWFMZuvzkMGcUZ">10:28</span><span class="dots" data-page-node-id="W7fNvFxoGMU8Tg1SgwHOGx"><i data-page-node-id="qbXEHcJ3Mgb0CnyYoRMVRk"></i></span></div>
+
+      <!-- 底层假页面：点播列表 -->
+      <div class="page-bar" style="padding-top:34px;" data-page-node-id="UxYXIJYdpSUF3akZDmOzHA">点播</div>
+      <div class="cat-row" data-page-node-id="ZNBkMYpzCe9p8hviUAjHey">
+        <div class="cat on" data-page-node-id="wuYnfiXHRbGfrzM2JQBsFM">推荐</div><div class="cat" data-page-node-id="cefW9WvEjomKXPVIjRZVmr">电影</div><div class="cat" data-page-node-id="UVGnxSSkq2BhCHJLf1gxdK">剧集</div>
+        <div class="cat" data-page-node-id="ACQ5cDks2o5NoZyY47HNqL">动漫</div><div class="cat" data-page-node-id="7B4tlCHB1y00ISximwng42">综艺</div>
+      </div>
+      <div class="grid" data-page-node-id="pvOIBOpwDAU3x008e5I54s">
+        <div class="card" data-page-node-id="hkyQLk1YZEM9C8rpurEu30"><div class="thumb" data-page-node-id="I7rDWN2wFgCQTkq7Rnmgam"></div><div class="nm" data-page-node-id="y5HUifYFjw1gb01FEZljTl">山海秘境 第一季</div></div>
+        <div class="card" data-page-node-id="GiwPvFr7cQW5S71ho8tnvr"><div class="thumb" data-page-node-id="oX4WXdOQPqonB6T9q3sczh"></div><div class="nm" data-page-node-id="dqNvfFLoA5HsyqlxTn52Ng">长安夜行录</div></div>
+        <div class="card" data-page-node-id="aDh3z94KNqhj2nJCxESP3g"><div class="thumb" data-page-node-id="R2fWmnLaQDpBR0k18yzFAp"></div><div class="nm" data-page-node-id="YPQP4VGprEhLVqdkKJkgQx">星际拾荒者</div></div>
+        <div class="card" data-page-node-id="LN36TMHzZ1LKwKm0eEVH7S"><div class="thumb" data-page-node-id="fOJgRtIyjKoBFtcke7yE1G"></div><div class="nm" data-page-node-id="DGRFyNN4U7MB1kpv5jCtxo">雾都迷案</div></div>
+        <div class="card" data-page-node-id="pysSu9CVXgVO0qdUGAutHz"><div class="thumb" data-page-node-id="thokze2PkmAYVLodZPUczZ"></div><div class="nm" data-page-node-id="GOd0TiE5Phnj6whiYOWvBc">春山可望</div></div>
+        <div class="card" data-page-node-id="CtQxaDsBx5QThyGTrMiOuC"><div class="thumb" data-page-node-id="UGWRcFFzdDd1cFFp69DXxS"></div><div class="nm" data-page-node-id="17qcBIyhT7VslNicf4Wdfs">机械纪元</div></div>
+      </div>
+
+      <!-- 悬浮按钮 -->
+      <div class="fab" id="fab" data-page-node-id="mkHnZHgvhp1GCtYvFGEHw3">
+        <svg viewBox="0 0 24 24" data-page-node-id="GnIvFau0Tw06wmyopxBq8N"><path d="M4 17l6-6-6-6" data-page-node-id="GvGe5vuUNmkCuFDHJAjHSX"/><path d="M12 19h8" data-page-node-id="ZJo6xAziB1gke8RcPvEty7"/></svg>
+        <div class="badge" id="fabBadge" style="display:none;" data-page-node-id="QVwhG00vqDm2Dbz8MyzAuE">0</div>
+      </div>
+
+      <!-- 悬浮日志窗 -->
+      <div class="logwin" id="logwin" style="left:12px; top:262px; width:351px; height:446px;" data-page-node-id="coM1zsSVB6gyvaoojak51o">
+        <div class="win-head" id="winHead" data-page-node-id="vV9oFhJltsL9agmomGr7JS">
+          <span class="grip" data-page-node-id="0AYjlMEPkxJBrOAa24IWB2"><svg viewBox="0 0 24 24" data-page-node-id="Wt8VUTXQf0H2v8iD4bJICO"><circle cx="9" cy="6" r="1.6" data-page-node-id="5LRelBKSRFD9eNuJQBuDZU"/><circle cx="15" cy="6" r="1.6" data-page-node-id="ml1Ar4LBspUuCwuoNN4rJm"/><circle cx="9" cy="12" r="1.6" data-page-node-id="GuhkhlCkakCCURUzxTTiE5"/><circle cx="15" cy="12" r="1.6" data-page-node-id="krQXuGHiEh6jbHuHAArKO4"/><circle cx="9" cy="18" r="1.6" data-page-node-id="iDSeTV1LQGOjBjUOPAxH15"/><circle cx="15" cy="18" r="1.6" data-page-node-id="BfrQD2E39lNTwzDe7xQZcR"/></svg></span>
+          <span class="wtitle" data-page-node-id="nTpOXqPeZpAuHZFM97mA12">日志</span>
+          <span class="wcount" id="winCount" data-page-node-id="2QK7qXYqik8TXN6QQ0jyB1">0</span>
+          <span class="wlv" id="winLevels">IWEA</span>
+          <span class="spacer" data-page-node-id="z8fzVMfPzkaEwyDd39H52f"></span>
+          <button class="ibtn" id="btnFilter" title="筛选">
+            <svg viewBox="0 0 24 24"><path d="M3 5h18"/><path d="M6 12h12"/><path d="M10 19h4"/></svg>
+          </button>
+          <button class="ibtn on" id="btnFollow" title="自动滚动" data-page-node-id="xirBUbM3NLnxe6ZJJruDaH">
+            <svg viewBox="0 0 24 24" data-page-node-id="VSwpHfm7Uy41b3b6FooW1A"><path d="M12 5v9" data-page-node-id="EmB3xBSm5Esj8EE3OGEPtj"/><path d="M8 11l4 4 4-4" data-page-node-id="DiwGfWECiGXHSPbyLloKyJ"/><path d="M5 20h14" data-page-node-id="y1ATsX7Bz1eLj7MnfMmgt5"/></svg>
+          </button>
+          <button class="ibtn" id="btnPause" title="暂停跟随" data-page-node-id="8g4hFcgOsqN4T6PS44uHEJ">
+            <svg viewBox="0 0 24 24" data-page-node-id="cw7UWosAZdhiS5CyXMN6bn"><path d="M9 5v14" data-page-node-id="PFC1ry8mHIIiT27TrTb7jf"/><path d="M15 5v14" data-page-node-id="Mb7FxWeEPv8AumERrh96nA"/></svg>
+          </button>
+          <button class="ibtn" id="btnMore" title="更多" data-page-node-id="N3ITwqO6uXs0EGAFCenjWu">
+            <svg viewBox="0 0 24 24" data-page-node-id="zOKqKbNH46nT66DzNEN9Cu"><circle cx="12" cy="5" r="1.5" data-page-node-id="LicWPWH0WRcERkWZhBgOAE"/><circle cx="12" cy="12" r="1.5" data-page-node-id="yqDTvTwJjixoHD8ZOCxOE4"/><circle cx="12" cy="19" r="1.5" data-page-node-id="MoeEGM7dwVr2OLHjp8tERd"/></svg>
+          </button>
+          <button class="ibtn" id="btnClose" title="收起" data-page-node-id="mVmK8nZRt7DrkJ6anVClO8">
+            <svg viewBox="0 0 24 24" data-page-node-id="TuUo1OeBTilM7Arupr4R0Y"><path d="M6 6l12 12" data-page-node-id="EWfLddjQn45JOHHGkEwhHC"/><path d="M18 6L6 18" data-page-node-id="jaNPRCKS7ipTkeM2prRTiX"/></svg>
+          </button>
+        </div>
+
+        <div class="win-filter" data-page-node-id="LWdtSnvquNHmxAnQ5KFeiV">
+          <div class="chips" id="chips" data-page-node-id="BGFHOmiCoPA8qeRAoSlgwZ">
+            <div class="lvchip" data-lv="V" data-page-node-id="RpaGqHvSQWEesotju6iyL1">V</div>
+            <div class="lvchip" data-lv="D" data-page-node-id="yCI2RFPyLmQbu9zaqbREdL">D</div>
+            <div class="lvchip on" data-lv="I" data-page-node-id="m3ZKbPu4XuMr2WTmJreA1x">I</div>
+            <div class="lvchip on" data-lv="W" data-page-node-id="KlzlgsutW3FCpTGAjVoSGH">W</div>
+            <div class="lvchip on" data-lv="E" data-page-node-id="drDTzztcm3V3emp3q8nlUW">E</div>
+            <div class="lvchip on" data-lv="A" data-page-node-id="o4lolIEQiDV6INbFyFrihC">A</div>
+          </div>
+          <select class="tagsel" id="tagSel" data-page-node-id="0w3et86IoF5ipuYcGN0iEd"><option value="all" data-page-node-id="UQQAhPuvJdbbohEIPDBFjX">全部 tag</option></select>
+          <div class="searchbox" id="searchbox" data-page-node-id="hMlBkkRffLTTz2p9a4z6y6">
+            <svg viewBox="0 0 24 24" data-page-node-id="DjGDlRCwnDZrG0sGgUsgTx"><circle cx="11" cy="11" r="7" data-page-node-id="40jXrkuo0JGj042bGtYf1y"/><path d="M16.5 16.5L21 21" data-page-node-id="kzELEm3pGgUDIo0HFkLiKr"/></svg>
+            <input id="q" placeholder="搜索日志…" data-page-node-id="zqQOQDXpWYWa6O5rZn4PsX">
+            <span class="clearbtn" id="clearQ" data-page-node-id="OmyNNsAOMEjGWZ4vyEOJQF"><svg viewBox="0 0 24 24" data-page-node-id="FxXIEESmNA5uVcqeXBfIhm"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm5 13.6L15.6 17 12 13.4 8.4 17 7 15.6 10.6 12 7 8.4 8.4 7 12 10.6 15.6 7 17 8.4 13.4 12 17 15.6z" data-page-node-id="LfwCWibYSnmNzCBy0R1kGE"/></svg></span>
+          </div>
+        </div>
+
+        <div class="win-listwrap" data-page-node-id="mSwQEN9X09zQxxvw7LHilP">
+          <div class="win-list" id="list" data-page-node-id="dr31COEcQcwHhu0O3TQCtw"></div>
+          <div class="empty" id="empty" style="display:none;" data-page-node-id="ViCYaa1enDR1gGRLMlO21Y">
+            <svg viewBox="0 0 24 24" data-page-node-id="ckSF8xgTKsyz7tlOPOFUbW"><path d="M4 6h16" data-page-node-id="AaGUi1MrDK1liBLnCYIRrZ"/><path d="M4 12h10" data-page-node-id="I4Xg2jJxQiY6wHfUagmB8V"/><path d="M4 18h7" data-page-node-id="ET73motFpZ7gVD0M5v05cX"/></svg>
+            <span data-page-node-id="0duI7pZwajrDCFyI60pBup">无匹配日志</span>
+          </div>
+          <div class="newpill" id="newpill" data-page-node-id="RkrdfR4dbIM1oZBa9Hn2sG">
+            <svg viewBox="0 0 24 24" data-page-node-id="Q7pL8bVB6DB1nyBVFkjzDO"><path d="M12 5v14" data-page-node-id="EMhIG60TDNfUCk29jlNAoc"/><path d="M6 13l6 6 6-6" data-page-node-id="doL4l4GWKgwps5Hjmqqna0"/></svg>
+            <span id="newpillTxt" data-page-node-id="eGOfbBaZvflS6LmWoruFmM">0 条新日志</span>
+          </div>
+        </div>
+
+        <div class="win-foot" data-page-node-id="M4gJdvCrsvA6URtcGj2hGi">
+          <span id="footStat" data-page-node-id="prTG8RtG0adgYxEFsIgjSe">共 0 条</span>
+          <span class="spacer" data-page-node-id="XktBjYUWMWxUBstgUWmsh0"></span>
+          <button class="foot-btn" id="btnExport" data-page-node-id="6FTb8hgojBylTaBRPPSXIv">
+            <svg viewBox="0 0 24 24" data-page-node-id="TIzoHXWLCfE43ZMf0l2WgR"><path d="M12 3v12" data-page-node-id="FYPhYB0KlAZUzu8dKEhpGg"/><path d="M8 11l4 4 4-4" data-page-node-id="veU0puIWUgFx4tw2KXDXww"/><path d="M4 21h16" data-page-node-id="hesApFEgAeUI3Hl1YkiN5L"/></svg>
+            导出
+          </button>
+        </div>
+        <div class="resize rz-rb" id="resize" data-page-node-id="OmftXtMWaH4aBTgIXzDHOA"></div>
+        <div class="resize rz-lb" id="rzLB"></div>
+        <div class="resize rz-b" id="rzB"></div>
+
+        <!-- 更多菜单 -->
+        <div class="menu" id="menu" style="right:6px; top:36px;" data-page-node-id="k6sFy0Iv5xaBqk3LfgXQjM">
+          <div class="mi" data-act="clear" data-page-node-id="ZTWgAVidR83XoUP88xllWa"><svg viewBox="0 0 24 24" data-page-node-id="EUk9JdkiewHiAogQhux6hJ"><path d="M4 7h16" data-page-node-id="6kugcTQZNPKaDBGfHnUPyQ"/><path d="M9 7V4h6v3" data-page-node-id="omQO8V3drI6HTEILoIutSm"/><path d="M6 7l1 13h10l1-13" data-page-node-id="7h6UTWK5rACESJLv1KUNO3"/></svg>清空日志</div>
+          <div class="mi" data-act="export" data-page-node-id="0WMVduPhfUo4mFp6kT5dqv"><svg viewBox="0 0 24 24" data-page-node-id="7jc4f4ZUtiHGF0hWGN1VEE"><path d="M12 3v12" data-page-node-id="cRCU9jZwzcksCsFNIdYwiI"/><path d="M8 11l4 4 4-4" data-page-node-id="OKViKv3ZIYnpXR9hbEYH1F"/><path d="M4 21h16" data-page-node-id="Ektih0WoPk4Do259EsbaKo"/></svg>导出</div>
+          <div class="sep" data-page-node-id="xkAELB7eAyBPWITK21v2D7"></div>
+          <div class="mi" data-act="err" data-page-node-id="y2b0JwJQkA1SbCttjrWFTA"><svg viewBox="0 0 24 24" data-page-node-id="RdomIBH1f31eTuOkasqqDS"><path d="M12 4l9 16H3z" data-page-node-id="x3ATT6uNWSoH2UzeCIbdnH"/><path d="M12 10v4" data-page-node-id="FOcOvHK6yzG5quHQUovAp4"/><path d="M12 17h.01" data-page-node-id="NepNjmMEoLNDzE6XaXNRfV"/></svg>只看错误以上</div>
+          <div class="mi" data-act="fs" data-page-node-id="RP68Ux5xjuzraZO2HKNviq"><svg viewBox="0 0 24 24" data-page-node-id="DG3i0sbFHNP2ACGCUIZ7iO"><path d="M4 9h5V4" data-page-node-id="9iMpcy6KTpp9U9VIVAl5cd"/><path d="M20 15h-5v5" data-page-node-id="tMadjCzVXpoqjVno3FzGBg"/></svg>字号：<span class="k" id="fsLabel" data-page-node-id="0gGN7a6tsEPuDvpcbA37g5">小</span></div>
+          <div class="mi" data-act="preset"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>形态：<span class="k" id="presetLabel">大窗</span></div>
+          <div class="mi" data-act="alpha"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18z" style="fill:currentColor;stroke:none;" opacity=".45"/></svg>不透明度：<span class="k" id="alphaLabel">100%</span></div>
+          <div class="sep" data-page-node-id="b5gXVbwJeZ6AFJkFCh2UD8"></div>
+          <div class="mi" data-act="off" data-page-node-id="sEWAvDlmeTHZthkD3WAkXR"><svg viewBox="0 0 24 24" data-page-node-id="iUyI2ubByFJwQyVFV9aCOC"><path d="M6 6l12 12" data-page-node-id="yXudZniKSNZZvdOrCuNTiA"/><path d="M18 6L6 18" data-page-node-id="yBHAHvypof7dITboWf2zpJ"/></svg>关闭悬浮日志</div>
+        </div>
+
+        <!-- 导出预览 -->
+        <div class="modal" id="modal" data-page-node-id="Y73NCaBZn6aUEnw5a72mpr">
+          <div class="modal-box" data-page-node-id="3Uozg909vLGrer1Zfmwb2g">
+            <div class="modal-head" data-page-node-id="oDC4ARsTPaVuLqE7Et3v3q">
+              导出预览
+              <span class="spacer" data-page-node-id="pAilJ66QMc7HRgafvMPYIR"></span>
+              <button class="ibtn" id="modalClose" data-page-node-id="31bWQjOjRqDHTTuAMpZACf"><svg viewBox="0 0 24 24" data-page-node-id="CwGWILxZYeo95QfnrnhaiP"><path d="M6 6l12 12" data-page-node-id="wHMxj73AJWna5hbds8Pswp"/><path d="M18 6L6 18" data-page-node-id="CzxWgM9x7xcEAgcToaO7hV"/></svg></button>
+            </div>
+            <div class="modal-body" id="modalBody" data-page-node-id="Om7GSuMhJ5MzCvyChz1CCH"></div>
+            <div class="modal-foot" data-page-node-id="UrSznGvW46iXvmsEBYQMY5"><button class="btn-primary" id="modalOk" data-page-node-id="njyJl0J0WbyTpzbAlWRXFI">复制到剪贴板</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主题切换（贴在手机框右上，仅原型用） -->
+      <button class="ibtn" id="themeToggle" style="position:absolute; right:8px; top:32px; z-index:80; background:var(--bg-surface); border:1px solid var(--border); border-radius:8px; width:28px; height:28px;" title="切换日场/夜场" data-page-node-id="emmAIHfXxxBklSdBciMvD9">
+        <svg viewBox="0 0 24 24" data-page-node-id="JvQC9c8SewLcZ6y4lqftKF"><circle cx="12" cy="12" r="4.5" data-page-node-id="ufQKV7KqDrsvKHg7P5aJDy"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" data-page-node-id="S4Tad94ryrcyHLNAhl0THL"/></svg>
+      </button>
+    </div>
+
+    <div style="flex:1 1 320px; max-width:460px; display:flex; flex-direction:column; gap:16px;" data-page-node-id="sdAzFZxtp9f3A1hNEjkOEz">
+      <div class="panel" data-page-node-id="4N4pNxcvI66Fq4KnyE7OFw">
+        <h3 data-page-node-id="a9vZQxxdhYU49VYo6H0xtk">实时状态</h3>
+        <div class="state" data-page-node-id="1ck7BTCHpTE9szRNp5ZMxG"><span data-page-node-id="C9giJL2yyXqmnqKUAJBjuC">悬浮按钮位置</span><span id="stFabPos" data-page-node-id="iGpP36Gk7gCm0PB4zGVsLH">—</span></div>
+        <div class="state" data-page-node-id="eHBwUnj8UErazDPEhfyKrO"><span data-page-node-id="dZAs2nqpFelfe05pniuheG">窗口尺寸 / 位置</span><span id="stWinRect" data-page-node-id="AbkcUzUrHrvSg67odWMPTY">—</span></div>
+        <div class="state"><span>窗口形态</span><span id="stPreset">大窗</span></div>
+        <div class="state"><span>不透明度</span><span id="stAlpha">100%</span></div>
+        <div class="state" data-page-node-id="eDxPFTcUWywHHZZmZmfHl5"><span data-page-node-id="jJfC8yeRG0iYA0mxaZo3pF">级别筛选</span><span id="stLevels" data-page-node-id="D18vjSJEi6OfQpp6au8tet">I W E A</span></div>
+        <div class="state" data-page-node-id="qcJSd4cSJpXg9aSu6Yeafo"><span data-page-node-id="arifdrQ2fE215oSrgimUxa">tag / 搜索</span><span id="stFilter" data-page-node-id="TUDCytUM999SAVkLK3qhoh">全部 / 空</span></div>
+        <div class="state" data-page-node-id="pRha3n0eKbLKNbbaSkiHXs"><span data-page-node-id="PqxwmTvPFwAnQAMFPdXmeh">自动滚动</span><span id="stFollow" data-page-node-id="keY7HQAqsCiC3xa4obIhl0">跟随中</span></div>
+        <div class="state" data-page-node-id="JmtHsPutEKw6TUA053smc5"><span data-page-node-id="5wWUp9lfInABY3Nlx9NUGM">缓冲 / 丢弃</span><span id="stBuf" data-page-node-id="FHr85fuIEeOJrvHon8C3HH">0 / 3000 · 0</span></div>
+        <div class="state" data-page-node-id="JmtHsPutEKw6TUA053smc6"><span data-page-node-id="5wWUp9lfInABY3Nlx9NUGH">采集状态</span><span id="stCollect">运行中</span></div>
+        <div class="btn-row" data-page-node-id="HD2MirWadfQGDi14cCoiG7">
+          <button class="btn" id="btnReset" data-page-node-id="5ZvoFEniio2gpx4pVGK6eN">复位窗口与按钮</button>
+          <button class="btn" id="btnBurst" data-page-node-id="83mdbNhpNbmHsD6QtYm7hH">压测 500 条/秒</button>
+        </div>
+      </div>
+
+      <div class="panel" data-page-node-id="ZUBSvH5XuxUdzIpKsnvgrO">
+        <h3 data-page-node-id="AEBoSbHvoYACLHtmk5wD08">自动滚动实现要点</h3>
+        <ul data-page-node-id="e6FTa7z4oBhBi8NF73Vpdp">
+          <li data-page-node-id="VPObxowRk4CEFRLQE3dI2d">采用 <span class="kbd" data-page-node-id="qhDAHTZvbkYHyO3l4dA7ZO">ListView(reverse: true)</span> + 数据倒序（最新在索引 0），新日志<b data-page-node-id="D1ms1s60pPZNmvb7wWAwq2">天然就在视口</b>，无需 <span class="kbd" data-page-node-id="1kVA77bHUr6KCNjPfq9ZeM">animateTo</span>；</li>
+          <li data-page-node-id="iRS76iITpN2Nb1IB8UHxHR">避免 <span class="kbd" data-page-node-id="PM68OyPebdSMaPdXxdCMqC">animateTo</span> 与 build 帧竞争导致的大流量抖动；</li>
+          <li data-page-node-id="ROa4jXIPnHG93xq3aQX9EE">判定是否在底部只需 <span class="kbd" data-page-node-id="Cy5GO7JOhGBTjpmjnQoVkH">offset &lt;= 4</span>，逻辑简单可靠；</li>
+          <li data-page-node-id="1MmSynfxkvnIVknGdAp19P">用户上滑 → <b data-page-node-id="aZ8YUXlCFRCa4PVo6pYoef">暂停跟随</b>（仍采集），底部浮出「↓ N 条新日志」胶囊。</li>
+        </ul>
+        <h3 data-page-node-id="8oMJysodRECXRJmnrCJ1PV">「暂停」的两种语义</h3>
+        <ul data-page-node-id="pe0UI82dxAgcUyg7wxTU5t">
+          <li data-page-node-id="Cm7cAmX7vSehHRny8feA8H">标题栏 ⏸ = <b data-page-node-id="tTibmaySf40IpqomLBDHcW">暂停跟随</b>（列表不滚动，采集继续）；</li>
+          <li data-page-node-id="Tojd93FwSBAVVyp0NiUqwm">长按悬浮按钮菜单 = <b data-page-node-id="4qfWEmR13GxtMKTXNmAwmT">暂停采集</b>（不再进缓冲）。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ ④ arm64 手机专项 ============ -->
+  <h2>④ arm64 手机专项适配（本期重点）</h2>
+  <p class="h2-sub">
+    主交付物 = <code>--split-per-abi</code> 的 <b>arm64-v8a</b> 包；PC 端暂缓（§4.8）。
+    关键结论：<b>零权限</b>——应用内 Stack 悬浮层，不涉及 <code>SYSTEM_ALERT_WINDOW</code>，无需前台服务与通知渠道。
+  </p>
+  <div class="duo">
+    <div class="frame-card">
+      <div class="tag-chip"><span class="chip">安全区</span>吸边与窗口均不越刘海 / 手势条</div>
+      <div class="phone small" style="height:460px;">
+        <div class="notch"></div>
+        <div class="safe-line" style="top:34px;"></div>
+        <div class="safe-tag" style="top:36px;">padding.top</div>
+        <div class="page-bar" style="padding-top:52px;">点播</div>
+        <div class="grid">
+          <div class="card"><div class="thumb"></div><div class="nm">山海秘境</div></div>
+          <div class="card"><div class="thumb"></div><div class="nm">长安夜行录</div></div>
+        </div>
+        <div class="fab" style="right:8px; top:200px; position:absolute;">
+          <svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg>
+        </div>
+        <div class="safe-line" style="bottom:34px;"></div>
+        <div class="safe-tag" style="bottom:36px;">padding.bottom</div>
+        <div class="gesture-bar"></div>
+      </div>
+      <div class="mini-cap">按钮 y 夹在 <b>padding.top + 8</b> 与 <b>屏高 − padding.bottom − 48</b> 之间；项目已有全局安全区变量 <b>tmpPadding</b>（main.dart:54）可复用。</div>
+    </div>
+
+    <div class="frame-card">
+      <div class="tag-chip"><span class="chip">沉浸式全屏</span>自动收起，不遮挡视频</div>
+      <div class="screen-land">
+        <div class="land-bar">
+          <span>‹</span><span>山海秘境 第一季 · EP01</span>
+          <span style="margin-left:auto;">00:12:30 / 00:45:00</span>
+        </div>
+        <div class="fab-mini"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg></div>
+        <div class="cap-mini">immersiveSticky · 按钮降至 0.25 透明 + 36px</div>
+      </div>
+      <div class="mini-cap">全屏用 <b>SystemUiMode.immersiveSticky</b>（fullscreen.dart:105）时 SafeArea 归零、系统 UI 隐藏 → 按钮降透明缩小；<b>已展开的日志窗自动收起为按钮</b>，退出全屏恢复原状态。</div>
+    </div>
+
+    <div class="frame-card" style="flex:1 1 300px;">
+      <div class="tag-chip"><span class="chip">字体缩放</span>列表 clamp 1.0–1.2</div>
+      <div class="zoom-row big"><span class="lvb" style="color:#EF4444;">E</span><span class="tg2">T4Client</span>请求失败: connect timeout</div>
+      <div class="mini-cap" style="margin:4px 0 10px;">用户设 1.3+ 倍字体 → 等宽密排行被撑破、时间/tag 列错位</div>
+      <div class="zoom-row clamped"><span class="lvb" style="color:#EF4444;">E</span><span class="tg2">T4Client</span>请求失败: connect timeout</div>
+      <div class="mini-cap">列表内 <b>textScaler clamp 到 [1.0, 1.2]</b>，窗口外壳（标题栏 / 状态栏）仍跟随用户设置。</div>
+    </div>
+
+    <div class="frame-card">
+      <div class="tag-chip"><span class="chip">常驻小窗</span>边操作边看 · 迷你条占屏高 1/6</div>
+      <div class="mini-screen">
+        <div class="mp-bar">点播</div>
+        <div class="mp-grid"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="mw-touch"></div>
+        <div class="mini-win">
+          <div class="mw-head"><span class="mw-grip"></span><b>日志</b><span class="mw-lv">IWEA</span><span class="mw-sp"></span><span class="mw-btn"></span><span class="mw-btn"></span><span class="mw-btn"></span></div>
+          <div class="mw-row lv-I"><span class="mw-tm">10:28:31</span><span class="mw-l">I</span><span class="mw-tg">Sniffer</span><span class="mw-ms">嗅探候选 3 条</span></div>
+          <div class="mw-row lv-W"><span class="mw-tm">10:28:33</span><span class="mw-l">W</span><span class="mw-tg">Danmaku</span><span class="mw-ms">分片延迟 820ms</span></div>
+          <div class="mw-row lv-A"><span class="mw-tm">10:28:35</span><span class="mw-l">A</span><span class="mw-tg">site.sw</span><span class="mw-ms">切换点播源 → 备用聚合</span></div>
+        </div>
+      </div>
+      <div class="mini-cap">高 <b>132</b>（占屏高约 1/6）→ <b>页面 5/6 可视</b>：窗口外区域照常点击 / 滚动（悬浮层不吞事件）。看到异常再 ⋮ → 形态 升档细看。</div>
+    </div>
+  </div>
+
+  <div class="frame-card" style="margin-top:18px;">
+    <div class="tag-chip"><span class="chip">release 混淆</span>堆栈需 flutter symbolize 还原</div>
+    <div class="duo" style="align-items:stretch;">
+      <pre class="code">E  T4Client  请求失败: connect timeout
+<span class="cm">  #0      a1.b (package:ds_player/…:1)</span>
+<span class="cm">  #1      c3.d (package:ds_player/…:1)</span>
+<span class="cm">  #2      e7.f (package:ds_player/…:1)</span>
+
+<span class="cm">release 包（--obfuscate
+ --split-debug-info=build/symbols）
+ 堆栈符号不可读 →</span></pre>
+      <pre class="code">E  T4Client  请求失败: connect timeout
+<span class="cm">  #0      T4Client._request</span>
+<span class="cm">          (t4_client.dart:184)</span>
+<span class="cm">  #1      T4Client.detail</span>
+<span class="cm">          (t4_client.dart:96)</span>
+<span class="cm">  #2      DetailController.load</span>
+<span class="cm">          (detail_controller.dart:212)</span>
+
+<b>flutter symbolize -i &lt;stack&gt; \
+  -d build/symbols/app.android-arm64.symbols</b></pre>
+      <div style="flex:0 1 280px;">
+        <div class="mini-cap">
+          <b>导出快照必须写入构建类型</b>（release-obfuscated），否则拿到堆栈也无法判断是否需要 symbolize。<br><br>
+          <b>诊断包建议 <code>--no-obfuscate</code></b>：用户报障场景下可直接读堆栈，代价是符号表变大（不进正式交付包）。<br><br>
+          <b>务必保留 build/symbols/</b>：混淆包的堆栈只能靠对应版本的符号表还原，版本对不上就永久丢失可读性。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="duo" style="margin-top:18px;">
+    <div class="panel" style="flex:1 1 480px;">
+      <h3>arm64 手机其余落点</h3>
+      <table class="spec">
+        <tr><th style="width:130px;">项</th><th>设计</th><th style="width:150px;">依据</th></tr>
+        <tr><td>权限</td><td>零权限（应用内 Stack，非系统悬浮窗）</td><td>§4.4 方案 B</td></tr>
+        <tr><td>APK 体积</td><td>零依赖方案，对 20MB 硬指标零贡献；新增代码 &lt; 30KB</td><td>docs/infra/APK-SIZE-20MB.md</td></tr>
+        <tr><td>UI 缩放</td><td>悬浮层必须与页面共享同一 MediaQuery 覆盖，否则错位</td><td>main.dart:397-421</td></tr>
+        <tr><td>高刷屏</td><td>合批走 addPostFrameCallback（每帧一次），120Hz 自动跟随</td><td>§3.4</td></tr>
+        <tr><td>画中画</td><td>PiP 由系统接管小窗，应用内 UI 不可见，无需处理</td><td>pip_service.dart:33</td></tr>
+        <tr><td>常驻小窗</td><td>迷你条 375×132，占屏高约 1/6，页面 5/6 可视（边操作边看）</td><td>§4.3.5</td></tr>
+        <tr><td>自适应密度</td><td>窗口高 &lt; 200 筛选行折进标题栏；高 &lt; 140 连状态栏一并隐藏</td><td>§4.3.1</td></tr>
+        <tr><td>窗口不透明度</td><td>70 / 85 / 100%，仅容器背景降 alpha（文字保持 100%）</td><td>§4.3.1</td></tr>
+        <tr><td>旋转 / 分屏</td><td>位置存相对比例，MediaQuery 变化时重映射并夹回；横屏默认落迷你条贴底</td><td>§4.3.1</td></tr>
+        <tr><td>键盘弹起</td><td>按 viewInsets.bottom 上移窗口并压缩高度</td><td>§4.3.2</td></tr>
+        <tr><td>minSdk / targetSdk</td><td>24（Android 7+，arm64 全覆盖）/ 28（侧载渠道）</td><td>build.gradle.kts:44,50</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============ ⑤ 桌面形态（暂缓 P3） ============ -->
+  <h2 data-page-node-id="bZOXnXxmqMdp9pk7rqeBTL">⑤ 桌面端形态 <span class="anno" style="background:#9b9ea6;">暂缓 P3</span></h2>
+  <p class="h2-sub" data-page-node-id="TkLJICkcwFXQmtLKsPVLUT">默认 560×420 停靠右下角（距边 24）· 鼠标 hover 行高亮 · 右键行菜单 · 快捷键 <span class="kbd" data-page-node-id="TTFkjaUQPfCP10CnWwrudf">Ctrl+`</span> 开关窗口 / <span class="kbd" data-page-node-id="rgLkQqLNOKFo3uPom0uKEa">Ctrl+F</span> 聚焦搜索。<b>（本期暂缓：仅要求不崩、不错位、可拖动。）</b></p>
+  <div class="desk" data-page-node-id="mmuEBa3eWsHSKG8CphApXd">
+    <div class="desk-bar" data-page-node-id="2HfBpnc3n1K67REbjerDow">
+      <span class="brand" data-page-node-id="6bgsIrbxmAbqZ9xkHLbqgM">DsPlayer</span>
+      <span class="nav" data-page-node-id="JHKc0NgwxA6puDMOFGhR2B"><span class="on" data-page-node-id="LmHtkZCofCHuPu4LheTnOS">点播</span><span data-page-node-id="hInLMTJwBWy7oWlE7s3LT4">电视</span><span data-page-node-id="mlQ4L7t7mOphvI4sj66WOc">书架</span><span data-page-node-id="zTDErt1dFyOMJvZ3L8ApwH">搜索</span></span>
+      <span style="margin-left:auto; font-size:11.5px; color:#9b9ea6;" data-page-node-id="JXDSFqCKBfJnolmpN6sn7q">设置 · 关于 · 诊断</span>
+    </div>
+    <div class="desk-grid" data-page-node-id="3Wfg8X7i0v8gwtwV93adYf">
+      <div class="card" data-page-node-id="aNEqi6tdoPpvK4fEpA8hIW"><div class="thumb" data-page-node-id="7PvXA4EuUENv2qECkkT4nO"></div><div class="nm" data-page-node-id="KbA1mV5z2a9DpGDgFzMkJ1">山海秘境 第一季</div></div>
+      <div class="card" data-page-node-id="5TvODAH1ffSs6qBVkm6H11"><div class="thumb" data-page-node-id="rCEznZJZqc3h0UHmAzkUR6"></div><div class="nm" data-page-node-id="SYcVXGzxFy2ADFazeW9D4H">长安夜行录</div></div>
+      <div class="card" data-page-node-id="e702F0FMiUorAbKBdTKDpm"><div class="thumb" data-page-node-id="x19khiqwDOoWYv3pzbv7Jg"></div><div class="nm" data-page-node-id="HdvaWnXcFtryrttSFsATcU">星际拾荒者</div></div>
+      <div class="card" data-page-node-id="EUcsEjrCdSYDU7iMAC2ofY"><div class="thumb" data-page-node-id="a6mJU3mldYOlHpG94RcfHw"></div><div class="nm" data-page-node-id="Jb19mGp6oQUsmHjNf5w5zK">雾都迷案</div></div>
+      <div class="card" data-page-node-id="7x2GlTH9TLg9eIA3Xxre0R"><div class="thumb" data-page-node-id="Mz31DH0RGdID0Ob27kdLm6"></div><div class="nm" data-page-node-id="SWCOOm7HXdHA5YcL0ql3xG">春山可望</div></div>
+    </div>
+    <div class="logwin desk-win open" data-page-node-id="QlcAApuRhr7Ti5pVziSEoq">
+      <div class="win-head" data-page-node-id="vnVtQJZP6v9pXSZNHYwj6m">
+        <span class="grip" data-page-node-id="ymsTscwtmHDRcCHlhBTbDl"><svg viewBox="0 0 24 24" data-page-node-id="9Kck3fjwkwM99HZx2ufU5j"><circle cx="9" cy="6" r="1.6" data-page-node-id="2J4BwdIf48BxIe3yEDt2Sg"/><circle cx="15" cy="6" r="1.6" data-page-node-id="ARCC6EPscpcEVa4a6uvnjW"/><circle cx="9" cy="12" r="1.6" data-page-node-id="Nqkwqx93t4bu1TTqrXzv5Q"/><circle cx="15" cy="12" r="1.6" data-page-node-id="FHXxURGc9LdKdVFr5IQ5P8"/><circle cx="9" cy="18" r="1.6" data-page-node-id="mxdDkLbuprzaT5kRuil2Vt"/><circle cx="15" cy="18" r="1.6" data-page-node-id="rq3uYtNezISWVH9MVObZTg"/></svg></span>
+        <span class="wtitle" data-page-node-id="i1C8X0VZysNkYaymUoUwPs">日志</span><span class="wcount" data-page-node-id="lGOOEg31Mw7PaXFxSEjg9Q">1,284</span>
+        <span class="spacer" data-page-node-id="BacXSs4UG9Tiz1ZSvWTVra"></span>
+        <button class="ibtn on" data-page-node-id="xbo2SjX8xBBhIjyL1w4j7q"><svg viewBox="0 0 24 24" data-page-node-id="d9tOYE90kYvhN02s7ruff8"><path d="M12 5v9" data-page-node-id="WX9hMqp5yXO8uTVHDsy8iz"/><path d="M8 11l4 4 4-4" data-page-node-id="tWmJLE8SJgRuUAusfIb6VD"/><path d="M5 20h14" data-page-node-id="nS1vrCSxL83Hqt9jolcvKa"/></svg></button>
+        <button class="ibtn" data-page-node-id="c89woD5L6NeS0VRnDA7wJe"><svg viewBox="0 0 24 24" data-page-node-id="GQPRFLpULbMqa6Ael4lGnq"><path d="M9 5v14" data-page-node-id="ksgGAys70w1PDqrNh2bEtt"/><path d="M15 5v14" data-page-node-id="L5xeIUGR7ZAAuf1cSDPVGA"/></svg></button>
+        <button class="ibtn" data-page-node-id="1EDK3zQ3C9Z2rxPX6dvSiQ"><svg viewBox="0 0 24 24" data-page-node-id="1DvEt6BAg67xncIzjrG0rd"><circle cx="12" cy="5" r="1.5" data-page-node-id="dReC2qISnGCnt2Mg2I9hcI"/><circle cx="12" cy="12" r="1.5" data-page-node-id="NIIGV2JZy3tgkGsGUI7ESH"/><circle cx="12" cy="19" r="1.5" data-page-node-id="sQwkyyWaYTf6dmv7N35aTo"/></svg></button>
+        <button class="ibtn" data-page-node-id="Ve26i41Lx5J3KULBEXab6D"><svg viewBox="0 0 24 24" data-page-node-id="hfcXkOshptn9T1CDt3U5y4"><path d="M6 6l12 12" data-page-node-id="v2XcK8Ecfcwt5gYbojPVVo"/><path d="M18 6L6 18" data-page-node-id="hATsWrxxt2tzL0VdyARAes"/></svg></button>
+      </div>
+      <div class="win-filter" data-page-node-id="q4FiGpkcOacHrbwPtbLDfW">
+        <div class="chips" data-page-node-id="YdUghrd08r8GMNh0e5MNLh">
+          <div class="lvchip" data-page-node-id="E8t5hBYbT9OBI55Kt8Amml">V</div><div class="lvchip on" data-lv="D" data-page-node-id="PIeMyCAALGU27vH9JDZ569">D</div><div class="lvchip on" data-lv="I" data-page-node-id="Uzu6fDq7pP22UODdvHfFob">I</div>
+          <div class="lvchip on" data-lv="W" data-page-node-id="1eaMNRHDA9wfVSuaL0Q90e">W</div><div class="lvchip on" data-lv="E" data-page-node-id="DrPlu0zf28nFabJOA19gmJ">E</div><div class="lvchip on" data-lv="A" data-page-node-id="cbCCIDsqcGqCbuYJQez8ya">A</div>
+        </div>
+        <select class="tagsel" data-page-node-id="dBIcQBEmiXfUr3sryra3cN"><option data-page-node-id="qWTV1O6lx8liGIfffehU4T">全部 tag</option></select>
+        <div class="searchbox" data-page-node-id="HV8uXo8fnFLJ9EUKsacyN5"><svg viewBox="0 0 24 24" data-page-node-id="05eXz7rk2i8rkdDAb3dTFG"><circle cx="11" cy="11" r="7" data-page-node-id="MS7uHiIK8V9SihAErGMBQx"/><path d="M16.5 16.5L21 21" data-page-node-id="EG9bzqMuFSfVqN4dzUgpCL"/></svg><input placeholder="搜索日志…" data-page-node-id="MHTCDKrgw5HB5G8lEGQKti"></div>
+      </div>
+      <div class="win-listwrap" data-page-node-id="Uc24uCifcuMhQM9mzUw49A"><div class="win-list" id="deskList" data-page-node-id="xG6m1FVjywJpUiZhXK6hw6"></div></div>
+      <div class="win-foot" data-page-node-id="h9pFniizjj3P7s07gmsjI5"><span data-page-node-id="tAKRciOUxHP2tnO7L5x39u">共 1,284 条 · 显示 96 条 · 缓冲 1284/3000 · 丢弃 12</span><span class="spacer" data-page-node-id="WFtt40BgoChU7hZDzLr9Q2"></span><button class="foot-btn" data-page-node-id="tmWFfr1zHd9qn55lB5nXMb">导出</button></div>
+    </div>
+  </div>
+
+  <!-- ============ ⑤ 明暗对照 ============ -->
+  <h2 data-page-node-id="ft7EFbOzE4QJ1rhGXEkxRo">⑥ 明暗主题对照（AppColors 双轨令牌）</h2>
+  <p class="h2-sub" data-page-node-id="IJIeeBFeWjhVRwyEEESufm">同一窗口在日场 / 夜场下的取值。全部为既有令牌，无硬编码色值；切换由 <code data-page-node-id="x5m3Kn8H0rI4L3k6ijwDTA">AppColors.isDark</code> 自动完成，窗口内无需单独判主题。</p>
+  <div class="duo" data-page-node-id="SGb0Qcvr2HwgmTCnEVUfFm">
+    <div class="phone small" id="lightPhone" data-page-node-id="1eyfSHRo3gppUfNfJ3cxIN">
+      <div class="statusbar" data-page-node-id="QB7oDItNcDhjisbomkRZnC"><span data-page-node-id="1Awz1HAeqZUxHHlF0c5awV">10:28</span><span class="dots" data-page-node-id="ARFLwkGHglzXAbMgLyC77C"><i data-page-node-id="UnqvNdwC848Z1GfR3xdDqc"></i></span></div>
+      <div class="logwin open" style="left:10px; top:46px; width:280px; height:400px;" data-page-node-id="CYytOHCtEb3l8L4ICwJrZJ">
+        <div class="win-head" data-page-node-id="AUm9874NI0jGlBz4Kffcq9">
+          <span class="grip" data-page-node-id="UpdvHfTTud7KqDRVVCXhYs"><svg viewBox="0 0 24 24" data-page-node-id="GOi0Zu6FC7AY9X1wS0Y9jr"><circle cx="9" cy="6" r="1.6" data-page-node-id="hYYKeLv5T35Lvz9YV67fsX"/><circle cx="15" cy="6" r="1.6" data-page-node-id="lK1UH6SD90OwBVsCsJfRSC"/><circle cx="9" cy="12" r="1.6" data-page-node-id="KEyGM8y4rJpzmVSTOHjuwn"/><circle cx="15" cy="12" r="1.6" data-page-node-id="zqyyfrtYheeo2miFSznHDz"/><circle cx="9" cy="18" r="1.6" data-page-node-id="RKhBGd52eOapdqA5GYh3Mg"/><circle cx="15" cy="18" r="1.6" data-page-node-id="UJGj5yIpzqtY8TBHG7sdVA"/></svg></span>
+          <span class="wtitle" data-page-node-id="NRjSUZa1G1EdjJLM8CkIN3">日志</span><span class="wcount" data-page-node-id="GDrhRtByrGsrbWw3LFTIDi">96</span><span class="spacer" data-page-node-id="eTXmqcVbugxKB8i3sgtIRJ"></span>
+          <button class="ibtn on" data-page-node-id="GWZe27EiBiexpykvhqBKlP"><svg viewBox="0 0 24 24" data-page-node-id="dBCq5LP8XM2uyAYByUR7nP"><path d="M12 5v9" data-page-node-id="9XjBBgiabnnDzOxf9qRYmm"/><path d="M8 11l4 4 4-4" data-page-node-id="ZUznpLRoe1nU6qMJlvYwKu"/><path d="M5 20h14" data-page-node-id="UP8rDhs3PLOr7RtVqK33A1"/></svg></button>
+          <button class="ibtn" data-page-node-id="qKbQWiMCZ6dXZCRiZ1dK5v"><svg viewBox="0 0 24 24" data-page-node-id="xY2ccPhRPVRUyMX0A7w2jg"><path d="M6 6l12 12" data-page-node-id="TDKCodD2OPvsCnNBQlhUv8"/><path d="M18 6L6 18" data-page-node-id="WTaowpz34hwtMOFngqrumh"/></svg></button>
+        </div>
+        <div class="win-filter" data-page-node-id="vUYB5HMMD12tJTUJx5OyzP">
+          <div class="chips" data-page-node-id="vvhGPrCP0yGwE41f9UQpPR"><div class="lvchip" data-lv="V" data-page-node-id="kHVADAwemAKeSKJJoulQFw">V</div><div class="lvchip" data-lv="D" data-page-node-id="IGUwt2ZHHt53GsV0d5HpDV">D</div><div class="lvchip on" data-lv="I" data-page-node-id="UsKmWyWw6QP3QVRgXmMBdp">I</div><div class="lvchip on" data-lv="W" data-page-node-id="DTW0k6d706QyfR9K7rn4bY">W</div><div class="lvchip on" data-lv="E" data-page-node-id="EnV5BisDjeoKZC5bUKUcLl">E</div><div class="lvchip on" data-lv="A" data-page-node-id="1FJGjF3HRf94G4x3pDMR5k">A</div></div>
+        </div>
+        <div class="win-listwrap" data-page-node-id="3aS9ASkrhl4qo1OqS65FRv"><div class="win-list" data-page-node-id="Jind6EsMYBMHg54duTX365"></div></div>
+        <div class="win-foot" data-page-node-id="12AAu412SWPQ9YwBtcWDTo"><span data-page-node-id="rRB5cSTaPbZgCuZK0FxIER">共 1,284 条 · 显示 96 条</span></div>
+      </div>
+    </div>
+    <div class="phone small dark" id="darkPhone" data-page-node-id="03l9kpXRmLVAKrEaEZ2pkT">
+      <div class="statusbar" data-page-node-id="RkwDRWm01cimS1zSFR4oVp"><span data-page-node-id="K7JomwXUU8BtXGb1c5AdeF">10:28</span><span class="dots" data-page-node-id="M2z7XfG51ZjJjXhIJ2HWdA"><i data-page-node-id="GVPBcnElXAJOPjCCSSk7pk"></i></span></div>
+      <div class="logwin open" style="left:10px; top:46px; width:280px; height:400px;" data-page-node-id="vBugV5us9AZ4L7X9xCf6jJ">
+        <div class="win-head" data-page-node-id="T3QhVI5IDdLCnYoIJDTVXi">
+          <span class="grip" data-page-node-id="kzcIlfmdHiasbh10zw8wEM"><svg viewBox="0 0 24 24" data-page-node-id="XUobJSTC5G4nZm8aRgTk0Z"><circle cx="9" cy="6" r="1.6" data-page-node-id="wuGSGi4fmEliDsKi3edz66"/><circle cx="15" cy="6" r="1.6" data-page-node-id="jsHN6o7TNd8xOq82rUHleq"/><circle cx="9" cy="12" r="1.6" data-page-node-id="ZntWAitIKVyDmjEIqaX653"/><circle cx="15" cy="12" r="1.6" data-page-node-id="8Tpvg4VQvz5nuOumG5mSeE"/><circle cx="9" cy="18" r="1.6" data-page-node-id="dkif0aRQnMDDRj9EGkWMqR"/><circle cx="15" cy="18" r="1.6" data-page-node-id="jp0GxbGmVIFJHsR61cHEvy"/></svg></span>
+          <span class="wtitle" data-page-node-id="wQTPJn9Kl9jyVqsiw2DwID">日志</span><span class="wcount" data-page-node-id="ktOyi2zsb8EsAfHCXsGA6h">96</span><span class="spacer" data-page-node-id="UpjclZkecwE75ckk64FG8I"></span>
+          <button class="ibtn on" data-page-node-id="lBhhysbKk4xyqmEpfmtUWj"><svg viewBox="0 0 24 24" data-page-node-id="Dpe46dtfZXvMXnQiC0pjiN"><path d="M12 5v9" data-page-node-id="x4CyBKD8GoiahhdmxJVPMy"/><path d="M8 11l4 4 4-4" data-page-node-id="16LNUS78s72DRLAnt3WWEC"/><path d="M5 20h14" data-page-node-id="G0x708uGxlk6sgpnf6OskN"/></svg></button>
+          <button class="ibtn" data-page-node-id="je07aGuTN6QBBc4YRJ2Fp2"><svg viewBox="0 0 24 24" data-page-node-id="hHfNPEKrlYJVXzxjhj5uy7"><path d="M6 6l12 12" data-page-node-id="XiClGJlIFBonQ4ojK5D9Ty"/><path d="M18 6L6 18" data-page-node-id="YToQ9r7iJwmwMaQ0G7PKgp"/></svg></button>
+        </div>
+        <div class="win-filter" data-page-node-id="leD6pQXpSIKgdQrOG0A9Nq">
+          <div class="chips" data-page-node-id="U2IAGT2xTnUqyyzzTy9zI7"><div class="lvchip" data-lv="V" data-page-node-id="RP7DZfSUKG7JegG5q0kOap">V</div><div class="lvchip" data-lv="D" data-page-node-id="MvdgXsmFdMoUdHDZAR18Rq">D</div><div class="lvchip on" data-lv="I" data-page-node-id="rxHcReK7wBYQqxHEUQPg4K">I</div><div class="lvchip on" data-lv="W" data-page-node-id="W3L8sww8jvrkCbAiTlD4tJ">W</div><div class="lvchip on" data-lv="E" data-page-node-id="BiWt37hqd7Qy4hcifLgRJl">E</div><div class="lvchip on" data-lv="A" data-page-node-id="lCAKfhn1F73RjHKBUwED0V">A</div></div>
+        </div>
+        <div class="win-listwrap" data-page-node-id="l1a8eZuarLXBZ3a6J5qJlX"><div class="win-list" data-page-node-id="U2PNFfxv9murI9NsvshXY1"></div></div>
+        <div class="win-foot" data-page-node-id="6EPxQOONdoGP29LUZud9ac"><span data-page-node-id="QOUJVSDoDzYTf4TZpCQm6l">共 1,284 条 · 显示 96 条</span></div>
+      </div>
+    </div>
+    <div class="panel" style="flex:1 1 360px; max-width:520px;" data-page-node-id="vSJijKBcB7GwCUkvoAyH4Y">
+      <h3 data-page-node-id="J6CSkwL6m3cMbuKU0Z9pdQ">令牌映射</h3>
+      <table class="spec" style="border:none;" data-page-node-id="DhFwC8jahk4YEl2lR6fjwO">
+        <tr data-page-node-id="eU9fi542H43F2KHL6rgxRC"><th style="width:150px;" data-page-node-id="Msxq6XAjHzFkgqLFw8MhE3">语义</th><th data-page-node-id="VbmCXoJ6lDOTq4ja7pVnrX">日场</th><th data-page-node-id="WkBJjDaoSrGJQ1a60EiaPd">夜场</th><th data-page-node-id="pE6oRdfaD9imDrfXenyCAE">令牌</th></tr>
+        <tr data-page-node-id="FGFKApuKhedFbzA7jinVwn"><td data-page-node-id="5hja0gxlnxqabJBMpn0Ky4">窗口底</td><td data-page-node-id="QjqK3dyNgEasmj4Wbb3CR2"><code data-page-node-id="0WMgT3K79UhlHGAgyCTRAz">#FFFFFF</code></td><td data-page-node-id="8JWvMBDrwjsoewMycg9T3o"><code data-page-node-id="rrvCUQyXgVaeS9LPDyBhdM">#1E1E23</code></td><td data-page-node-id="BEElJu66PzMofF717KWxEx">bgSurface</td></tr>
+        <tr data-page-node-id="vYFAwvQAnEnI7srTk2LjhG"><td data-page-node-id="DI6R2YViNwCp5TAMs0Kic4">标题栏 / 状态栏</td><td data-page-node-id="BWau5RgANK2g8Y5m5or6OU"><code data-page-node-id="kmQgy6fzsHFi7gxY4In4f3">#EFEDEA</code></td><td data-page-node-id="aQ8VqwWU96NxXXKfdyQulf"><code data-page-node-id="kID19OifzuX7LtmeLYKZv4">#26262C</code></td><td data-page-node-id="sZtfy6XnsbYdBiPfx5lKvi">bgHover</td></tr>
+        <tr data-page-node-id="htc8r1g6pQVSWSzEePRWi7"><td data-page-node-id="fFKW3OYcF87caC0ZHAXLSH">描边 / 分隔</td><td data-page-node-id="nEWBDDBRMpDOoTvnNmDu0l"><code data-page-node-id="QPPGePyfxAQVL4zvnLgJUt">#E5E3DE</code></td><td data-page-node-id="HJXIdtqBlIAFiwgYSDtUfs"><code data-page-node-id="7lsbVkPdjBjmnZXCoDwx0s">#2E2E35</code></td><td data-page-node-id="gTpYxYLm8QCIHUjWiD0NO9">border</td></tr>
+        <tr data-page-node-id="J2UEeWlSAeBAIXHnQD3goE"><td data-page-node-id="DJEMqx5YXDxRa1Ns7TOLAe">正文</td><td data-page-node-id="kH8QAOgiYkVlVavqsBc8TA"><code data-page-node-id="ZII3a9O5CH1hOZWfbYq3Ct">#16161A</code></td><td data-page-node-id="X8QeZqcAdntFu4fSkxzxlZ"><code data-page-node-id="Vg0ZJdgvsDns0UBZUWi9BX">#ECEAE6</code></td><td data-page-node-id="TzLnihEmrKuB6bSzwNJ1WX">text1</td></tr>
+        <tr data-page-node-id="FZ1w0itOpDmnmb9hZ1pFer"><td data-page-node-id="Yth7UUtAOIuMpcLi0AYhs5">tag / 时间</td><td data-page-node-id="3PnsBPyJB5nPCYxD3Sq1qG"><code data-page-node-id="CjlP7YVo0cIvn0bKqelXSH">#5C5F66</code></td><td data-page-node-id="2V0KdBcTGjolrTATW6ka46"><code data-page-node-id="eZLjremv1RPZDz5FK2Iy1D">#A8ABB3</code></td><td data-page-node-id="keZxbiJH1pafg0fm6DXVCs">text2</td></tr>
+        <tr data-page-node-id="XYVrDAsVawva3VSW0H5RXe"><td data-page-node-id="I1N3nErBY7fmIn9Ii0iYhY">V/D 级别</td><td data-page-node-id="PwMETqY4VDLGJShVbfwDiM"><code data-page-node-id="xJUmbhgLNE3AbJhjs3GdYw">#9B9EA6</code></td><td data-page-node-id="jJXYTzmVifUhvZNMv0JEu8"><code data-page-node-id="n1MGs9JhFoBlvl95mPxl1I">#6B6E76</code></td><td data-page-node-id="aEX7PL2GAx6UKPn5dFd6Q0">text3</td></tr>
+        <tr data-page-node-id="yP979fxRIHTkm8ooOy20DF"><td data-page-node-id="7k5HOVX5OsWwDB0m9Vbsmx">INFO / 按钮底</td><td colspan="2" data-page-node-id="JCPWvaxYh6rlTyQIuwcAkH">主题主色（默认 <code data-page-node-id="IZB6N637aBg0FkaMKAy1pH">#E23E2B</code>，夜场自动提亮）</td><td data-page-node-id="3yrmRCijAY0fOWlcQAdNPN">primary</td></tr>
+        <tr data-page-node-id="2uYZoxnjZoOhPAK6qu2UgA"><td data-page-node-id="B9AGsLVV69QRunO8DbBTHx">WARN</td><td data-page-node-id="ggeIx3TLqEdTuRXzkMrTfx"><code data-page-node-id="SWPINIXKmBvQjRi7Kwd5SK">#F59E0B</code></td><td data-page-node-id="SVBnbrCRvht9J1RW7JYwBJ"><code data-page-node-id="QdP8omoZ8VK2qVrBc50aY2">#FBBF24</code></td><td data-page-node-id="GX98oyYyc1jEgkvQ6jwHWE">warning</td></tr>
+        <tr data-page-node-id="07whBkmBsoxFqYDmjwI9OU"><td data-page-node-id="Gnp549dQfgtfqlKNj7QqdR">ERROR</td><td data-page-node-id="nntxBaIK90vZpdwAPW9s7h"><code data-page-node-id="9AVRcNfg4ntaC2ppaZdFLM">#EF4444</code></td><td data-page-node-id="7A3bTQWCx2H6jIKSoGarn4"><code data-page-node-id="fTeJ4cDkPrPf9UEFyyhioq">#F87171</code></td><td data-page-node-id="0qvSIDoJ7pEiyNGUI8oBBH">danger</td></tr>
+        <tr data-page-node-id="5apoTmfKg2VUtIjEN9dS86"><td data-page-node-id="AZddElXlWIIJxXcoT1xL5K">AUDIT</td><td data-page-node-id="DriHnYPuAJSkl0TpXeTc2y"><code data-page-node-id="OQups2IszglE07gYcEOu7Y">#C9A227</code></td><td data-page-node-id="IrfaFL9ZfPzu7EBR3FCWlj"><code data-page-node-id="tR9Td9MnYlgBOLTZhyIkOn">#E0BC4E</code></td><td data-page-node-id="xwbIFAi1lRUs2OjoYKziUt">gold</td></tr>
+      </table>
+      <p style="margin-top:10px; font-size:11.5px; color:#9b9ea6;" data-page-node-id="1CU7YhBw2QPM3qNdldmA9G">注：AUDIT 复用既有 <code data-page-node-id="uQpRXFFadI0L1lWUgmp91r">gold</code>（评分/收藏暗金），与 ERROR 红、WARN 橙形成明确区分，无需新增色值。</p>
+    </div>
+  </div>
+
+  <!-- ============ ⑥ 规格 ============ -->
+  <h2 data-page-node-id="5RWa2Tp5VNB8yneEMLteSU">⑦ 交互状态机与手势表</h2>
+  <div class="duo" style="align-items:stretch;" data-page-node-id="jCv4DbaeUAYlU3db8crLQG">
+    <div class="panel" style="flex:1 1 480px;" data-page-node-id="5n0UTeiL0i0N95d7FVOyc0">
+      <h3 data-page-node-id="1Yp8mvJWb5TNdBzVOeccx2">自动滚动状态机</h3>
+      <table class="spec" data-page-node-id="hpH1sCRaHhgx3s5Cww3LaT">
+        <tr data-page-node-id="8lWfTYqIuPZytDmt9eT3OX"><th style="width:110px;" data-page-node-id="noUt35NwswpdKVdzlljPnB">状态</th><th style="width:190px;" data-page-node-id="yY769GZ344vs5gEPP6GGmA">触发</th><th data-page-node-id="gIJY99Fn100fZynVDBIAPB">表现</th></tr>
+        <tr data-page-node-id="uai3n0fbE4Fhb7c128H4vO"><td data-page-node-id="DTvnYabwiUVttCeO3Ug8AM"><b data-page-node-id="yEkVvXD61gqsZndlSLmhoJ">following</b></td><td data-page-node-id="apv9XFVF3Pu3NsrgjvE1JV">初始 / 点「⟳」/ 回滚到底部</td><td data-page-node-id="NjvxrHFKqz5mq9AHh9l0LE">按钮高亮；新日志即时可见</td></tr>
+        <tr data-page-node-id="oLphUgrQcS3nqVcnZpqney"><td data-page-node-id="07nVPcevGTeWMzQ0roU7AK"><b data-page-node-id="UiAWSH4xSq403ibkAdMzN3">paused</b></td><td data-page-node-id="FY2MOuWk4NIvFTyduTcTRE">用户上滑（offset &gt; 4）或点「⏸」</td><td data-page-node-id="Y8O3FeAr4krTt4Tuus2rkl">转为「↓ N 条新日志」胶囊，浮于列表底部；点击回到底部并恢复 following</td></tr>
+      </table>
+      <h3 data-page-node-id="7Ji0UarPeEKHvRCDtRdy4z">手势表</h3>
+      <table class="spec" data-page-node-id="YdkVgF0GOcNGuhBwPI5kLK">
+        <tr data-page-node-id="NuBKjwcZWMGPqnB1JX1yG1"><th style="width:150px;" data-page-node-id="bO3IAJ4HloBPkz9dTxthdT">目标</th><th style="width:130px;" data-page-node-id="xUh0eCVv22b3QyPzKRlYuJ">手势</th><th data-page-node-id="Z1LxIRgQPzNg70q14cNtsk">行为</th></tr>
+        <tr data-page-node-id="aIYIEAyEW9BBXdvpDm5lLH"><td data-page-node-id="wwVsoGzfCM1pSZBkz2RPTc">悬浮按钮</td><td data-page-node-id="B8UfCLsXI4ljAEZbj722EB">拖动</td><td data-page-node-id="GiCqt6TXx2lj1pvNPPDNOX">跟随移动，松手吸边（距边 &lt;40 → 180ms 吸附）</td></tr>
+        <tr data-page-node-id="f09IazpchjEj9v7anazdfh"><td data-page-node-id="hkG3zw89XdtHM4MoTcanF3">悬浮按钮</td><td data-page-node-id="85UjKvvOoKi0tkmyCZFcHJ">单击</td><td data-page-node-id="ww2fmynbaEc2cWVkcx2qWE">展开日志窗（按钮隐藏）</td></tr>
+        <tr data-page-node-id="FMNb9PkLLByv1vgbjCspmK"><td data-page-node-id="E5jPg3Dsw55y7llOsSEwVy">悬浮按钮</td><td data-page-node-id="hjgZhKzwLIQ1FTaat1mdyv">长按</td><td data-page-node-id="FnXA8jLmlYQiDs6x8VulJb">快捷菜单：暂停采集 / 清空 / 关闭悬浮日志</td></tr>
+        <tr data-page-node-id="tFEIPsky6ZT3mWTlZi8WVB"><td data-page-node-id="noOJgO1P4Pn0EcTeblSi7G">窗口标题栏</td><td data-page-node-id="egELcbiSxJJJOniIJFmMMS">拖动</td><td data-page-node-id="NHcveR3A6j1CxuhH0IXtaf">移动窗口，越界自动夹回可视区</td></tr>
+        <tr data-page-node-id="zuWTQXWCCr7LlfSBtMrex1"><td data-page-node-id="r8KIHA7BUZbbZd594urE0i">窗口右下角</td><td data-page-node-id="WmskPMDXjf7daloWVxLJkg">拖动</td><td data-page-node-id="25hS69LflL2zZjluAPfF0c">缩放（min 260×220，max 屏宽−16 × 屏高−120）</td></tr>
+        <tr data-page-node-id="rY4mZCwd7tpPe4NGuKNejh"><td data-page-node-id="n3FsG10vnP3RnCTSZ7D9Ah">日志行</td><td data-page-node-id="TubSyRYZHlfhAC6XiShoOn">单击错误行 ⌄</td><td data-page-node-id="vdmqtIwkC2i4cb0nIwV6If">展开 <code data-page-node-id="is5iyjnScOelBLDKDDF3dL">detail</code>（堆栈 / 响应体）</td></tr>
+        <tr data-page-node-id="NqtwhdTj4kPeh0SMVS0SCu"><td data-page-node-id="gHfVZErHeGLh4WJwyXWxkN">日志行</td><td data-page-node-id="LY5cEYVkyKWeU0dJhXtUDz">长按</td><td data-page-node-id="nFk6opjChhO1V57cuBWoyu">复制本行 / 复制详情 / 只看本次操作(traceId) / 加白该 tag</td></tr>
+        <tr data-page-node-id="zzLQv4dUE7MYiL7KZtAxdY"><td data-page-node-id="E1gg5mqhKtg9oZnuFgdyjY">列表</td><td data-page-node-id="8YvPFBikgzkBHRWX2D4kuN">上滑</td><td data-page-node-id="rFm1JjRkxANZI81Q9STfB6">暂停跟随，浮出「↓ N 条新日志」</td></tr>
+      </table>
+    </div>
+    <div class="panel" style="flex:1 1 380px;" data-page-node-id="MlekvakSvXy4bvFq6HM921">
+      <h3 data-page-node-id="yY9L0O0YK13L6OjfSxQITm">性能与边界</h3>
+      <table class="spec" data-page-node-id="ZSvatk0jPpEuMIApHHmP7Z">
+        <tr data-page-node-id="TDhCQUxxrJwxXaGrIW8nTG"><th style="width:170px;" data-page-node-id="gEAXFSya93UqG3WAG8vrNX">场景</th><th data-page-node-id="D93EHd6TY8iViwRjJX4HV2">目标</th></tr>
+        <tr data-page-node-id="yXhECZpSK0mog1Cc8nFa5o"><td data-page-node-id="GKxGew2r9XsyTPYOng5oHU">开关关闭</td><td data-page-node-id="QuE4eUvVkRCc5HQ7TLrTBs">0 成本（无定时器 / 无监听 / 子节点 shrink）</td></tr>
+        <tr data-page-node-id="GXdBhzcOQphA8bbKIKFWUv"><td data-page-node-id="dhSwtjJoX3Hggl2lGqPNSc">开启 · 窗口收起</td><td data-page-node-id="zEnFvk3CB3pnFHg3FpA0vT">一次队列 push + 一次正则脱敏</td></tr>
+        <tr data-page-node-id="dLGW2FyS5gIvAnLhG82BMT"><td data-page-node-id="MJvVXOiaBgSPDJGNEz6xVt">正常日志量（&lt;50/s）</td><td data-page-node-id="zSzdE6c9zM7q2OwvXLxTYW">每帧 ≤1 次列表重建，单帧增量 &lt;1ms</td></tr>
+        <tr data-page-node-id="GrhUWlFcVqQ15Tik2pIdIB"><td data-page-node-id="N8fqgCJ0MjKRDNBmYnXsV2">压测（500/s）</td><td data-page-node-id="3RJ1wq6n0JrFNzMmFDQOzR">每帧合批（post-frame）→ 每帧渲染 ≤20 行新增，掉帧 &lt;2 帧</td></tr>
+        <tr><td>120Hz 高刷</td><td>合批为「每帧一次」，帧预算按 8.3ms 计；单帧增量目标 &lt;0.8ms</td></tr>
+        <tr data-page-node-id="2wgUQE6zYRaFgsCHsTVFoo"><td data-page-node-id="hlJF0ZuWttq9nKygHZi8WS">内存上界</td><td data-page-node-id="5UOJbBGPcTkRPeIm1V9ujs">3000 条 × 均 300 字符 ≈ 0.9MB（UTF-16 实际约 1.8MB）</td></tr>
+        <tr data-page-node-id="U7T5a673STsrRDyCVDwfra"><td data-page-node-id="gtU6958NjEidlGw2QflYhn">单条上限</td><td data-page-node-id="CUKoOlcBheNzKXhkuVu3Lv">message ≤4096 字符，detail ≤8192 字符</td></tr>
+      </table>
+      <h3 data-page-node-id="9vPWEsm28gOoi4oF0eWMt8">安全与脱敏</h3>
+      <ul data-page-node-id="nAS38U4k8oVHbbGEZNXcD6">
+        <li data-page-node-id="zeo971leIMqAt41kaANGyi">入缓冲前正则遮蔽 <code data-page-node-id="bpIrMqL4zDDMuoAHdz8Y3O">pwd / password / token / key / authorization</code> 的<b data-page-node-id="HKFHY0F3V78JUktbQkmKwC">值</b>（保留键名，保证可读）；</li>
+        <li data-page-node-id="osYHCyZDU6pUGRMaNl57Xm">审计轨只记事实不记内容（记「改了代理模板」而非模板全文）；</li>
+        <li data-page-node-id="4q4NpuCWpur6Chu4BjcD5t">导出头部仅含版本 / 内核 / 渲染 / 源 / 路由，不含敏感值。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="note" data-page-node-id="hE9dWJsFtoY0Gdys7BZnFv">
+    <b data-page-node-id="o4V4sTFAKI1C58XfBga8XZ">关于本原型的边界：</b>原型只表达<b data-page-node-id="Pnv1jpgtyv148Npf2FIqR1">布局、层级、交互与视觉</b>，不代表最终 Dart 实现结构；
+    尺寸与行为数值以 <b data-page-node-id="LyFyLIndUoGrGe1vvPMga1">docs/infra/LOGGER-DESIGN.md §4</b> 规格表为准。
+    真实实现中挂载点为 <span class="kbd" data-page-node-id="8hWUJXmCCZ0c5yxctCuxFj">MyApp._builder</span>（<span class="kbd" data-page-node-id="GC62hM8kqH7KeZns6XMyeZ">lib/main.dart:396</span>）的 <span class="kbd" data-page-node-id="wCPgc0ksu5LlWv7pPAlpMt">Stack</span> 常驻层，
+    而非本页的绝对定位；日志列表用 <span class="kbd" data-page-node-id="sYy1DEX46XUEINNeXxzCuy">ListView(reverse: true)</span>，而非本页的 scrollTop 模拟。
+    <br><br>
+    <b>挂载层级铁律：</b><span class="kbd">LogOverlayHost</span> 必须放在 <span class="kbd">_builder</span> 的 <span class="kbd">MediaQuery</span> 覆盖<b>之内</b>——
+    否则用户设置 UI 缩放 / 字体缩放时，悬浮层拿到的尺寸与页面不一致，会导致按钮与窗口错位（见 docs/infra/LOGGER-DESIGN.md §4.4）。
+    <br><br>
+    <b>交付优先级：</b>arm64 手机优先（④）；PC 端暂缓（⑤），本期仅要求不崩、不错位、可拖动。
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ==================== 数据 ==================== */
+  var SEQ = 0;
+  var LOGS = [];
+  var t0 = new Date(2026, 8, 10, 10, 28, 31, 412);
+
+  var SEED = [
+    ["I","SiteService","站点列表已同步 · 共 24 个源"],
+    ["D","T4Client","GET /api.php/provide/vod?ac=detail&t=6 · 已注入请求头 UA"],
+    ["A","site.switch","切换点播源 → DS音乐"],
+    ["I","VodController","分类「电影」加载完成 · 42 条"],
+    ["D","ImageCache","命中磁盘缓存 cover_7f3a2.webp"],
+    ["W","T4Client","接口响应偏慢 1840ms · 已自动重试 1/2"],
+    ["I","PlayResolver","ac=play 解析开始 · vodId=12345 第 1 集"],
+    ["D","PlayResolver","候选线路 3 条 · 首选「高清线路2」"],
+    ["I","ExoKernel","播放器初始化完成 · 硬解 on · 缓冲 2.4s"],
+    ["A","play.start","开始播放 → 山海秘境 第一季 EP01 · 解析耗时 862ms"],
+    ["D","Sniffer","嗅探候选 URL 6 条 · 去重后 2 条"],
+    ["E","T4Client","请求失败: connect timeout (3000ms)", "SocketException: Connection timed out (OS Error: Connection timed out, errno = 110), address = api.example.com, port = 443\n  #0      _NativeSocket.connect (dart:io)\n  #1      T4Client._request (package:ds_player/services/t4/t4_client.dart:184)\n  #2      T4Client.detail (package:ds_player/services/t4/t4_client.dart:96)\n  #3      DetailController.load (package:ds_player/pages/detail/detail_controller.dart:212)"],
+    ["W","T4Client","已回退备用线路 · 切至「备用线路1」"],
+    ["I","MpvKernel","内核切换 mpv · 插件 dlopen 成功 (libmpv.so)"],
+    ["D","DanmakuService","弹幕分片拉取 120 条 · 去重 3 条"],
+    ["A","pref.set","设置变更 → playerKernel: exo → mpv"],
+    ["I","LocalGateway","本地网关启动 · 127.0.0.1:5757"],
+    ["V","QjsWorker","worker#2 空闲回收"],
+    ["D","PyPlugin","py 源扫描 /sdcard/Download/DsPlayer/sources · 命中 2 个"],
+    ["I","PyPlugin","py 源「测试源」加载完成"],
+    ["W","Sniffer","嗅探超时 · 未取到直链，回退 jx 解析"],
+    ["I","ParseResolver","jx 解析命中「默认解析」"],
+    ["A","data.export","导出收藏 → 128 条"],
+    ["D","ExoKernel","seek 至 00:12:30 · 关键帧对齐 1 帧"],
+    ["I","DownloadService","小说《长安夜行录》第 12/48 章完成"],
+    ["E","PyPlugin","py 源执行异常: KeyError('play_url')", "Traceback (most recent call last):\n  File \"spider.py\", line 88, in play\n    url = data['play_url']\nKeyError: 'play_url'"],
+    ["I","SiteService","已切源 → 备用聚合源"],
+    ["D","T4Client","搜索 ac=videolist&wd=山海 · 命中 8 条"],
+    ["V","UiActions","注册语义 id: player.next / player.play"],
+    ["A","log.clear","清空日志缓冲 → 1246 条"],
+    ["I","VodController","下拉刷新完成 · 首屏 20 条"],
+    ["D","ImageCache","预取封面 12 张 · 并发 4"],
+    ["I","ExoKernel","播放中 · 码率 3.2Mbps · 丢帧 0"],
+    ["W","MpvKernel","硬解初始化失败 · 已回退软解", "mpv: vo=gpu-next 初始化失败，fallback vo=libmpv"],
+    ["I","DanmakuService","弹幕已加载 842 条"],
+    ["D","LocalGateway","MCP 工具调用 get_time · 耗时 3ms"],
+    ["I","SnifferService","嗅探会话结束 · 耗时 4.2s"],
+    ["A","parse.edit","解析器变更 → 新增「备用解析」"],
+    ["I","SiteService","站点备份已写入 site_backup.json"],
+    ["D","T4Client","GET /api.php?ac=detail&ids=12345 · 200 OK 8.4KB"]
+  ];
+
+  function ts() {
+    t0 = new Date(t0.getTime() + 40 + Math.floor(Math.random() * 900));
+    var p = function (n, w) { return String(n).padStart(w || 2, "0"); };
+    return p(t0.getHours()) + ":" + p(t0.getMinutes()) + ":" + p(t0.getSeconds()) + "." + p(t0.getMilliseconds(), 3);
+  }
+  function push(lv, tag, msg, detail) {
+    LOGS.push({ seq: SEQ++, tm: ts(), lv: lv, tag: tag, msg: msg, detail: detail || null });
+  }
+  SEED.forEach(function (r) { push(r[0], r[1], r[2], r[3]); });
+
+  /* ==================== 状态 ==================== */
+  var MAX = 3000, DROPPED = 0;
+  var loggingEnabled = true;   // 总开关：关闭后停止采集（模拟「零残留」语义）
+  var levels = { V: false, D: false, I: true, W: true, E: true, A: true };
+  var tagFilter = "all", q = "", following = true, manualPause = false;
+  var newCount = 0, opened = {}, fsIdx = 0, lastReadSeq = 0;
+  var FS = [10.5, 11, 12.5], FSNAME = ["小", "中", "大"];
+
+  var phone = document.getElementById("phone");
+  var fab = document.getElementById("fab");
+  var win = document.getElementById("logwin");
+  var list = document.getElementById("list");
+  var empty = document.getElementById("empty");
+  var newpill = document.getElementById("newpill");
+  var badge = document.getElementById("fabBadge");
+
+  /* ==================== 工具 ==================== */
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function hl(s) {
+    var e = esc(s);
+    if (!q) return e;
+    var rq = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    try { return e.replace(new RegExp(rq, "gi"), function (m) { return "<mark>" + m + "</mark>"; }); } catch (err) { return e; }
+  }
+  function visible() {
+    var out = [];
+    for (var i = 0; i < LOGS.length; i++) {
+      var r = LOGS[i];
+      if (!levels[r.lv]) continue;
+      if (tagFilter !== "all" && r.tag !== tagFilter) continue;
+      if (q) {
+        var hay = (r.msg + " " + r.tag + " " + (r.detail || "")).toLowerCase();
+        if (hay.indexOf(q.toLowerCase()) < 0) continue;
+      }
+      out.push(r);
+    }
+    return out;
+  }
+
+  /* ==================== 渲染 ==================== */
+  function render(keepBottom) {
+    var vis = visible();
+    var slice = vis.slice(-400);   // 原型限流：保留最近 400 条（旧→新，最新在底部）
+    var html = "";
+    for (var i = 0; i < slice.length; i++) {
+      var r = slice[i];
+      var hasDetail = !!r.detail;
+      var isOpen = !!opened[r.seq];
+      html += '<div class="row lv-' + r.lv + (isOpen ? " opened" : "") + '" data-seq="' + r.seq + '">'
+        + '<span class="tm">' + r.tm + '</span>'
+        + '<span class="lv">' + r.lv + '</span>'
+        + '<span class="tg">' + hl(r.tag) + '</span>'
+        + '<span class="ms">' + hl(r.msg) + (hasDetail && isOpen ? '<div class="detail show">' + esc(r.detail) + '</div>' : '') + '</span>'
+        + (hasDetail ? '<span class="exp" data-exp="' + r.seq + '"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>' : '<span class="exp"></span>')
+        + '</div>';
+    }
+    list.innerHTML = html;
+    empty.style.display = slice.length ? "none" : "flex";
+
+    document.getElementById("winCount").textContent = vis.length;
+    document.getElementById("footStat").textContent =
+      "共 " + LOGS.length + " 条 · 显示 " + vis.length + " 条 · 缓冲 " + LOGS.length + "/" + MAX + (DROPPED ? " · 丢弃 " + DROPPED : "");
+    var st = document.getElementById("stBuf"); if (st) st.textContent = LOGS.length + " / " + MAX + " · " + DROPPED;
+
+    if (keepBottom !== false && following && !manualPause) list.scrollTop = list.scrollHeight;
+    updateBadge();
+  }
+  function updateBadge() {
+    // 角标 = 未读 warn/error 数（lastReadSeq 之后），打开窗口即清零
+    var n = 0;
+    for (var i = 0; i < LOGS.length; i++) {
+      var r = LOGS[i];
+      if (r.seq > lastReadSeq && (r.lv === "W" || r.lv === "E")) n++;
+    }
+    n = Math.min(n, 99);
+    badge.style.display = n > 0 ? "flex" : "none";
+    if (n > 0) badge.textContent = n;
+  }
+  function syncTagSel() {
+    var set = {};
+    LOGS.forEach(function (r) { set[r.tag] = (set[r.tag] || 0) + 1; });
+    var keys = Object.keys(set).sort(function (a, b) { return set[b] - set[a]; });
+    var sel = document.getElementById("tagSel");
+    var cur = sel.value;
+    sel.innerHTML = '<option value="all">全部 tag</option>' + keys.map(function (k) {
+      return '<option value="' + esc(k) + '">' + esc(k) + ' (' + set[k] + ")</option>";
+    }).join("");
+    sel.value = keys.indexOf(cur) >= 0 ? cur : "all";
+    tagFilter = sel.value;
+  }
+
+  /* ==================== 面板状态 ==================== */
+  function syncPanel() {
+    var lv = Object.keys(levels).filter(function (k) { return levels[k]; }).join(" ");
+    var sc = document.getElementById("stCollect"); if (sc) sc.textContent = loggingEnabled ? "运行中" : "已停止";
+    document.getElementById("stLevels").textContent = lv || "（无）";
+    document.getElementById("stFilter").textContent = tagFilter + " / " + (q || "空");
+    document.getElementById("stFollow").textContent = (following && !manualPause) ? "跟随中" : (manualPause ? "已暂停" : "上滑暂停");
+    document.getElementById("stFabPos").textContent = Math.round(fab.offsetLeft) + ", " + Math.round(fab.offsetTop);
+    document.getElementById("stWinRect").textContent = Math.round(win.offsetWidth) + "×" + Math.round(win.offsetHeight) + " @ " + Math.round(win.offsetLeft) + "," + Math.round(win.offsetTop);
+    var sp = document.getElementById("stPreset"); if (sp) sp.textContent = PRESET_NAME[curPreset] || curPreset;
+    var sa = document.getElementById("stAlpha"); if (sa) sa.textContent = ALPHAS[alphaIdx] + "%";
+    var wl = document.getElementById("winLevels"); if (wl) wl.textContent = lv.replace(/ /g, "") || "—";
+  }
+
+  /* ==================== 拖动引擎 ==================== */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  function makeDrag(el, handle, onMove, onUp, exclude) {
+    handle.addEventListener("pointerdown", function (e) {
+      if (exclude && e.target.closest(exclude)) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      var sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop, moved = false;
+      el.classList.add("dragging");
+      el.classList.remove("snapping");
+      handle.setPointerCapture(e.pointerId);
+
+      function mv(ev) {
+        var dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+        el._lastDrag = { dx: dx, dy: dy };
+        onMove(ox + dx, oy + dy, ev);
+      }
+      function up(ev) {
+        handle.removeEventListener("pointermove", mv);
+        handle.removeEventListener("pointerup", up);
+        el.classList.remove("dragging");
+        onUp(moved);
+      }
+      handle.addEventListener("pointermove", mv);
+      handle.addEventListener("pointerup", up);
+    });
+  }
+
+  var fabHome = { left: 315, top: 300 };
+  var winHome = { left: 12, top: 258, w: 351, h: 446 };
+
+  makeDrag(fab, fab, function (x, y) {
+    fab.classList.remove("idle");
+    fab.style.left = clamp(x, 4, phone.clientWidth - 48) + "px";
+    fab.style.top = clamp(y, 30, phone.clientHeight - 48) + "px";
+    fab.style.right = "auto";
+    syncPanel();
+  }, function (moved) {
+    if (moved) { snapFab(); syncPanel(); }
+    else { openWin(); }
+  });
+
+  function snapFab() {
+    var w = phone.clientWidth, l = fab.offsetLeft;
+    var nl = (l + 22 < w / 2) ? 8 : w - 52;
+    fab.classList.add("snapping");
+    fab.style.left = nl + "px";
+    fabHome = { left: nl, top: fab.offsetTop };
+  }
+
+  makeDrag(win, document.getElementById("winHead"), function (x, y) {
+    win.style.left = clamp(x, -20, phone.clientWidth - 80) + "px";
+    win.style.top = clamp(y, 28, phone.clientHeight - 60) + "px";
+    syncPanel();
+  }, function (moved) {
+    closeMenu();
+    if (moved) handleWinDragEnd();
+    syncPanel();
+  }, "button");
+
+  /* ==================== 形态档位 / 吸附 / 自适应密度 ==================== */
+  var PRESET_NAME = { mini: "迷你条", half: "半屏", large: "大窗", full: "全屏", custom: "自定义" };
+  var curPreset = "large", prevPreset = "large";
+
+  function presetRect(name) {
+    var W = phone.clientWidth, H = phone.clientHeight, w, h;
+    if (name === "mini") { w = W - 16; h = 132; }
+    else if (name === "half") { w = W - 16; h = Math.round(H * .45); }
+    else if (name === "large") { w = W - 24; h = Math.round(H * .62); }
+    else { w = W; h = H; }
+    var t = (name === "full") ? 0 : (name === "mini" ? H - h - 8 : H - h - 16);
+    return { l: Math.round((W - w) / 2), t: t, w: w, h: h };
+  }
+
+  function setPreset(name, keepPos) {
+    if (!PRESET_NAME[name]) return;
+    var r = presetRect(name);
+    curPreset = name;
+    if (keepPos) {
+      r.l = clamp(win.offsetLeft, 0, phone.clientWidth - r.w);
+      r.t = clamp(win.offsetTop, 0, phone.clientHeight - r.h);
+    }
+    win.style.width = r.w + "px"; win.style.height = r.h + "px";
+    win.style.left = r.l + "px"; win.style.top = r.t + "px";
+    var pl = document.getElementById("presetLabel"); if (pl) pl.textContent = PRESET_NAME[name];
+    applyDensity(r.h);
+    syncPanel();
+  }
+
+  /* 自适应密度：高 < 200 筛选行折进标题栏；高 < 140 连状态栏一并隐藏 */
+  /* 注意：必须传「目标高度」——transition 进行中 offsetHeight 是插值，判档会错 */
+  function applyDensity(targetH) {
+    var h = (typeof targetH === "number") ? targetH : win.offsetHeight;
+    win.classList.toggle("dense", h < 200);
+    win.classList.toggle("mini", h < 140);
+    if (h >= 200) win.classList.remove("filter-open");
+  }
+
+  /* 松手吸附：距边 < 24 贴边；吸到上/下边且宽 > 0.7W 时补满全宽 */
+  function snapWin() {
+    var W = phone.clientWidth, H = phone.clientHeight, S = 24, filled = false;
+    var l = win.offsetLeft, t = win.offsetTop, w = win.offsetWidth, h = win.offsetHeight;
+    if (l < S) l = 0; else if (W - (l + w) < S) l = W - w;
+    if (t < S) t = 0; else if (H - (t + h) < S) t = H - h;
+    if ((t <= 0 || t >= H - h) && w > W * .7 && w < W - 16) { w = W - 16; l = 8; filled = true; win.style.width = w + "px"; }
+    win.style.left = l + "px"; win.style.top = t + "px";
+    return filled;
+  }
+
+  function handleWinDragEnd() {
+    var d = win._lastDrag || { dx: 0, dy: 0 };
+    var H = phone.clientHeight;
+    var vertical = Math.abs(d.dy) > Math.abs(d.dx);
+    var atBottom = win.offsetTop + win.offsetHeight >= H - 20;   // 大窗/半屏档默认底边 = H−16
+    if (curPreset !== "mini" && atBottom && d.dy > 40 && vertical) {
+      prevPreset = curPreset; setPreset("mini"); return;         // 标题栏下滑 → 折叠为迷你条
+    }
+    if (curPreset === "mini" && d.dy < -40 && vertical) {
+      setPreset(prevPreset || "large"); return;                   // 迷你条上滑 → 恢复上一档
+    }
+    if (snapWin()) curPreset = "custom";
+    winHome = { left: win.offsetLeft, top: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight };
+  }
+
+  /* 三处缩放把手：右下(宽+高) / 左下(左向宽+高) / 底边中点(仅高) */
+  function bindResize(id, xDir, yDir) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var sx = e.clientX, sy = e.clientY;
+      var ow = win.offsetWidth, oh = win.offsetHeight, ol = win.offsetLeft, ot = win.offsetTop;
+      var W = phone.clientWidth, H = phone.clientHeight;
+      win.classList.add("resizing");
+      el.setPointerCapture(e.pointerId);
+      function mv(ev) {
+        var ddx = ev.clientX - sx, ddy = ev.clientY - sy;
+        var nw = ow, nh = oh, nl = ol;
+        if (xDir === 1) nw = clamp(ow + ddx, 260, W - ol);
+        else if (xDir === -1) { nw = clamp(ow - ddx, 260, ol + ow); nl = ol + (ow - nw); }
+        if (yDir === 1) nh = clamp(oh + ddy, 96, H - ot);
+        win.style.width = nw + "px"; win.style.height = nh + "px"; win.style.left = nl + "px";
+        applyDensity(nh); syncPanel();
+      }
+      function up() {
+        el.removeEventListener("pointermove", mv);
+        el.removeEventListener("pointerup", up);
+        win.classList.remove("resizing");
+        curPreset = "custom";
+        var pl = document.getElementById("presetLabel"); if (pl) pl.textContent = PRESET_NAME.custom;
+        winHome = { left: win.offsetLeft, top: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight };
+        syncPanel();
+      }
+      el.addEventListener("pointermove", mv);
+      el.addEventListener("pointerup", up);
+    });
+  }
+  bindResize("resize", 1, 1);
+  bindResize("rzLB", -1, 1);
+  bindResize("rzB", 0, 1);
+
+  /* 窗口不透明度：仅容器背景降 alpha（文字保持 100%） */
+  var ALPHAS = [100, 85, 70], alphaIdx = 0;
+  function setAlpha(a) {
+    win.classList.remove("a85", "a70");
+    if (a === 85) win.classList.add("a85");
+    else if (a === 70) win.classList.add("a70");
+    var el = document.getElementById("alphaLabel"); if (el) el.textContent = a + "%";
+    syncPanel();
+  }
+
+  document.getElementById("btnFilter").addEventListener("click", function (e) {
+    e.stopPropagation();
+    win.classList.toggle("filter-open");
+  });
+
+  /* ==================== 窗口开关 ==================== */
+  function openWin() {
+    win.classList.add("open");
+    if (curPreset === "custom") {
+      win.style.left = winHome.left + "px";
+      win.style.top = winHome.top + "px";
+      win.style.width = winHome.w + "px";
+      win.style.height = winHome.h + "px";
+      applyDensity(winHome.h);
+    } else {
+      setPreset(curPreset);            // 按上次档位恢复形态与位置
+    }
+    fab.style.display = "none";
+    following = true; manualPause = false; newCount = 0;
+    lastReadSeq = SEQ;          // 打开即视为已读
+    document.getElementById("btnFollow").classList.add("on");
+    document.getElementById("btnPause").classList.remove("on");
+    newpill.classList.remove("show");
+    render();
+    syncPanel();
+  }
+  function closeWin() {
+    win.classList.remove("open");
+    fab.style.display = "flex";
+    fabHome = { left: fab.offsetLeft, top: fab.offsetTop };
+    render();
+    syncPanel();
+  }
+  document.getElementById("btnClose").addEventListener("click", closeWin);
+  document.getElementById("btnFollow").addEventListener("click", function () {
+    following = true; manualPause = false; newCount = 0;
+    this.classList.add("on");
+    document.getElementById("btnPause").classList.remove("on");
+    newpill.classList.remove("show");
+    render();
+    syncPanel();
+  });
+  document.getElementById("btnPause").addEventListener("click", function () {
+    manualPause = !manualPause;
+    this.classList.toggle("on", manualPause);
+    if (!manualPause) { following = true; render(); }
+    syncPanel();
+  });
+
+  /* ==================== 筛选 ==================== */
+  document.getElementById("chips").addEventListener("click", function (e) {
+    var c = e.target.closest(".lvchip"); if (!c) return;
+    var lv = c.dataset.lv;
+    levels[lv] = !levels[lv];
+    c.classList.toggle("on", levels[lv]);
+    render();
+    syncPanel();
+  });
+  document.getElementById("tagSel").addEventListener("change", function () {
+    tagFilter = this.value;
+    render();
+    syncPanel();
+  });
+  var qi = document.getElementById("q"), sb = document.getElementById("searchbox");
+  var deb;
+  qi.addEventListener("input", function () {
+    sb.classList.toggle("has", !!this.value);
+    clearTimeout(deb);
+    var v = this.value;
+    deb = setTimeout(function () { q = v.trim(); render(); syncPanel(); }, 300);
+  });
+  document.getElementById("clearQ").addEventListener("click", function () {
+    qi.value = ""; q = ""; sb.classList.remove("has"); render(); syncPanel();
+  });
+
+  /* ==================== 列表滚动 / 展开 ==================== */
+  list.addEventListener("scroll", function () {
+    var atBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= 4;
+    if (!atBottom && following && !manualPause) {
+      following = false;
+      newpill.classList.add("show");
+      newpill.querySelector("span").textContent = "0 条新日志";
+      syncPanel();
+    } else if (atBottom && !following && !manualPause) {
+      following = true; newCount = 0;
+      newpill.classList.remove("show");
+      syncPanel();
+    }
+  });
+  list.addEventListener("click", function (e) {
+    var ex = e.target.closest("[data-exp]"); if (!ex) return;
+    var seq = ex.dataset.exp;
+    opened[seq] = !opened[seq];
+    var row = list.querySelector('.row[data-seq="' + seq + '"]');
+    if (!row) return;
+    var ms = row.querySelector(".ms");
+    var r = LOGS.filter(function (x) { return String(x.seq) === String(seq); })[0];
+    if (!r) return;
+    row.classList.toggle("opened", !!opened[seq]);
+    var d = ms.querySelector(".detail");
+    if (opened[seq]) {
+      if (!d) { d = document.createElement("div"); d.className = "detail show"; d.textContent = r.detail; ms.appendChild(d); }
+      else d.classList.add("show");
+    } else if (d) d.classList.remove("show");
+  });
+  newpill.addEventListener("click", function () {
+    following = true; newCount = 0;
+    newpill.classList.remove("show");
+    render();
+    syncPanel();
+  });
+
+  /* ==================== 更多菜单 ==================== */
+  var menu = document.getElementById("menu");
+  document.getElementById("btnMore").addEventListener("click", function (e) {
+    e.stopPropagation();
+    menu.classList.toggle("open");
+  });
+  function closeMenu() { menu.classList.remove("open"); }
+  menu.addEventListener("click", function (e) {
+    var mi = e.target.closest(".mi"); if (!mi) return;
+    var act = mi.dataset.act;
+    closeMenu();
+    if (act === "clear") {
+      LOGS = []; DROPPED = 0; opened = {};
+      push("A", "log.clear", "清空日志缓冲 → " + 0 + " 条");
+      syncTagSel(); render(); syncPanel();
+    } else if (act === "export") { doExport(); }
+    else if (act === "err") {
+      levels = { V: false, D: false, I: false, W: true, E: true, A: true };
+      document.querySelectorAll("#chips .lvchip").forEach(function (c) { c.classList.toggle("on", levels[c.dataset.lv]); });
+      render(); syncPanel();
+    } else if (act === "fs") {
+      fsIdx = (fsIdx + 1) % 3;
+      phone.style.setProperty("--log-fs", FS[fsIdx] + "px");
+      document.getElementById("fsLabel").textContent = FSNAME[fsIdx];
+    } else if (act === "preset") {
+      var order = ["mini", "half", "large", "full"];
+      var oi = order.indexOf(curPreset);
+      var next = order[(oi + 1) % order.length];
+      if (curPreset !== "mini") prevPreset = curPreset;
+      setPreset(next);
+    } else if (act === "alpha") {
+      alphaIdx = (alphaIdx + 1) % ALPHAS.length;
+      setAlpha(ALPHAS[alphaIdx]);
+    } else if (act === "off") {
+      closeWin();
+      loggingEnabled = false;
+      fab.style.display = "none";
+      var sw = document.getElementById("aboutSwitch"); sw.classList.remove("on");
+      syncPanel();
+    }
+  });
+  document.addEventListener("click", function () { closeMenu(); });
+
+  /* ==================== 导出 ==================== */
+  var modal = document.getElementById("modal");
+  function doExport() {
+    var vis = visible();
+    var head = [
+      "# DsPlayer 日志导出",
+      "版本: v0.1.0 · 内核: mpv · 硬件渲染: on · 平台: Android 14",
+      "源: DS音乐 · 路由: /vod · 时间: " + new Date().toLocaleString("zh-CN"),
+      "--- 日志（共 " + LOGS.length + " 条，已按当前筛选：显示 " + vis.length + " 条）---",
+      ""
+    ].join("\n");
+    var body = vis.slice(0, 14).map(function (r) {
+      var line = r.tm + "  " + r.lv + "  " + r.tag.padEnd(16) + r.msg;
+      if (r.detail) line += "\n" + r.detail.split("\n").map(function (l) { return "        " + l; }).join("\n");
+      return line;
+    }).join("\n");
+    document.getElementById("modalBody").textContent = head + "\n" + body + "\n\n…（共 " + vis.length + " 条，导出时全量）";
+    modal.classList.add("open");
+  }
+  document.getElementById("btnExport").addEventListener("click", doExport);
+  document.getElementById("modalClose").addEventListener("click", function () { modal.classList.remove("open"); });
+  document.getElementById("modalOk").addEventListener("click", function () {
+    modal.classList.remove("open");
+    var s = document.createElement("div");
+    s.textContent = "已复制 " + visible().length + " 条日志到剪贴板（含环境快照）";
+    s.style.cssText = "position:absolute;left:50%;bottom:60px;transform:translateX(-50%);z-index:90;background:rgba(0,0,0,.8);color:#fff;font-size:11px;padding:7px 14px;border-radius:14px;white-space:nowrap;";
+    phone.appendChild(s);
+    setTimeout(function () { s.remove(); }, 1800);
+  });
+
+  /* ==================== 入口开关联动 ==================== */
+  document.getElementById("aboutSwitch").addEventListener("click", function () {
+    this.classList.toggle("on");
+    var on = this.classList.contains("on");
+    loggingEnabled = on;
+    if (on) {
+      fab.style.display = "flex";
+      win.classList.remove("open");
+      render(); syncPanel();
+    } else {
+      fab.style.display = "none";
+      win.classList.remove("open");
+    }
+  });
+  document.getElementById("themeToggle").addEventListener("click", function () {
+    phone.classList.toggle("dark");
+  });
+
+  /* ==================== 复位 / 压测 ==================== */
+  document.getElementById("btnReset").addEventListener("click", function () {
+    fab.classList.add("snapping");
+    fab.style.left = fabHome.left + "px";
+    fab.style.top = "300px";
+    alphaIdx = 0; setAlpha(100);
+    prevPreset = "large";
+    setPreset("large");
+    winHome = { left: win.offsetLeft, top: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight };
+    syncPanel();
+  });
+  document.getElementById("btnBurst").addEventListener("click", function () {
+    var n = 0;
+    var tags = ["T4Client", "ExoKernel", "Sniffer", "ImageCache", "DanmakuService", "LocalGateway"];
+    var msgs = ["响应 200 OK", "缓冲 2.1s", "去重后 2 条", "命中磁盘缓存", "分片拉取 120 条", "耗时 4ms"];
+    var iv = setInterval(function () {
+      var i = n % tags.length;
+      push(n % 9 === 0 ? "W" : "D", tags[i], msgs[i] + " · 压测#" + n);
+      n++;
+      if (n >= 150) {
+        clearInterval(iv);
+        syncTagSel();
+        if (following && !manualPause) render(); else { newCount += 150; newpill.classList.add("show"); newpill.querySelector("span").textContent = newCount + " 条新日志"; }
+        syncPanel();
+      }
+    }, 20);
+  });
+
+  /* ==================== 定时模拟新日志 ==================== */
+  var FAKE = [
+    ["D", "T4Client", "心跳 ac=list · 24ms"],
+    ["I", "ExoKernel", "缓冲 2.6s · 码率 3.1Mbps"],
+    ["V", "UiActions", "idle tick"],
+    ["D", "ImageCache", "预取封面 4 张"],
+    ["I", "Sniffer", "嗅探候选 3 条"],
+    ["W", "DanmakuService", "弹幕分片延迟 820ms"],
+    ["D", "LocalGateway", "MCP ping 2ms"],
+    ["A", "site.switch", "切换点播源 → 备用聚合源"],
+    ["I", "PlayResolver", "解析完成 · 线路「高清线路1」"],
+    ["D", "PyPlugin", "spider 调用 detail · 128ms"]
+  ];
+  var fi = 0;
+  setInterval(function () {
+    if (!loggingEnabled) return;          // 开关关闭 → 停止采集
+    var f = FAKE[fi % FAKE.length]; fi++;
+    push(f[0], f[1], f[2]);
+    if (LOGS.length > MAX) { LOGS.shift(); DROPPED++; }
+    if (fi % 4 === 0) syncTagSel();
+    if (win.classList.contains("open")) {
+      if (following && !manualPause) { render(); }
+      else {
+        newCount++;
+        newpill.classList.add("show");
+        newpill.querySelector("span").textContent = newCount + " 条新日志";
+        document.getElementById("winCount").textContent = visible().length;
+      }
+      updateBadge();
+    } else {
+      updateBadge();
+    }
+  }, 1500);
+
+  /* ==================== 初始化 ==================== */
+  syncTagSel();
+  render();
+  syncPanel();
+  fab.style.left = fabHome.left + "px";
+  fab.style.top = fabHome.top + "px";
+  fab.style.right = "auto";
+
+  /* 静置降透明度 */
+  var idleTimer = setTimeout(function () { if (!win.classList.contains("open")) fab.classList.add("idle"); }, 3000);
+  fab.addEventListener("pointerenter", function () { clearTimeout(idleTimer); fab.classList.remove("idle"); });
+  fab.addEventListener("pointerdown", function () { clearTimeout(idleTimer); fab.classList.remove("idle"); });
+  fab.addEventListener("pointerleave", function () {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () { if (!win.classList.contains("open")) fab.classList.add("idle"); }, 3000);
+  });
+
+  /* 桌面 / 明暗 静态列表填充 */
+  function fillStatic(elId, n, dark) {
+    var el = document.getElementById(elId);
+    if (!el) return;
+    var rows = LOGS.slice(-n);
+    el.innerHTML = rows.map(function (r) {
+      return '<div class="row lv-' + r.lv + '">'
+        + '<span class="tm">' + r.tm + '</span>'
+        + '<span class="lv">' + r.lv + '</span>'
+        + '<span class="tg">' + esc(r.tag) + '</span>'
+        + '<span class="ms">' + esc(r.msg) + '</span></div>';
+    }).join("");
+  }
+  fillStatic("deskList", 60);
+  document.querySelectorAll("#lightPhone .win-list, #darkPhone .win-list").forEach(function (el, i) {
+    el.innerHTML = LOGS.slice(-14).map(function (r) {
+      return '<div class="row lv-' + r.lv + '">'
+        + '<span class="tm">' + r.tm.slice(0, 8) + '</span>'
+        + '<span class="lv">' + r.lv + '</span>'
+        + '<span class="tg" style="flex:0 0 58px;">' + esc(r.tag) + '</span>'
+        + '<span class="ms">' + esc(r.msg).slice(0, 26) + '</span></div>';
+    }).join("");
+    el.scrollTop = el.scrollHeight;
+  });
+  var dl = document.getElementById("deskList"); if (dl) dl.scrollTop = dl.scrollHeight;
+
+  /* 初始打开窗口（展示主交互区） */
+  setTimeout(function () { openWin(); }, 300);
+})();
+</script>
+</body>
+</html>

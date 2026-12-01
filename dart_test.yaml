@@ -1,0 +1,6 @@
+# live = 真连本地 drpyS(:5757) 的集成测试：默认套件排除（dev.ps1 test），
+# 仅 dev.ps1 test -Live 显式纳入（-Live 分支带 --concurrency=1 串行，避免拖挂本地 drpyS）。
+# 注：dart_test.yaml 的 tags 段不支持 concurrency（runner 级选项），超时在此处声明。
+tags:
+  live:
+    timeout: 5m

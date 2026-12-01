@@ -1,0 +1,13 @@
+{
+  "name": "qjs-win",
+  "title": "QJS 爬虫引擎（Windows）",
+  "version": "1.0.6",
+  "desc": "quickjs_bridge.dll（Windows x64）——驱动 drpy2/drpy3/cat 三类 JS 源与编程调试 js 通道。dll 与本体 Dart FFI 紧耦合（ABI 同步升版）：加载报符号缺失时请升级本体后重装本插件。",
+  "author": "DsPlayer",
+  "runtime": "native-lib",
+  "component": "quickjs",
+  "componentVersion": "19.0.0",
+  "binaries": {
+    "win32": "quickjs_bridge.dll"
+  }
+}

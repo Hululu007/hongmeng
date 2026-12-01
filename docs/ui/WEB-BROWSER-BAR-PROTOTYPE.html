@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Web 源浏览器式头部 · 原型</title>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-12 ｜ 关联：WEB-BROWSER-BAR-DESIGN.md -->
+<style>
+  :root {
+    --primary: #FF512F;        /* 落日焰火 */
+    --primary-dim: #ff7a5e;
+    --bg: #FAF7F1;             /* 纸白 */
+    --card: #FFFFFF;
+    --bar: #F1ECE3;            /* 地址栏底 */
+    --text1: #2B2622;
+    --text2: #6B6259;
+    --text3: #A39B90;
+    --line: #E8E1D5;
+    --focus: #FF512F;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #EFEBE3; font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    padding: 28px; color: var(--text1);
+  }
+  h1 { font-size: 18px; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: var(--text3); margin-bottom: 22px; }
+  .row { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+
+  .phone {
+    width: 300px; border-radius: 30px; background: #1c1917;
+    padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.18);
+  }
+  .screen {
+    border-radius: 22px; overflow: hidden; background: var(--bg);
+    height: 560px; display: flex; flex-direction: column; position: relative;
+  }
+  .cap { text-align: center; font-size: 12px; color: var(--text2); margin-top: 10px; font-weight: 600; }
+
+  /* 状态栏 */
+  .statusbar { height: 26px; display: flex; justify-content: space-between; align-items: center;
+    padding: 0 16px; font-size: 10px; color: var(--text2); }
+
+  /* ===== 浏览器工具条 ===== */
+  .toolbar { padding: 4px 8px 0; }
+  .tb-row { display: flex; align-items: center; gap: 2px; height: 40px; }
+  .site {
+    display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 4px;
+    border-radius: 8px; flex-shrink: 0; max-width: 92px; cursor: pointer;
+  }
+  .site:hover { background: rgba(0,0,0,.05); }
+  .site .ic { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg,#ff8a65,#FF512F);
+    color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .site .nm { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+  .site .caret { color: var(--text3); font-size: 10px; }
+  .nav { display: flex; gap: 0; flex-shrink: 0; }
+  .nbtn {
+    width: 30px; height: 32px; border-radius: 8px; display: flex; align-items: center;
+    justify-content: center; cursor: pointer; color: var(--text2); font-size: 14px;
+  }
+  .nbtn:hover { background: rgba(0,0,0,.05); }
+  .nbtn.disabled { opacity: .3; pointer-events: none; }
+  .nbtn.focused { outline: 2px solid var(--focus); outline-offset: -1px; background: rgba(255,81,47,.08); }
+
+  /* 地址栏 */
+  .addr {
+    flex: 1; min-width: 0; height: 32px; background: var(--bar); border-radius: 16px;
+    display: flex; align-items: center; padding: 0 10px; position: relative;
+    margin: 0 2px; cursor: text; overflow: hidden;
+  }
+  .addr .lock { font-size: 11px; margin-right: 5px; flex-shrink: 0; }
+  .addr .host { font-size: 11px; font-weight: 700; color: var(--text1); white-space: nowrap; }
+  .addr .path { font-size: 11px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .addr .caret-blink { width: 1.5px; height: 14px; background: var(--primary); margin-left: 1px; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .addr .clear { width: 18px; height: 18px; border-radius: 50%; background: #D9D2C5; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; margin-left: 4px; }
+  .addr .go { margin-left: 5px; color: var(--primary); font-weight: 700; font-size: 11px; flex-shrink: 0; }
+  .addr .progress {
+    position: absolute; left: 0; bottom: 0; height: 2.5px; width: 62%;
+    background: linear-gradient(90deg, var(--primary), var(--primary-dim)); border-radius: 0 2px 2px 0;
+  }
+  .addr.editing { background: #fff; outline: 1.5px solid var(--primary); }
+  .addr.focused { outline: 2px solid var(--focus); outline-offset: -1px; background: rgba(255,81,47,.07); }
+
+  /* ===== 编辑地址弹窗 ===== */
+  .dialog {
+    position: absolute; width: 250px; background: var(--card); border-radius: 18px;
+    padding: 16px 16px 10px; box-shadow: 0 14px 44px rgba(0,0,0,.22); animation: fade .15s;
+  }
+  .dialog .dt { font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  .dialog .dfield {
+    background: var(--bar); border-radius: 10px; padding: 9px 10px;
+    font-size: 10.5px; font-family: Consolas, monospace; color: var(--text2);
+    word-break: break-all; line-height: 1.5; border: 1.5px solid var(--primary);
+  }
+  .dialog .dhint { font-size: 9.5px; color: var(--text3); margin: 7px 2px 6px; }
+  .dialog .dactions { display: flex; justify-content: flex-end; gap: 6px; }
+  .dialog .dbtn { font-size: 12px; padding: 6px 14px; border-radius: 16px; color: var(--text2); cursor: pointer; }
+  .dialog .dbtn.primary { background: var(--primary); color: #fff; font-weight: 600; }
+
+  .menu-btn { flex-shrink: 0; }
+  .subline { padding: 1px 14px 6px; font-size: 10px; color: var(--text3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 网页内容示意 */
+  .page { flex: 1; overflow: hidden; position: relative; border-top: 1px solid var(--line); background: #fff; }
+  .page .banner { height: 120px; background: linear-gradient(120deg, #332f2b, #554c42); display:flex;
+    align-items: center; justify-content: center; color: #ffffff88; font-size: 12px; letter-spacing: 2px; }
+  .page .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px; }
+  .cell { aspect-ratio: 2/3; border-radius: 8px; background: linear-gradient(160deg,#efe9df,#e2dacc); }
+
+  /* ===== 底部弹层 ===== */
+  .sheet-mask { position: absolute; inset: 0; background: rgba(0,0,0,.35); }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; background: var(--card);
+    border-radius: 20px 20px 0 0; padding: 14px 8px 18px; animation: up .18s ease-out;
+  }
+  @keyframes up { from { transform: translateY(100%); } }
+  .sheet .grip { width: 32px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 10px; }
+  .sheet .t { font-size: 12px; font-weight: 700; padding: 0 12px 8px; color: var(--text1); }
+  .sitem { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; cursor: pointer; }
+  .sitem:hover, .sitem.hl { background: rgba(255,81,47,.07); }
+  .sitem.hl { outline: 2px solid var(--focus); }
+  .sitem .si { width: 34px; height: 34px; border-radius: 10px; background: var(--bar); display: flex;
+    align-items: center; justify-content: center; font-size: 15px; }
+  .sitem .st .n { font-size: 13px; font-weight: 600; }
+  .sitem .st .d { font-size: 10px; color: var(--text3); margin-top: 1px; }
+
+  /* 三点菜单弹层 */
+  .pop {
+    position: absolute; top: 52px; right: 8px; background: var(--card); border-radius: 14px;
+    padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.16); min-width: 132px; animation: fade .15s;
+  }
+  @keyframes fade { from { opacity: 0; transform: scale(.94); } }
+  .pitem { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px;
+    font-size: 12.5px; cursor: pointer; }
+  .pitem:hover { background: rgba(0,0,0,.05); }
+
+  .legend { margin-top: 26px; background: var(--card); border-radius: 14px; padding: 14px 18px;
+    font-size: 12px; line-height: 1.9; color: var(--text2); max-width: 1300px; }
+  .legend b { color: var(--text1); }
+  .kbd { background: var(--bar); border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<h1>Web 源 · 浏览器式头部原型</h1>
+<div class="sub">方案 A（单行浏览器条）｜ 四状态 ｜ 主色 #FF512F · 纸白底 · M3 胶囊 ｜ 关联文档 WEB-BROWSER-BAR-DESIGN.md</div>
+
+<div class="row">
+
+  <!-- ① 常态 -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>▮▮▮ ⌁ ▰</span></div>
+      <div class="toolbar">
+        <div class="tb-row">
+          <div class="site"><div class="ic">U</div><div class="nm">U酷网页</div><span class="caret">▾</span></div>
+          <div class="nav">
+            <div class="nbtn">◀</div>
+            <div class="nbtn disabled">▶</div>
+            <div class="nbtn">⟳</div>
+          </div>
+          <div class="addr" style="max-width:150px">
+            <span class="lock">🔒</span>
+            <span class="host">ukzyvod3.ukubf5.com</span>
+          </div>
+          <div class="nbtn menu-btn">⋮</div>
+          <div class="nbtn menu-btn">⧉</div>
+        </div>
+        <div class="subline">人性本兽 · 页面标题回显</div>
+      </div>
+      <div class="page">
+        <div class="banner">WEB 内容区</div>
+        <div class="grid"><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+          <div class="cell"></div><div class="cell"></div><div class="cell"></div></div>
+      </div>
+    </div></div>
+    <div class="cap">① 常态：紧凑地址钮（仅 host，点击弹菜单 / 长按直接复制）</div>
+  </div>
+
+  <!-- ② 加载中 -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>▮▮▮ ⌁ ▰</span></div>
+      <div class="toolbar">
+        <div class="tb-row">
+          <div class="site"><div class="ic">U</div><div class="nm">U酷网页</div><span class="caret">▾</span></div>
+          <div class="nav">
+            <div class="nbtn">◀</div>
+            <div class="nbtn disabled">▶</div>
+            <div class="nbtn" style="color:var(--primary);font-weight:700">✕</div>
+          </div>
+          <div class="addr" style="max-width:150px">
+            <span class="lock">🔒</span>
+            <span class="host">api.ukubf.com</span>
+            <div class="progress"></div>
+          </div>
+          <div class="nbtn menu-btn">⋮</div>
+          <div class="nbtn menu-btn">⧉</div>
+        </div>
+        <div class="subline">正在加载…</div>
+      </div>
+      <div class="page" style="filter:blur(1px) brightness(1.02)">
+        <div class="banner">WEB 内容区</div>
+        <div class="grid"><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+          <div class="cell"></div><div class="cell"></div><div class="cell"></div></div>
+      </div>
+    </div></div>
+    <div class="cap">② 加载中：刷新钮变 ✕ 停止 + 地址钮底部进度条</div>
+  </div>
+
+  <!-- ③ 地址菜单弹出 -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>▮▮▮ ⌁ ▰</span></div>
+      <div class="toolbar">
+        <div class="tb-row">
+          <div class="site"><div class="ic">U</div><div class="nm">U酷网页</div><span class="caret">▾</span></div>
+          <div class="nav">
+            <div class="nbtn">◀</div>
+            <div class="nbtn disabled">▶</div>
+            <div class="nbtn">⟳</div>
+          </div>
+          <div class="addr focused" style="max-width:150px">
+            <span class="lock">🔒</span>
+            <span class="host">ukzyvod3.ukubf5.com</span>
+          </div>
+          <div class="nbtn menu-btn">⋮</div>
+          <div class="nbtn menu-btn">⧉</div>
+        </div>
+        <div class="subline">人性本兽 · 页面标题回显</div>
+      </div>
+      <div class="page">
+        <div class="banner" style="opacity:.5">WEB 内容区</div>
+        <div class="pop" style="top:54px;left:96px;min-width:150px">
+          <div class="pitem">🔗 &nbsp;复制链接<small style="color:var(--text3)">（完整 URL）</small></div>
+          <div class="pitem">✎ &nbsp;编辑地址</div>
+        </div>
+      </div>
+    </div></div>
+    <div class="cap">③ 点击地址钮：弹「复制链接 / 编辑地址」菜单（长按 = 直接复制）</div>
+  </div>
+
+  <!-- ④ 编辑弹窗 + 工具箱 -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>▮▮▮ ⌁ ▰</span></div>
+      <div class="toolbar">
+        <div class="tb-row">
+          <div class="site"><div class="ic">U</div><div class="nm">U酷网页</div><span class="caret">▾</span></div>
+          <div class="nav">
+            <div class="nbtn">◀</div>
+            <div class="nbtn disabled">▶</div>
+            <div class="nbtn">⟳</div>
+          </div>
+          <div class="addr" style="max-width:150px">
+            <span class="lock">🔒</span>
+            <span class="host">ukzyvod3.ukubf5.com</span>
+          </div>
+          <div class="nbtn menu-btn">⋮</div>
+          <div class="nbtn menu-btn focused">⧉</div>
+        </div>
+        <div class="subline">人性本兽 · 页面标题回显</div>
+      </div>
+      <div class="page" style="filter:brightness(.96)">
+        <!-- 编辑地址弹窗（预填当前完整 URL 全选） -->
+        <div class="sheet-mask"></div>
+        <div class="dialog" style="left:50%;top:32%;transform:translate(-50%,-50%)">
+          <div class="dt">编辑地址</div>
+          <div class="dfield">https://<b style="background:rgba(255,81,47,.22);border-radius:3px;padding:0 1px">ukzyvod3.ukubf5.com/share/eKxK89gm2T</b></div>
+          <div class="dhint">裸域名自动补 https:// · 非 http(s) 拒绝</div>
+          <div class="dactions"><span class="dbtn">取消</span><span class="dbtn primary">跳转</span></div>
+        </div>
+        <!-- 工具箱（并示） -->
+        <div class="sheet" style="max-height:190px;overflow:hidden">
+          <div class="grip"></div>
+          <div class="t">工具箱（⧉ 定稿图标 · 五项普通源按钮收纳）</div>
+          <div class="sitem hl"><div class="si">🔍</div><div class="st"><div class="n">搜索</div><div class="d">全局搜索页</div></div></div>
+          <div class="sitem"><div class="si">⚡</div><div class="st"><div class="n">动作</div><div class="d">内置动作 + 源动作</div></div></div>
+          <div class="sitem"><div class="si">📤</div><div class="st"><div class="n">推送</div><div class="d">推送到设备</div></div></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="cap">④ 编辑弹窗（预填全选）与 ⧉ 工具箱面板并示</div>
+  </div>
+</div>
+
+<div class="legend">
+  <b>交互要点（2026-10-12 修订定稿）</b>：地址钮<b>非常驻输入框</b>——仅显示 🔒+host 紧凑胶囊；
+  点击弹「复制链接 / 编辑地址」菜单；<b>长按直接复制完整 URL</b>；编辑走 AlertDialog 弹窗
+  <b>预填当前完整 URL（全选）</b>，改完跳转（裸域名补 <span class="kbd">https://</span>，非 http(s) 拒绝）；
+  加载中 ⟳→✕ + 地址钮底部进度条；◀/▶ 不可用置灰；收纳钮定稿 <span class="kbd">⧉</span>；
+  三点菜单内容保持现状；TV 全控件焦点描边可遍历。
+</div>
+
+</body>
+</html>

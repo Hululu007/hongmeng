@@ -1,0 +1,429 @@
+import 'package:ds_player/utils/breakpoints.dart';
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/site/detail_source_queue.dart';
+import 'package:ds_player/common/widgets/vod_card.dart';
+import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
+import 'package:ds_player/common/widgets/vod_card_layout_controller.dart';
+import 'package:ds_player/common/widgets/skeleton_grid.dart';
+import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/utils/wide_layout.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 海报宽高比（宽:高 = 0.72，≈5:7 贴近 2:3 海报源，cover 裁切 <4% 无感）。
+/// 全项目唯一的比例常量：热播横滑行等外部布局复算封面高度必须用它，
+/// 禁止再手写数字面量（AUDIT §L2）
+const double kPosterAspectRatio = 0.72;
+
+/// 网格卡文字区附加高度（标题行 + 上下留白的经验值，宽:高复算的加项）
+const double kCardTextExtent = 24.0;
+
+/// 响应式列数：>Bp.tablet 按宽算（clamp 4-10），>Bp.phone 取 4，否则 3。
+/// 全项目唯一的列数实现（home/vod/favorite/search 共用）。
+/// TV/横屏档（原型 02 grid6）优先：约 6 列档（除数 138 按调用方传视口
+/// 全宽的口径校准）——壳 Rail + 筛选列占宽后内容区只有 ~700dp（<
+/// Bp.tablet 会掉档），故不走宽度断点直接按横屏形态算。
+int vodGridColumns(double width) {
+  if (isLandscapeUiForm) {
+    return (width / 138).clamp(5, 10).floor();
+  }
+  return width > Bp.tablet
+      ? (width / 170).clamp(4, 10).floor()
+      : width > Bp.phone
+      ? 4
+      : 3;
+}
+
+SliverGridDelegate vodGridDelegate(double width) {
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: vodGridColumns(width),
+    mainAxisSpacing: 4,
+    crossAxisSpacing: 6,
+    // 海报容器 0.72（≈5:7，贴近 2:3 海报源，cover 裁切 <4% 无感），
+    // 文字区单行紧凑：原 0.75/1.32 偏长、0.8/1.12 又裁图严重，此为折中
+    childAspectRatio: 0.75 / 1.25,
+  );
+}
+
+/// 滚动预取余量（docs/ui/VOD-PERF-OPT-DESIGN.md P1-1）：布局行高 × 2，
+/// 提前两屏把下一批图片送进下载队列，滑到时图已就位。列表流布局行高
+/// 小于网格估算，多预取无害（限宽后单图纹理 <1MB，两屏 <25MB）。
+ScrollCacheExtent vodCacheExtent(
+  double width, {
+  EdgeInsetsGeometry padding = const EdgeInsets.all(6),
+}) {
+  final cols = vodGridColumns(width);
+  final pad = padding.resolve(TextDirection.ltr).horizontal;
+  final cellW = (width - pad - (cols - 1) * 6) / cols;
+  final rowH = cellW / (0.75 / 1.25) + 4; // 海报网格行高（aspect 0.6）+ 行距
+  return ScrollCacheExtent.pixels(rowH * 2);
+}
+
+/// 网格类布局的 delegate（grid/posterLarge/still；其余布局为列表流不走此）。
+/// [contentWidth] = 参与布局的净宽（含 padding 的视口宽）
+SliverGridDelegate vodLayoutDelegate(
+  VodCardLayout layout,
+  double contentWidth, {
+  EdgeInsetsGeometry padding = const EdgeInsets.all(6),
+}) {
+  final pad = padding.resolve(TextDirection.ltr);
+  switch (layout) {
+    case VodCardLayout.posterLarge:
+      return SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: contentWidth > Bp.tablet ? 3 : 2,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 6,
+        childAspectRatio: 0.75 / 1.25,
+      );
+    case VodCardLayout.still:
+      final cols = contentWidth > Bp.tablet ? 3 : 2;
+      final cellW = (contentWidth - pad.horizontal - (cols - 1) * 6) / cols;
+      return SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 6,
+        // 行高 = 16:9 图 + 底部文字行 ~24
+        childAspectRatio: cellW / (cellW * 9 / 16 + 24),
+      );
+    default:
+      return vodGridDelegate(contentWidth);
+  }
+}
+
+/// 网格类布局的单卡构建（list/compact/text/wide 的列表流单卡见
+/// VodGridSliver 内部 switch）
+Widget vodGridCardOf(
+  VodCardLayout layout,
+  T4Vod vod, {
+  required ValueChanged<T4Vod> onTap,
+  String? subtitle,
+  FocusNode? focusNode,
+  bool marquee = true,
+  VoidCallback? onLongPress,
+}) {
+  return switch (layout) {
+    VodCardLayout.still => VodCardStillItem(
+      vod: vod,
+      subtitle: subtitle,
+      onTap: () => onTap(vod),
+      onLongPress: onLongPress,
+      marquee: marquee,
+    ),
+    _ => VodCard(
+      vod: vod,
+      subtitle: subtitle,
+      onTap: () => onTap(vod),
+      onLongPress: onLongPress,
+      focusNode: focusNode,
+      marquee: marquee,
+    ),
+  };
+}
+
+/// 列表流布局的单卡构建（紧凑/宽幅/文本/图文）
+Widget vodListCardOf(
+  VodCardLayout layout,
+  T4Vod vod, {
+  required ValueChanged<T4Vod> onTap,
+  String? subtitle,
+  bool marquee = true,
+  VoidCallback? onLongPress,
+}) {
+  return switch (layout) {
+    VodCardLayout.compact => VodCardCompactItem(
+      vod: vod,
+      subtitle: subtitle,
+      onTap: () => onTap(vod),
+      onLongPress: onLongPress,
+      marquee: marquee,
+    ),
+    VodCardLayout.wide => VodCardWideItem(
+      vod: vod,
+      subtitle: subtitle,
+      onTap: () => onTap(vod),
+      onLongPress: onLongPress,
+      marquee: marquee,
+    ),
+    VodCardLayout.text => VodCardTextItem(
+      vod: vod,
+      subtitle: subtitle,
+      onTap: () => onTap(vod),
+      onLongPress: onLongPress,
+      marquee: marquee,
+    ),
+    _ => VodCardListItem(
+      vod: vod,
+      subtitle: subtitle,
+      onTap: () => onTap(vod),
+      onLongPress: onLongPress,
+      marquee: marquee,
+    ),
+  };
+}
+
+/// 骨架屏（列数随宽度响应）
+class VodSkeletonGrid extends StatelessWidget {
+  const VodSkeletonGrid({super.key}) : _width = null;
+
+  /// 用已知宽度（如 LayoutBuilder constraints）计算列数
+  const VodSkeletonGrid.fromWidth(this._width, {super.key});
+
+  final double? _width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonGrid(
+      columns: vodGridColumns(_width ?? MediaQuery.sizeOf(context).width),
+    );
+  }
+}
+
+/// 卡片 sliver（home/vod/favorite/search 共用）：按全局布局设置渲染
+/// 海报网格 / 图文列表 / 无图文本三种形态
+class VodGridSliver extends StatelessWidget {
+  const VodGridSliver({
+    super.key,
+    required this.items,
+    required this.onTap,
+    this.subtitleOf,
+    this.padding = const EdgeInsets.all(8),
+    this.firstCardFocusNode,
+  });
+
+  final List<T4Vod> items;
+  final ValueChanged<T4Vod> onTap;
+
+  /// 卡片副标题（默认 remarks）
+  final String? Function(T4Vod)? subtitleOf;
+  final EdgeInsetsGeometry padding;
+
+  /// 首卡外部焦点节点（TV/横屏进分类后焦点落首卡而非筛选左栏，2026-09-25
+  /// 评估拍板）；null 不透传。仅 VodCard 主分支消费（列表流/Still 忽略）
+  final FocusNode? firstCardFocusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    // 布局经全局 Rx 控制器 Obx 依赖读取：切布局只重建本 sliver
+    // （原读 Pref + 页面 forceAppUpdate 全 App 重建，AUDIT §I2）
+    return Obx(() {
+      final layout = vodCardLayout.layout.value;
+      final width = MediaQuery.sizeOf(context).width;
+      return SliverPadding(
+        padding: padding,
+        sliver: switch (layout) {
+          // 海报网格 / 大海报 / 横向剧照：网格形态
+          VodCardLayout.grid ||
+          VodCardLayout.posterLarge ||
+          VodCardLayout.still => SliverGrid.builder(
+            gridDelegate: vodLayoutDelegate(layout, width, padding: padding),
+            itemCount: items.length,
+            itemBuilder: (context, i) {
+              final vod = items[i];
+              // 底部只放名字；remarks 已在封面右上角标显示，不再重复
+              return vodGridCardOf(
+                layout,
+                vod,
+                // 点击即登记所在列表（todo9#3 续播下一部的「来源列表」）
+                onTap: (v) {
+                  DetailSourceQueue.register(items);
+                  onTap(v);
+                },
+                subtitle: subtitleOf?.call(vod),
+                focusNode: i == 0 ? firstCardFocusNode : null,
+              );
+            },
+          ),
+          // 图文列表 / 紧凑列表 / 无图文字 / 宽幅卡片：单列列表流
+          _ => SliverList.builder(
+            itemCount: items.length,
+            itemBuilder: (context, i) {
+              final vod = items[i];
+              return Padding(
+                padding: EdgeInsets.only(
+                  // 宽幅卡片自带分量，间距略大
+                  bottom: layout == VodCardLayout.wide ? 8 : 4,
+                ),
+                child: vodListCardOf(
+                  layout,
+                  vod,
+                  // 点击即登记所在列表（同网格分支）
+                  onTap: (v) {
+                    DetailSourceQueue.register(items);
+                    onTap(v);
+                  },
+                  subtitle: subtitleOf?.call(vod),
+                ),
+              );
+            },
+          ),
+        },
+      );
+    });
+  }
+}
+
+/// 非 sliver 的 7 布局内嵌渲染（搜索热搜等外层已有滚动容器的场景）：
+/// 网格布局 shrinkWrap 不自滚，列表布局为 Column 流
+class VodLayoutView extends StatelessWidget {
+  const VodLayoutView({
+    super.key,
+    required this.items,
+    required this.onTap,
+    this.subtitleOf,
+    this.padding = EdgeInsets.zero,
+    this.maxCount,
+    this.layoutOverride,
+  });
+
+  final List<T4Vod> items;
+  final ValueChanged<T4Vod> onTap;
+
+  /// 卡片副标题（默认 remarks）
+  final String? Function(T4Vod)? subtitleOf;
+  final EdgeInsetsGeometry padding;
+
+  /// 最多渲染条数（热搜等截断场景）
+  final int? maxCount;
+
+  /// 布局覆盖（热搜等持有独立布局键的场景传值；null = 跟随点播全局布局）。
+  /// 不传时内部读全局 Rx 控制器——自带独立布局键的调用方若不传本参数，
+  /// 切布局只会改自己的记忆值、渲染纹丝不动（热搜失效实锤 2026-09-17）
+  final VodCardLayout? layoutOverride;
+
+  @override
+  Widget build(BuildContext context) {
+    // 布局经全局 Rx 控制器 Obx 依赖读取（同 VodGridSliver）；有覆盖值时
+    // 依赖由调用方 Obx 订阅（覆盖值变化即重建本组件）。
+    // 全局布局无条件先读——Obx 不能零依赖（?? 左侧短路会红屏）
+    return Obx(() {
+      final globalLayout = vodCardLayout.layout.value;
+      final layout = layoutOverride ?? globalLayout;
+      // 字段不做类型提升，先落局部变量
+      final n = maxCount;
+      final list = n == null ? items : items.take(n).toList();
+      final width = MediaQuery.sizeOf(context).width;
+      if (layout == VodCardLayout.grid ||
+          layout == VodCardLayout.posterLarge ||
+          layout == VodCardLayout.still) {
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: padding,
+          gridDelegate: vodLayoutDelegate(layout, width, padding: padding),
+          itemCount: list.length,
+          itemBuilder: (context, i) => vodGridCardOf(
+            layout,
+            list[i],
+            // 点击即登记所在列表（同 VodGridSliver）
+            onTap: (v) {
+              DetailSourceQueue.register(items);
+              onTap(v);
+            },
+            subtitle: subtitleOf?.call(list[i]),
+          ),
+        );
+      }
+      return Padding(
+        padding: padding,
+        child: Column(
+          children: [
+            for (final vod in list)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: layout == VodCardLayout.wide ? 8 : 4,
+                ),
+                child: vodListCardOf(
+                  layout,
+                  vod,
+                  onTap: (v) {
+                    DetailSourceQueue.register(items);
+                    onTap(v);
+                  },
+                  subtitle: subtitleOf?.call(vod),
+                ),
+              ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+/// 触底加载 footer 四态：加载中转圈 / 失败点击重试 / 到底小灰字 / 空闲留白
+/// （state 语义来自 PagedController.loadMoreState：0 空闲 1 加载中 2 失败）
+class LoadMoreFooter extends StatelessWidget {
+  const LoadMoreFooter({
+    super.key,
+    required this.state,
+    required this.hasNext,
+    this.showEndHint = true,
+    this.onRetry,
+  });
+
+  final int state;
+  final bool hasNext;
+
+  /// 到底提示开关：首屏 loading / 空列表时不显示「没有更多了」
+  final bool showEndHint;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? content;
+    if (state == 1) {
+      content = const Padding(
+        padding: EdgeInsets.all(12),
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    } else if (state == 2) {
+      content = Padding(
+        padding: const EdgeInsets.all(12),
+        child: Center(
+          // TV：网格加载失败重试（DsFocusBox 补焦点 + autofocus 直达）
+          child: DsFocusBox(
+            onActivate: onRetry,
+            child: InkWell(
+              onTap: onRetry,
+              autofocus: true,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Text(
+                  '加载失败，点击重试',
+                  style: TextStyle(fontSize: 12, color: AppColors.text2),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (!hasNext && showEndHint) {
+      content = Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Center(
+          child: Text(
+            '没有更多了',
+            style: TextStyle(fontSize: 12, color: AppColors.text3),
+          ),
+        ),
+      );
+    } else {
+      content = null;
+    }
+    return SliverToBoxAdapter(
+      child: Column(
+        children: [?content, const SizedBox(height: 12)],
+      ),
+    );
+  }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 开屏（系统 LaunchTheme 层）：深古铜底 + 八卦胶片卷定稿图居中。
+     系统开屏层只能静态图（无动画通道），动态旋转版在应用内图标位
+     （ReelIcon）与桌面小部件（ReelWidgetProvider）呈现。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1A1208" />
+        </shape>
+    </item>
+    <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@drawable/launch_icon" />
+    </item>
+</layer-list>

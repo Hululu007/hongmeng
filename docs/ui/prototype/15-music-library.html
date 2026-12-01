@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 15 · 我的音乐</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* 曲目卡（music_library_page.dart _trackCard）：
+     圆角 12 / 边距底 8 / 内边距 8×6 / 卡面纸白 + 柔影；失效卡改描边 warning 60% */
+  .trow {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 12px 8px; padding: 6px 8px; border-radius: 12px;
+    background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    cursor: pointer;
+  }
+  [data-theme='night'] .trow { box-shadow: none; }
+  .trow.broken { border: 1px solid color-mix(in srgb, var(--warning) 60%, transparent); }
+  .trow .cov { position: relative; width: 40px; height: 40px; flex: 0 0 40px; }
+  /* display:block 必需——inline span 上的 width/height 会被忽略，封面会塌成 0×0 */
+  .trow .cov .im { display: block; width: 40px; height: 40px; border-radius: 8px; background: linear-gradient(150deg,#c85a3c,#47160e); }
+  .trow .cov .ext {
+    position: absolute; right: 3px; bottom: 3px; padding: 1px 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    font-size: 10px; font-weight: 600; color: var(--success);
+  }
+  .trow .tx { flex: 1; min-width: 0; }
+  /* display:block：inline 元素上 overflow/ellipsis 不生效，长曲名会压到行尾播放钮上 */
+  .trow .tt { display: block; font-size: 13px; font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow.cur .tt { color: var(--primary); }
+  .trow .sub { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+  .trow .tag { padding: 1px 6px; border-radius: 5px; background: var(--bg-hover); color: var(--text-2); font-size: 10px; }
+  .trow .stat { font-size: 10px; color: var(--text-3); }
+  .trow.broken .stat { color: var(--warning); }
+  .trow .pb { width: 26px; height: 26px; display: grid; place-items: center; color: var(--text-2); cursor: pointer; flex: 0 0 26px; }
+  .trow.cur .pb { color: var(--primary); }
+  .trow .pb:hover { background: var(--bg-hover); border-radius: 50%; }
+  /* 统计行：左对齐 10px（代码 text3） */
+  .statline { padding: 10px var(--space-5) 0; font-size: 10px; color: var(--text-3); line-height: 1.6; }
+  .btnrow { display: flex; align-items: center; gap: 10px; padding: 8px var(--space-5) 4px; }
+  .btnrow .fill {
+    flex: 1; height: 40px; border-radius: var(--r-full); background: var(--primary); color: var(--bg-surface);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btnrow .fill:active { transform: scale(.98); }
+  .btnrow .out {
+    height: 40px; padding: 0 16px; border-radius: var(--r-full); border: 1px solid var(--border);
+    color: var(--text-1); background: transparent; display: inline-flex; align-items: center; gap: 6px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btnrow .out:hover { border-color: var(--primary); color: var(--primary); }
+  .dng { color: var(--danger) !important; }
+  .frame-col { display: flex; flex-direction: column; align-items: center; }
+  .frame-note { font-size: 11.5px; color: var(--text-3); text-align: center; padding: 8px 6px 0; line-height: 1.7; max-width: 390px; }
+  .hint { padding: 0 var(--space-5); font-size: 11px; color: var(--text-3); line-height: 1.7; }
+</style>
+</head>
+<body>
+
+<!-- ============ ① 我的音乐（有收藏，含失效） ============ -->
+<div class="frame-col">
+<div class="phone" id="lib">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <!-- AppBar：自动返回键 + 标题 + 清空收藏（**非空才显示**，2026-09-21 补门控） -->
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back" title="返回"></div>
+      <div class="title">我的音乐</div>
+      <div class="spacer"></div>
+      <div class="ic-btn" id="clearBtn" title="清空收藏"><i class="ic" data-ic="trash" data-sz="20"></i></div>
+    </div>
+
+    <div class="scroll" id="body">
+      <div id="full">
+        <div class="statline" id="statline">共 0 首</div>
+        <div class="btnrow">
+          <span class="fill" id="playAll"><span data-ic="play" data-sz="18"></span>播放全部</span>
+          <span class="out"><span data-ic="swap" data-sz="16"></span>随机</span>
+        </div>
+        <div id="list" style="padding-top:4px"></div>
+      </div>
+
+      <!-- 空态（favorites.isEmpty）：图标 + 两行文案 -->
+      <div class="empty-state hidden" id="empty">
+        <div class="ic-slot"><i class="ic" data-ic="book" data-sz="42"></i></div>
+        <div class="t">还没有收藏的歌曲</div>
+        <div style="font-size:11px">播放音乐源选集后，点播放页 ♥ 收藏到这里的音频直链</div>
+      </div>
+    </div>
+
+    <div class="hint" style="padding-bottom:10px">
+      长按任意曲目 → 移出确认框（也可右键）；点右上垃圾桶 → 清空确认框（确认后进空态）；<b>清空钮仅在有收藏时渲染</b>
+    </div>
+  </div>
+
+  <!-- 移出确认框（长按触发） -->
+  <div class="dialog-mask hidden" id="dlg-remove">
+    <div class="dialog">
+      <div class="dt">移出我的音乐</div>
+      <div class="dd" id="removeText">「夜航西飞」将从收藏中移除。</div>
+      <div class="da">
+        <span class="pill" data-close>取消</span>
+        <span class="pill solid" id="removeOk">移除</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 清空确认框 -->
+  <div class="dialog-mask hidden" id="dlg-clear">
+    <div class="dialog">
+      <div class="dt">清空收藏</div>
+      <div class="dd">将移除全部收藏曲目，此操作不可撤销。</div>
+      <div class="da">
+        <span class="pill" data-close>取消</span>
+        <span class="pill solid" id="clearOk"><span class="dng">清空</span></span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="frame-note">
+  ① 有收藏态：统计行「共 N 首 · 点播详情页播放选集后收藏的音频直链 · 失效 M」（<b>失效段仅 M&gt;0 时出现</b>）·
+  播放全部（主色实底）+ 随机（描边）· 曲目卡 40 封面 + <code>.ext</code> 角标 + 源名 tag + 可播状态 + 行尾播放钮
+</div>
+</div>
+
+<!-- ============ ② 空态 + 清空确认（默认展开，便于对照） ============ -->
+<div class="frame-col">
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back" title="返回"></div>
+      <div class="title">我的音乐</div>
+      <div class="spacer"></div>
+      <div class="ic-btn" title="清空收藏（空态下不渲染：已补非空门控）"><i class="ic" data-ic="trash" data-sz="20"></i></div>
+    </div>
+    <div class="scroll">
+      <div class="empty-state" style="padding-top:96px">
+        <div class="ic-slot"><i class="ic" data-ic="book" data-sz="42"></i></div>
+        <div class="t">还没有收藏的歌曲</div>
+        <div style="font-size:11px">播放音乐源选集后，点播放页 ♥ 收藏到这里的音频直链</div>
+      </div>
+    </div>
+    <!-- 清空确认框（展示态） -->
+    <div class="dialog-mask">
+      <div class="dialog">
+        <div class="dt">清空收藏</div>
+        <div class="dd">将移除全部收藏曲目，此操作不可撤销。</div>
+        <div class="da">
+          <span class="pill">取消</span>
+          <span class="pill solid"><span class="dng">清空</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="frame-note">
+  ② 空态：<code>library_music_rounded</code> 48 + 「还没有收藏的歌曲」+ 说明行；清空收藏二次确认（<b>确认文案 danger 色</b>，主按钮实底）
+</div>
+</div>
+
+<div class="notes">
+  <h1>15 · 我的音乐</h1>
+  <p class="t2">整页新增（旧原型只有一句「缺整页」的批注）。按 <code>lib/pages/music/music_library_page.dart</code> + <code>lib/services/music/music_favorite_service.dart</code> 逐元素画。</p>
+
+  <h2>这一屏有什么</h2>
+  <ul>
+    <li><b>AppBar</b>「我的音乐」+ 返回键（push 路由自带）+ 右上<b>清空收藏</b>（<code>delete_sweep_outlined</code>，tooltip「清空收藏」）——<b>二次确认</b>后才清，确认按钮文案「清空」用 danger 色。</li>
+    <li><b>统计行</b>：<code>共 N 首 · 点播详情页播放选集后收藏的音频直链</code>，失效曲目数追加为 <code>· 失效 M</code>（<b>M=0 时整段不出现</b>）。左对齐、10px、text3——小字不抢戏，但把「这些是什么」讲清楚。</li>
+    <li><b>两个主按钮</b>：<b>播放全部</b>（主色实底 + play 图标，左侧 Expanded 占满）与 <b>随机</b>（描边 + shuffle 图标）。随机 = 开 shuffle 后随机选一个下标起播。</li>
+    <li><b>曲目卡</b>：40×40 封面（圆角 8）+ 右下 <code>.ext</code> 角标（音频后缀白名单命中才有）+ 标题（<b>当前曲主色</b>、weight 600）+ 副行「源名 tag（<code>siteName ?? '未知源'</code>）+ 直链可播 / 起播失败 · 已置灰」+ 行尾 <code>play_circle_outline</code> 26（当前曲主色），点它从该曲起播。</li>
+    <li><b>失效态不自动删除</b>：起播失败只把该曲标 <code>broken</code>（卡片改 warning 60% 描边 + 文案「起播失败 · 已置灰」），用户手动长按移除——避免一次网络抖动把收藏清空。</li>
+    <li><b>长按曲目 → 移出确认框</b>：「「曲名」将从收藏中移除。」取消 / 移除。</li>
+    <li><b>空态</b>：<code>library_music_rounded</code> 48 + 「还没有收藏的歌曲」+ 「播放音乐源选集后，点播放页 ♥ 收藏到这里的音频直链」。</li>
+    <li><b>列表排版</b>：<code>padding: 12,4,12,90</code>——底部 90 是给壳子导航/悬浮件留的避让位，卡片圆角 12、卡间距 8。</li>
+  </ul>
+
+  <h2>仍待实施 / 已知小疙瘩</h2>
+  <ul>
+    <li><s><b>清空按钮未做非空门控</b>：收藏为空时右上「清空收藏」仍在（点了只弹一个「不可撤销」的确认框，没有任何东西可清）。建议按收藏/历史页的惯例改成非空才显示——本原型照代码画，标注为<b>改进项</b>。</s> <b>2026-09-21 已实施</b>（a234360，定案⑤）：收藏为空时清空钮不渲染，与收藏/历史页口径一致。</li>
+    <li><b>失效统计不可点</b>：目前只显示「失效 M」，不能一键筛出失效曲目批量清理。若要加，需要新的过滤态与批量删除（属于新功能，不在现状内）。</li>
+    <li><b>排序固定</b>：按 <code>addedAt</code> 倒序，无排序切换、无搜索（收藏量大后不好找）。</li>
+    <li><b>无「回跳详情页」入口</b>：曲目带 <code>vodKey</code> / <code>episodeIndex</code>（可用于回详情页），但当前 UI 没有落点。</li>
+    <li>播放全部/随机在「有失效曲目」时的行为未在 UI 上提示（失效曲会起播失败再被置灰，不会自动跳过）。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/music/music_library_page.dart</code> — AppBar / 统计行 / 播放全部 + 随机 / <code>_trackCard</code> / 空态 / 两个确认框</li>
+    <li><code>lib/services/music/music_favorite_service.dart</code> — Hive 收藏盒（key = url md5 去重）、<code>markBroken</code>、<code>removeById</code>、<code>clear</code></li>
+    <li><code>lib/services/music/music_controller.dart</code> — <code>openFromFavorites(startIndex)</code>（播放全部 / 随机共用一个入口）、<code>setShuffle</code></li>
+    <li><code>lib/services/music/music_track.dart</code> — <code>audioExt</code> / <code>broken</code> / <code>siteName</code> / <code>canFavorite</code> 判定链</li>
+    <li>入口：设置 → 播放器 → 「我的音乐管理」；播放页 chips 第三枚「我的音乐」</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* 收藏盒（内存态演示）：字段与 MusicTrack 对齐 */
+let favs = [
+  { t: '光年之外', s: '云音乐源', e: '.mp3', broken: false },
+  { t: '漠河舞厅', s: '云音乐源', e: '.flac', broken: false },
+  { t: '夜航西飞', s: 'DsPlayer 音乐源', e: '.mp3', broken: false, cur: true },
+  { t: '山丘', s: '老歌源', e: '.mp3', broken: true },
+  { t: '我用什么把你留住', s: 'DsPlayer 音乐源', e: '.m4a', broken: false },
+  { t: '藏海花', s: '影视源', e: '.aac', broken: false },
+];
+let curTitle = '夜航西飞';
+
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function render() {
+  const list = document.getElementById('list');
+  const broken = favs.filter(f => f.broken).length;
+  document.getElementById('statline').textContent =
+    '共 ' + favs.length + ' 首 · 点播详情页播放选集后收藏的音频直链' + (broken > 0 ? ' · 失效 ' + broken : '');
+  list.innerHTML = favs.map((f, i) => `
+    <div class="trow ${f.cur ? 'cur' : ''} ${f.broken ? 'broken' : ''}" data-i="${i}">
+      <span class="cov"><span class="im"></span>${f.e ? `<span class="ext">${esc(f.e)}</span>` : ''}</span>
+      <span class="tx">
+        <span class="tt">${esc(f.t)}</span>
+        <span class="sub"><span class="tag">${esc(f.s)}</span>
+          <span class="stat">${f.broken ? '起播失败 · 已置灰' : '直链可播'}</span></span>
+      </span>
+      <span class="pb" title="从此曲起播"><span data-ic="play" data-sz="24"></span></span>
+    </div>`).join('');
+  window.DS.renderIcons(list);
+  // 空态切换
+  const empty = favs.length === 0;
+  document.getElementById('full').classList.toggle('hidden', empty);
+  document.getElementById('empty').classList.toggle('hidden', !empty);
+  // 长按 → 移出确认框（+ 右键同效）
+  list.querySelectorAll('.trow').forEach(el => {
+    const idx = +el.dataset.i;
+    let timer = null;
+    const open = () => {
+      document.getElementById('removeText').textContent = '「' + favs[idx].t + '」将从收藏中移除。';
+      document.getElementById('dlg-remove').classList.remove('hidden');
+      removeIdx = idx;
+    };
+    el.addEventListener('pointerdown', e => { if (e.button === 0) timer = setTimeout(open, 500); });
+    el.addEventListener('pointerup', () => clearTimeout(timer));
+    el.addEventListener('pointerleave', () => clearTimeout(timer));
+    el.addEventListener('contextmenu', e => { e.preventDefault(); open(); });
+    el.querySelector('.pb').onclick = e => {
+      e.stopPropagation();
+      favs.forEach((f, k) => { f.cur = k === idx; if (f.cur) curTitle = f.t; });
+      render();
+    };
+  });
+}
+let removeIdx = -1;
+
+/* 二次确认弹层的通用闭合（proto.js 的 data-close 只认 .sheet-mask，这里补 .dialog-mask：
+   点遮罩空白、点「取消」都要能关——否则弹层会卡死在屏幕上）。
+   必须用 addEventListener：proto.js 在 DOMContentLoaded 里用 onclick= 赋值，会覆盖本体脚本的 onclick
+   （其 handler 找不到 .sheet-mask 就成了空操作），监听器则两条并存、互不覆盖。 */
+document.querySelectorAll('.dialog-mask').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+  m.querySelectorAll('[data-close]').forEach(b =>
+    b.addEventListener('click', e => { e.stopPropagation(); m.classList.add('hidden'); }));
+});
+
+document.getElementById('clearBtn').onclick = () =>
+  document.getElementById('dlg-clear').classList.remove('hidden');
+document.getElementById('clearOk').onclick = () => {
+  document.getElementById('dlg-clear').classList.add('hidden');
+  favs = [];
+  render();
+};
+document.getElementById('removeOk').onclick = () => {
+  document.getElementById('dlg-remove').classList.add('hidden');
+  if (removeIdx >= 0) favs.splice(removeIdx, 1);
+  removeIdx = -1;
+  render();
+};
+document.getElementById('playAll').onclick = () => {
+  favs.forEach(f => f.cur = false);
+  render();
+};
+render();
+</script>
+</body>
+</html>

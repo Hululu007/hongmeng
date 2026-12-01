@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="red">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-07 -->
+<title>服务（Services）原型 v3 · 对照真机截图复刻</title>
+<style>
+  /* ===== M3 亮色 · 主题动态（外观里配置，默认影院朱红 seed #E23E2B） ===== */
+  :root{
+    --err:#B3261E; --warn:#F59E0B; --ok:#2E7D32;
+    --r:20px; --sh:0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.04);
+  }
+  :root[data-theme="red"]{
+    --pri:#A63A2F; --onPri:#fff; --priC:#FFDAD4; --onPriC:#410002;
+    --surf:#F6EEEC; --card:#FDF7F6;
+    --onSurf:#1C1A1A; --onSurfVar:#5B4745;
+    --outline:#E2D5D3; --outVar:#EFE3E1;
+  }
+  :root[data-theme="blue"]{
+    --pri:#0B57CF; --onPri:#fff; --priC:#D9E2FF; --onPriC:#002159;
+    --surf:#F5F3F9; --card:#FDFCFF;
+    --onSurf:#1A1B21; --onSurfVar:#54596B;
+    --outline:#DFE1EC; --outVar:#ECECF4;
+  }
+  :root[data-theme="green"]{
+    --pri:#38693C; --onPri:#fff; --priC:#C6EFCA; --onPriC:#00210A;
+    --surf:#F5FAF1; --card:#FCFEF7;
+    --onSurf:#1B1D18; --onSurfVar:#4A4F45;
+    --outline:#DDE4D9; --outVar:#EBF0E7;
+  }
+  :root[data-theme="purple"]{
+    --pri:#6750A4; --onPri:#fff; --priC:#EADDFF; --onPriC:#22005D;
+    --surf:#FBF7FF; --card:#FEFBFF;
+    --onSurf:#1C1B1F; --onSurfVar:#4B4554;
+    --outline:#E5DEED; --outVar:#F0EBF5;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;
+    font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:34px;
+    padding:24px 18px;background:linear-gradient(160deg,#efe9e7 0%,#f5f1ef 50%,#e9e4e2 100%);color:var(--onSurf);}
+
+  /* ===== 侧栏 ===== */
+  .side{max-width:400px;min-width:300px;flex:1 1 340px;padding-top:6px;}
+  .side h1{font-size:21px;line-height:1.4;margin-bottom:8px;}
+  .side h1 b{color:var(--pri);}
+  .side p.tip{font-size:13px;color:#6b5f5d;line-height:1.75;margin-bottom:12px;}
+  .try{background:#fff;border-radius:var(--r);padding:13px 15px;box-shadow:var(--sh);margin-bottom:10px;}
+  .try h3{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:7px;}
+  .try h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none;}
+  .try p{font-size:12.5px;color:#6b5f5d;line-height:1.75;}
+  .try code{background:var(--priC);color:var(--onPriC);padding:1px 6px;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;}
+  /* 动态主题切换器 */
+  .themes{display:flex;gap:12px;align-items:center;margin-bottom:14px;background:#fff;border-radius:var(--r);
+    padding:12px 15px;box-shadow:var(--sh);}
+  .themes .tt{font-size:12.5px;color:#6b5f5d;margin-right:2px;line-height:1.5;}
+  .sw-t{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:.15s;position:relative;}
+  .sw-t:hover{transform:scale(1.1);}
+  .sw-t.on{border-color:var(--onSurf);box-shadow:0 0 0 2px #fff inset;}
+  .sw-t[data-t="red"]{background:#A63A2F;}
+  .sw-t[data-t="blue"]{background:#0B57CF;}
+  .sw-t[data-t="green"]{background:#38693C;}
+  .sw-t[data-t="purple"]{background:#6750A4;}
+
+  /* ===== 手机壳 ===== */
+  .phone{width:392px;height:816px;border-radius:30px;border:8px solid #1c1f26;overflow:hidden;position:relative;flex:none;
+    display:flex;flex-direction:column;background:var(--surf);box-shadow:0 22px 56px rgba(28,20,18,.28);user-select:none;
+    transition:background .2s;}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:11.5px;color:var(--onSurf);flex:none;font-weight:500;}
+  .statusbar .rt{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:400;}
+
+  /* ===== AppBar（对照截图：← 插件 …… 授权管理(带字) + 4 图标，深色 onSurface） ===== */
+  .appbar{flex:none;background:var(--surf);z-index:6;transition:background .2s;}
+  .ab-row{display:flex;align-items:center;height:52px;padding:0 10px 0 4px;gap:2px;}
+  .back{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .back:active{background:rgba(0,0,0,.07);}
+  .ab-title{font-size:18.5px;font-weight:500;margin-left:2px;}
+  .ab-acts{margin-left:auto;display:flex;align-items:center;gap:1px;color:var(--onSurf);}
+  .ab-tb{display:flex;align-items:center;gap:6px;padding:7px 10px 7px 8px;border-radius:20px;font-size:13.5px;cursor:pointer;}
+  .ab-tb:active{background:rgba(0,0,0,.07);}
+  .ab-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .ab-ic:active{background:rgba(0,0,0,.07);}
+  .ab-ic svg,.ab-tb svg{display:block;}
+  /* TabBar（本次新增设计） */
+  .tabs{display:flex;position:relative;height:44px;}
+  .tab{flex:1;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--onSurfVar);
+    cursor:pointer;transition:color .2s;}
+  .tab.on{color:var(--pri);font-weight:600;}
+  .ind{position:absolute;bottom:0;left:0;width:50%;height:3px;border-radius:3px 3px 0 0;background:var(--pri);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);}
+  body.svc .ind{transform:translateX(100%);}
+
+  /* ===== 页面容器 ===== */
+  .pages{flex:1;position:relative;overflow:hidden;touch-action:pan-y;cursor:grab;}
+  .pages:active{cursor:grabbing;}
+  .page{position:absolute;inset:0;overflow-y:auto;padding:12px 12px 110px;
+    transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s .28s;
+    background:var(--surf);visibility:hidden;}
+  #pg-plugin{transform:translateX(0);visibility:visible;transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s;}
+  #pg-service{transform:translateX(100%);}
+  body.svc #pg-plugin{transform:translateX(-100%);}
+  body.svc #pg-service{transform:translateX(0);visibility:visible;transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s;}
+  /* 滚动把手装饰 */
+  .scroll-thumb{position:absolute;right:3px;bottom:120px;width:7px;height:52px;border-radius:4px;
+    background:var(--pri);opacity:.28;z-index:4;pointer-events:none;}
+
+  /* ===== PluginCard（对照真机：近白大圆角卡 · 轻投影） ===== */
+  .pcard{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:12px;transition:background .2s;}
+  .pc-head{display:flex;align-items:center;gap:12px;}
+  /* 主题色圆角方块 + 白色图形（真机形态） */
+  .pc-ico{width:40px;height:40px;border-radius:12px;background:var(--pri);flex:none;
+    display:flex;align-items:center;justify-content:center;color:#fff;}
+  .pc-ico svg{display:block;}
+  .pc-title{font-size:16px;font-weight:600;flex:1;letter-spacing:.2px;}
+  /* M3 Switch：开启 thumb 带 ✓（真机形态） */
+  .sw{width:46px;height:26px;border-radius:13px;background:#E4DCDA;position:relative;cursor:pointer;
+    transition:.2s;flex:none;}
+  .sw::after{content:"";position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;
+    background:#8B807D;transition:.2s;display:flex;align-items:center;justify-content:center;}
+  .sw.on{background:var(--pri);}
+  .sw.on::after{left:23px;top:3px;width:20px;height:20px;background:#fff;content:"✓";
+    color:var(--pri);font-size:12px;font-weight:700;line-height:20px;text-align:center;}
+  .pc-status{font-size:12.5px;color:var(--onSurfVar);margin-top:9px;}
+  .pc-hint{font-size:12.5px;color:var(--onSurfVar);margin-top:5px;}
+  .pc-hint.hl{color:var(--pri);}
+  .pc-hint.err{color:var(--err);}
+  .pc-desc{font-size:12.5px;color:var(--onSurfVar);line-height:1.62;margin-top:5px;}
+  .pc-desc.mono{font-family:Consolas,monospace;font-size:11px;background:rgba(0,0,0,.045);border-radius:8px;
+    padding:7px 10px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pc-desc.mono .ph{color:var(--onPriC);background:var(--priC);border-radius:3px;padding:0 3px;}
+  /* 通栏 tonal 按钮（fjs 卡「转为应用内插件」真机形态） */
+  .tonal{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;
+    background:var(--priC);color:var(--onPriC);border-radius:20px;padding:10px 0;font-size:13.5px;cursor:pointer;}
+  .tonal:active{filter:brightness(.96);}
+  /* 底部动作行：TextButton.icon（主题色）+ 卸载右置（红）；可 wrap（mediaProxy 两行形态） */
+  .pc-acts{display:flex;align-items:center;gap:0;margin-top:9px;flex-wrap:wrap;}
+  .tbtn{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--pri);
+    padding:9px 12px 9px 8px;border-radius:20px;cursor:pointer;background:none;border:none;}
+  .tbtn:active{background:rgba(0,0,0,.06);}
+  .tbtn svg{flex:none;}
+  .tbtn.warn{color:var(--warn);}
+  .tbtn.danger{color:var(--err);margin-left:auto;}
+  .tbtn[disabled]{opacity:.5;pointer-events:none;}
+
+  /* ===== 服务页摘要条 ===== */
+  .sum{display:flex;align-items:center;background:var(--card);border-radius:16px;box-shadow:var(--sh);
+    padding:6px 6px 6px 16px;margin-bottom:12px;}
+  .sum .num{font-size:13px;color:var(--onSurfVar);}
+  .sum .num b{color:var(--pri);font-weight:600;}
+  .sum .ops{margin-left:auto;display:flex;}
+  .sum .tbtn{font-size:13px;padding:8px 10px;}
+
+  /* ===== FAB（M3 primaryContainer 方圆） ===== */
+  .fab{position:absolute;right:16px;bottom:22px;width:56px;height:56px;border-radius:16px;
+    background:var(--priC);color:var(--onPriC);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 12px rgba(0,0,0,.18);cursor:pointer;z-index:5;transition:.15s;}
+  .fab:active{transform:scale(.94);}
+  .fab svg{display:block;}
+
+  /* ===== 底部弹层（showAppSheet：近白小圆角 + 标题行） ===== */
+  .mask{position:absolute;inset:0;background:rgba(0,0,0,.42);opacity:0;pointer-events:none;transition:.22s;z-index:20;}
+  .mask.show{opacity:1;pointer-events:auto;}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#FDFBFB;border-radius:14px 14px 0 0;z-index:21;
+    transform:translateY(105%);transition:transform .3s cubic-bezier(.32,.72,.34,1);max-height:88%;
+    display:flex;flex-direction:column;}
+  .sheet.show{transform:translateY(0);}
+  .sh-head{padding:14px 16px 8px;flex:none;}
+  .sh-head .t{font-size:15px;font-weight:600;color:#1C1A1A;}
+  .sh-body{padding:2px 16px 8px;overflow-y:auto;user-select:text;}
+  .lb{font-size:12px;color:#8A7B7A;margin:11px 0 6px;}
+  .lb .opt{float:right;font-size:11px;}
+  .ipt{width:100%;border:1px solid #D8CCC9;border-radius:6px;padding:10px 11px;font-size:13px;
+    color:#1C1A1A;outline:none;background:#fff;}
+  .ipt:focus{border-color:var(--pri);box-shadow:0 0 0 2px rgba(0,0,0,.06);}
+  .ipt.mono{font-family:Consolas,monospace;font-size:12px;}
+  .ipt.ro{background:#F3EDEB;color:#8A7B7A;}
+  .helper{font-size:11px;color:#8A7B7A;margin-top:4px;line-height:1.5;}
+  .kv{display:flex;align-items:center;gap:6px;margin-bottom:6px;}
+  .kv .eq{color:#8A7B7A;flex:none;}
+  .kv .del{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;
+    color:#8A7B7A;font-size:14px;cursor:pointer;border-radius:50%;}
+  .kv .del:active{background:rgba(0,0,0,.06);}
+  .addv{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--pri);
+    padding:7px 8px;border-radius:20px;cursor:pointer;}
+  .addv:active{background:rgba(0,0,0,.06);}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .chip{font-size:11px;font-family:Consolas,monospace;color:var(--onSurfVar);background:#F1EAE8;
+    border-radius:8px;padding:5px 9px;cursor:pointer;border:1px solid var(--outVar);}
+  .chip:active{background:var(--priC);color:var(--onPriC);}
+  .switch-row{display:flex;align-items:center;gap:10px;border:1px solid #D8CCC9;border-radius:12px;
+    padding:10px 14px;margin-top:10px;background:#fff;}
+  .switch-row .tt{font-size:14px;flex:1;color:#1C1A1A;}
+  .switch-row .ds{font-size:11.5px;color:#8A7B7A;margin-top:2px;}
+  .sel{flex:0 0 34%;background:#fff;}
+  .sh-foot{padding:10px 16px 16px;display:flex;justify-content:flex-end;gap:6px;flex:none;}
+  .btn-t{font-size:14px;color:var(--pri);padding:10px 14px;border-radius:20px;cursor:pointer;}
+  .btn-t:active{background:rgba(0,0,0,.06);}
+  .btn-f{font-size:14px;color:#fff;background:var(--pri);padding:10px 20px;border-radius:20px;cursor:pointer;}
+  .btn-f:active{filter:brightness(.94);}
+  /* 表单互斥字段 */
+  .sheet.bin .svc-only{display:none;}
+  .sheet:not(.bin) .bin-only{display:none;}
+
+  /* ===== 日志 sheet（深色 mono 面板） ===== */
+  .logpanel{background:#1E1E23;border-radius:10px;margin:4px 0 10px;padding:10px;min-height:300px;max-height:420px;
+    overflow-y:auto;font-family:Consolas,monospace;font-size:11px;line-height:1.7;color:#A8ABB3;user-select:text;}
+  .logpanel .t{color:#7A8BFF;}
+  .logpanel .ok{color:#5FBE79;}
+
+  /* ===== 确认弹窗（M3 AlertDialog） ===== */
+  .dlg-wrap{position:absolute;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:28px;}
+  .dlg-wrap.show{display:flex;}
+  .dlg-wrap .dmask{position:absolute;inset:0;background:rgba(0,0,0,.42);}
+  .dlg{position:relative;background:#F7F2F1;border-radius:24px;padding:22px 22px 12px;max-width:300px;
+    box-shadow:0 8px 28px rgba(0,0,0,.24);}
+  .dlg .dt{font-size:17px;font-weight:500;margin-bottom:12px;color:#1C1A1A;}
+  .dlg .dc{font-size:13.5px;color:#5B4745;line-height:1.65;}
+  .dlg .da{display:flex;justify-content:flex-end;gap:4px;margin-top:16px;}
+
+  /* ===== SnackBar ===== */
+  .toast{position:absolute;left:16px;right:16px;bottom:20px;background:#322F32;color:#F5EFF0;font-size:12.5px;
+    padding:11px 16px;border-radius:8px;z-index:60;opacity:0;transform:translateY(10px);transition:.25s;
+    pointer-events:none;line-height:1.5;}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast b{color:#FFB4A8;}
+</style>
+</head>
+<body>
+
+<div class="phone" id="phone">
+  <!-- 状态栏（对照截图：飞行模式 + 网速/信号/电量） -->
+  <div class="statusbar"><span>飞行模式 06:34</span>
+    <span class="rt">1.3 K/s <b style="font-size:11px">▂▄▆</b> ✈ <b style="font-size:11px">59</b><span style="font-size:9px">▮</span></span></div>
+
+  <!-- AppBar：← 插件 | 授权管理 + 插件包/下载/刷新/整合包 -->
+  <div class="appbar">
+    <div class="ab-row">
+      <div class="back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></div>
+      <div class="ab-title">插件</div>
+      <div class="ab-acts">
+        <span class="ab-tb"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>授权管理</span>
+        <span class="ab-ic" title="安装插件包"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>
+        <span class="ab-ic" title="导入"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg></span>
+        <span class="ab-ic" title="重新检测"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></span>
+        <span class="ab-ic" title="整合包安装"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-2a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v2"/></svg></span>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      <div class="tab on" data-t="0">插件</div>
+      <div class="tab" data-t="1">服务</div>
+      <div class="ind"></div>
+    </div>
+  </div>
+
+  <div class="pages" id="pages">
+
+    <!-- ================= Tab 1：插件（对照真机截图逐卡还原） ================= -->
+    <div class="page" id="pg-plugin">
+
+      <!-- MPV -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 7.5v9l7-4.5z"/></svg></span>
+          <span class="pc-title">MPV 播放内核插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.1 · mpv 内核 1.2.5</div>
+        <div class="pc-desc">提供全功能 MPV 内核：超分 shader、截图、广协议支持。停用后在「设置 → 播放器内核」选择 MPV 将回退 ExoPlayer。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="打开内核切换面板（演示）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3L4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/></svg>切换内核</button>
+          <button class="tbtn danger" data-need-confirm="MPV 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+        </div>
+      </div>
+
+      <!-- Python -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h5"/></svg></span>
+          <span class="pc-title">Python 爬虫引擎插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：已安装应用 · 插件版本 1.0.4 · Python 3.12.12</div>
+        <div class="pc-desc">提供本地 Python 爬虫源执行引擎：接口配置 type=3 的 .py 源自动进入点播源列表（首次使用自动缓存），并支持 sdcard 本地 .py 源文件。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="跳转系统自启动设置（演示）"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>自启动设置</button>
+          <button class="tbtn" data-toast="跳转 py 源管理页（演示）"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8.5 11h5M11 8.5v5"/></svg>py 源管理</button>
+          <button class="tbtn danger" data-need-confirm="Python 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+        </div>
+      </div>
+
+      <!-- QJS -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="26" height="26" viewBox="0 0 24 24"><text x="12" y="16.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="currentColor" font-family="Consolas,monospace">JS</text></svg></span>
+          <span class="pc-title">QJS 爬虫引擎插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · QuickJS 19.0.0</div>
+        <div class="pc-hint hl">本地网关已启动（端口 9978）</div>
+        <div class="pc-desc">提供本地 JS 爬虫源执行引擎（TVBox/drpy2 源）：接口配置 type=3 的 .js 源与 sdcard spider/js 本地源自动进入点播源列表；播放代理经本地网关（动态端口）由源内 proxy 函数处理。</div>
+        <div class="pc-acts">
+          <button class="tbtn danger" data-need-confirm="QJS 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+        </div>
+      </div>
+
+      <!-- fjs（通栏 tonal 按钮） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
+          <span class="pc-title">fjs 引擎插件（drpy3 源）</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：已安装应用 · 插件版本 1.0.0 · fjs 3.3.0</div>
+        <div class="pc-desc">提供 drpy3 新源（声明式/wasm 形态）的本地执行引擎：sdcard spider/dr3 本地源自动进入点播源列表；源目录相对资产（如 cntv-wasm.cjs）与播放解密代理经本地网关处理。</div>
+        <div class="tonal" data-toast="转为应用内插件并卸载插件 APK（演示）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>转为应用内插件并卸载插件 APK</div>
+        <div class="pc-acts">
+          <button class="tbtn danger" data-need-confirm="fjs 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+        </div>
+      </div>
+
+      <!-- mediaProxy（binary，对照截图：hint 灰字 + 两行动作） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg></span>
+          <span class="pc-title">mediaProxy 插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.1.0 · binary · arm64-v8a</div>
+        <div class="pc-hint" id="hint-mediaProxy">Go 媒体代理服务 服务已停止</div>
+        <div class="pc-desc">Go 媒体代理服务（leader-follower 流式分段引擎，秒级起播，支持 Range/拖动）。单服务插件：一插件即一服务，在插件卡直接配置与启停。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-act="edit-bin" data-name="mediaProxy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>编辑配置</button>
+          <button class="tbtn" data-act="log" data-name="mediaProxy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>查看日志</button>
+          <button class="tbtn danger" data-need-confirm="mediaProxy 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+          <button class="tbtn" data-act="run-bin" data-name="mediaProxy" style="flex-basis:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span id="runLabel-mediaProxy">启动服务</span></button>
+        </div>
+      </div>
+
+      <!-- Node.js（运行时插件：不在插件卡配置/启停/看日志，全部收归服务页） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="24" height="24" viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="800" fill="currentColor" font-family="Consolas,monospace">N</text></svg></span>
+          <span class="pc-title">Node.js 插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · runtime · arm64-v8a</div>
+        <div class="pc-hint hl">服务承载：2 个服务（1 运行中）</div>
+        <div class="pc-desc">Node.js 24 运行时（arm64）。本身不启动服务，作为运行时供「服务」页引用：可同时拉起多个服务实例（如 drpy-node 源服务）。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="切换到「服务」Tab（运行时插件的服务统一在此管理）"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>查看服务</button>
+          <button class="tbtn danger" data-need-confirm="Node.js 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+        </div>
+      </div>
+
+      <!-- PHP（运行时插件，同上） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="30" height="30" viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" font-family="Consolas,monospace">PHP</text></svg></span>
+          <span class="pc-title">PHP 插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · runtime · arm64-v8a</div>
+        <div class="pc-hint">服务承载：1 个服务（0 运行中）</div>
+        <div class="pc-desc">PHP 8 运行时（含 libs 动态库与 sites2 源数据）。本身不启动服务，作为运行时供「服务」页引用：可同时拉起多个服务实例（如 sites2 本地源服务）。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="切换到「服务」Tab（运行时插件的服务统一在此管理）"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>查看服务</button>
+          <button class="tbtn danger" data-need-confirm="PHP 插件"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Tab 2：服务（新增设计，与 binary 卡同构） ================= -->
+    <div class="page" id="pg-service">
+      <div class="sum">
+        <span class="num">运行中 <b id="runN">1</b> · 共 <b id="allN">3</b></span>
+        <div class="ops">
+          <button class="tbtn" data-toast="导入：SAF 选 dsplayer-services.json → 预览勾选 → 重名选跳过/覆盖"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4l4 4M4 21h16"/></svg>导入</button>
+          <button class="tbtn" data-toast="导出整库 dsplayer-services.json（含 3 个服务）"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>导出</button>
+        </div>
+      </div>
+
+      <div id="svcList">
+        <!-- drpy-node -->
+        <div class="pcard svc" data-svc="drpy-node" data-port="5757" data-st="running">
+          <div class="pc-head">
+            <span class="pc-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg></span>
+            <span class="pc-title">drpy-node</span>
+            <div class="sw on" title="自启动"></div>
+          </div>
+          <div class="pc-status">来源：用户添加 · 引用插件 nodejs · tcp 探活 :5757 · 常驻前台</div>
+          <div class="pc-hint hl hint-st">drpy-node 服务运行中 · 端口 5757</div>
+          <div class="pc-desc mono"><span class="ph">__plugin:nodejs__</span>/node24-arm64 --max-old-space-size=1536 … <span class="ph">__sdcard__</span>dsplayer/server/node/drpy-node/index.js</div>
+          <div class="pc-acts">
+            <button class="tbtn" data-act="edit-svc" data-name="drpy-node"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>编辑配置</button>
+            <button class="tbtn" data-act="log" data-name="drpy-node"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>查看日志</button>
+            <button class="tbtn" data-act="export" data-name="drpy-node"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>导出</button>
+            <button class="tbtn danger" data-act="del-svc" data-name="drpy-node"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+            <button class="tbtn warn act-run" data-act="run-svc" style="flex-basis:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" stroke="none"/></svg><span class="run-label">停止服务</span></button>
+          </div>
+        </div>
+
+        <!-- php-sites2 -->
+        <div class="pcard svc" data-svc="php-sites2" data-port="8090" data-st="stopped">
+          <div class="pc-head">
+            <span class="pc-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg></span>
+            <span class="pc-title">php-sites2</span>
+            <div class="sw" title="自启动"></div>
+          </div>
+          <div class="pc-status">来源：用户添加 · 引用插件 php · http 探活 :8090 · 手动启动</div>
+          <div class="pc-hint hint-st">php-sites2 服务已停止</div>
+          <div class="pc-desc mono"><span class="ph">__plugin:php__</span>/php/php -c …/php.ini -f …/sites2/index.php</div>
+          <div class="pc-acts">
+            <button class="tbtn" data-act="edit-svc" data-name="php-sites2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>编辑配置</button>
+            <button class="tbtn" data-act="log" data-name="php-sites2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>查看日志</button>
+            <button class="tbtn" data-act="export" data-name="php-sites2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>导出</button>
+            <button class="tbtn danger" data-act="del-svc" data-name="php-sites2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+            <button class="tbtn act-run" data-act="run-svc" style="flex-basis:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span class="run-label">启动服务</span></button>
+          </div>
+        </div>
+
+        <!-- aria2（探活超时形态） -->
+        <div class="pcard svc" data-svc="aria2-downloader" data-port="6800" data-st="unhealthy">
+          <div class="pc-head">
+            <span class="pc-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg></span>
+            <span class="pc-title">aria2-downloader</span>
+            <div class="sw" title="自启动"></div>
+          </div>
+          <div class="pc-status">来源：用户添加 · 引用插件 nodejs · tcp 探活 :6800 · 跟随 app</div>
+          <div class="pc-hint err hint-st">探活超时（进程存活但无响应）</div>
+          <div class="pc-desc mono"><span class="ph">__filesDir__</span>/bin/aria2c --enable-rpc --rpc-listen-port 6800</div>
+          <div class="pc-acts">
+            <button class="tbtn" data-act="edit-svc" data-name="aria2-downloader"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>编辑配置</button>
+            <button class="tbtn" data-act="log" data-name="aria2-downloader"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>查看日志</button>
+            <button class="tbtn" data-act="export" data-name="aria2-downloader"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>导出</button>
+            <button class="tbtn danger" data-act="del-svc" data-name="aria2-downloader"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>卸载</button>
+            <button class="tbtn warn act-run" data-act="run-svc" style="flex-basis:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" stroke="none"/></svg><span class="run-label">停止服务</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scroll-thumb"></div>
+  </div>
+
+  <!-- FAB -->
+  <div class="fab" id="fab" title="添加服务" onclick="openForm('svc-add')"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+
+  <!-- ===== 表单 sheet ===== -->
+  <div class="mask" id="maskForm" onclick="closeForm()"></div>
+  <div class="sheet" id="sheetForm">
+    <div class="sh-head"><div class="t" id="formTitle">添加服务</div></div>
+    <div class="sh-body">
+      <div class="lb" id="lbName">名称</div>
+      <input class="ipt" id="f-name" placeholder="如 drpy-node / php-sites2">
+      <div class="helper" id="nameHelper">唯一，导入时用于去重</div>
+
+      <div class="svc-only">
+        <div class="lb">可执行文件 <span class="opt">支持占位符</span></div>
+        <input class="ipt mono" id="f-exec" placeholder="__plugin:nodejs__/node24-arm64">
+      </div>
+
+      <div class="lb">启动参数</div>
+      <textarea class="ipt mono" id="f-params" rows="2" style="resize:none"
+        placeholder="--port 5757 __sdcard__dsplayer/server/node/drpy-node/index.js"></textarea>
+      <div class="helper">空格分隔，不经 shell（与二进制插件同口径）</div>
+
+      <div class="svc-only">
+        <div class="lb">工作目录</div>
+        <input class="ipt mono" id="f-workdir" placeholder="__sdcard__dsplayer/server/node/drpy-node">
+      </div>
+
+      <div class="lb">环境变量</div>
+      <div id="envList">
+        <div class="kv"><input class="ipt mono" style="flex:2" placeholder="KEY"><span class="eq">=</span><input class="ipt mono" style="flex:3" placeholder="VALUE"><span class="del">✕</span></div>
+      </div>
+      <span class="addv" id="addEnv"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>添加变量</span>
+      <div class="helper">启动时注入到服务进程（merge 系统环境变量），VALUE 支持占位符</div>
+
+      <div class="chips" id="phChips">
+        <span class="chip">__sdcard__</span><span class="chip">__filesDir__</span>
+        <span class="chip">__plugin:php__</span><span class="chip">__pkg__</span>
+      </div>
+
+      <div class="svc-only">
+        <div class="lb">PID 文件</div>
+        <input class="ipt mono" id="f-pid" placeholder="__filesDir__/services/drpy-node.pid">
+        <div class="lb">探活</div>
+        <div style="display:flex;gap:6px">
+          <select class="ipt sel" id="f-healthType">
+            <option value="">仅进程</option><option value="http">HTTP</option><option value="tcp">TCP</option>
+          </select>
+          <input class="ipt mono" id="f-health" placeholder="路径 / 或端口 5757">
+        </div>
+        <div class="switch-row"><div style="flex:1"><div class="tt">自启动</div><div class="ds">app 冷启动后自动拉起此服务</div></div><div class="sw" id="swAuto"></div></div>
+        <div class="switch-row"><div style="flex:1"><div class="tt">常驻前台服务</div><div class="ds">app 退后台后服务进程仍存活（通知栏常驻）</div></div><div class="sw on" id="swKeep"></div></div>
+      </div>
+
+      <div class="bin-only">
+        <div class="lb">插件路径</div>
+        <input class="ipt mono ro" id="f-path" readonly value="plugins/mediaProxy">
+      </div>
+
+      <div class="lb">描述</div>
+      <textarea class="ipt" id="f-desc" rows="2" style="resize:none" placeholder="选填"></textarea>
+      <div style="height:10px"></div>
+    </div>
+    <div class="sh-foot">
+      <span class="btn-t" onclick="closeForm()">取消</span>
+      <span class="btn-f" id="btnSave">确定</span>
+    </div>
+  </div>
+
+  <!-- ===== 运行日志 ===== -->
+  <div class="mask" id="maskLog" onclick="closeLog()"></div>
+  <div class="sheet" id="sheetLog" style="height:62%">
+    <div class="sh-head"><div class="t" id="logTitle">运行日志 · drpy-node</div></div>
+    <div style="padding:0 16px;flex:1;display:flex;flex-direction:column;overflow:hidden">
+      <div class="logpanel" id="logPanel"></div>
+    </div>
+    <div class="sh-foot" style="justify-content:flex-start">
+      <span class="btn-t" onclick="toast('日志已复制')">复制</span>
+      <span class="btn-t" onclick="toast('日志已清空')">清空</span>
+      <span style="flex:1"></span>
+      <span class="btn-f" onclick="closeLog()">关闭</span>
+    </div>
+  </div>
+
+  <!-- ===== 确认弹窗 ===== -->
+  <div class="dlg-wrap" id="dlgWrap">
+    <div class="dmask" onclick="closeDlg(false)"></div>
+    <div class="dlg">
+      <div class="dt">卸载</div>
+      <div class="dc" id="dlgMsg">确定继续？</div>
+      <div class="da">
+        <span class="btn-t" onclick="closeDlg(false)">取消</span>
+        <span class="btn-t" id="dlgOk" style="font-weight:600">卸载</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="side">
+  <h1>插件中心 · <b>服务</b> Tab 原型 <span style="font-size:12px;color:#8a7d7b;font-weight:400">v3 · 对照真机复刻</span></h1>
+  <p class="tip">逐卡对照真机截图：主题色方块图标 + 白色图形、thumb 带对勾的大号 Switch、大圆角近白卡片、AppBar 深色图标组（授权管理 + 4 入口）、fjs 通栏 tonal 按钮、mediaProxy 两行动作（卸载固定最右）。主题色<b>不定死</b>——切下方色板模拟「外观里动态配置」。</p>
+  <div class="themes">
+    <span class="tt">动态主题<br>（外观里配置）</span>
+    <span class="sw-t on" data-t="red" title="影院朱红（默认）"></span>
+    <span class="sw-t" data-t="blue" title="商务蓝"></span>
+    <span class="sw-t" data-t="green" title="竹青"></span>
+    <span class="sw-t" data-t="purple" title="黛紫"></span>
+  </div>
+  <div class="try"><h3><span class="dot"></span>Tab 切换</h3>
+    <p>点顶部 <b>插件 ｜ 服务</b> Tab，或在内容区<b>按住左右拖动</b>切换；指示条跟随。「服务」Tab 即本次设计的新增页。</p></div>
+  <div class="try"><h3><span class="dot"></span>单服务插件 vs 运行时插件（核心概念）</h3>
+    <p><b>mediaProxy = 单服务插件</b>：一插件即一服务，插件卡上直接「编辑配置 / 查看日志 / 启停」。<b>Node.js / PHP = 运行时插件</b>：本身不启动服务，一个运行时可承载 N 个服务实例——插件卡只显示「服务承载概况 + 查看服务」入口，<b>配置/日志/启停全部收归「服务」Tab</b>。</p></div>
+  <div class="try"><h3><span class="dot"></span>服务卡片 = binary 卡同构</h3>
+    <p>与 mediaProxy 卡同一套动作语言：<b>编辑配置 · 查看日志 · 导出 · 启动/停止服务 · 卸载</b>（卸载固定最右、启停在第二行，同 mediaProxy 两行形态）；Switch 语义 = 自启动。</p></div>
+  <div class="try"><h3><span class="dot"></span>交互演示</h3>
+    <p>mediaProxy/Node/PHP 卡可「启动服务」看 hint 变主题色；服务页点启停看「运行中 N · 共 M」联动；aria2-downloader 演示探活超时（红字）；「＋」添加服务（含占位符 chips）；「查看日志」深色 mono 面板；「卸载」M3 确认弹窗。</p></div>
+</div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+
+/* ---------- 动态主题（外观里配置的语义） ---------- */
+$$('.sw-t').forEach(t=>t.addEventListener('click',()=>{
+  document.documentElement.dataset.theme=t.dataset.t;
+  $$('.sw-t').forEach(x=>x.classList.toggle('on',x===t));
+}));
+
+/* ---------- Tab 切换 + 拖拽 ---------- */
+function go(i){
+  document.body.classList.toggle('svc',i===1);
+  $$('#tabs .tab').forEach(t=>t.classList.toggle('on',+t.dataset.t===i));
+}
+$('#tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(t)go(+t.dataset.t);});
+(function(){
+  const pages=$('#pages');let sx=null;
+  pages.addEventListener('pointerdown',e=>{
+    if(e.target.closest('input,textarea,select,.sheet,.dlg,.sw,.tbtn,.fab'))return;
+    sx=e.clientX;
+  });
+  pages.addEventListener('pointerup',e=>{
+    if(sx===null)return;
+    const dx=e.clientX-sx;sx=null;
+    if(dx<-60)go(1);else if(dx>60)go(0);
+  });
+})();
+
+/* ---------- toast ---------- */
+let tT;
+function toast(html){
+  const t=$('#toast');t.innerHTML=html;t.classList.add('show');
+  clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2400);
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-toast]');
+  if(t)toast(t.dataset.toast);
+});
+
+/* ---------- Switch（含动态新增卡片） ---------- */
+document.addEventListener('click',e=>{
+  const sw=e.target.closest('.sw');
+  if(!sw||sw.closest('.sheet'))return;
+  sw.classList.toggle('on');
+  const card=sw.closest('.svc');
+  toast('已'+(sw.classList.contains('on')?'开启 ':'关闭 ')+(card?card.dataset.svc+' 自启动':'开关'));
+});
+
+/* ---------- 插件页 binary 卡启停（仅单服务插件 mediaProxy） ---------- */
+const binRun={mediaProxy:false};
+const binDisp={mediaProxy:'mediaProxy',nodejs:'Node.js',php:'PHP'};
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-act="run-bin"]');if(!btn)return;
+  const name=btn.dataset.name,hint=$('#hint-'+name),label=$('#runLabel-'+name);
+  binRun[name]=!binRun[name];
+  if(binRun[name]){hint.className='pc-hint hl';hint.textContent='Go 媒体代理服务 运行中 · 端口 57574';label.textContent='停止服务';
+    btn.querySelector('svg').innerHTML='<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>';btn.classList.add('warn');}
+  else{hint.className='pc-hint';hint.textContent='Go 媒体代理服务 服务已停止';label.textContent='启动服务';
+    btn.querySelector('svg').innerHTML='<path d="M8 5v14l11-7z"/>';btn.classList.remove('warn');}
+});
+/* 运行时插件卡「查看服务」→ 切到服务 Tab */
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[data-toast^="切换到「服务」"]'))return;
+  go(1);
+  document.querySelector('#pg-service').scrollTop=0;
+  toast('运行时插件的服务统一在「服务」Tab 管理');
+});
+
+/* ---------- 服务状态机 ---------- */
+function refreshSvc(){
+  const cards=$$('#svcList .svc');
+  const run=cards.filter(c=>c.dataset.st==='running').length;
+  $('#runN').textContent=run;$('#allN').textContent=cards.length;
+  cards.forEach(c=>{
+    const st=c.dataset.st,name=c.dataset.svc,port=c.dataset.port;
+    const hint=c.querySelector('.hint-st'),btn=c.querySelector('.act-run'),lb=btn.querySelector('.run-label');
+    btn.disabled=false;
+    if(st==='running'){hint.textContent=name+' 服务运行中 · 端口 '+port;hint.className='pc-hint hl hint-st';
+      lb.textContent='停止服务';btn.classList.add('warn');
+      btn.querySelector('svg').innerHTML='<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>';}
+    else if(st==='starting'){hint.textContent=name+' 服务启动中…';hint.className='pc-hint hint-st';
+      lb.textContent='启动中…';btn.disabled=true;return;}
+    else if(st==='unhealthy'){hint.textContent='探活超时（进程存活但无响应）';hint.className='pc-hint err hint-st';
+      lb.textContent='停止服务';btn.classList.add('warn');
+      btn.querySelector('svg').innerHTML='<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>';}
+    else{hint.textContent=name+' 服务已停止';hint.className='pc-hint hint-st';
+      lb.textContent='启动服务';btn.classList.remove('warn');
+      btn.querySelector('svg').innerHTML='<path d="M8 5v14l11-7z"/>';}
+  });
+}
+$('#svcList').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-act]');if(!btn)return;
+  const card=btn.closest('.svc'),act=btn.dataset.act,name=card.dataset.svc;
+  if(act==='run-svc'){
+    const st=card.dataset.st;
+    if(st==='running'||st==='unhealthy'){card.dataset.st='stopped';toast('<b>'+name+'</b> 服务已停止');}
+    else{card.dataset.st='starting';refreshSvc();
+      setTimeout(()=>{card.dataset.st='running';refreshSvc();toast('<b>'+name+'</b> 服务已启动 · 探活通过');},900);return;}
+  }else if(act==='del-svc'){
+    confirmDlg('卸载将删除服务「'+name+'」的配置（运行中会先停止），确定继续？',()=>{
+      card.remove();refreshSvc();toast('<b>'+name+'</b> 已卸载');
+    });return;
+  }else if(act==='edit-svc'){openForm('svc-edit',name);}
+  else if(act==='log'){openLog(name);}
+  else if(act==='export'){toast('导出 <b>dsplayer-service-'+name+'.json</b>');}
+  refreshSvc();
+});
+
+/* ---------- 表单 ---------- */
+let formMode='svc-add',formName='';
+function openForm(m,name){
+  formMode=m;formName=name||'';
+  const sheet=$('#sheetForm');
+  sheet.classList.toggle('bin',m==='bin');
+  $('#nameHelper').style.display=m==='bin'?'none':'';
+  if(m==='bin'){
+    $('#formTitle').textContent='编辑插件';
+    $('#lbName').textContent='插件名称（不可修改）';
+    $('#f-name').value=binDisp[name]||name;$('#f-name').classList.add('ro');$('#f-name').readOnly=true;
+    $('#f-path').value='plugins/'+name;
+    $('#f-params').value=name==='mediaProxy'?'-port 57574':'';
+    $('#f-desc').value='';
+  }else if(m==='svc-edit'){
+    $('#formTitle').textContent='编辑服务 · '+name;
+    $('#lbName').textContent='名称';
+    $('#f-name').value=name;$('#f-name').classList.remove('ro');$('#f-name').readOnly=false;
+    $('#f-exec').value='__plugin:nodejs__/node24-arm64';
+    $('#f-params').value='--max-old-space-size=1536 __sdcard__dsplayer/server/node/drpy-node/index.js';
+    $('#f-workdir').value='__sdcard__dsplayer/server/node/drpy-node';
+    $('#f-pid').value='__filesDir__/services/'+name+'.pid';
+    $('#f-desc').value='';
+  }else{
+    $('#formTitle').textContent='添加服务';
+    $('#lbName').textContent='名称';
+    $('#f-name').value='';$('#f-name').classList.remove('ro');$('#f-name').readOnly=false;
+    ['f-exec','f-params','f-workdir','f-pid','f-desc'].forEach(id=>$('#'+id).value='');
+  }
+  $('#maskForm').classList.add('show');sheet.classList.add('show');
+}
+function closeForm(){ $('#maskForm').classList.remove('show');$('#sheetForm').classList.remove('show'); }
+$('#btnSave').addEventListener('click',()=>{
+  const name=$('#f-name').value.trim();
+  if(!name){toast('名称必填');return;}
+  if(formMode==='bin'){closeForm();toast('<b>'+name+'</b> 配置已保存 · 下次启动生效');return;}
+  if(!$('#f-exec').value.trim()){toast('可执行文件必填');return;}
+  if(formMode==='svc-add'&&$$('#svcList .svc').some(c=>c.dataset.svc===name)){toast('重名：请换名或选覆盖');return;}
+  if(formMode==='svc-add'){
+    const card=document.createElement('div');
+    card.className='pcard svc';card.dataset.svc=name;card.dataset.port='—';card.dataset.st='stopped';
+    card.innerHTML=
+      '<div class="pc-head"><span class="pc-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg></span>'+
+      '<span class="pc-title">'+name+'</span><div class="sw" title="自启动"></div></div>'+
+      '<div class="pc-status">来源：用户添加 · 手动启动</div>'+
+      '<div class="pc-hint hint-st">'+name+' 服务已停止</div>'+
+      '<div class="pc-desc mono">'+$('#f-exec').value+'</div>'+
+      '<div class="pc-acts">'+
+      '<button class="tbtn" data-act="edit-svc" data-name="'+name+'">编辑配置</button>'+
+      '<button class="tbtn" data-act="log" data-name="'+name+'">查看日志</button>'+
+      '<button class="tbtn" data-act="export" data-name="'+name+'">导出</button>'+
+      '<button class="tbtn danger" data-act="del-svc" data-name="'+name+'">卸载</button>'+
+      '<button class="tbtn act-run" data-act="run-svc" style="flex-basis:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span class="run-label">启动服务</span></button></div>';
+    $('#svcList').prepend(card);
+    toast('<b>'+name+'</b> 已保存');
+  }else{
+    toast('<b>'+name+'</b> 配置已保存 · 下次启动生效');
+  }
+  refreshSvc();closeForm();
+});
+
+/* ---------- 环境变量行 ---------- */
+$('#addEnv').addEventListener('click',()=>{
+  const row=document.createElement('div');row.className='kv';
+  row.innerHTML='<input class="ipt mono" style="flex:2" placeholder="KEY"><span class="eq">=</span><input class="ipt mono" style="flex:3" placeholder="VALUE"><span class="del">✕</span>';
+  $('#envList').appendChild(row);
+});
+$('#envList').addEventListener('click',e=>{
+  if(e.target.classList.contains('del'))e.target.parentElement.remove();
+});
+
+/* ---------- 占位符 chips ---------- */
+let lastInput=null;
+$('#sheetForm').addEventListener('focusin',e=>{if(e.target.classList.contains('ipt')&&!e.target.readOnly)lastInput=e.target;});
+$('#phChips').addEventListener('click',e=>{
+  if(!e.target.classList.contains('chip'))return;
+  const t=e.target.textContent;
+  const target=lastInput&&$('#sheetForm').contains(lastInput)?lastInput:$('#f-exec');
+  target.value=(target.value?target.value+' ':'')+t;
+  target.focus();
+  toast('已插入 <b>'+t+'</b>');
+});
+
+/* ---------- 日志 ---------- */
+function openLog(name){
+  $('#logTitle').textContent='运行日志 · '+name;
+  const isBin=name in binRun;
+  const on=isBin?binRun[name]:null;  let lines;
+  if(on===false){lines=['[06:34:01] 暂无日志（启动服务后此处显示 stdout/stderr）'];}
+  else{
+    const port=name==='mediaProxy'?'57574':name==='drpy-node'?'5757':name==='php-sites2'?'8090':'6800';
+    lines=[
+      '<span class="t">[05:57:10]</span> ['+name+'] 服务进程启动 <span class="ok">OK</span>',
+      '<span class="t">[05:57:11]</span> ['+name+'] listening on 0.0.0.0:'+port,
+      '<span class="t">[05:57:12]</span> ['+name+'] sources loaded: 12',
+      '<span class="t">[06:02:33]</span> ['+name+'] GET /config 200 3ms',
+      '<span class="t">[06:18:47]</span> ['+name+'] proxy /p/abc.m3u8 200 45ms',
+    ];
+  }
+  $('#logPanel').innerHTML=lines.join('<br>');
+  $('#maskLog').classList.add('show');$('#sheetLog').classList.add('show');
+}
+function closeLog(){$('#maskLog').classList.remove('show');$('#sheetLog').classList.remove('show');}
+
+/* ---------- 确认弹窗 ---------- */
+let dlgCb=null;
+function confirmDlg(msg,cb){
+  $('#dlgMsg').textContent=msg;dlgCb=cb;
+  $('#dlgWrap').classList.add('show');
+}
+function closeDlg(ok){
+  $('#dlgWrap').classList.remove('show');
+  if(ok&&dlgCb)dlgCb();dlgCb=null;
+}
+$('#dlgOk').addEventListener('click',()=>closeDlg(true));
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-need-confirm]');if(!b)return;
+  confirmDlg('卸载将删除应用内目录的全部 '+b.dataset.needConfirm+' 文件（含运行配置），运行中的服务会先停止，确定继续？',
+    ()=>toast('<b>'+b.dataset.needConfirm+'</b> 已卸载（演示）'));
+});
+
+refreshSvc();
+</script>
+</body>
+</html>

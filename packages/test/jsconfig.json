@@ -1,0 +1,9 @@
+{
+  // 第三方 vendored JS 测试夹具（drpyS 模板库等），仅作 QJS 引擎跑测输入，
+  // 不参与类型检查——排除 tsserver 的 TS2367/unused 噪音。
+  "compilerOptions": {
+    "checkJs": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  }
+}

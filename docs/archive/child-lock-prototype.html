@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN" data-page-node-id="1dfsRgcA8L0OILn2UZgYrX">
+<head data-page-node-id="ztaEQCJgGu6Fp3NLiJo7eC">
+<meta charset="UTF-8" data-page-node-id="8o80Ykcy61QflLXu855uo0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="3VcTDfbTWoRHyuai3O8k1k">
+<title>DsPlayer 童锁 · 七段LED启动验证 原型</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:#0e1116; color:#e6e9ef;
+    display:flex; flex-direction:column; align-items:center; gap:32px; padding:32px 16px 64px;
+  }
+  h1 { font-size:20px; font-weight:600; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:#8b93a3; margin-top:6px; }
+  .stage-label { font-size:12px; color:#8b93a3; letter-spacing:2px; margin-bottom:10px; text-transform:uppercase; }
+
+  /* ===== 场景一：设置页安全卡片 ===== */
+  .settings-card {
+    width:420px; max-width:94vw; background:#171b22; border:1px solid #262c38;
+    border-radius:14px; padding:6px 0;
+  }
+  .settings-row {
+    display:flex; align-items:center; gap:14px; padding:14px 18px; font-size:14px;
+  }
+  .settings-row + .settings-row { border-top:1px solid #20252f; }
+  .settings-row .desc { font-size:11px; color:#8b93a3; margin-top:3px; line-height:1.5; }
+  .icon-badge {
+    width:32px; height:32px; border-radius:9px; background:rgba(255,77,79,.12);
+    display:flex; align-items:center; justify-content:center; font-size:16px; flex:none;
+  }
+  .switch { width:44px; height:26px; border-radius:13px; background:#3a4150; position:relative; cursor:pointer; transition:background .2s; flex:none; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:left .2s; }
+  .switch.on { background:#e5484d; }
+  .switch.on::after { left:21px; }
+  .card-title { font-size:11px; color:#8b93a3; padding:10px 18px 4px; letter-spacing:1px; }
+
+  /* ===== 场景二：启动锁页 ===== */
+  .phone {
+    width:340px; height:640px; max-width:94vw; border-radius:28px;
+    background:#05070b; border:1px solid #232a36; position:relative; overflow:hidden;
+    box-shadow:0 24px 60px rgba(0,0,0,.55);
+  }
+  .lock-screen {
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:18px; padding:24px; transition:opacity .35s;
+  }
+  .lock-screen.hidden { opacity:0; pointer-events:none; }
+  .brand { font-size:12px; color:#5a6272; letter-spacing:6px; position:absolute; top:34px; }
+  .hint { font-size:13px; color:#8b93a3; }
+  .target-num {
+    font-family:"DIN Alternate","Consolas",monospace; font-size:64px; font-weight:700;
+    color:#e5484d; line-height:1; text-shadow:0 0 24px rgba(229,72,77,.35);
+  }
+  .target-label { font-size:11px; color:#5a6272; letter-spacing:2px; }
+
+  /* 七段数码管 */
+  .led-wrap { background:#0a0d12; border:1px solid #1d2330; border-radius:20px; padding:20px 26px; box-shadow:inset 0 0 30px rgba(0,0,0,.8); }
+  .led { cursor:pointer; }
+  .led polygon { transition:all .12s; }
+  .seg-off { fill:rgba(229,72,77,.07); }
+  .seg-on { fill:#ff4d4f; filter:drop-shadow(0 0 8px rgba(255,77,79,.85)); }
+  .seg-off:hover { fill:rgba(229,72,77,.18); }
+
+  .confirm-btn {
+    margin-top:4px; padding:13px 52px; border:none; border-radius:999px;
+    background:#e5484d; color:#fff; font-size:15px; font-weight:600; cursor:pointer;
+    transition:all .15s; letter-spacing:2px;
+  }
+  .confirm-btn:hover { background:#ff5c5f; }
+  .confirm-btn:active { transform:scale(.96); }
+  .reset-btn { background:none; border:none; color:#5a6272; font-size:12px; cursor:pointer; padding:6px; }
+  .reset-btn:hover { color:#8b93a3; }
+
+  .status-bar { position:absolute; top:0; left:0; right:0; height:30px; display:flex; justify-content:space-between; align-items:center; padding:0 20px; font-size:11px; color:#5a6272; }
+
+  /* 覆盖层：成功 / 失败 */
+  .overlay {
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; opacity:0; pointer-events:none; transition:opacity .3s; text-align:center; padding:24px;
+  }
+  .overlay.show { opacity:1; pointer-events:auto; }
+  .overlay.success { background:rgba(5,7,11,.94); }
+  .overlay.success .big { color:#3dd68c; }
+  .overlay.fail { background:rgba(60,8,10,.96); }
+  .overlay.fail .big { color:#ff8a8c; }
+  .overlay .big { font-size:52px; }
+  .overlay .msg { font-size:14px; color:#c3c9d4; line-height:1.7; }
+  .overlay .again {
+    margin-top:10px; padding:10px 32px; border-radius:999px; border:1px solid #3a4150;
+    background:transparent; color:#c3c9d4; font-size:13px; cursor:pointer;
+  }
+  .overlay .again:hover { border-color:#e5484d; color:#ff8a8c; }
+  @keyframes flashRed { 0%,100%{background:#3c080a} 50%{background:#8c1418} }
+  .phone.flashing { animation:flashRed .18s 2; }
+
+  .caption { width:420px; max-width:94vw; font-size:12px; color:#5a6272; line-height:1.8; }
+</style>
+</head>
+<body data-page-node-id="m4P4BK8KNrBdrgyXwZ2zqC">
+
+<h1 data-page-node-id="Ta8IYiY3pZDcnp1bSCzM5f">DsPlayer 童锁 · 七段 LED 启动验证
+  <small data-page-node-id="6UShaBb7WO4FwqER62bRe3">交互原型 —— 点亮 LED 段拼出目标数字，点「确认」；拼错应用直接退出</small>
+</h1>
+
+<!-- 场景一 -->
+<div data-page-node-id="yJF0qE6NysuTTkTnkj0zmG">
+  <div class="stage-label" data-page-node-id="BQPDPawlayIVyRiDI20LGQ">场景一 · 设置 → 数据 → 安全</div>
+  <div class="settings-card" data-page-node-id="JlfESK15RPOnReFumPd1Cb">
+    <div class="card-title" data-page-node-id="35U4ujRkM8KECFHa8o5zfz">安全</div>
+    <div class="settings-row" data-page-node-id="tZh6XsYqYllCtqIagwQP0y">
+      <div class="icon-badge" data-page-node-id="E8VtWMF5qfE85QbHOQoDKN">🔒</div>
+      <div style="flex:1" data-page-node-id="VdGrq2RpY15PiFQUgbGSjm">
+        <div data-page-node-id="d7S9pUmdspc9MVUO88zNzS">童锁</div>
+        <div class="desc" data-page-node-id="7lFnqnqaxD2BsKNXzIxYtL">开启后每次启动需点亮七段 LED 拼出随机数字，验证通过才能进入软件；关闭童锁同样需要先通过验证。</div>
+      </div>
+      <div class="switch" id="lockSwitch" onclick="toggleSetting()" data-page-node-id="WGkpYz9OzmeWV4xLm7x2Tt"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 场景二 -->
+<div style="display:flex; flex-direction:column; align-items:center;" data-page-node-id="2XgpCd7SjAOvqIErZMX3Me">
+  <div class="stage-label" data-page-node-id="nc6RsKMVMG53ChBzL2RFJj">场景二 · 冷启动拦截页</div>
+  <div class="phone" id="phone" data-page-node-id="lXisg5W7rbMKlBmUrwTE3I">
+    <div class="status-bar" data-page-node-id="TuRtEoMKeZkfRM1IyxsY1j"><span data-page-node-id="WFxNbTE5CXMZWVTOqjqdcC">21:26</span><span data-page-node-id="5CMmNFABfBcG0VYPUSGC4F">📶 🔋</span></div>
+
+    <div class="lock-screen" id="lockScreen" data-page-node-id="99rDGyPf1WUAkZrHnjJdE0">
+      <div class="brand" data-page-node-id="aJjGNzz4EmXO9TBfQ4SzoC">DSPLAYER</div>
+      <div class="hint" data-page-node-id="sqsBuB4mbpDqlqjzfirjLu">童锁已启用 · 请点亮 LED 拼出数字</div>
+      <div data-page-node-id="TdN7d2yhPWfazHOz0RQtEA">
+        <div class="target-label" data-page-node-id="rY2iqx8xbGooRB2a0xyV1m">目标数字</div>
+        <div class="target-num" id="targetNum" data-page-node-id="mt5rtHn6BWPf3F8Yk7IfY5">5</div>
+      </div>
+      <div class="led-wrap" data-page-node-id="demGN0OxDA2xznBGX3FVZp">
+        <svg id="ledSvg" class="led" width="140" height="240" viewBox="-8 -8 156 256" data-page-node-id="RYWWiLoDCeF0WFzgxCvEhZ"></svg>
+      </div>
+      <button class="confirm-btn" onclick="confirmDigit()" data-page-node-id="8VF0dqwBeamK5SRIs59Hrb">确 认</button>
+      <button class="reset-btn" onclick="resetSegments()" data-page-node-id="ByGzeEQc6jxp0NzBq3IHUv">清空重拼</button>
+    </div>
+
+    <div class="overlay success" id="ovSuccess" data-page-node-id="e8tdcaeemKOW8ZYnE1mstu">
+      <div class="big" data-page-node-id="VmEiLsc83Ahi1cqJ1TR18y">✓</div>
+      <div class="msg" data-page-node-id="9SKI8qgLfTKVAW2l1DDBdZ">验证通过<br data-page-node-id="tusPJCidwBpUEUH86TOdUG">正在进入 DsPlayer…</div>
+      <button class="again" onclick="restartDemo()" data-page-node-id="1RGWVQ5KJibIrxz6y39UQ3">重新演示</button>
+    </div>
+    <div class="overlay fail" id="ovFail" data-page-node-id="eLwJm5hzFDW7VtWC0F0BEC">
+      <div class="big" data-page-node-id="W9ICk8Mtqb2lwCZ0ilpMNP">✗</div>
+      <div class="msg" data-page-node-id="J0dXoqj1mnYyyfwQqRteBb">验证失败，应用已退出<br data-page-node-id="BYbuvqdlFdd3O7ybU62K8q"><span style="color:#8b93a3;font-size:12px" data-page-node-id="3auwRvDkkqQAjhT2zCetfN">（无重试机会，防穷举）</span></div>
+      <button class="again" onclick="restartDemo()" data-page-node-id="CXkRwFb6hu15FlQ07wD0eF">重新启动应用演示</button>
+    </div>
+  </div>
+  <div class="caption" style="margin-top:14px;" data-page-node-id="maCllLuS8a5vlG64rJRkza">
+    交互说明：点 LED 段切换亮 / 灭（段位 a 顶 · b 右上 · c 右下 · d 底 · e 左下 · f 左上 · g 中）。
+    例：目标 5 = a+f+g+c+d。拼对 → 进入软件；拼错 → 全屏红闪后退出，且<strong style="color:#ff8a8c" data-page-node-id="1O4A0GmNZk5TA675pDrdPF">不提供重试</strong>。
+  </div>
+</div>
+
+<script>
+// ---- 段位定义（与设计文档 §4 一致）----
+const DIGIT_SEGMENTS = {
+  0:['a','b','c','d','e','f'], 1:['b','c'], 2:['a','b','g','e','d'],
+  3:['a','b','g','c','d'],    4:['f','g','b','c'], 5:['a','f','g','c','d'],
+  6:['a','f','g','e','c','d'],7:['a','b','c'], 8:['a','b','c','d','e','f','g'],
+  9:['a','b','c','d','f','g']
+};
+
+// ---- SVG 生成 ----
+const T = 9; // 半厚度
+function hseg(cx, cy, L){ // 水平段
+  return `${cx-L},${cy} ${cx-L+T},${cy-T} ${cx+L-T},${cy-T} ${cx+L},${cy} ${cx+L-T},${cy+T} ${cx-L+T},${cy+T}`;
+}
+function vseg(cx, cy, L){ // 垂直段
+  return `${cx},${cy-L} ${cx+T},${cy-L+T} ${cx+T},${cy+L-T} ${cx},${cy+L} ${cx-T},${cy+L-T} ${cx-T},${cy-L+T}`;
+}
+const SEGS = {
+  a:{p:hseg(70,10,46)}, g:{p:hseg(70,120,46)}, d:{p:hseg(70,230,46)},
+  f:{p:vseg(20,65,46)}, b:{p:vseg(120,65,46)}, e:{p:vseg(20,175,46)}, c:{p:vseg(120,175,46)}
+};
+const svg = document.getElementById('ledSvg');
+const lit = new Set();
+for (const [name,s] of Object.entries(SEGS)) {
+  const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  poly.setAttribute('points', s.p);
+  poly.setAttribute('class','seg-off');
+  poly.dataset.seg = name;
+  poly.addEventListener('click', () => {
+    if (lit.has(name)) { lit.delete(name); poly.setAttribute('class','seg-off'); }
+    else { lit.add(name); poly.setAttribute('class','seg-on'); }
+  });
+  svg.appendChild(poly);
+  // 命中热区（透明加宽矩形）
+  const hit = document.createElementNS('http://www.w3.org/2000/svg','rect');
+  const h = s.p.split(' ').map(pt=>pt.split(',').map(Number));
+  const xs = h.map(v=>v[0]), ys = h.map(v=>v[1]);
+  hit.setAttribute('x', Math.min(...xs)-8); hit.setAttribute('y', Math.min(...ys)-8);
+  hit.setAttribute('width', Math.max(...xs)-Math.min(...xs)+16);
+  hit.setAttribute('height', Math.max(...ys)-Math.min(...ys)+16);
+  hit.setAttribute('fill','transparent');
+  hit.style.cursor='pointer';
+  hit.addEventListener('click', () => poly.dispatchEvent(new Event('click')));
+  svg.appendChild(hit);
+}
+
+// ---- 状态机 ----
+let target = 0;
+function newTarget(){
+  target = Math.floor(Math.random()*10);
+  document.getElementById('targetNum').textContent = target;
+}
+function resetSegments(){
+  lit.clear();
+  svg.querySelectorAll('polygon').forEach(p=>p.setAttribute('class','seg-off'));
+}
+function confirmDigit(){
+  const want = new Set(DIGIT_SEGMENTS[target]);
+  const ok = lit.size === want.size && [...want].every(s=>lit.has(s));
+  const phone = document.getElementById('phone');
+  if (ok) {
+    show('ovSuccess');
+  } else {
+    phone.classList.add('flashing');
+    setTimeout(()=>{
+      phone.classList.remove('flashing');
+      show('ovFail');
+    }, 380);
+  }
+}
+function show(id){
+  document.getElementById('lockScreen').classList.add('hidden');
+  document.getElementById(id).classList.add('show');
+}
+function restartDemo(){
+  document.getElementById('ovSuccess').classList.remove('show');
+  document.getElementById('ovFail').classList.remove('show');
+  document.getElementById('lockScreen').classList.remove('hidden');
+  resetSegments(); newTarget();
+}
+function toggleSetting(){
+  document.getElementById('lockSwitch').classList.toggle('on');
+}
+newTarget();
+</script>
+</body>
+</html>

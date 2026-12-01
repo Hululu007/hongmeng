@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-30 -->
+<!-- 编程调试（Workspace）原型 · 配套 docs/plugin/PLAYGROUND-DESIGN.md -->
+<!-- 布局策略：竖屏 = 覆盖式文件抽屉（不挤压编辑区，运行/运行时收进顶栏）；
+              大屏（横屏/平板）= 固定侧栏分栏（可折叠） -->
+<!-- 三屏：① 竖屏·抽屉展开+CRUD 菜单 ② 竖屏·运行态（控制台半屏） ③ 横屏·固定侧栏 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>编程调试（Workspace）原型 · DsPlayer</title>
+<style>
+  :root{
+    /* 放映手册 · 纸白底 + 落日焰火 #FF512F（默认主题色索引 16） */
+    --primary:#FF512F; --primary-dim:#FFE9E2; --on-primary:#fff;
+    --paper:#FAF7F2; --surface:#fff; --line:#E8E2D9; --ink:#2A2622; --ink-2:#8A8177;
+    --ok:#2E9E5B; --err:#D93A3A;
+    --term-bg:#1E1E28; --term-line:#F2F2F5; --term-dim:#8F8FA3; --term-ok:#5BD68A; --term-err:#FF7B72; --term-res:#FFB86C;
+    --mono:"JetBrains Mono","Cascadia Code",Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#EFEAE2;font-family:"Noto Sans SC","Source Han Sans SC","Microsoft YaHei",sans-serif;color:var(--ink);
+       padding:32px 24px 48px;display:flex;flex-direction:column;align-items:center;gap:26px}
+  h1{font-size:20px;font-weight:700}
+  .sub{color:var(--ink-2);font-size:13px;text-align:center;line-height:1.7}
+  .row{display:flex;gap:34px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+  .col{display:flex;flex-direction:column;align-items:center;gap:9px}
+  .cap{font-size:12.5px;color:var(--ink-2);text-align:center;line-height:1.65;max-width:400px}
+  .cap b{color:var(--ink)}
+
+  /* ── 手机壳（竖屏） ── */
+  .phone{width:390px;height:780px;background:var(--paper);border-radius:28px;overflow:hidden;
+         box-shadow:0 18px 50px rgba(42,38,34,.25),0 0 0 10px #24201C;position:relative;display:flex;flex-direction:column}
+  .statusbar{height:28px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 20px;font-size:11px;color:var(--ink)}
+  .statusbar .holes{display:flex;gap:5px}
+  .dot{width:13px;height:7px;border-radius:3px;background:#D8D2C8}
+
+  /* ── 顶栏（运行/运行时收进顶栏，竖屏省一行给代码） ── */
+  .topbar{flex:none;display:flex;align-items:center;gap:6px;padding:2px 8px 6px}
+  .icobtn{width:34px;height:34px;border-radius:50%;border:none;background:transparent;color:var(--ink);
+          font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}
+  .icobtn:active{background:#0000000f}
+  .rt-chip{display:flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:999px;
+           padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap}
+  .rt-chip b{color:var(--primary)}
+  .topbar .sp{flex:1}
+  .runbtn{display:flex;align-items:center;gap:5px;background:var(--primary);color:#fff;border:none;border-radius:999px;
+          padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
+  .stopbtn{background:#fff;color:var(--err);border:1.5px solid var(--err)}
+
+  /* ── Tab 条 ── */
+  .tabs{flex:none;display:flex;background:var(--paper);border-bottom:1px solid var(--line);border-top:1px solid var(--line);overflow-x:auto}
+  .tab{display:flex;align-items:center;gap:5px;padding:7px 8px 7px 11px;font-size:11.5px;font-family:var(--mono);
+       border-right:1px solid var(--line);color:var(--ink-2);cursor:pointer;white-space:nowrap;position:relative;flex:none}
+  .tab.on{background:var(--surface);color:var(--ink);font-weight:600}
+  .tab.on::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--primary)}
+  .tab .x{width:15px;height:15px;border:none;background:transparent;color:var(--ink-2);font-size:11px;cursor:pointer;
+          border-radius:4px;display:flex;align-items:center;justify-content:center}
+  .tab .dirty{color:var(--primary);font-weight:700}
+
+  /* ── 编辑器（竖屏全宽） ── */
+  .editor{flex:1;overflow:hidden;display:flex;background:var(--surface);min-height:0}
+  .gutter{width:36px;padding:9px 0;text-align:right;color:#CFC7BB;font-family:var(--mono);font-size:11px;line-height:1.7;
+          background:var(--paper);border-right:1px solid var(--line);user-select:none;flex:none}
+  .gutter div{padding-right:7px}
+  .code{flex:1;overflow:auto;padding:9px 12px;font-family:var(--mono);font-size:12px;line-height:1.7;white-space:pre;color:var(--ink)}
+  .k{color:#B7791F}.s{color:#2E9E5B}.c{color:#A8A096}.f{color:#6B5CC4}.caret{display:inline-block;width:1.5px;height:13px;background:var(--ink);vertical-align:-2px;animation:bl 1s steps(1) infinite}
+  @keyframes bl{50%{opacity:0}}
+
+  /* ── 控制台 ── */
+  .console{background:var(--term-bg);display:flex;flex-direction:column;transition:height .25s ease;flex:none;min-height:40px}
+  .console.collapsed{height:40px}
+  .console.half{height:300px}
+  .console.full{height:520px}
+  .grab{height:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+  .grab i{width:34px;height:4px;border-radius:2px;background:#4A4A58}
+  .chead{display:flex;align-items:center;gap:5px;padding:0 8px 4px;flex:none;min-width:0}
+  .ctitle{color:var(--term-dim);font-size:10px;letter-spacing:.3px;font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cstat{font-size:9.5px;margin-left:auto;flex:none}
+  .cstat.ok{color:var(--term-ok)}.cstat.run{color:var(--term-res)}.cstat.idle{color:var(--term-dim)}
+  .cbtn{border:1px solid #3A3A48;background:transparent;color:var(--term-dim);border-radius:6px;font-size:9.5px;padding:2px 6px;cursor:pointer;flex:none}
+  .cbtn.on{color:var(--term-line);border-color:#6A6A7C}
+  .clog{flex:1;overflow-y:auto;padding:2px 12px 9px;font-family:var(--mono);font-size:11px;line-height:1.75;color:var(--term-line)}
+  .clog .l{white-space:pre-wrap;word-break:break-all}
+  .clog .res{color:var(--term-res)}.clog .sys{color:var(--term-dim)}
+  .clog .ok{color:var(--term-ok)}.clog .err{color:var(--term-err)}
+  .collapsedbar{height:40px;background:var(--term-bg);display:flex;align-items:center;padding:0 13px;gap:8px;flex:none}
+  .collapsedbar .ctitle{flex:1}
+
+  /* ── ④ 弹层与状态规格卡 ── */
+  .spec-title{font-size:14px;font-weight:700;margin-bottom:2px}
+  .specs{display:grid;grid-template-columns:repeat(2,minmax(280px,340px));gap:18px}
+  @media (max-width:760px){.specs{grid-template-columns:1fr}}
+  .spec-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .sc-label{font-size:11.5px;color:var(--ink-2);margin-bottom:10px;line-height:1.6}
+  .sc-label b{color:var(--ink)}
+  .dlg{border:1px solid var(--line);border-radius:14px;padding:16px;max-width:280px;box-shadow:0 6px 20px rgba(42,38,34,.12)}
+  .dlg-t{font-size:15px;font-weight:700;margin-bottom:12px}
+  .dlg-field{border:1.5px solid var(--primary);border-radius:8px;padding:9px 11px;font-family:var(--mono);font-size:12.5px;margin-bottom:8px}
+  .dlg-hint{font-size:11px;color:var(--ink-2);margin-bottom:14px;line-height:1.6}
+  .dlg-actions{display:flex;justify-content:flex-end;gap:8px;font-size:13px}
+  .dlg-actions span{padding:7px 14px;border-radius:999px;cursor:pointer}
+  .dlg-actions .pri{background:var(--primary);color:#fff;font-weight:600}
+  .sheet{border:1px solid var(--line);border-radius:16px 16px 0 0;padding:10px 12px 14px;max-width:300px}
+  .sh-handle{width:34px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+  .sh-row{display:flex;align-items:center;gap:8px;padding:12px 10px;border-radius:10px;font-size:13.5px;cursor:pointer}
+  .sh-row:hover{background:var(--primary-dim)}
+  .sh-row.sel{background:var(--primary-dim);font-weight:600}
+  .sh-row.dis{color:#C4BCB2;cursor:not-allowed}
+  .sh-sub{margin-left:auto;font-size:11px;color:var(--ink-2)}
+  .sh-row.dis .sh-sub{color:#C4BCB2}
+  .term-mini{background:var(--term-bg);border-radius:12px;padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.8;color:var(--term-line)}
+  .term-mini .err{color:var(--term-err)}.term-mini .sys{color:var(--term-dim)}
+  .term-mini .act{color:#7C8CE0;text-decoration:underline}
+  .empty-mini{border:1.5px dashed var(--line);border-radius:12px;padding:20px 16px;text-align:center;font-size:12.5px;color:var(--ink)}
+  .empty-mini .hint{font-size:11px;color:var(--ink-2);margin-top:6px;line-height:1.6}
+
+  /* ── 文件抽屉（竖屏 overlay，不挤压编辑区） ── */
+  .scrim{position:absolute;inset:0;background:rgba(30,26,22,.35);z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+  .scrim.on{opacity:1;pointer-events:auto}
+  .drawer{position:absolute;left:0;top:0;bottom:0;width:302px;background:var(--paper);z-index:21;display:flex;flex-direction:column;
+          box-shadow:6px 0 24px rgba(42,38,34,.25);transform:translateX(-105%);transition:transform .22s ease}
+  .drawer.on{transform:translateX(0)}
+  .dhead{display:flex;align-items:center;padding:38px 8px 8px 14px;border-bottom:1px solid var(--line)}
+  .dhead .st{font-size:13px;font-weight:700;flex:1}
+  .sico{width:26px;height:26px;border:none;background:transparent;border-radius:6px;color:var(--ink-2);font-size:13px;cursor:pointer;
+        display:flex;align-items:center;justify-content:center}
+  .sico:active{background:#00000012}
+  .tree{flex:1;overflow-y:auto;padding:6px 0 14px}
+  .trow{display:flex;align-items:center;gap:5px;padding:6px 6px;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .trow:active{background:#0000000a}
+  .trow.sel{background:var(--primary-dim)}
+  .trow .chev{width:11px;flex:none;color:var(--ink-2);font-size:9px;text-align:center;transition:transform .15s}
+  .trow .chev.open{transform:rotate(90deg)}
+  .trow .chev.leaf{visibility:hidden}
+  .tico{width:16px;height:16px;border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center;
+        font-size:8px;font-weight:700;color:#fff;font-family:var(--mono)}
+  .tico.js{background:#B7791F}.tico.php{background:#6B5CC4}.tico.py{background:#2E7DA8}
+  .tico.dir{background:transparent;color:var(--ink-2);font-size:11px}
+  .tname{overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:11.5px}
+  .trow .more{margin-left:auto;width:22px;height:22px;border:none;background:transparent;border-radius:5px;color:var(--ink-2);
+              font-size:12px;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center}
+  .trow:not(.sel) .more{display:none}
+  .utag{font-size:8px;color:var(--primary);border:1px solid var(--primary);border-radius:3px;padding:0 2px;flex:none}
+  .trow:not(.sel) .utag{display:none}
+  .dfilter{flex:none;border-top:1px solid var(--line);padding:8px 14px;font-size:10.5px;color:var(--ink-2);line-height:1.6}
+
+  /* 上下文菜单 */
+  .ctx{position:absolute;z-index:22;background:var(--surface);border-radius:12px;box-shadow:0 10px 30px rgba(42,38,34,.35);
+       padding:6px;min-width:158px;display:none}
+  .ctx div{padding:9px 14px;border-radius:8px;font-size:13px;cursor:pointer;display:flex;gap:9px;align-items:center}
+  .ctx div:active{background:var(--primary-dim)}
+  .ctx div.danger{color:var(--err)}
+  .ctx .ct-sep{height:1px;background:var(--line);margin:4px 8px;padding:0;cursor:default}
+
+  /* ── 横屏壳（大屏形态：固定侧栏） ── */
+  .phonel{width:820px;height:430px;background:var(--paper);border-radius:24px;overflow:hidden;
+          box-shadow:0 18px 50px rgba(42,38,34,.25),0 0 0 10px #24201C;position:relative;display:flex;flex-direction:column}
+  .statusbar-l{height:20px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:10px;color:var(--ink)}
+  .topbar-l{flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 5px}
+  .topbar-l .t{font-size:13px;font-weight:700}
+  .ide-l{flex:1;display:flex;min-height:0;border-top:1px solid var(--line)}
+  .side-l{width:196px;flex:none;background:#F2EDE5;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .sidehead-l{display:flex;align-items:center;padding:5px 5px 5px 12px;flex:none}
+  .sidehead-l .st{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--ink-2);flex:1}
+  .side-l .tree{font-size:10.5px}
+  .side-l .trow{padding:4px 6px}
+  .side-l .tname{font-size:10.5px}
+  .main-l{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+  .main-l .editor{border-bottom:1px solid var(--line)}
+  .console-l{width:296px;flex:none;background:var(--term-bg);display:flex;flex-direction:column;min-height:0}
+  .console-l .clog{font-size:10.5px}
+</style>
+</head>
+<body>
+
+<h1>编程调试（Workspace）· 布局原型</h1>
+<div class="sub">配套设计稿 <b>docs/plugin/PLAYGROUND-DESIGN.md</b> ｜ 竖屏 = <b>覆盖式文件抽屉</b>（不挤压编辑区，运行收进顶栏）｜ 大屏 = <b>固定侧栏</b>分栏<br>
+可交互：☰ 开/收抽屉 ｜ 树目录折叠/展开、⋮ 弹 CRUD 菜单 ｜ 屏 2 自动续播运行日志 ｜ 控制台三态切换</div>
+
+<div class="row">
+
+  <!-- ═══════════ 屏 1 · 竖屏 · 抽屉展开 + CRUD ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>14:32</span><span class="holes"><span class="dot"></span><span class="dot"></span></span></div>
+      <div class="topbar">
+        <button class="icobtn" onclick="toggleDrawer(this)">☰</button>
+        <button class="rt-chip" onclick="alert('底部弹层：自动 / QuickJS / Node.js（灰=未装）')">⚡ <b>自动</b> ▾</button>
+        <span class="sp"></span>
+        <button class="icobtn" title="更多：保存/软换行/字号/清空/导出" onclick="alert('更多菜单：保存 / 软换行 / 字号 / 清空日志 / 导出')">⋮</button>
+        <button class="runbtn" onclick="alert('运行前自动保存并收起键盘')">▶ 运行</button>
+      </div>
+      <div class="tabs">
+        <div class="tab on">hello.js<span class="dirty">•</span><span class="x">×</span></div>
+        <div class="tab">demo_fetch.js<span class="x">×</span></div>
+      </div>
+      <div class="editor">
+        <div class="gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div></div>
+        <div class="code"><span class="c">// DsPlayer 编程调试 · JS 示例（QuickJS 运行时）</span>
+<span class="c">// 竖屏编辑区全宽 —— 每行约 55 字符，够写代码</span>
+console.<span class="f">log</span>(<span class="s">"Hello from DsPlayer QuickJS!"</span>);
+
+<span class="c">// so 内置 C 能力：Buffer / URL / crypto 开箱即用</span>
+<span class="k">const</span> u = <span class="k">new</span> <span class="f">URL</span>(<span class="s">"https://example.com/a?b=1"</span>);
+console.<span class="f">log</span>(<span class="s">"query b ="</span>, u.searchParams.<span class="f">get</span>(<span class="s">"b"</span>));
+console.<span class="f">log</span>(<span class="s">"md5 ="</span>, crypto.<span class="f">createHash</span>(<span class="s">"md5"</span>)
+  .<span class="f">update</span>(<span class="s">"dsplayer"</span>).<span class="f">digest</span>(<span class="s">"hex"</span>));
+
+<span class="c">// 宿主注入：req / http / local（与 dr2 源同款）</span>
+<span class="c">// const r = req("https://httpbin.org/get");</span>
+<span class="caret"></span></div>
+      </div>
+      <div class="collapsedbar">
+        <span class="ctitle">▸ 控制台</span>
+        <span class="cstat idle" style="font-size:10px">上次：✓ 完成 · 0.8s · exit 0</span>
+      </div>
+
+      <!-- 抽屉 overlay -->
+      <div class="scrim on" id="scrim1" onclick="closeDrawer()"></div>
+      <div class="drawer on" id="drawer1">
+        <div class="dhead">
+          <span class="st">工作区</span>
+          <button class="sico" title="新建文件" onclick="alert('新建文件：输入名（后缀限 .js/.php/.py）→ 落入当前选中目录')">＋</button>
+          <button class="sico" title="新建文件夹" onclick="alert('新建文件夹（可嵌套）')">⊞</button>
+          <button class="sico" title="刷新" onclick="alert('重扫 workspace 目录树')">⟳</button>
+        </div>
+        <div class="tree" id="tree1"></div>
+        <div class="dfilter">工作目录 /sdcard/dsplayer/workspace<br>点文件打开并自动收起抽屉</div>
+      </div>
+      <div class="ctx" id="ctx1">
+        <div onclick="alert('新建文件 → js/ 下')">📄 新建文件</div>
+        <div onclick="alert('新建文件夹 → js/ 下')">⊞ 新建文件夹</div>
+        <div class="ct-sep"></div>
+        <div onclick="alert('重命名 demo_fetch.js')">✏️ 重命名</div>
+        <div class="danger" onclick="alert('删除 demo_fetch.js（二次确认）')">🗑 删除</div>
+      </div>
+    </div>
+    <div class="cap"><b>① 竖屏 · 抽屉展开</b> — ☰ 唤出 overlay（~78% 宽 + scrim），<b>不挤压编辑区</b>；选中行 <b>⋮</b> = 增删改查；点文件自动收抽屉</div>
+  </div>
+
+  <!-- ═══════════ 屏 2 · 竖屏 · 运行态 ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>14:33</span><span class="holes"><span class="dot"></span><span class="dot"></span></span></div>
+      <div class="topbar">
+        <button class="icobtn" onclick="toggleDrawer(this)">☰</button>
+        <button class="rt-chip" onclick="alert('底部弹层：自动 / QuickJS / Node.js（灰=未装）')">⚡ <b>自动</b> ▾</button>
+        <span class="sp"></span>
+        <button class="icobtn" onclick="alert('更多菜单：保存 / 软换行 / 字号 / 清空日志 / 导出')">⋮</button>
+        <button class="runbtn stopbtn" onclick="alert('停止：qjs=杀 worker；php/node=kill 进程；py=重启插件进程')">■ 停止</button>
+      </div>
+      <div class="tabs">
+        <div class="tab on">hello.js<span class="x">×</span></div>
+        <div class="tab">demo_fetch.js<span class="x">×</span></div>
+      </div>
+      <div class="editor" style="flex:0.8">
+        <div class="gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div></div>
+        <div class="code"><span class="c">// DsPlayer 编程调试 · JS 示例（QuickJS 运行时）</span>
+console.<span class="f">log</span>(<span class="s">"Hello from DsPlayer QuickJS!"</span>);
+
+<span class="k">const</span> u = <span class="k">new</span> <span class="f">URL</span>(<span class="s">"https://example.com/a?b=1"</span>);
+console.<span class="f">log</span>(<span class="s">"query b ="</span>, u.searchParams.<span class="f">get</span>(<span class="s">"b"</span>));
+console.<span class="f">log</span>(<span class="s">"md5 ="</span>, crypto.<span class="f">createHash</span>(<span class="s">"md5"</span>)…</div>
+      </div>
+      <div class="console half" id="console2">
+        <div class="grab"><i></i></div>
+        <div class="chead">
+          <span class="ctitle">控制台 · QuickJS</span>
+          <button class="cbtn" onclick="csize('collapsed',this)">收起</button>
+          <button class="cbtn on" onclick="csize('half',this)">半屏</button>
+          <button class="cbtn" onclick="csize('full',this)">全屏</button>
+          <button class="cbtn" onclick="clearLog()">清空</button>
+          <span class="cstat idle" id="stat2">待运行</span>
+        </div>
+        <div class="clog" id="log2">
+          <div class="l sys">※ 已暂停 QJS 源运行引擎，返回源页面自动恢复</div>
+          <div class="l">[console] Hello from DsPlayer QuickJS!</div>
+          <div class="l">[console] query b = 1</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>② 竖屏 · 运行态</b> — 控制台半屏展开看输出；软键盘弹出时控制台自动收起、顶栏运行钮恒可达；qjs/py 完成后批量上屏、php/node 真流式</div>
+  </div>
+
+  <!-- ═══════════ 屏 3 · 横屏 · 固定侧栏 ═══════════ -->
+  <div class="col">
+    <div class="phonel">
+      <div class="statusbar-l"><span>14:34</span><span>⚡ 自动</span></div>
+      <div class="topbar-l">
+        <button class="sico" title="侧栏折叠" onclick="alert('横屏：侧栏可折叠成 44px 图标条或完全收起')">«</button>
+        <span class="t">编程调试</span>
+        <span style="flex:1"></span>
+        <button class="rt-chip" style="padding:3px 8px;font-size:10.5px">⚡ <b>自动</b> ▾</button>
+        <button class="runbtn" style="padding:5px 11px;font-size:11px" onclick="alert('运行前自动保存')">▶ 运行</button>
+      </div>
+      <div class="ide-l">
+        <div class="side-l">
+          <div class="sidehead-l">
+            <span class="st">工作区</span>
+            <button class="sico">＋</button><button class="sico">⊞</button><button class="sico">⟳</button>
+          </div>
+          <div class="tree" id="tree3"></div>
+        </div>
+        <div class="main-l">
+          <div class="tabs">
+            <div class="tab on">hello.js<span class="x">×</span></div>
+            <div class="tab">demo_spider.php<span class="x">×</span></div>
+          </div>
+          <div class="editor">
+            <div class="gutter"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div></div>
+            <div class="code"><span class="c">// DsPlayer 编程调试 · JS 示例（QuickJS 运行时）</span>
+console.<span class="f">log</span>(<span class="s">"Hello from DsPlayer QuickJS!"</span>);
+
+<span class="c">// so 内置 C 能力：Buffer / URL / crypto 开箱即用</span>
+<span class="k">const</span> u = <span class="k">new</span> <span class="f">URL</span>(<span class="s">"https://example.com/a?b=1"</span>);
+console.<span class="f">log</span>(<span class="s">"query b ="</span>, u.searchParams.<span class="f">get</span>(<span class="s">"b"</span>));
+console.<span class="f">log</span>(<span class="s">"md5 ="</span>, crypto.<span class="f">createHash</span>(<span class="s">"md5"</span>)
+  .<span class="f">update</span>(<span class="s">"dsplayer"</span>).<span class="f">digest</span>(<span class="s">"hex"</span>));
+
+<span class="c">// 宿主注入：req / http / local（与 dr2 源同款）</span>
+<span class="c">// const r = req("https://httpbin.org/get");</span>
+<span class="caret"></span></div>
+          </div>
+        </div>
+        <div class="console-l">
+          <div class="grab"><i></i></div>
+          <div class="chead">
+            <span class="ctitle">控制台 · QuickJS</span>
+            <button class="cbtn" onclick="alert('清空')">清空</button>
+            <span class="cstat ok">✓ 完成 · 0.8s · exit 0</span>
+          </div>
+          <div class="clog">
+            <div class="l sys">※ 已暂停 QJS 源运行引擎，返回源页面自动恢复</div>
+            <div class="l">[console] Hello from DsPlayer QuickJS!</div>
+            <div class="l">[console] query b = 1</div>
+            <div class="l">[console] md5 = 8f4b9a…c21e（示意）</div>
+            <div class="l res">⇒ undefined</div>
+            <div class="l ok">✓ 完成 · 0.8s · exit 0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>③ 横屏 / 平板（≥600dp）</b> — 固定侧栏（可折叠 «）+ 编辑左 + 控制台右；竖屏不使用此形态</div>
+  </div>
+
+  <!-- ═══════════ 屏 4 · 弹层与状态规格 ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>14:35</span><span class="holes"><span class="dot"></span><span class="dot"></span></span></div>
+      <div class="topbar">
+        <button class="icobtn">←</button>
+        <button class="icobtn">☰</button>
+        <button class="rt-chip" onclick="hideDlgSpec();showRtSpec(this)">⚡ <b>自动</b> ▾</button>
+        <span class="sp"></span>
+        <button class="icobtn" onclick="alert('更多菜单')">⋮</button>
+        <button class="runbtn" onclick="hideRtSpec();showDlgSpec(this)">＋ 新建</button>
+      </div>
+      <div class="tabs"><div class="tab on">hello.js<span class="x">×</span></div></div>
+      <div class="editor">
+        <div class="gutter"><div>1</div><div>2</div><div>3</div><div>4</div></div>
+        <div class="code"><span class="c">// 弹层演示壳：点「＋新建」看新建对话框，</span>
+<span class="c">// 点「⚡自动」看运行时选择弹层。</span>
+console.<span class="f">log</span>(<span class="s">"demo"</span>);</div>
+      </div>
+      <div class="collapsedbar"><span class="ctitle">▸ 控制台</span><span class="cstat idle" style="font-size:10px">待运行</span></div>
+
+      <!-- 新建文件对话框 -->
+      <div class="scrim on" id="scrimD" style="display:none" onclick="hideDlgSpec()"></div>
+      <div class="ctx dlg" id="dlgSpec" style="display:none;min-width:250px">
+        <div class="dlg-t" style="font-size:14.5px;font-weight:700;margin-bottom:10px">新建文件</div>
+        <div class="dlg-field" style="border:1.5px solid var(--primary);border-radius:9px;padding:8px 10px;font-family:var(--mono);font-size:12.5px;margin-bottom:6px">js/my_fetch<span class="caret"></span></div>
+        <div class="dlg-hint" style="font-size:10.5px;color:var(--ink-2);line-height:1.6;margin-bottom:10px">后缀限 .js / .php / .py，决定落目录与运行时；同目录模板可选。</div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button class="cbtn" style="color:var(--ink-2);border-color:var(--line)" onclick="hideDlgSpec()">取消</button>
+          <button class="cbtn" style="background:var(--primary);border-color:var(--primary);color:#fff" onclick="hideDlgSpec()">创建</button>
+        </div>
+      </div>
+
+      <!-- 运行时选择底部弹层 -->
+      <div class="scrim on" id="scrimR" style="display:none" onclick="hideRtSpec()"></div>
+      <div class="rt-sheet" id="rtSpec" style="display:none;position:absolute;left:0;right:0;bottom:0;z-index:23;background:var(--surface);border-radius:16px 16px 0 0;padding:8px 12px 16px">
+        <div class="grab" style="height:12px"><i style="background:#D8D2C8"></i></div>
+        <div style="font-size:12.5px;font-weight:700;margin:2px 0 6px">运行时 · hello.js</div>
+        <div class="trow" style="border-radius:10px;background:var(--primary-dim)"><span class="tico dir">⚡</span><span class="tname" style="font-family:inherit;font-size:13px">自动（按后缀）</span><span style="margin-left:auto;color:var(--primary);font-size:12px">✓</span></div>
+        <div class="trow" style="border-radius:10px"><span class="tico js">JS</span><span class="tname" style="font-family:inherit;font-size:13px">QuickJS</span><span style="margin-left:auto;font-size:10.5px;color:var(--ink-2)">so 全家桶 + req/local</span></div>
+        <div class="trow" style="border-radius:10px;opacity:.45"><span class="tico dir">N</span><span class="tname" style="font-family:inherit;font-size:13px">Node.js</span><span style="margin-left:auto;font-size:10.5px;color:var(--err)">未安装</span></div>
+      </div>
+    </div>
+    <div class="cap"><b>④ 弹层规格</b> — 「＋新建」= 居中对话框（后缀白名单提示）；「⚡自动」= 底部弹层（不可用档位置灰 + 原因）</div>
+  </div>
+
+  <!-- ═══════════ 屏 5 · 空态与未装引导 ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>14:36</span><span class="holes"><span class="dot"></span><span class="dot"></span></span></div>
+      <div class="topbar">
+        <button class="icobtn">←</button>
+        <button class="icobtn">☰</button>
+        <button class="rt-chip" onclick="alert('py 文件：仅 自动/Python 可选')">⚡ <b>自动</b> ▾</button>
+        <span class="sp"></span>
+        <button class="icobtn">⋮</button>
+        <button class="runbtn" onclick="alert('未装 py 插件 → 走引导')">▶ 运行</button>
+      </div>
+      <div class="tabs"><div class="tab on">my_test.py<span class="x">×</span></div></div>
+      <div class="editor">
+        <div class="gutter"><div>1</div><div>2</div></div>
+        <div class="code"><span class="k">while</span> <span class="k">True</span>:
+    <span class="k">pass</span><span class="caret"></span></div>
+      </div>
+      <div class="console half">
+        <div class="grab"><i></i></div>
+        <div class="chead">
+          <span class="ctitle">控制台 · Python</span>
+          <button class="cbtn">收起</button><button class="cbtn on">半屏</button><button class="cbtn">全屏</button>
+          <span class="cstat err" style="color:var(--term-err)">✗ 超时（60s）</span>
+        </div>
+        <div class="clog">
+          <div class="l err">✗ 执行超时（60s），已强制中断</div>
+          <div class="l sys">※ 已重启 Python 插件进程（中断 py 的唯一可靠手段）</div>
+          <div class="l sys">※ 期间其它 py 源调用短暂不可用，稍后自动恢复</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>⑤ 超时态</b> — py 死循环 60s 被杀 + 插件进程重启提示；未装引导同构（「✗ 未安装 Python 插件 → 去插件中心」）</div>
+  </div>
+
+</div>
+
+<div class="sub" style="max-width:840px">
+  运行时判定（自动，按后缀、与目录层级无关）：.py→py 插件 ｜ .php→php 运行时 ｜ .js→QuickJS 优先（未装回落 Node.js）。<br>
+  注入环境与源生态一致：py 可 <code>from base.spider import Spider</code>；js(qjs) 自带 cheerio/Buffer/crypto/fs/req/local；
+  php 裸 CLI，<code>require lib/spider.php</code> 后得 BaseSpider。未装运行时 → 控制台引导一键去插件中心。
+</div>
+
+<script>
+/* ── 目录树数据（workspace 整树，含嵌套示例；数据驱动渲染） ── */
+const TREE = [
+  {name:'js', dir:true, open:true, children:[
+    {name:'hello.js', lang:'js'},
+    {name:'hello_node.js', lang:'js'},
+    {name:'demo_fetch.js', lang:'js', sel:true, user:true},
+  ]},
+  {name:'php', dir:true, open:true, children:[
+    {name:'hello.php', lang:'php'},
+    {name:'demo_spider.php', lang:'php'},
+    {name:'lib', dir:true, open:false, children:[
+      {name:'spider.php', lang:'php'},
+    ]},
+  ]},
+  {name:'py', dir:true, open:true, children:[
+    {name:'hello.py', lang:'py'},
+    {name:'my_test.py', lang:'py', user:true},
+  ]},
+];
+const CONTAINERS = ['tree1','tree3'];
+
+function renderTree(){
+  const html = TREE.map((n,i)=>rowHtml(n, i, 0)).join('');
+  CONTAINERS.forEach(id => document.getElementById(id).innerHTML = html);
+}
+function rowHtml(n, idx, depth){
+  const pad = 6 + depth*14;
+  const more = `<button class="more" onclick="event.stopPropagation();showCtx(this)">⋮</button>`;
+  if (n.dir){
+    return `<div class="trow ${n.sel?'sel':''}" style="padding-left:${pad}px" onclick="toggleDir('${idx}')">
+      <span class="chev ${n.open?'open':''}">▶</span>
+      <span class="tico dir">${n.open?'📂':'📁'}</span>
+      <span class="tname">${n.name}</span>${more}</div>`
+    + (n.open ? n.children.map((c,j)=>rowHtml(c, idx+'.'+j, depth+1)).join('') : '');
+  }
+  return `<div class="trow ${n.sel?'sel':''}" style="padding-left:${pad}px" onclick="pickFile('${idx}')">
+    <span class="chev leaf">▶</span>
+    <span class="tico ${n.lang}">${n.lang.toUpperCase()}</span>
+    <span class="tname">${n.name}</span>${n.user?'<span class="utag">自建</span>':''}${more}</div>`;
+}
+function nodeAt(path){ return path.split('.').reduce((n,k)=>n.children[k], {children:TREE}); }
+function toggleDir(path){ const n = nodeAt(path); n.open = !n.open; renderTree(); }
+function pickFile(path){
+  const walk = ns => ns.forEach(n => { n.sel = false; if (n.children) walk(n.children); });
+  walk(TREE);
+  nodeAt(path).sel = true;
+  renderTree();
+  closeDrawer(); /* 点文件 → 打开 Tab 并自动收抽屉 */
+}
+
+/* ── 抽屉开关（竖屏 overlay） ── */
+function toggleDrawer(btn){
+  const d = document.getElementById('drawer1'), s = document.getElementById('scrim1');
+  const on = !d.classList.contains('on');
+  d.classList.toggle('on', on); s.classList.toggle('on', on);
+  btn.textContent = on ? '☰' : '☰';
+}
+function closeDrawer(){
+  document.getElementById('drawer1').classList.remove('on');
+  document.getElementById('scrim1').classList.remove('on');
+}
+
+/* ── 上下文菜单（增删改查；作用于当前选中项） ── */
+function showCtx(anchor){
+  const ctx = document.getElementById('ctx1');
+  const p = document.getElementById('drawer1').getBoundingClientRect();
+  ctx.style.display = 'block';
+  ctx.style.left = Math.min(anchor.getBoundingClientRect().right - p.left, 140) + 'px';
+  ctx.style.top = Math.min(anchor.getBoundingClientRect().bottom - p.top + 4, p.height - 210) + 'px';
+}
+function hideCtx(){ document.getElementById('ctx1').style.display='none'; }
+renderTree();
+/* 屏 1 初始即展开抽屉 + CRUD 菜单（演示态，幂等：无论此前状态如何刷新即恢复） */
+setTimeout(()=>{
+  document.getElementById('drawer1').classList.add('on');
+  document.getElementById('scrim1').classList.add('on');
+  const sel = document.querySelector('#tree1 .trow.sel'); if (sel) showCtx(sel);
+}, 60);
+/* 屏 2 进入即自动续播运行日志（与预填前三行衔接，演示流式上屏） */
+setTimeout(runDemo, 400);
+
+/* ── 运行演示（屏 2） ── */
+const SCRIPT = [
+  {c:'l',   t:'[console] md5 = 8f4b9a…c21e（示意）', d:500},
+  {c:'res', t:'⇒ undefined', d:400},
+  {c:'ok',  t:'✓ 完成 · 0.8s · exit 0', d:300},
+];
+let running = false;
+function runDemo(){
+  if (running) return; running = true;
+  const log = document.getElementById('log2'), stat = document.getElementById('stat2');
+  stat.textContent = '● 运行中'; stat.className = 'cstat run';
+  let i = 0;
+  (function next(){
+    if (i >= SCRIPT.length){ running = false; return; }
+    const s = SCRIPT[i++];
+    setTimeout(()=>{
+      log.insertAdjacentHTML('beforeend', `<div class="l ${s.c}">${s.t}</div>`);
+      log.scrollTop = log.scrollHeight;
+      if (i === SCRIPT.length){ stat.textContent = '✓ 完成 · 0.8s · exit 0'; stat.className='cstat ok'; }
+      next();
+    }, s.d);
+  })();
+}
+function clearLog(){ document.getElementById('log2').innerHTML=''; const s=document.getElementById('stat2'); s.textContent='待运行'; s.className='cstat idle'; }
+
+/* ── 控制台三态（屏 2） ── */
+function csize(cls, btn){
+  const el = document.getElementById('console2');
+  el.className = 'console ' + cls;
+  el.parentElement.querySelectorAll('.cbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+}
+
+/* ── 屏 4 弹层演示 ── */
+function showDlgSpec(btn){
+  const p = btn.closest('.phone');
+  const d = document.getElementById('dlgSpec'), s = document.getElementById('scrimD');
+  d.style.display = 'block'; s.style.display = 'block';
+  const pr = p.getBoundingClientRect();
+  d.style.left = Math.max(14, (pr.width - 270) / 2) + 'px';
+  d.style.top = pr.height * 0.30 + 'px';
+}
+function hideDlgSpec(){ document.getElementById('dlgSpec').style.display='none'; document.getElementById('scrimD').style.display='none'; }
+function showRtSpec(){ document.getElementById('rtSpec').style.display='block'; document.getElementById('scrimR').style.display='block'; }
+function hideRtSpec(){ document.getElementById('rtSpec').style.display='none'; document.getElementById('scrimR').style.display='none'; }
+</script>
+</body>
+</html>

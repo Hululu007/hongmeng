@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV 启动器 banner（docs/ui/TV-FOCUS-NAV-DESIGN.md §八）：320×180dp
+     槽位由启动器拉伸本 drawable，中央叠 launcher 图标。纯 XML 零图片
+     体积（APK-SIZE-20MB 体积口径）；主色取默认主题「落日焰火」渐变 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#FF512F"
+                android:endColor="#F09819"/>
+        </shape>
+    </item>
+    <item
+        android:gravity="center"
+        android:width="88dp"
+        android:height="88dp"
+        android:drawable="@mipmap/ic_launcher"/>
+</layer-list>

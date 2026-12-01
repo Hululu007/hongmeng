@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>首页换源入口常驻 · 原型</title>
+<style>
+  :root { --primary:#E23E2B; --paper:#FAF7F2; --text:#22262B; --muted:#8A9099; --line:#ECE7DE; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:#3a3f46;
+         padding:28px 12px; display:flex; gap:26px; justify-content:center; flex-wrap:wrap; }
+  .phone { width:390px; background:var(--paper); border-radius:26px; overflow:hidden;
+           box-shadow:0 18px 44px rgba(0,0,0,.4); height:760px; display:flex; flex-direction:column; }
+  .statusbar { height:30px; display:flex; justify-content:space-between; padding:6px 18px;
+               font-size:11px; color:var(--text); }
+  .scroll { flex:1; overflow:hidden; padding:0 12px; }
+  .head { display:flex; align-items:center; justify-content:space-between; padding:10px 2px 6px; }
+  .head .title { font-size:16px; font-weight:700; }
+  .entry { display:flex; align-items:center; gap:5px; color:var(--primary); font-size:12px;
+           cursor:pointer; padding:6px 2px; border-radius:8px; }
+  .entry:hover { background:rgba(226,62,43,.07); }
+  .entry .ico { width:18px; height:18px; border-radius:5px; background:linear-gradient(135deg,#E23E2B,#F0A03C);
+           color:#fff; font-size:10px; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .iconbtn { width:28px; height:28px; border-radius:8px; display:flex; align-items:center;
+             justify-content:center; color:var(--primary); font-size:15px; cursor:pointer; }
+  .iconbtn:hover { background:rgba(226,62,43,.08); }
+  .chips { display:flex; gap:8px; padding:8px 2px 10px; }
+  .chip { padding:5px 14px; border-radius:999px; font-size:13px; background:#fff;
+          border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip.on { background:var(--primary); color:#fff; border-color:var(--primary); font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; overflow-y:auto; padding-bottom:16px; }
+  .card .cover { aspect-ratio:2/2.9; border-radius:10px; background:linear-gradient(160deg,#c9cec9,#e8e2d6 60%,#d8c9b8); }
+  .card .t { font-size:12px; margin-top:5px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .s { font-size:10.5px; color:var(--muted); margin-top:1px; }
+  .chev { font-size:15px; line-height:1; }
+  .note { position:absolute; }
+  .cap { color:#cfd4da; font-size:12.5px; text-align:center; padding:8px 0; width:390px; }
+  .hl { outline:2px dashed var(--primary); outline-offset:6px; border-radius:12px; }
+  .arrownote { position:relative; }
+  .arrownote::after { content:"◀ 换源入口恒驻（分类行 trailing）"; color:#ffd54d; font-size:11.5px;
+        position:absolute; right:14px; top:34px; white-space:nowrap; }
+</style>
+</head>
+<body>
+
+<!-- 场景 1：推荐模式（推荐行与分类行都有入口） -->
+<div>
+  <div class="phone">
+    <div class="statusbar"><span>20:24</span><span>▮▮▮ ⌁ 88%</span></div>
+    <div class="scroll">
+      <div class="head">
+        <span class="title">为你推荐</span>
+        <span style="display:flex;align-items:center;">
+          <span class="iconbtn">▦</span>
+          <span class="entry" onclick="alert('唤起换源弹层（与点播同款）')">
+            <span class="ico">DS</span>DSNewspaper<span class="chev">›</span></span>
+        </span>
+      </div>
+      <div class="head">
+        <span class="title">分类</span>
+        <span class="entry hl" onclick="alert('唤起换源弹层（与点播同款）')">
+          <span class="ico">DS</span>DSNewspaper<span class="chev">›</span></span>
+      </div>
+      <div class="chips">
+        <span class="chip on">推荐</span><span class="chip">电影</span>
+        <span class="chip">剧集</span><span class="chip">综艺</span><span class="chip">动漫</span>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="cover"></div><div class="t">长风渡</div><div class="s">8.2</div></div>
+        <div class="card"><div class="cover"></div><div class="t">九义人</div><div class="s">7.9</div></div>
+        <div class="card"><div class="cover"></div><div class="t">莲花楼</div><div class="s">8.5</div></div>
+        <div class="card"><div class="cover"></div><div class="t">长相思</div><div class="s">8.1</div></div>
+        <div class="card"><div class="cover"></div><div class="t">装腔启示录</div><div class="s">8.3</div></div>
+        <div class="card"><div class="cover"></div><div class="t">异人之下</div><div class="s">7.6</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap">场景 1 · 推荐模式：两处入口并存（行为一致）</div>
+</div>
+
+<!-- 场景 2：推荐为空自动跳分类（修复前入口消失，修复后恒驻） -->
+<div>
+  <div class="phone">
+    <div class="statusbar"><span>20:24</span><span>▮▮▮ ⌁ 88%</span></div>
+    <div class="scroll">
+      <div class="head">
+        <span class="title">分类</span>
+        <span class="entry hl" onclick="alert('唤起换源弹层 —— 修复前此处无入口，用户换不了源')">
+          <span class="ico">DS</span>DSNewspaper<span class="chev">›</span></span>
+      </div>
+      <div class="chips">
+        <span class="chip">推荐</span><span class="chip on">电影</span>
+        <span class="chip">剧集</span><span class="chip">综艺</span><span class="chip">动漫</span>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="cover"></div><div class="t">孤注一掷</div><div class="s">6.8</div></div>
+        <div class="card"><div class="cover"></div><div class="t">消失的她</div><div class="s">6.2</div></div>
+        <div class="card"><div class="cover"></div><div class="t">封神第一部</div><div class="s">7.7</div></div>
+        <div class="card"><div class="cover"></div><div class="t">八角笼中</div><div class="s">7.0</div></div>
+        <div class="card"><div class="cover"></div><div class="t">热烈</div><div class="s">6.9</div></div>
+        <div class="card"><div class="cover"></div><div class="t">长安三万里</div><div class="s">8.0</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap">场景 2 · 推荐为空/分类模式：入口仍可换源（todo4#2 修复点）</div>
+</div>
+
+<script>
+document.querySelectorAll('.entry').forEach(e => e.onclick = () =>
+  alert('showSitePicker(applyCurrent:false, title:"选择首页源")\n——与点播页换源同款弹层：布局面板/搜索/tag/刷新/统计全套'));
+</script>
+</body>
+</html>

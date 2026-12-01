@@ -1,0 +1,722 @@
+import 'package:ds_player/utils/json_utils.dart';
+import 'dart:async' show TimeoutException;
+import 'dart:convert' show JsonEncoder;
+
+import 'package:collection/collection.dart';
+import 'package:ds_player/http/browser_ua.dart';
+import 'package:ds_player/services/log/audit_log.dart';
+import 'package:ds_player/services/t4/parser_service.dart';
+import 'package:ds_player/utils/storage.dart';
+import 'package:ds_player/utils/storage_key.dart';
+import 'package:get/get.dart';
+
+/// jx 解析器管理（docs/t4/PARSE-MANAGE-DESIGN.md）：
+/// T4Parser 模型（TVBox parses 形态）+ 官源平台判定表 + ParseManager 常驻服务
+/// + 解析轮询编排纯函数。
+/// 本文件禁止 import pages/（services → pages 反向依赖）：嗅探能力以函数类型
+/// 注入，宿主层（detail_controller）把 SniffRunner.webSniff 适配后传入。
+
+/// 单解析器超时硬顶（D5 裁决）：json 型请求 / 嗅探型嗅探均 15s，超时 = 该
+/// 解析器失败进下一个；无总预算，效率靠排序管理
+const Duration kParserTimeout = Duration(seconds: 15);
+
+/// json 型解析请求默认 UA（DrPlayer/TVBox 同款，被 p.header 逐键覆盖；
+/// 值上移 BrowserUa.winChrome 单一来源——R4）
+const String kDesktopChromeUa = BrowserUa.winChrome;
+
+/// 探活测试目标页：仅用于拼接解析地址探测可达性（不真解析出片）
+const String kProbeTarget =
+    'https://v.qq.com/x/cover/mzc00200azkttu2/p0039i722ws.html';
+
+/// jx 解析器（TVBox 生态 parses 条目同构：{name,url,type,ext:{flag},header}）
+class T4Parser {
+  T4Parser({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.type = 0,
+    List<String> flags = const [],
+    Map<String, String> header = const {},
+    this.enabled = true,
+    this.fromProfile = false,
+  })  : flags = List.unmodifiable(flags),
+        header = Map.unmodifiable(header);
+
+  factory T4Parser.newId({
+    required String name,
+    required String url,
+    int type = 0,
+    List<String> flags = const [],
+    Map<String, String> header = const {},
+    bool enabled = true,
+    bool fromProfile = false,
+  }) =>
+      T4Parser(
+        id: genId(),
+        name: name,
+        url: url,
+        type: type,
+        flags: flags,
+        header: header,
+        enabled: enabled,
+        fromProfile: fromProfile,
+      );
+
+  /// `p_<microsecondsSinceEpoch>`；同微秒单调递增（批量导入防碰撞）
+  static int _lastIdUs = 0;
+  static String genId() {
+    var us = DateTime.now().microsecondsSinceEpoch;
+    if (us <= _lastIdUs) us = _lastIdUs + 1;
+    _lastIdUs = us;
+    return 'p_$us';
+  }
+
+  /// `p_<microsecondsSinceEpoch>`；导入冲突时重新生成
+  final String id;
+  final String name;
+
+  /// 解析接口前缀；支持 {url} 占位（无占位 = 尾拼 enc(target)）
+  final String url;
+
+  /// 0=嗅探型（拼好后交 WebView 嗅探）1=json 型（GET 取直链）；
+  /// TVBox parses 原生形态数字/字符串都有
+  final int type;
+
+  /// 支持的平台标识，空 = 未声明（官源场景不参与）
+  final List<String> flags;
+
+  /// 请求头（json 型 HTTP 注入；嗅探型本期不注入）
+  final Map<String, String> header;
+  bool enabled;
+
+  /// true = 来自源配置 parses（只读项，不落用户列表）
+  final bool fromProfile;
+
+  bool get isJson => type == 1;
+
+  /// 完整解析地址：{url} 占位替换；否则尾拼 encodeURIComponent(target)
+  String buildTargetUrl(String target) {
+    final enc = Uri.encodeComponent(target);
+    return url.contains('{url}') ? url.replaceAll('{url}', enc) : url + enc;
+  }
+
+  /// TVBox 形态序列化（用户列表 parsers 键内层字段与导入导出共用）
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'name': name,
+        'url': url,
+        'type': type,
+        'ext': {'flag': flags.toList()},
+        'header': header,
+        'enabled': enabled,
+      };
+
+  /// TVBox parses 条目宽松解析：type 数字/字符串兼容、ext 为 Map 或 JSON 串、
+  /// flag 数组或缺失、header 缺失，均不抛错
+  factory T4Parser.fromTvboxMap(Map map, {bool fromProfile = false}) {
+    final ext = _extOf(map['ext']);
+    final flagRaw = ext['flag'];
+    final typeRaw = map['type'];
+    return T4Parser(
+      id: map['id']?.toString() ?? '',
+      name: map['name']?.toString() ?? '',
+      url: map['url']?.toString() ?? '',
+      type: typeRaw is num
+          ? typeRaw.toInt()
+          : int.tryParse(typeRaw?.toString() ?? '') ?? 0,
+      flags: flagRaw is List
+          ? flagRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+          : const <String>[],
+      header: _headerOf(map['header']),
+      enabled: map['enabled'] != false,
+      fromProfile: fromProfile,
+    );
+  }
+
+  static Map<String, dynamic> _extOf(dynamic raw) {
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    if (raw is String && raw.startsWith('{')) {
+      try {
+        final decoded = JsonUtils.parse(raw);
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return const {};
+  }
+
+  static Map<String, String> _headerOf(dynamic raw) {
+    if (raw is! Map) return const {};
+    return raw.map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''));
+  }
+
+  T4Parser copyWith({
+    String? id,
+    String? name,
+    String? url,
+    int? type,
+    List<String>? flags,
+    Map<String, String>? header,
+    bool? enabled,
+  }) =>
+      T4Parser(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        url: url ?? this.url,
+        type: type ?? this.type,
+        flags: flags ?? this.flags,
+        header: header ?? this.header,
+        enabled: enabled ?? this.enabled,
+        fromProfile: fromProfile,
+      );
+}
+
+/// json 直链解析结果：url + 播放请求头（TVBox 主流响应 {code,url,header}，
+/// D7 裁决 header 透传到播放内核）
+class ParserDirect {
+  final String url;
+  final Map<String, String> headers;
+  const ParserDirect({required this.url, this.headers = const {}});
+}
+
+/// 官源平台判定（§2.3，2026-09-08 用户裁决优化，对齐 DrPlayer「是否正版」规则）：
+/// jx=1 响应的 url（待解析页链接）**整串**命中平台域名即正版——目标页域名出现在
+/// query 里（编码/未编码）同样命中。判定输入就是 jx url 本身，不看线路名。
+abstract final class OfficialPlatforms {
+  const OfficialPlatforms._();
+
+  static const _table = [
+    (flag: 'youku', label: '优酷', domains: ['youku.com']),
+    (flag: 'qq', label: '腾讯', domains: ['qq.com']),
+    (flag: 'iqiyi', label: '爱奇艺', domains: ['iqiyi.com']),
+    (flag: 'mgtv', label: '芒果TV', domains: ['mgtv.com']),
+    (flag: 'bilibili', label: '哔哩哔哩', domains: ['bilibili.com', 'b23.tv']),
+    (flag: 'sohu', label: '搜狐', domains: ['sohu.com']),
+    (flag: 'ixigua', label: '西瓜视频', domains: ['ixigua.com']),
+    (flag: 'pptv', label: 'PPTV', domains: ['pptv.com']),
+    (flag: 'migu', label: '咪咕视频', domains: ['miguvideo.com']),
+    (flag: 'le', label: '乐视', domains: ['le.com']),
+    (flag: '1905', label: '1905电影网', domains: ['1905.com']),
+    (flag: 'fun', label: '风行', domains: ['fun.tv']),
+  ];
+
+  /// 域名 → 词边界正则（\b 前缀 + (?!\w) 后缀：example.com 不误命中 le.com，
+  /// 而 v.qq.com 与 query 中编码形态的 qq.com 正常命中）
+  static final List<({String flag, RegExp regex})> _matchers = [
+    for (final e in _table)
+      (
+        flag: e.flag,
+        regex: RegExp(
+          [
+            for (final d in e.domains)
+              r'\b' + d.replaceAll('.', r'\.') + r'(?!\w)',
+          ].join('|'),
+          caseSensitive: false,
+        ),
+      ),
+  ];
+
+  /// 编辑 UI 可声明的平台 flag（官源专用池按此匹配）
+  static const presetFlags = [
+    'youku',
+    'qq',
+    'iqiyi',
+    'mgtv',
+    'bilibili',
+    'sohu',
+    'ixigua',
+    'pptv',
+    'migu',
+    'le',
+    '1905',
+    'fun',
+  ];
+
+  /// 编辑 UI 的平台中文名
+  static String? labelOf(String flag) =>
+      _table.firstWhereOrNull((e) => e.flag == flag)?.label;
+
+  /// 官源判定：url 整串命中任一平台域名（词边界，避免 example.com 误命中
+  /// le.com 这类子串）即返回该平台 flag，否则 null。宽松度对齐 DrPlayer
+  /// 「是否正版」正则：目标页域名出现在 query 里（编码/未编码）同样命中。
+  static String? matchFlag(String url) {
+    if (url.isEmpty) return null;
+    for (final m in _matchers) {
+      if (m.regex.hasMatch(url)) return m.flag;
+    }
+    return null;
+  }
+}
+
+/// 嗅探能力注入（禁 pages/ 依赖）：命中返回直链，null = 未命中/失败。
+/// [headers] 透传解析器 p.header（UA/Referer 注入嗅探页——部分解析站无
+/// 正确头不出直链，2026-09-13 web 型解析适配）。
+/// 宿主适配 SniffRunner.webSniff（SniffOutcome → String? 收口在此签名外）。
+typedef ParseSniffer = Future<String?> Function(
+  String url, {
+  Duration? timeout,
+  Map<String, String> headers,
+});
+
+/// 解析轮询编排结果（§3.2）
+sealed class ParserPollResult {
+  const ParserPollResult();
+}
+
+/// 命中：命中的解析器 + 直链 + 播放请求头（宿主合并源 headers 后
+/// applyProxy 开播，并 toast 告知用户是哪个解析器成功）
+class ParserPollHit extends ParserPollResult {
+  final T4Parser parser;
+  final ParserDirect direct;
+  const ParserPollHit(this.parser, this.direct);
+}
+
+/// 官源且 flag 匹配池为空 → 提示配置解析，禁兜底（D2）
+class ParserPollNeedConfig extends ParserPollResult {
+  const ParserPollNeedConfig();
+}
+
+/// 官源池非空但全部失败 → 提示换线路/换解析，禁兜底（D2）
+class ParserPollAllFailed extends ParserPollResult {
+  const ParserPollAllFailed();
+}
+
+/// 非官源池空或全部失败 → 宿主走现状兜底（盲试已在 resolver 内做过，直接嗅探）
+class ParserPollExhausted extends ParserPollResult {
+  const ParserPollExhausted();
+}
+
+/// 轮询过期中断（PERF B1-3）：切集/换解析器后旧轮询在解析器边界主动
+/// 停止——不再为无人消费的结果逐个开 WebView 空烧（单池 8 个 × 15s 上限）
+class ParserPollStale extends ParserPollResult {
+  const ParserPollStale();
+}
+
+/// 手选单跑失败（D6：明确指定语义，失败不轮询）
+class ParserPollSingleFailed extends ParserPollResult {
+  const ParserPollSingleFailed();
+}
+
+/// 解析轮询编排（§3.2 纯顺序逻辑）：顺序试池内解析器（json 直解/嗅探，
+/// 单个 15s 硬顶），命中即返回。池由宿主用 [ParseManager.resolvePool] 取全量，
+/// flag 过滤与手选收敛在本函数内做（独立可测）。
+class ParserPoller {
+  const ParserPoller._();
+
+  static Future<ParserPollResult> poll({
+    required String parseUrl,
+    required List<T4Parser> pool,
+    String? platformFlag,
+    String? manualId,
+    ParseSniffer? sniff,
+    Duration perParserTimeout = kParserTimeout,
+    // 进度回调（2026-09-13 弹窗诊断需求）：每个解析器开试前回报该解析器
+    // 与拼好的完整解析请求串——宿主据此在链接弹窗实时展示「正在尝试谁 +
+    // 参与解析的链接」，用户可复制出来手动复测嗅探地址是否真的有问题
+    void Function(T4Parser parser, String requestUrl)? onTrying,
+    // 过期守卫（PERF B1-3）：每个解析器开试前回调，true 即中断
+    bool Function()? isStale,
+  }) async {
+    // 选择优先级（2026-09-08 官源识别优化）：手选明确指定 > 官源 flag 声明
+    // 专用池 > 全池。官源专用池为空时回落全池——新平台（sohu/ixigua 等 7 个
+    // 2026-09-08 新增识别）解析器普遍未声明 flag，严格过滤会让正版片直接报错；
+    // 全池也为空才是 NeedConfig。官源始终禁嗅探兜底（AllFailed/NeedConfig）。
+    var candidates = pool;
+    if (manualId != null) {
+      candidates = candidates.where((p) => p.id == manualId).toList();
+    } else if (platformFlag != null) {
+      final flagged =
+          candidates.where((p) => p.flags.contains(platformFlag)).toList();
+      if (flagged.isNotEmpty) candidates = flagged;
+    }
+    if (candidates.isEmpty) {
+      if (manualId != null) return const ParserPollSingleFailed();
+      return platformFlag != null
+          ? const ParserPollNeedConfig()
+          : const ParserPollExhausted();
+    }
+    for (final p in candidates) {
+      if (isStale?.call() ?? false) return const ParserPollStale();
+      onTrying?.call(p, p.buildTargetUrl(parseUrl));
+      final direct = await _tryOne(p, parseUrl, sniff, perParserTimeout);
+      if (direct != null) return ParserPollHit(p, direct);
+    }
+    if (manualId != null) return const ParserPollSingleFailed();
+    return platformFlag != null
+        ? const ParserPollAllFailed()
+        : const ParserPollExhausted();
+  }
+
+  static Future<ParserDirect?> _tryOne(
+    T4Parser p,
+    String targetUrl,
+    ParseSniffer? sniff,
+    Duration timeout,
+  ) async {
+    try {
+      if (p.isJson) {
+        return await ParserService.tryParseWith(p, targetUrl)
+            .timeout(timeout);
+      }
+      if (sniff == null) return null;
+      final hit = await sniff(
+        p.buildTargetUrl(targetUrl),
+        timeout: timeout,
+        headers: p.header,
+      ).timeout(timeout);
+      if (hit == null || hit.isEmpty) return null;
+      return ParserDirect(url: hit);
+    } on TimeoutException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// 解析器常驻服务：用户本地列表（增删改查/启停/排序/导入导出）+ active
+/// profile 的源配置解析器（只读）+ 上次手选记忆 + 解析池拼接
+class ParseManager extends GetxService {
+  static ParseManager get to => Get.find();
+
+  /// 用户本地列表（数组顺序即轮询顺序）
+  final parsers = <T4Parser>[].obs;
+
+  /// active profile 的源配置解析器（只读，applyProfileParses 注入）
+  final profileParses = <T4Parser>[].obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    final raw = GStorage.setting.get(SettingBoxKey.parsers);
+    if (raw is List) {
+      parsers.value = raw
+          .whereType<Map>()
+          .map((e) => T4Parser.fromTvboxMap(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    // 启动播种 active profile 的源配置解析器（_rebuildSites 注入时机晚于
+    // 本服务注册，SiteController 侧有 isRegistered 守卫不回灌）
+    final activeId = GStorage.site.get('activeProfileId')?.toString() ?? '';
+    if (activeId.isNotEmpty) applyProfileParses(activeId);
+  }
+
+  // ============ 上次手选 ============
+
+  /// id 失效（被删/禁用）视为无记忆
+  T4Parser? get lastSelected {
+    final id = GStorage.setting.get(SettingBoxKey.parserLastSelected)
+        ?.toString();
+    if (id == null || id.isEmpty) return null;
+    for (final p in parsers) {
+      if (p.id == id && p.enabled) return p;
+    }
+    for (final p in profileParses) {
+      if (p.id == id && p.enabled) return p;
+    }
+    return null;
+  }
+
+  void select(String id) =>
+      GStorage.setting.put(SettingBoxKey.parserLastSelected, id);
+
+  // ============ 解析池 ============
+
+  /// 拼接顺序：上次手选（enabled 且平台匹配）→ 用户本地 enabled → 源配置 enabled；
+  /// platformFlag 非空时整体过滤 flags.contains（官源场景）
+  List<T4Parser> resolvePool({String? platformFlag}) {
+    final last = lastSelected;
+    bool ok(T4Parser p) =>
+        p.enabled &&
+        (platformFlag == null || p.flags.contains(platformFlag));
+    return [
+      if (last != null && ok(last)) last,
+      ...parsers.where((p) => p.id != last?.id && ok(p)),
+      ...profileParses.where((p) => p.id != last?.id && ok(p)),
+    ];
+  }
+
+  /// 停用中的解析器（用户列表 + 源配置，2026-09-12 防污染自愈）：
+  /// 一键探活在弱网/DNS 分流设备上会把全部解析器误杀并永久落库，之后
+  /// jx 源全部无法播放——此池供解析兜底轮使用，命中即 [revive] 自动复活
+  List<T4Parser> disabledPool() => [
+        ...parsers.where((p) => !p.enabled),
+        ...profileParses.where((p) => !p.enabled),
+      ];
+
+  /// 停用解析器复活（启用 + 落库；手动/探活停用一视同仁，toast 告知用户）
+  void revive(T4Parser p) {
+    if (p.fromProfile) {
+      final i = profileParses.indexWhere((x) => x.id == p.id);
+      if (i >= 0) profileParses[i] = profileParses[i].copyWith(enabled: true);
+      final ids = _loadProfileDisabled(_activeProfileId)..remove(p.id);
+      if (_activeProfileId.isNotEmpty) {
+        GStorage.site.put(_profileDisabledKey(_activeProfileId), ids.toList());
+      }
+    } else {
+      final i = parsers.indexWhere((x) => x.id == p.id);
+      if (i >= 0) {
+        parsers[i] = parsers[i].copyWith(enabled: true);
+        _persist();
+      }
+    }
+  }
+
+  // ============ 源配置解析器注入（SiteService 回调） ============
+
+  /// `profileParses:<id>` 存 site box（与 `profileSites:<id>` 同构同生命周期）
+  static String _profileKey(String id) => 'profileParses:$id';
+
+  /// 源配置解析器本地停用记忆（2026-09-08 用户裁决：内容只读但坏解析可屏蔽；
+  /// 键与 `profileParses:<id>` 同生命周期，profile 删除/换址一并清理）
+  static String _profileDisabledKey(String profileId) =>
+      'profileParsesDisabled:$profileId';
+
+  static Set<String> _loadProfileDisabled(String profileId) {
+    final raw = GStorage.site.get(_profileDisabledKey(profileId));
+    if (raw is List) {
+      return raw.map((e) => e.toString()).toSet();
+    }
+    return {};
+  }
+
+  /// active profile 变更/刷新后注入；无数据 = 空
+  void applyProfileParses(String profileId) {
+    _activeProfileId = profileId;
+    final raw = GStorage.site.get(_profileKey(profileId));
+    if (raw is List) {
+      final disabled = _loadProfileDisabled(profileId);
+      profileParses.value = raw.whereType<Map>().map((e) {
+        final p = T4Parser.fromTvboxMap(
+          Map<String, dynamic>.from(e),
+          fromProfile: true,
+        );
+        // TVBox parses 常无 id：按 url 派生稳定 id——启停记忆/手选/池去重
+        // 都以 id 为键，空 id 会让三者失效（url 变了视为新解析器，记忆失效合理）
+        final id = p.id.isNotEmpty ? p.id : 'pc_${p.url}';
+        return p.copyWith(id: id, enabled: p.enabled && !disabled.contains(id));
+      }).toList();
+    } else {
+      profileParses.value = [];
+    }
+  }
+
+  /// 源配置解析器本地启停（只读项的屏蔽开关；enabled 效果 = 配置声明 且 未被本地停用）
+  void toggleProfileParser(String profileId, String parserId) {
+    final ids = _loadProfileDisabled(profileId);
+    if (ids.contains(parserId)) {
+      ids.remove(parserId);
+    } else {
+      ids.add(parserId);
+    }
+    GStorage.site.put(_profileDisabledKey(profileId), ids.toList());
+    applyProfileParses(profileId);
+  }
+
+  /// 当前 active profile id（applyProfileParses 时记录，探活停用落库用）
+  String _activeProfileId = '';
+
+  /// 向停用集合批量添加（只加不减，手动停用的不受探活影响）
+  void _addProfileDisabled(String profileId, Iterable<String> ids) {
+    if (profileId.isEmpty || ids.isEmpty) return;
+    final set = _loadProfileDisabled(profileId)..addAll(ids);
+    GStorage.site.put(_profileDisabledKey(profileId), set.toList());
+    applyProfileParses(profileId);
+  }
+
+  /// 单条探活：失败直接停用并落库。返回是否存活。
+  Future<bool> probeOne(T4Parser p, {required Duration timeout}) async {
+    final ok = await ParserService.probe(p, timeout: timeout);
+    if (!ok) {
+      if (p.fromProfile) {
+        _addProfileDisabled(_activeProfileId, [p.id]);
+      } else {
+        final i = parsers.indexWhere((x) => x.id == p.id);
+        if (i >= 0) {
+          parsers[i] = parsers[i].copyWith(enabled: false);
+          _persist();
+        }
+      }
+    }
+    return ok;
+  }
+
+  /// 一键探活：并发探测全部解析器（用户列表 + 源配置），访问不通/非 2xx
+  /// 的直接停用并落库（2026-09-08 用户裁决）。
+  /// [onProgress] (已完成数, 总数) 供 UI 更新进度。
+  /// 返回 (探测总数, 停用数)。
+  Future<(int total, int disabled)> probeAll({
+    required Duration timeout,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final userTargets = parsers.toList();
+    final profileTargets = profileParses.toList();
+    final total = userTargets.length + profileTargets.length;
+    if (total == 0) return (0, 0);
+    var done = 0;
+    Future<void> run(T4Parser p, List<String> deadSink) async {
+      final ok = await ParserService.probe(p, timeout: timeout);
+      done++;
+      onProgress?.call(done, total);
+      if (!ok) deadSink.add(p.id);
+    }
+
+    final deadUser = <String>[];
+    final deadProfile = <String>[];
+    await Future.wait([
+      for (final p in userTargets) run(p, deadUser),
+      for (final p in profileTargets) run(p, deadProfile),
+    ]);
+    // 统一落库（避免逐条重建列表）
+    if (deadUser.isNotEmpty) {
+      for (var i = 0; i < parsers.length; i++) {
+        if (deadUser.contains(parsers[i].id)) {
+          parsers[i] = parsers[i].copyWith(enabled: false);
+        }
+      }
+      _persist();
+    }
+    if (deadProfile.isNotEmpty) {
+      _addProfileDisabled(_activeProfileId, deadProfile);
+    }
+    return (total, deadUser.length + deadProfile.length);
+  }
+
+  /// profile 配置拉取后落库（TVBox parses 原始列表原样存 site box；
+  /// null = 配置无 parses 字段，清旧键）
+  static void storeProfileParses(String profileId, List<dynamic>? parses) {
+    if (parses == null) {
+      GStorage.site.delete(_profileKey(profileId));
+      return;
+    }
+    GStorage.site.put(_profileKey(profileId), parses);
+  }
+
+  // ============ 用户列表变更（每次变更即落库） ============
+
+  void _persist() => GStorage.setting.put(
+        SettingBoxKey.parsers,
+        parsers.map((p) => p.toDbMap()).toList(),
+      );
+
+  void add(T4Parser p) {
+    parsers.add(p);
+    _persist();
+    Audit.log('parse.edit', target: p.name, after: {'op': 'add'});
+  }
+
+  void update(T4Parser p) {
+    final i = parsers.indexWhere((x) => x.id == p.id);
+    if (i >= 0) {
+      parsers[i] = p;
+      _persist();
+      Audit.log('parse.edit', target: p.name, after: {'op': 'update'});
+    }
+  }
+
+  void remove(String id) {
+    final target = parsers.firstWhereOrNull((p) => p.id == id);
+    parsers.removeWhere((p) => p.id == id);
+    _persist();
+    Audit.log('parse.edit',
+        target: target?.name ?? id, after: {'op': 'remove'});
+  }
+
+  void toggle(String id) {
+    final i = parsers.indexWhere((p) => p.id == id);
+    if (i >= 0) {
+      parsers[i] = parsers[i].copyWith(enabled: !parsers[i].enabled);
+      _persist();
+      Audit.log('parse.edit',
+          target: parsers[i].name,
+          after: {'op': 'toggle', 'enabled': '${parsers[i].enabled}'});
+    }
+  }
+
+  /// 全部启用/停用：用户列表 + 源配置（只读）一起生效（2026-09-08 用户裁决）。
+  /// 源配置走本地停用记忆：全部停用 = 现有项全部加入停用集；全部启用 = 清空停用集
+  /// （配置 JSON 自身声明 enabled:false 的条目不受「全部启用」影响，按声明保持停用）
+  void setAllEnabled(bool enabled) {
+    parsers.value = [
+      for (final p in parsers) p.copyWith(enabled: enabled),
+    ];
+    _persist();
+    if (_activeProfileId.isNotEmpty) {
+      if (enabled) {
+        GStorage.site.put(_profileDisabledKey(_activeProfileId), <String>[]);
+      } else {
+        GStorage.site.put(
+          _profileDisabledKey(_activeProfileId),
+          profileParses.map((p) => p.id).toList(),
+        );
+      }
+      applyProfileParses(_activeProfileId);
+    }
+  }
+
+  /// 拖拽排序落库（onReorderItem 语义：newIndex 已按移除位预校正，直接插入）
+  void reorder(int oldIndex, int newIndex) {
+    final p = parsers.removeAt(oldIndex);
+    parsers.insert(newIndex.clamp(0, parsers.length), p);
+    _persist();
+  }
+
+  /// 上移/下移一格（TV 遥控菜单排序用，delta=-1 上移 / +1 下移）
+  void move(String id, int delta) {
+    final i = parsers.indexWhere((p) => p.id == id);
+    if (i < 0) return;
+    final j = (i + delta).clamp(0, parsers.length - 1);
+    if (i == j) return;
+    final p = parsers.removeAt(i);
+    parsers.insert(j, p);
+    _persist();
+  }
+
+  // ============ 导入 / 导出（剪贴板双向，§4.2） ============
+
+  /// 导出为工具结构（内层字段与 TVBox/DrPlayer 完全一致，互导无损）
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+        'parses': parsers.map((p) => p.toDbMap()).toList(),
+        'exportTime': DateTime.now().millisecondsSinceEpoch,
+        'version': '1.0',
+      });
+
+  /// 导入并追加合并：id 冲突重新生成、enabled 强制 true、type 数字/字符串
+  /// 兼容、ext.flag 数组或缺失兼容。返回 (导入数, 跳过数)。
+  ({int imported, int skipped}) importFromJson(String content) {
+    dynamic json;
+    try {
+      json = JsonUtils.parse(content);
+    } catch (_) {
+      return (imported: 0, skipped: 0);
+    }
+    final List items = json is Map
+        ? (json['parses'] is List ? json['parses'] as List : const [])
+        : json is List
+            ? json
+            : const [];
+    var imported = 0;
+    var skipped = 0;
+    for (final raw in items) {
+      if (raw is! Map) {
+        skipped++;
+        continue;
+      }
+      final p = T4Parser.fromTvboxMap(Map<String, dynamic>.from(raw));
+      if (p.name.isEmpty || p.url.isEmpty) {
+        skipped++;
+        continue;
+      }
+      imported++;
+      parsers.add(T4Parser.newId(
+        name: p.name,
+        url: p.url,
+        type: p.type,
+        flags: p.flags,
+        header: p.header,
+        enabled: true,
+      ));
+    }
+    if (imported > 0) _persist();
+    return (imported: imported, skipped: skipped);
+  }
+}

@@ -1,0 +1,10 @@
+{
+    "runtime": "php",
+    "workDir": "epg-tool",
+    "entry": "router.php",
+    "port": 5678,
+    "serviceName": "EPG 节目单服务",
+    "version": "1.0.0",
+    "autoStart": true,
+    "desc": "自建 EPG 节目单服务（iptv-tool 裁剪版，GPL-2.0）：抓取 51zmt 全量节目单入本地 SQLite，提供 DIYP/XMLTV 查询接口。装后自动创建「EPG 节目单服务」（需先装 php 运行时插件），服务自动启动；电视设置 → EPG 设置 选「本机自建服务」即接入，或手动填 http://127.0.0.1:5678/index.php?ch={name}&date={date}。数据 6 小时自动刷新（首次请求触发后台抓取，约 1 分钟出数据）。"
+}

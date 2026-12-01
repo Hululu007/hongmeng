@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Web 源演示 · DsPlayer</title>
+<style>
+:root{
+  --bg:#FAF7F2; --card:#FFFFFF; --ink:#2B2620; --ink2:#6E655A; --line:#E4DCCF;
+  --accent:#FF512F; --accent-soft:rgba(255,81,47,.09); --ok:#2E9E6B;
+  --safe-top:0px; --safe-bottom:0px;
+}
+html[data-dark="1"]{
+  --bg:#17130E; --card:#241E16; --ink:#F3EDE3; --ink2:#A89D8D; --line:#3A3226;
+  --accent:#FF7A5C; --accent-soft:rgba(255,122,92,.14); --ok:#5BC98F;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; background:var(--bg); color:var(--ink);
+  font:14px/1.65 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  transition:background .25s,color .25s}
+.wrap{max-width:760px; margin:0 auto; padding:calc(var(--safe-top) + 14px) 14px calc(var(--safe-bottom) + 30px)}
+header{display:flex; align-items:center; gap:10px; margin-bottom:6px}
+.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#FF512F,#FF9A3D);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:17px}
+h1{font-size:19px;margin:0;flex:1}
+h1 small{display:block;font-size:11px;font-weight:400;color:var(--ink2)}
+.envbar{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 18px}
+.pill{font-size:10.5px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);
+  color:var(--ink2);background:var(--card)}
+.pill b{color:var(--accent);font-weight:700}
+h2{font-size:13px;color:var(--ink2);font-weight:800;letter-spacing:.1em;margin:20px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:12px 13px;
+  display:flex;flex-direction:column;gap:6px}
+.card h3{margin:0;font-size:13.5px}
+.card p{margin:0;font-size:11.5px;color:var(--ink2)}
+.card pre{margin:0;font-size:10px;line-height:1.5;background:var(--bg);border:1px solid var(--line);
+  border-radius:7px;padding:6px 8px;overflow:auto;color:var(--ink2);font-family:Consolas,monospace}
+button{border:0;border-radius:9px;background:var(--accent);color:#fff;font:600 12.5px/1 inherit;
+  padding:8px 14px;cursor:pointer;align-self:flex-start}
+button:active{transform:scale(.96)}
+button.ghost{background:var(--accent-soft);color:var(--accent)}
+.out{font-size:11px;color:var(--ok);min-height:15px;word-break:break-all;font-family:Consolas,monospace}
+.vods{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}
+.vod{background:var(--card);border:1px solid var(--line);border-radius:11px;overflow:hidden;cursor:pointer;
+  transition:transform .15s}
+.vod:active{transform:scale(.97)}
+.vod img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:var(--bg)}
+.vod .m{padding:7px 9px}
+.vod .t{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vod .s{font-size:10px;color:var(--ink2);margin-top:2px}
+footer{margin-top:26px;font-size:11px;color:var(--ink2);text-align:center}
+code{font-family:Consolas,monospace;font-size:11px;background:var(--accent-soft);color:var(--accent);
+  border-radius:4px;padding:0 4px}
+#loading{text-align:center;color:var(--ink2);padding:60px 0;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="loading">正在连接 DsPlayer 桥…</div>
+  <div id="app" style="display:none">
+    <header>
+      <div class="logo">Ds</div>
+      <h1>Web 源演示<small>HTML 即源 · window.ds 桥全能力演示 · 本页即一个完整 Web 源</small></h1>
+    </header>
+    <div class="envbar" id="envbar"></div>
+
+    <h2>桥能力演示（点按钮看真实调用）</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>ds.req · 免跨域请求</h3>
+        <p>Dart 原生栈发请求，无 CORS 限制。这里请求壳子本地网关 <code>/ping</code>。</p>
+        <button onclick="demoReq()">发起请求</button>
+        <pre>ds.req(url, {responseType:'json'})</pre>
+        <div class="out" id="out-req"></div>
+      </div>
+      <div class="card">
+        <h3>ds.store · 持久存储</h3>
+        <p>落 Hive 盒，杀进程重开仍在（可试：计数后退出 app 再进）。</p>
+        <button onclick="demoStore()">计数 +1</button>
+        <pre>ds.store.get/set(key, ns)</pre>
+        <div class="out" id="out-store"></div>
+      </div>
+      <div class="card">
+        <h3>ds.res · 图片防盗链代理</h3>
+        <p>带 Referer 的代理 URL，B 站图床等防盗链图片直接放进 img。</p>
+        <button onclick="demoRes()">加载封面</button>
+        <pre>ds.res(url, {headers:{Referer:…}})</pre>
+        <div class="out" id="out-res"></div>
+      </div>
+      <div class="card">
+        <h3>ds.openVod · 打开壳子详情页</h3>
+        <p>把一部片推给壳子：详情页/选集/收藏/历史全功能。演示推一个公开 mp4 单集。</p>
+        <button onclick="demoVod()">推送并播放</button>
+        <pre>ds.openVod({vod_id, vod_play_url:'名$url'})</pre>
+        <div class="out" id="out-vod"></div>
+      </div>
+      <div class="card">
+        <h3>ds.fullscreen · 全屏接管</h3>
+        <p>占据整个屏幕（壳子底栏/导航全部让位），页面自行决定布局。</p>
+        <button onclick="ds.fullscreen(true)">进入全屏</button>
+        <pre>ds.fullscreen(bool)</pre>
+        <div class="out">全屏内 BACK 三层返回可退出</div>
+      </div>
+      <div class="card">
+        <h3>ds.tab / ds.toast / 事件</h3>
+        <p>切壳子 tab、弹 toast、监听主题与前后台事件。</p>
+        <button class="ghost" onclick="ds.toast('来自 Web 源的 toast')">toast</button>
+        <button class="ghost" onclick="ds.tab('live')">去电视 tab</button>
+        <pre>ds.on('dstheme', cb)</pre>
+        <div class="out" id="out-evt">主题事件：等待切换…</div>
+      </div>
+    </div>
+
+    <h2>实战演示 · B 站推荐流（fm.req 拉数据 + openVod 推播放）</h2>
+    <div class="card" style="margin-bottom:10px">
+      <p>与壳子内置的 bilibili 标杆源同一套链路：<code>fm.req</code> 调 B 站 API（WBI 签名已简化为 popular 免签接口）→ 点卡片取 mp4 直链 → <code>fm.vodInline</code> 推给壳子详情页播放。</p>
+      <button onclick="loadBili()">加载推荐流</button>
+      <div class="out" id="out-bili"></div>
+    </div>
+    <div class="vods" id="bili-grid"></div>
+
+    <footer>本文件位于 <code>sdcard/dsplayer/spider/html/</code> · 改这个文件就是改这个源<br>
+    Web 源开发文档见 DsPlayer 仓库 docs/web/WEB-SOURCE-DESIGN.md</footer>
+  </div>
+</div>
+
+<script>
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+
+function boot(){
+  if (!(window.ds && window.ds.req)) return; // 浏览器直接打开时无桥，保持加载态
+  $('loading').style.display = 'none';
+  $('app').style.display = '';
+
+  // 环境胶囊
+  var e = ds.env, si = e.safeInsets || {};
+  var pills = [
+    ['app', '<b>v' + e.version + '</b>'], ['platform', '<b>' + e.platform + '</b>'],
+    ['isTv', '<b>' + !!e.isTv + '</b>'], ['theme', '<b>' + (e.theme ? e.theme.mode : '?') + '</b>'],
+    ['scope', '<b>' + (e.source ? e.source.scope : '?') + '</b>'],
+    ['safe-top', '<b>' + (si.top || 0) + '</b>'],
+  ];
+  $('envbar').innerHTML = pills.map(function(p){
+    return '<span class="pill">' + p[0] + ' ' + p[1] + '</span>';
+  }).join('');
+
+  // 主题：CSS 变量驱动 + dstheme 事件跟随壳子切换
+  ds.on('dstheme', function(t){
+    document.documentElement.dataset.dark = (t.theme && t.theme.isDark) ? '1' : '0';
+    $('out-evt').textContent = '主题事件：已切换为 ' + (t.theme ? t.theme.mode : '?');
+  });
+  ds.store.get('demo_count', 'web_demo').then(function(v){
+    $('out-store').textContent = '当前计数：' + (v || 0);
+  });
+}
+
+/* ---- 演示 1：ds.req ---- */
+function demoReq(){
+  $('out-req').textContent = '请求中…';
+  ds.req('http://127.0.0.1:' + (ds.env.gwPort || 0) + '/ping', {responseType: 'json', timeout: 5})
+    .then(function(r){ $('out-req').textContent = 'HTTP ' + r.status + ' · ' + JSON.stringify(r.body).slice(0, 80); })
+    .catch(function(e2){ $('out-req').textContent = '失败：' + e2.message; });
+}
+
+/* ---- 演示 2：ds.store ---- */
+function demoStore(){
+  ds.store.get('demo_count', 'web_demo').then(function(v){
+    var n = (parseInt(v, 10) || 0) + 1;
+    return ds.store.set('demo_count', String(n), 'web_demo').then(function(){
+      $('out-store').textContent = '当前计数：' + n + '（杀进程仍在）';
+    });
+  });
+}
+
+/* ---- 演示 3：ds.res ---- */
+function demoRes(){
+  var url = 'https://i0.hdslb.com/bfs/archive/0e6a4d0e5d0a4f4f4e0e0e0e0e0e0e0e0e0e0e0e.jpg';
+  // 演示意图：任意防盗链图床；此占位图可能 404——404 也证明代理链路通（响应来自代理而非图床直拒）
+  var proxied = ds.res('https://i0.hdslb.com/bfs/archive/881f3f1f5f0e0a1c2d3e4f5a6b7c8d9e0f1a2b3c.jpg',
+    {headers: {Referer: 'https://www.bilibili.com/'}});
+  var img = new Image();
+  img.onload = function(){ $('out-res').textContent = '封面已加载（经代理带头）'; };
+  img.onerror = function(){ $('out-res').textContent = '代理链路通（该演示图 404 属预期）'; };
+  img.src = proxied;
+  var box = $('out-res'); box.parentNode.insertBefore(img, box);
+  img.style.cssText = 'width:100%;border-radius:8px;aspect-ratio:16/9;object-fit:cover';
+}
+
+/* ---- 演示 4：ds.openVod ---- */
+function demoVod(){
+  ds.openVod({
+    vod_id: 'web_demo_1',
+    vod_name: '大雄兔 · Big Buck Bunny（公开测试片）',
+    vod_pic: '',
+    vod_remarks: 'Web 源演示 · 单集直链',
+    vod_play_from: '演示线路',
+    vod_play_url: '正片$https://media.w3.org/2010/05/sintel/trailer.mp4',
+  }).then(function(){ $('out-vod').textContent = '已推给壳子详情页'; });
+}
+
+/* ---- 实战：B 站推荐流 ---- */
+function loadBili(){
+  $('out-bili').textContent = '加载中…';
+  var req = (window.fm && fm.req) ? fm.req : ds.req;
+  req('https://api.bilibili.com/x/web-interface/popular?ps=12&pn=1', {responseType: 'json', timeout: 15})
+    .then(function(r){
+      var list = r.body && r.body.data && r.body.data.list || [];
+      if (!list.length) throw new Error('空数据');
+      $('out-bili').textContent = '已加载 ' + list.length + ' 条';
+      var html = '';
+      list.forEach(function(v){
+        var pic = (v.pic || '').replace(/^\/\//, 'https://');
+        html += '<div class="vod" onclick="playBili(\'' + v.bvid + '\',\'' +
+          String(v.title).replace(/[<\'"#]/g, '').slice(0, 30).replace(/'/g, '') + '\')">' +
+          '<img loading="lazy" src="' + (fm.res ? fm.res(pic, {headers: {Referer: "https://www.bilibili.com/"}}) : pic) + '">' +
+          '<div class="m"><div class="t">' + String(v.title).replace(/<[^>]+>/g, '') + '</div>' +
+          '<div class="s">UP ' + (v.owner ? v.owner.name : '') + ' · ' + (v.stat ? v.stat.view : 0) + '播放</div></div></div>';
+      });
+      $('bili-grid').innerHTML = html;
+    })
+    .catch(function(e2){ $('out-bili').textContent = '失败：' + (e2.message || e2); });
+}
+
+function playBili(bvid, title){
+  var req = (window.fm && fm.req) ? fm.req : ds.req;
+  // html5 平台接口免 cookie 返回 mp4 直链（480p），教学演示足够
+  req('https://api.bilibili.com/x/player/playurl?bvid=' + bvid + '&platform=html5&high_quality=1&qn=32',
+      {responseType: 'json', timeout: 15})
+    .then(function(r){
+      var d = r.body && r.body.data || {};
+      var u = d.durl && d.durl[0] && d.durl[0].url;
+      if (!u) throw new Error('无直链（可能需要登录）');
+      return fm.vodInline({
+        vod_id: 'bili_' + bvid,
+        vod_name: title || 'B 站视频',
+        vod_play_from: 'Web 演示',
+        episodes: [{name: '480P', url: u, resolve: false}],
+      });
+    })
+    .then(function(){ ds.toast('已推给壳子播放'); })
+    .catch(function(e2){ ds.toast('解析失败：' + (e2.message || e2)); });
+}
+
+window.addEventListener('dsready', boot);
+window.addEventListener('fmsdk', boot);
+setTimeout(boot, 800);
+</script>
+</body>
+</html>

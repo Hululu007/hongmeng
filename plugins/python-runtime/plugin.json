@@ -1,0 +1,21 @@
+{
+  "name": "python",
+  "title": "Python",
+  "version": "1.0.3",
+  "desc": "Python 3.12 运行时（musl 链接，Android arm64 独立进程）：插件卡「依赖管理」支持 pip 安装/卸载，musllinux wheel 的 C 扩展包（lxml/numpy 等）可直接安装免编译。「服务」页添加 Python T4 服务（Flask 或任意 pip 可装框架，fastapi 依赖 Rust 扩展无 musl wheel 不可用）。内置 DNS shim（Android 域名解析：自查询直连毫秒级，修复 musl 无 resolv.conf 导致的每域名 5 秒超时）与 CA 证书。示例源 examples/t4_demo.py。",
+  "author": "DsPlayer",
+  "runtime": "binary-runtime",
+  "binaries": {
+    "android": "ld-musl-aarch64.so.1"
+  },
+  "pyRuntime": {
+    "pythonBin": "bin/python3.12",
+    "shimFile": "lib/python3.12/site-packages/sitecustomize.py",
+    "siteDir": "lib/python3.12/site-packages",
+    "examples": "examples",
+    "env": {
+      "PYTHONHOME": "__plugin:python__",
+      "LD_LIBRARY_PATH": "__plugin:python__/lib"
+    }
+  }
+}

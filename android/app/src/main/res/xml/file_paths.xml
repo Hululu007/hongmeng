@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 插件市场 APK 直装通道（docs/plugin/PLUGIN-MARKET-DESIGN.md §6.2）：
+     仅共享 cache 子目录给系统安装器（最小暴露面） -->
+<paths>
+    <cache-path name="market_apk" path="." />
+</paths>

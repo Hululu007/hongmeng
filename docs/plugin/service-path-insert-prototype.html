@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="red">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-07 -->
+<title>服务表单 · 路径插入（SAF 选文件/目录）原型</title>
+<style>
+  /* ===== M3 亮色 · 主题动态（与 services-prototype.html 同一套） ===== */
+  :root{ --err:#B3261E; --warn:#F59E0B; --ok:#2E7D32;
+    --r:20px; --sh:0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.04); }
+  :root[data-theme="red"]{ --pri:#A63A2F; --onPri:#fff; --priC:#FFDAD4; --onPriC:#410002;
+    --surf:#F6EEEC; --card:#FDF7F6; --onSurf:#1C1A1A; --onSurfVar:#5B4745;
+    --outline:#E2D5D3; --outVar:#EFE3E1; }
+  :root[data-theme="blue"]{ --pri:#0B57CF; --onPri:#fff; --priC:#D9E2FF; --onPriC:#002159;
+    --surf:#F5F3F9; --card:#FDFCFF; --onSurf:#1A1B21; --onSurfVar:#54596B;
+    --outline:#DFE1EC; --outVar:#ECECF4; }
+  :root[data-theme="green"]{ --pri:#38693C; --onPri:#fff; --priC:#C6EFCA; --onPriC:#00210A;
+    --surf:#F5FAF1; --card:#FCFEF7; --onSurf:#1B1D18; --onSurfVar:#4A4F45;
+    --outline:#DDE4D9; --outVar:#EBF0E7; }
+  :root[data-theme="purple"]{ --pri:#6750A4; --onPri:#fff; --priC:#EADDFF; --onPriC:#22005D;
+    --surf:#FBF7FF; --card:#FEFBFF; --onSurf:#1C1B1F; --onSurfVar:#4B4554;
+    --outline:#E5DEED; --outVar:#F0EBF5; }
+  *{margin:0;padding:0;box-sizing:border-box;
+    font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:34px;
+    padding:24px 18px;background:linear-gradient(160deg,#efe9e7 0%,#f5f1ef 50%,#e9e4e2 100%);color:var(--onSurf);}
+
+  /* ===== 侧栏 ===== */
+  .side{max-width:420px;min-width:300px;flex:1 1 340px;padding-top:6px;}
+  .side h1{font-size:21px;line-height:1.4;margin-bottom:8px;}
+  .side h1 b{color:var(--pri);}
+  .side p.tip{font-size:13px;color:#6b5f5d;line-height:1.75;margin-bottom:12px;}
+  .try{background:#fff;border-radius:var(--r);padding:13px 15px;box-shadow:var(--sh);margin-bottom:10px;}
+  .try h3{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:7px;}
+  .try h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none;}
+  .try p{font-size:12.5px;color:#6b5f5d;line-height:1.75;}
+  .try p b{color:var(--onSurf);}
+  .try code{background:var(--priC);color:var(--onPriC);padding:1px 6px;border-radius:4px;font-size:11.5px;
+    font-family:Consolas,monospace;word-break:break-all;}
+  .try p code{color:var(--onPriC);}
+  .themes{display:flex;gap:12px;align-items:center;margin-bottom:14px;background:#fff;border-radius:var(--r);
+    padding:12px 15px;box-shadow:var(--sh);}
+  .themes .tt{font-size:12.5px;color:#6b5f5d;margin-right:2px;line-height:1.5;}
+  .sw-t{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:.15s;}
+  .sw-t:hover{transform:scale(1.1);}
+  .sw-t.on{border-color:var(--onSurf);box-shadow:0 0 0 2px #fff inset;}
+  .sw-t[data-t="red"]{background:#A63A2F;}
+  .sw-t[data-t="blue"]{background:#0B57CF;}
+  .sw-t[data-t="green"]{background:#38693C;}
+  .sw-t[data-t="purple"]{background:#6750A4;}
+
+  /* ===== 手机壳 ===== */
+  .phone{width:392px;height:816px;border-radius:30px;border:8px solid #1c1f26;overflow:hidden;position:relative;flex:none;
+    display:flex;flex-direction:column;background:var(--surf);box-shadow:0 22px 56px rgba(28,20,18,.28);user-select:none;
+    transition:background .2s;}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:11.5px;color:var(--onSurf);flex:none;font-weight:500;}
+  .statusbar .rt{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:400;}
+
+  /* ===== 底层：服务页残影（表单 sheet 的宿主） ===== */
+  .bg-head{height:52px;display:flex;align-items:center;padding:0 14px;font-size:18.5px;font-weight:500;
+    color:var(--onSurf);opacity:.5;}
+  .bg-sum{margin:2px 12px;background:var(--priC);color:var(--onPriC);border-radius:16px;
+    padding:10px 16px;font-size:13px;opacity:.5;}
+
+  /* ===== 表单 sheet（常开形态） ===== */
+  .mask{position:absolute;inset:0;background:rgba(0,0,0,.42);z-index:10;}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#FDFBFB;border-radius:14px 14px 0 0;z-index:12;
+    max-height:92%;display:flex;flex-direction:column;}
+  .sh-head{padding:14px 16px 6px;flex:none;display:flex;align-items:center;}
+  .sh-head .t{font-size:15px;font-weight:600;color:#1C1A1A;}
+  .sh-body{padding:2px 16px 8px;overflow-y:auto;user-select:text;}
+  .lb{font-size:12px;color:#8A7B7A;margin:11px 0 6px;display:flex;align-items:center;}
+  .lb .opt{margin-left:auto;font-size:11px;}
+  .lb .req{color:#B3261E;margin-right:2px;}
+  .ipt{width:100%;border:1px solid #D8CCC9;border-radius:6px;padding:10px 11px;font-size:13px;
+    color:#1C1A1A;outline:none;background:#fff;}
+  .ipt:focus{border-color:var(--pri);box-shadow:0 0 0 2px rgba(0,0,0,.06);}
+  .ipt.mono{font-family:Consolas,monospace;font-size:12px;}
+  .helper{font-size:11px;color:#8A7B7A;margin-top:4px;line-height:1.5;}
+  .rtrow{display:flex;gap:6px;margin-top:6px;}
+  .rtchip{flex:1;text-align:center;border:1px solid #D8CCC9;border-radius:10px;padding:9px 0;
+    font-size:13px;color:var(--onSurfVar);background:#fff;cursor:pointer;}
+  .rtchip.on{border-color:var(--pri);color:var(--pri);background:var(--priC);font-weight:600;}
+  /* label 行尾的选择按钮（本设计主角） */
+  .pickbtn{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--pri);
+    background:var(--priC);border-radius:8px;padding:3px 8px;cursor:pointer;margin-left:6px;flex:none;}
+  .pickbtn:active{filter:brightness(.94);}
+  .pickbtn svg{display:block;}
+  .adv{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:13px;font-weight:600;
+    color:#8A7B7A;cursor:pointer;padding:6px 0;}
+  .advbody{display:none;}
+  .advbody.open{display:block;}
+  .sh-foot{padding:10px 16px 16px;display:flex;justify-content:flex-end;gap:6px;flex:none;}
+  .btn-t{font-size:14px;color:var(--pri);padding:10px 14px;border-radius:20px;cursor:pointer;}
+  .btn-t:active{background:rgba(0,0,0,.06);}
+  .btn-f{font-size:14px;color:#fff;background:var(--pri);padding:10px 20px;border-radius:20px;cursor:pointer;}
+  .btn-f:active{filter:brightness(.94);}
+
+  /* ===== 系统文件选择器模拟（SAF DocumentsUI 风格浮层） ===== */
+  .saf{position:absolute;inset:0;z-index:30;background:#FAF9F8;display:none;flex-direction:column;}
+  .saf.show{display:flex;}
+  .saf-head{background:#1c1f26;color:#fff;padding:12px 14px 10px;flex:none;}
+  .saf-head .crumb{font-size:14.5px;font-weight:500;display:flex;align-items:center;gap:4px;flex-wrap:wrap;}
+  .saf-head .crumb span{cursor:pointer;opacity:.92;}
+  .saf-head .crumb span:active{opacity:.7;}
+  .saf-head .sub{font-size:10.5px;opacity:.55;margin-top:3px;font-family:Consolas,monospace;}
+  .saf-list{flex:1;overflow-y:auto;}
+  .saf-item{display:flex;align-items:center;gap:12px;padding:13px 16px;border-bottom:1px solid #EFECEA;cursor:pointer;}
+  .saf-item:active{background:#F1EDEB;}
+  .saf-item .ico{flex:none;width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;}
+  .saf-item .ico.dir{background:#F0E4FF;color:#6750A4;}
+  .saf-item .ico.dir.back{background:#ECECEC;color:#555;}
+  .saf-item .ico.js{background:#FFF3D6;color:#9A6B00;}
+  .saf-item .ico.php{background:#E2E8FF;color:#4F5B93;}
+  .saf-item .ico.unknown{background:#EFECEA;color:#777;}
+  .saf-item .nm{font-size:14px;color:#202124;flex:1;}
+  .saf-item .meta{font-size:11px;color:#9AA0A6;}
+  .saf-foot{flex:none;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;
+    border-top:1px solid #EFECEA;background:#fff;}
+  .saf-foot .hint{font-size:10.5px;color:#9AA0A6;padding:0 6px;line-height:1.4;}
+  .saf-cancel{font-size:13.5px;color:#5f6368;padding:9px 12px;cursor:pointer;border-radius:20px;}
+  .saf-cancel:active{background:rgba(0,0,0,.06);}
+  .saf-pick{font-size:13.5px;color:#fff;background:var(--pri);padding:9px 16px;border-radius:20px;cursor:pointer;}
+  .saf-pick:active{filter:brightness(.94);}
+  .saf-pick.off{opacity:.45;pointer-events:none;}
+
+  /* ===== toast ===== */
+  .toast{position:absolute;left:16px;right:16px;bottom:20px;background:#322F32;color:#F5EFF0;font-size:12.5px;
+    padding:11px 16px;border-radius:8px;z-index:60;opacity:0;transform:translateY(10px);transition:.25s;
+    pointer-events:none;line-height:1.5;}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast b{color:#FFB4A8;}
+</style>
+</head>
+<body>
+
+<div class="phone">
+  <div class="statusbar"><span>飞行模式 15:20</span>
+    <span class="rt">1.3 K/s <b style="font-size:11px">▂▄▆</b> ✈ <b style="font-size:11px">76</b><span style="font-size:9px">▮</span></span></div>
+
+  <!-- 底层：服务页残影 -->
+  <div class="bg-head">插件中心</div>
+  <div class="bg-sum">运行中 1 · 共 3　　导入 / 导出</div>
+
+  <div class="mask"></div>
+
+  <!-- ===== 服务表单 sheet（启动参数行带「文件/目录」选择按钮 = 本设计主角） ===== -->
+  <div class="sheet">
+    <div class="sh-head"><div class="t">添加服务</div>
+      <span style="margin-left:auto;font-size:11px;color:#8A7B7A">不熟悉配置？一键创建演示服务试试</span></div>
+    <div class="sh-body">
+      <div class="lb"><span><span class="req">*</span>名称</span></div>
+      <input class="ipt" value="node-demo" placeholder="如 drpy-node / php-sites2">
+
+      <div class="lb"><span><span class="req">*</span>运行时插件</span></div>
+      <div class="rtrow">
+        <span class="rtchip on">Node.js</span>
+        <span class="rtchip">PHP</span>
+      </div>
+      <div class="helper">点选自动填可执行文件：__plugin:nodejs__/bin/node24-arm64</div>
+
+      <div class="lb"><span><span class="req">*</span>启动参数</span>
+        <span class="opt">空格分隔，不经 shell</span></div>
+      <textarea class="ipt mono" id="fParams" rows="3" style="resize:none"
+        placeholder="--port 10000 __sdcard__dsplayer/server/node/demo/index.js">--port 10000 </textarea>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <span class="pickbtn" onclick="openSaf('file')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>选择文件路径</span>
+        <span class="pickbtn" onclick="openSaf('dir')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>选择目录路径</span>
+      </div>
+      <div class="helper">点按钮 → 系统选择器（初始定位 sdcard/dsplayer）→ 选中自动按
+        <code>__sdcard__</code> 占位符插入到本框末尾</div>
+
+      <div class="lb"><span>服务端口</span><span class="opt">选填</span></div>
+      <input class="ipt" value="10000" placeholder="如 5757（选填）">
+
+      <div class="lb"><span>描述</span><span class="opt">选填</span></div>
+      <input class="ipt" value="内置演示：环境探针页" placeholder="选填，方便自己记">
+
+      <!-- 高级折叠 -->
+      <div class="adv" onclick="const b=document.getElementById('advBody');b.classList.toggle('open');
+        this.querySelector('i').textContent=b.classList.contains('open')?'▾':'▸'">
+        <i>▸</i>高级选项（一般不用改）
+      </div>
+      <div class="advbody" id="advBody">
+        <div class="lb"><span><span class="req">*</span>可执行文件</span><span class="opt">支持占位符</span></div>
+        <input class="ipt mono" value="__plugin:nodejs__/bin/node24-arm64">
+
+        <div class="lb"><span>工作目录</span><span class="opt">选填</span>
+          <span class="pickbtn" onclick="openSaf('dir2')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>选择目录路径</span></div>
+        <input class="ipt mono" id="fWorkdir" placeholder="__sdcard__dsplayer/server/node/drpy-node">
+
+        <div class="lb"><span>PID 文件</span><span class="opt">选填 · 留空自动生成</span></div>
+        <input class="ipt mono" placeholder="__filesDir__/services/node-demo.pid">
+      </div>
+      <div style="height:10px"></div>
+    </div>
+    <div class="sh-foot">
+      <span class="btn-t">取消</span>
+      <span class="btn-f" onclick="toast('校验通过，服务已保存（原型示意）')">保存</span>
+    </div>
+  </div>
+
+  <!-- ===== 系统文件选择器模拟（SAF DocumentsUI 风格；点击选择按钮弹出） ===== -->
+  <div class="saf" id="saf">
+    <div class="saf-head">
+      <div class="crumb" id="safCrumb"></div>
+      <div class="sub" id="safUri"></div>
+    </div>
+    <div class="saf-list" id="safList"></div>
+    <div class="saf-foot">
+      <span class="hint" id="safHint"></span>
+      <span style="display:flex;gap:2px;align-items:center">
+        <span class="saf-cancel" onclick="closeSaf()">取消</span>
+        <span class="saf-pick off" id="safUse">使用此目录</span>
+      </span>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="side">
+  <h1>服务表单 · <b>路径插入</b>原型 <span style="font-size:12px;color:#8a7d7b;font-weight:400">SAF 选文件/目录一键回填</span></h1>
+  <p class="tip">启动参数/工作目录的字段标签旁新增「选择文件路径 / 选择目录路径」按钮：拉起系统选择器（初始定位
+    <b>sdcard/dsplayer</b>），选中后自动把路径归一成 <code>__sdcard__</code> 占位符形态插到参数末尾。主题色不定死，切下方色板模拟外观配置。</p>
+  <div class="themes">
+    <span class="tt">动态主题<br>（外观里配置）</span>
+    <span class="sw-t on" data-t="red" title="影院朱红（默认）"></span>
+    <span class="sw-t" data-t="blue" title="商务蓝"></span>
+    <span class="sw-t" data-t="green" title="竹青"></span>
+    <span class="sw-t" data-t="purple" title="黛紫"></span>
+  </div>
+  <div class="try"><h3><span class="dot"></span>试一试：文件路径插入（主场景）</h3>
+    <p>点「启动参数」的 <b>选择文件路径</b> → 选择器初始停在 <code>dsplayer/server/node/demo/</code> → 点 <b>index.js</b>
+      → 参数框末尾自动追加 <code>__sdcard__dsplayer/server/node/demo/index.js</code> + toast 提示。选择器里的
+      <b>my app.js</b>（名字带空格）演示防呆：点它会 toast 警告并<b>阻止插入</b>——参数按空格分词，带空格路径会断裂。</p></div>
+  <div class="try"><h3><span class="dot"></span>试一试：目录路径插入</h3>
+    <p>「启动参数」与「工作目录」（高级折叠区，点开）都有 <b>选择目录路径</b>：目录模式底部出现
+      <b>「使用此目录」</b>确认钮（系统 DocumentsUI 同款交互）；php -S 的 <code>-t 目录</code>、node 的工作目录都靠它。</p></div>
+  <div class="try"><h3><span class="dot"></span>复用审计（为什么不能全抄 T4 action）</h3>
+    <p>action 的 <code>[folder]</code>（getDirectoryPath）返回物理路径但<b>无法指定初始目录</b> → 改用自家
+      <code>openTreePicker</code>（初始定位 dsplayer + tree URI 纯 Dart 解码）；action 的 <code>[file]</code>
+      （FilePicker.pickFiles）返回的是<b>应用缓存拷贝路径</b>（丢原名/不同步）——传给子进程当启动参数不可用，
+      需新增 <code>openDocumentPicker</code> 原生通道（~15 行，SAF OPEN_DOCUMENT + URI 解码出物理路径）。</p></div>
+  <div class="try"><h3><span class="dot"></span>占位符归一与插入规则</h3>
+    <p>物理路径 <code>/storage/emulated/0/…</code>（含 <code>/sdcard/…</code>）统一归一为 <code>__sdcard__…</code>
+      再插入，与 demo/预置配置风格一致、可移植；插入目标 = 表单既有「最后聚焦字段」机制，缺省启动参数；
+      Android 专属按钮（桌面冻结条款，桌面保持手输）。非「内部存储」provider 选中（如「最近文件」）解码不出物理路径
+      → toast 引导改从「内部存储」进入。</p></div>
+  <div class="try"><h3><span class="dot"></span>选目录的 package.json 探测（只提示不阻止）</h3>
+    <p>选中目录若是标准 Node 项目（含 <code>package.json</code>），确认后 toast 提示「node 将按其 main
+      字段启动，缺失时回落 index.js」——这是 Node 内建解析（<code>node 目录</code> 实测三级：main → 回落
+      index.js → 无 package.json 直跑 index.js），框架零识别逻辑；目录不含 package.json 则静默。
+      任何结果<b>都不拦截、不改写插入值</b>。演示：目录模式进入 <b>drpy-node</b> 点「使用此目录」。</p></div>
+</div>
+
+<script>
+  /* ===== 主题切换 ===== */
+  document.querySelectorAll('.sw-t').forEach(s => s.onclick = () => {
+    document.documentElement.dataset.theme = s.dataset.t;
+    document.querySelectorAll('.sw-t').forEach(x => x.classList.toggle('on', x === s));
+  });
+
+  /* ===== toast ===== */
+  let tt;
+  function toast(html){
+    const t = document.getElementById('toast');
+    t.innerHTML = html; t.classList.add('show');
+    clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  /* ===== 表单字段 ===== */
+  const fParams = document.getElementById('fParams');
+  const fWorkdir = document.getElementById('fWorkdir');
+
+  /* ===== SAF 选择器模拟 =====
+     真实实现 = PyPluginBridge.openTreePicker（目录，已有）/ openDocumentPicker（文件，新增）
+     + Dart 侧 URI 解码；此处模拟 DocumentsUI 的目录树与选中回填。 */
+  const SD = '/storage/emulated/0/';
+  const dirs = {
+    'dsplayer': ['json', 'spider', 'server'],
+    'dsplayer/spider': ['dr3'],
+    'dsplayer/server': ['node', 'php'],
+    'dsplayer/server/node': ['demo', 'drpy-node'],
+    'dsplayer/server/node/drpy-node': [
+      {n: 'package.json', t: 'unknown', size: '612 B'},
+      {n: 'index.js', t: 'js', size: '1.1 KB'},
+    ],
+    'dsplayer/server/node/demo': [
+      {n: 'index.js', t: 'js', size: '2.1 KB'},
+      {n: 'my app.js', t: 'js', size: '1.8 KB'},
+      {n: 'notes.txt', t: 'unknown', size: '312 B'},
+    ],
+  };
+  /* 含 package.json 的 node 项目目录（演示探测提示用） */
+  const PKG_DIRS = new Set(['dsplayer/server/node/drpy-node']);
+  let mode = 'file';      // file=文件模式(dir2 同) | dir=目录模式（参数框） | dir2=目录模式（工作目录）
+  let cwd = 'dsplayer/server/node/demo';
+
+  function renderSaf(){
+    const crumb = document.getElementById('safCrumb');
+    const list = document.getElementById('safList');
+    const parts = cwd.split('/');
+    crumb.innerHTML = '<span>≡</span><span onclick="nav(\'dsplayer\')">内部存储</span>' +
+      parts.map((p, i) => `<span onclick="nav('${parts.slice(0, i + 1).join('/')}')">› ${p}</span>`).join('');
+    document.getElementById('safUri').textContent =
+      'content://com.android.externalstorage.documents/'
+      + (mode === 'file' ? 'document/' : 'tree/') + 'primary%3A' + cwd.replaceAll('/', '%2F');
+    const isDirMode = mode !== 'file';
+    document.getElementById('safHint').textContent =
+      (mode === 'file' ? '选择 sdcard 上的文件（自动归一为 __sdcard__ 占位符）'
+                       : '进入目标目录后点「使用此目录」');
+    document.getElementById('safUse').classList.toggle('off', mode === 'file');
+    let html = '';
+    if (parts.length > 1){
+      const parent = parts.slice(0, -1).join('/');
+      html += `<div class="saf-item" onclick="nav('${parent}')"><span class="ico dir back">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
+        <span class="nm">上一级</span></div>`;
+    }
+    for (const d of (dirs[cwd] || []).filter(x => typeof x === 'string')){
+      html += `<div class="saf-item" onclick="nav('${cwd}/${d}')"><span class="ico dir">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="nm">${d}</span><span class="meta">目录</span></div>`;
+    }
+    for (const f of (dirs[cwd] || []).filter(x => typeof x === 'object')){
+      const space = f.n.includes(' ');
+      html += `<div class="saf-item" onclick="pickFile('${f.n}', ${space})"><span class="ico ${f.t}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg></span>
+        <span class="nm">${f.n}</span><span class="meta">${f.size}</span></div>`;
+    }
+    list.innerHTML = html;
+  }
+  function nav(path){ cwd = path; renderSaf(); }
+
+  function openSaf(m){ mode = m; cwd = 'dsplayer/server/node/demo'; renderSaf();
+    document.getElementById('saf').classList.add('show'); }
+  function closeSaf(){ document.getElementById('saf').classList.remove('show'); }
+
+  /* 文件选中：占位符归一 + 按空格防呆，插入对应字段末尾 */
+  function pickFile(name, hasSpace){
+    const phys = SD + cwd + '/' + name;              // 解码出的物理路径
+    const ph = '__sdcard__' + cwd + '/' + name;      // 归一后的插入值
+    if (hasSpace && mode === 'file'){
+      toast('<b>已阻止插入</b>：路径含空格「' + phys + '」<br>参数按空格分词会断裂，请重命名后重试');
+      return;
+    }
+    insert(mode === 'dir2' ? fWorkdir : fParams, ph);
+    closeSaf();
+    toast('已插入路径（归一为 <b>__sdcard__</b> 占位符）<br><span style="font-size:11px">' + ph + '</span>');
+  }
+  /* 目录模式「使用此目录」：插入 + package.json 探测提示（只提示不阻止） */
+  document.getElementById('safUse').onclick = () => {
+    const ph = '__sdcard__' + cwd;
+    insert(mode === 'dir2' ? fWorkdir : fParams, ph);
+    closeSaf();
+    const hint = PKG_DIRS.has(cwd)
+      ? '<br>📄 检测到 package.json：node 将按其 main 字段启动（缺失时回落 index.js）'
+      : '';
+    toast('已插入目录路径<br><span style="font-size:11px">' + ph + '</span>' + hint);
+  };
+  function insert(field, v){
+    field.value = field.value.replace(/\s+$/, '') + (field.value.trim() ? ' ' : '') + v;
+  }
+</script>
+</body>
+</html>

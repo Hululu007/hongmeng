@@ -1,0 +1,53 @@
+# quickjs_bridge.so 重编环境（docs/plugin/QJS-PROCESS-ISOLATION-DESIGN.md §六·五）
+#
+# 用途：本仓维护的 quickjs_bridge.so（源码在 tmp/qjs/native-src/，上游 operit
+# 项目派生）需要重编以应用 per-context 回调补丁（根治跨 isolate SIGABRT）。
+#
+# 为什么用容器：BoringSSL 源码编译需 Go + Linux 工具链（Windows 直编链路不稳），
+# 把「工具链版本 + 构建步骤」固化成可复现环境。
+#
+# 用法（仓库根执行）：
+#   docker compose -f tools/qjs_native/docker-compose.yml run --rm build
+# 产物：tools/qjs_native/out/libquickjs_bridge.so
+version: "3.9"
+
+services:
+  build:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /src
+    environment:
+      ANDROID_NDK_HOME: /opt/android-ndk
+    volumes:
+      # 上游 native 源码（tmp/ 不入 git，见 CLAUDE.md「so 黑盒」条）
+      - ../../tmp/qjs/native-src:/src:ro
+      # 宿主 NDK（不重复下载 1GB+）
+      - ${ANDROID_NDK_HOST:-$ANDROID_SDK/ndk/27.0.12077973}:/opt/android-ndk:ro
+      # 产物与构建缓存
+      - ./out:/out
+      - qjs-build-cache:/build
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - |
+        set -e
+        echo "[qjs-native] NDK: $$ANDROID_NDK_HOME"
+        test -f "$$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" || {
+          echo "[error] NDK 未挂载或路径错（检查 ANDROID_NDK_HOST）"; exit 1; }
+        export PATH="/usr/local/go/bin:$$PATH"
+        go version || { echo "[error] 需要 Go（BoringSSL 源码编译）"; exit 1; }
+        mkdir -p /build
+        cmake -S /src -B /build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_TOOLCHAIN_FILE=$$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
+          -DANDROID_ABI=arm64-v8a \
+          -DANDROID_PLATFORM=android-24 \
+          -DQJS_USE_BORINGSSL_SOURCE=ON
+        cmake --build /build -j"$$(nproc)"
+        mkdir -p /out
+        cp /build/libquickjs_bridge.so /out/
+        ls -la /out/libquickjs_bridge.so
+        echo "[OK] 产物 → tools/qjs_native/out/libquickjs_bridge.so"
+
+volumes:
+  qjs-build-cache:

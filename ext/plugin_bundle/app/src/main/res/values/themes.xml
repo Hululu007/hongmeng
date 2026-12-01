@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主题色贴 DsPlayer 朱红（安装器无 AppColors 令牌体系，写死常量，见设计 §3.4） -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.DarkActionBar">
+        <item name="android:colorPrimary">#E23E2B</item>
+        <item name="android:colorPrimaryDark">#C33322</item>
+        <item name="android:colorAccent">#E23E2B</item>
+    </style>
+</resources>

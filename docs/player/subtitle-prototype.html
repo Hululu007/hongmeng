@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-08 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer 字幕功能原型（控制栏高保真 · 按实装 P5 规格绘制）</title>
+<style>
+  :root {
+    /* ===== 控制层叠加色（kernel_top_bar.dart / kernel_bottom_bar.dart /
+       kernel_progress_bar.dart 实装渲染值，P5 视觉规格钉死） ===== */
+    --mk-blue: #1677FF;                 /* mockup 蓝：已播/弹幕开关激活/内核名 */
+    --dim: rgba(245,246,248,.72);       /* mockup 文字 dim */
+    --hover-w12: rgba(255,255,255,.12); /* 按钮壳 hover/按下 */
+    --bar-grad: rgba(0,0,0,.62);        /* 底部渐变终点 0x9E000000 */
+    /* ===== 主题面板色（AppColors 日场 + 默认主题色「落日焰火」） ===== */
+    --paper: #F7F6F3;                   /* bgApp 纸白 */
+    --surface: #FFFFFF;                 /* bgSurface 卡片纯白 */
+    --border-l: #E5E3DE;
+    --ink: #16161A;                     /* text1 墨黑 */
+    --ink2: #6B6E76;
+    --primary: #FF512F;                 /* 落日焰火（Pref.customColor 默认 16） */
+    /* ===== 字幕样式联动变量（样式面板驱动） ===== */
+    --sub-size: 20px;
+    --sub-bottom: 52px;
+    --sub-bg: 0.67;
+    --sub-stroke: 0px;
+    --sub-weight: 500;
+    --sub-color: #ffffff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif; background: #ececec; color: var(--ink); padding: 32px 28px 64px; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  h1 { font-size: 21px; font-weight: 600; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: var(--ink2); margin-bottom: 24px; line-height: 1.7; }
+  .sub b { color: var(--mk-blue); font-weight: 500; }
+  h2 { font-size: 15.5px; font-weight: 600; margin: 36px 0 6px; }
+  .h2-sub { font-size: 12.5px; color: var(--ink2); margin-bottom: 12px; line-height: 1.7; }
+  .duo { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-card { background: #fff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px 16px 12px; }
+  .frame-card.wide { flex: 1 1 780px; }
+  .frame-card.narrow { flex: 0 1 300px; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); margin-bottom: 10px; }
+  .tag .chip { background: #e8f1ff; color: var(--mk-blue); padding: 2px 8px; border-radius: 4px; font-weight: 500; }
+  .tag .chip.gray { background: #eef0f3; color: var(--ink2); }
+
+  .demo-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .demo-toolbar button { border: 1px solid #d0d5dd; background: #fff; color: var(--ink); padding: 6px 13px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .demo-toolbar button:hover { border-color: var(--mk-blue); color: var(--mk-blue); }
+  .demo-toolbar button.primary { background: var(--mk-blue); border-color: var(--mk-blue); color: #fff; }
+
+  /* ================= 播放器屏幕 ================= */
+  .screen { position: relative; background: #0d1117; border-radius: 10px; overflow: hidden; }
+  .screen.landscape { aspect-ratio: 16 / 9; }
+  .screen.portrait { aspect-ratio: 9 / 16; max-width: 280px; }
+  .fake-shot {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(120% 90% at 78% 34%, rgba(58,110,165,.50) 0%, rgba(58,110,165,0) 55%),
+      radial-gradient(90% 80% at 22% 70%, rgba(122,84,60,.45) 0%, rgba(122,84,60,0) 60%),
+      linear-gradient(150deg, #1b2129 0%, #12161d 60%, #0e1218 100%);
+  }
+  .fake-shot::after { content:""; position:absolute; inset:0; background: radial-gradient(40% 30% at 50% 42%, rgba(240,225,200,.16), transparent 70%); }
+  .layer { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
+
+  /* ===== 弹幕层（示意；字幕在其下） ===== */
+  .dm-layer { position: absolute; top: 10%; left: 0; right: 0; height: 36%; pointer-events: none; z-index: 4; }
+  .dm { position: absolute; white-space: nowrap; font-size: 14px; color: #fff; opacity: .88; text-shadow: 0 1px 2px rgba(0,0,0,.6); animation: dmslide-local 14s linear infinite; }
+  @keyframes dmslide-local { from { left: 100%; } to { left: -60%; } }
+
+  /* ===== 字幕渲染层（样式面板联动；层级在弹幕之下） ===== */
+  .subtitle-layer { position: absolute; left: 0; right: 0; bottom: var(--sub-bottom); display: flex; justify-content: center; pointer-events: none; z-index: 3; padding: 0 24px; }
+  .subtitle-text {
+    font-size: var(--sub-size); font-weight: var(--sub-weight); color: var(--sub-color);
+    line-height: 1.5; text-align: center; max-width: 92%;
+    text-shadow: 0 0 calc(var(--sub-stroke)*1px) #000, 0 0 calc(var(--sub-stroke)*2px) #000, 1px 1px 1px rgba(0,0,0,.8);
+    background: rgba(0,0,0,var(--sub-bg)); padding: 3px 10px; border-radius: 4px; transition: all .15s;
+  }
+  .subtitle-text.nobg { background: transparent; }
+
+  /* ================= 顶栏（KernelTopBar 实装规格） =================
+     padding 10,4,10,4 ｜ 行 gap 4 ｜ 壳 36×36 r8 hover 白12% ｜ 图标 19px 线性 ｜ 标题 13px w500 */
+  .topbar { position: relative; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 4px 10px; }
+  .tbtn { width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .tbtn:hover { background: var(--hover-w12); }
+  .tbtn svg { display: block; }
+  .tbtn.on { color: var(--mk-blue); }            /* mockup .ibtn.on：弹幕开启态 */
+  .topbar .title { flex: 1; font-size: 13px; font-weight: 500; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .clock { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; margin-right: 2px; }
+
+  /* ================= 底部渐变 + 进度行 + 底栏（实装规格） ================= */
+  .bottom-grad { position: relative; z-index: 6; background: linear-gradient(to bottom, transparent, var(--bar-grad) 38%); }
+  /* 进度行 KernelProgressBar：padding 14,8,14,2 ｜ gap 10 ｜ 时间 11px dim tabular */
+  .seekrow { display: flex; align-items: center; gap: 10px; padding: 8px 14px 2px; }
+  .seekrow .t { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; flex: none; }
+  .rail { position: relative; flex: 1; height: 11px; cursor: pointer; }
+  .rail .track { position: absolute; left: 0; right: 0; top: 50%; height: 3.5px; transform: translateY(-50%); background: rgba(255,255,255,.24); border-radius: 2px; }
+  .rail .buffer { position: absolute; left: 0; top: 50%; height: 3.5px; transform: translateY(-50%); background: rgba(255,255,255,.38); border-radius: 2px; width: 55%; }
+  .rail .played { position: absolute; left: 0; top: 50%; height: 3.5px; transform: translateY(-50%); background: var(--mk-blue); border-radius: 2px; width: 38%; }
+  .rail .thumb { position: absolute; left: 38%; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 4px rgba(22,119,255,.25); }
+  /* 底栏 KernelBottomBar：padding 8,2,8,6 ｜ 壳 36 高/min36/pad0 8/r8 ｜ 图标 18 线性 ｜ label 11px gap5 ｜ 文字钮 12px */
+  .botbar { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 6px; }
+  .bgroup { display: flex; align-items: center; }
+  .bbtn { height: 36px; min-width: 36px; padding: 0 8px; border-radius: 8px; border: none; background: transparent; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; }
+  .bbtn:hover { background: var(--hover-w12); }
+  .bbtn .lab { font-size: 11px; color: #fff; }                 /* icon+label 组合 11px */
+  .bbtn .txt { font-size: 12px; color: #fff; }                 /* 纯文字钮 12px */
+  .bbtn .gap6 { width: 6px; }                                  /* mockup 分组间隙 ‖6px‖ */
+  .bbtn .kv { font-size: 12px; color: #fff; font-variant-numeric: tabular-nums; }
+  .timecap { padding: 0 8px; display: inline-flex; align-items: baseline; gap: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .timecap .cur { color: #fff; font-weight: 500; }
+  .timecap .sep { color: var(--dim); }
+  .timecap .dur { color: var(--dim); }
+  .kernelbtn { color: var(--mk-blue) !important; }
+  .kernelbtn .txt { color: var(--mk-blue); font-weight: 500; }
+  .bbtn.disabled { opacity: .38; cursor: default; }
+
+  /* ================= 锁定浮钮（全屏 top72 right8） ================= */
+  .lockbtn { position: absolute; top: 72px; right: 8px; z-index: 5; width: 34px; height: 34px; border-radius: 50%; border: none; background: rgba(0,0,0,.45); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .lockbtn:hover { background: rgba(0,0,0,.65); }
+  /* 倍速 OSD（长按中央提示） */
+  .speedosd { position: absolute; top: 46%; left: 50%; transform: translate(-50%,-50%); z-index: 5; background: rgba(0,0,0,.53); color: #fff; font-size: 15px; font-weight: 600; padding: 9px 20px; border-radius: 16px; display: none; }
+  .speedosd.show { display: block; }
+
+  /* ================= 右侧滑入半宽面板（全屏设置面板 showSidePanel 形态） =================
+     底色 = 主题 surface（日场纸白系），选中/焦点 = 主题色「落日焰火」 */
+  .side-panel {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 46%; min-width: 320px;
+    background: var(--paper); box-shadow: -8px 0 28px rgba(0,0,0,.35);
+    transform: translateX(103%); transition: transform .22s ease; z-index: 10;
+    display: flex; flex-direction: column; color: var(--ink);
+  }
+  .side-panel.open { transform: translateX(0); }
+  .panel-head { display: flex; align-items: center; gap: 6px; padding: 12px 14px 8px; }
+  .panel-head .back { border: none; background: transparent; color: var(--ink); font-size: 18px; cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+  .panel-head .back:hover { background: rgba(0,0,0,.06); }
+  .panel-head .title { font-size: 15px; font-weight: 600; }
+  .panel-body { flex: 1; overflow-y: auto; padding: 0 0 14px; }
+  .sec { padding: 8px 14px 2px; }
+  .sec .sec-t { font-size: 13px; font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid var(--border-l); }
+  .tile { display: flex; align-items: center; gap: 12px; padding: 11px 14px; font-size: 14px; cursor: pointer; color: var(--ink); }
+  .tile:hover { background: rgba(0,0,0,.045); }
+  .tile svg { flex: none; color: var(--ink); }
+  .tile .trail { margin-left: auto; font-size: 12px; color: var(--ink2); display: inline-flex; align-items: center; gap: 4px; }
+  .tile.sel { color: var(--primary); }
+  .tile.sel svg { color: var(--primary); }
+  .tile .radio { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid #c9c6bf; flex: none; position: relative; }
+  .tile.sel .radio { border-color: var(--primary); }
+  .tile.sel .radio::after { content:""; position:absolute; inset: 3px; border-radius:50%; background: var(--primary); }
+  .tile .badge { font-size: 11px; color: var(--ink2); border: 1px solid var(--border-l); background: var(--surface); padding: 1px 6px; border-radius: 4px; }
+  .btnrow { display: flex; gap: 8px; margin: 12px 14px 4px; }
+  .btnrow button { flex: 1; padding: 10px 0; border-radius: 10px; border: 1px solid var(--border-l); background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btnrow button:hover { border-color: var(--primary); color: var(--primary); }
+  .btnrow button.disabled { opacity: .4; pointer-events: none; }
+
+  /* 样式面板控件（亮色） */
+  .style-item { padding: 10px 14px; }
+  .style-item .lab { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 7px; color: var(--ink); }
+  .style-item .lab .val { color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .style-item input[type=range] { width: 100%; accent-color: var(--primary); }
+  .swatches { display: flex; gap: 10px; padding: 4px 14px 8px; }
+  .sw { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .sw.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--primary); }
+  .preview-strip { margin: 10px 14px 2px; padding: 16px 10px; border-radius: 10px; text-align: center; background: linear-gradient(150deg,#1b2129,#0e1218); border: 1px solid var(--border-l); }
+  .reset-btn { margin: 12px 14px 4px; width: calc(100% - 28px); padding: 10px 0; border-radius: 10px; border: 1px dashed #c9c6bf; background: transparent; color: var(--ink2); font-size: 13px; cursor: pointer; }
+  .reset-btn:hover { color: var(--primary); border-color: var(--primary); }
+
+  /* 搜索面板（亮色） */
+  .search-box { display: flex; gap: 8px; margin: 8px 14px; }
+  .search-box input { flex: 1; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-l); background: var(--surface); color: var(--ink); font-size: 13.5px; outline: none; }
+  .search-box input:focus { border-color: var(--primary); }
+  .search-box button { padding: 0 16px; border-radius: 10px; border: none; background: var(--primary); color: #fff; font-size: 13px; cursor: pointer; }
+  .token-tip { margin: 2px 16px 8px; font-size: 12px; color: var(--ink2); line-height: 1.6; }
+
+  .toast { position: absolute; left: 50%; bottom: 19%; transform: translateX(-50%); background: rgba(0,0,0,.78); color: #fff; font-size: 13px; padding: 9px 18px; border-radius: 18px; opacity: 0; transition: opacity .2s; z-index: 30; pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; }
+
+  /* TV 焦点态演示（DsFocusable 描边语义） */
+  .tv .tile.tv-first, .tv .tile:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+  /* ================= 竖屏紧凑屏 ================= */
+  .portrait-note { font-size: 12px; color: var(--ink2); line-height: 1.7; margin-top: 10px; }
+  .bottom-sheet-mock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--paper); border-radius: 14px 14px 0 0; color: var(--ink); padding: 8px 8px 12px; box-shadow: 0 -6px 24px rgba(0,0,0,.3); }
+  .bottom-sheet-mock .grab { width: 34px; height: 4px; border-radius: 2px; background: #d5d2cb; margin: 2px auto 8px; }
+  .bottom-sheet-mock .bs-title { text-align:center; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .note-list { font-size: 12.5px; color: var(--ink2); line-height: 1.9; margin-top: 10px; padding-left: 18px; }
+  .note-list b { color: var(--ink); }
+  code { background: #eef0f3; border-radius: 4px; padding: 1px 5px; font-size: 12px; color: #b3426a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DsPlayer 字幕功能原型（控制栏高保真版）</h1>
+  <div class="sub">
+    播放器控制栏<b>按现有实装代码逐像素规格重绘</b>（kernel_top_bar / kernel_bottom_bar / kernel_progress_bar 的 P5 视觉渲染值），原型只新增字幕相关面板与「字幕」入口示意；
+    弹出面板走应用主题（日场纸白 surface + 主题色「落日焰火」选中），非暗色。配套 <b>docs/player/SUBTITLE-DESIGN.md</b>。
+  </div>
+
+  <div class="demo-toolbar">
+    <button class="primary" onclick="openPanel('more')">三点 → 播放设置面板</button>
+    <button onclick="openPanel('track')">字幕轨道面板</button>
+    <button onclick="openPanel('style')">字幕样式面板</button>
+    <button onclick="openPanel('search')">在线字幕搜索（P1）</button>
+    <button onclick="toggleTv(this)">TV 焦点态</button>
+    <button onclick="resetAll()">重置</button>
+  </div>
+
+  <div class="duo">
+    <!-- ============ 横屏全屏主交互屏 ============ -->
+    <div class="frame-card wide">
+      <div class="tag"><span class="chip">高保真</span> 全屏横屏 · MPV 内核全钮形态 · 控制层规格 = 实装渲染值</div>
+      <div class="screen landscape" id="mainScreen">
+        <div class="fake-shot"></div>
+
+        <div class="dm-layer">
+          <span class="dm" style="top:6%; animation-delay:0s;">前方高能预警！！</span>
+          <span class="dm" style="top:40%; animation-delay:4.5s;">这段配乐绝了</span>
+          <span class="dm" style="top:74%; animation-delay:8s;">导演镜头语言满分</span>
+        </div>
+        <div class="subtitle-layer"><div class="subtitle-text" id="subText">在遥远的过去，人们曾仰望同一片星空</div></div>
+
+        <div class="layer">
+          <!-- ===== 顶栏：[←返回][标题][时钟][弹幕开关(开=蓝)][弹幕列表][弹幕设置][投屏][三点] ===== -->
+          <div class="topbar">
+            <button class="tbtn" title="退出全屏"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5.5L8.5 12 15 18.5"/></svg></button>
+            <span class="title">流浪地球2 第01集</span>
+            <span class="clock">22:41</span>
+            <button class="tbtn on" title="player.danmu（开启态着色 mockup 蓝）">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M7.5 10.5h9M7.5 14h5"/></svg>
+            </button>
+            <button class="tbtn" title="player.danmu_list（全屏显示）"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+            <button class="tbtn" title="player.danmu_settings（全屏显示）"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M7.5 10.5h6M16.6 9.2l1.2 1.2 2-2"/><path d="M7.5 14h4"/></svg></button>
+            <button class="tbtn" title="player.cast（投屏中着主题色）"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5v3h3"/><path d="M2 12.5a9 9 0 0 1 9 9M2 8.5a13 13 0 0 1 13 13"/><path d="M22 5.5v13a2 2 0 0 1-2 2h-6"/></svg></button>
+            <button class="tbtn" title="player.more" onclick="openPanel('more')"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+          </div>
+
+          <!-- ===== 底部渐变（transparent → rgba(0,0,0,.62)@38%）+ 进度行 + 底栏 ===== -->
+          <div class="bottom-grad">
+            <div class="seekrow">
+              <span class="t">17:24</span>
+              <div class="rail"><div class="track"></div><div class="buffer"></div><div class="played"></div><div class="thumb"></div></div>
+              <span class="t">45:02</span>
+            </div>
+            <div class="botbar">
+              <!-- 左组（MPV 原序）：播放/暂停 · 时间胶囊 · 上一集 · 下一集 -->
+              <div class="bgroup">
+                <button class="bbtn" title="播放/暂停" onclick="speedOsd()"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+                <span class="timecap"><span class="cur">17:24</span><span class="sep"> / </span><span class="dur">45:02</span></span>
+                <button class="bbtn" title="上一集"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5.5L4.5 12 11 18.5M19 7v10"/></svg><span class="lab">上一集</span></button>
+                <button class="bbtn" title="下一集"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5.5L19.5 12 13 18.5M5 7v10"/></svg><span class="lab">下一集</span></button>
+              </div>
+              <!-- 右组（MPV 横屏全序）：超分 选集 画质 循环 解析 画面比例 ‖6px‖ 1.0X 内核 ⌄ ‖6px‖ 全屏 -->
+              <div class="bgroup">
+                <button class="bbtn" title="超分辨率"><span class="txt">效率</span></button>
+                <button class="bbtn" title="选集"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lab">选集</span></button>
+                <button class="bbtn" title="画质"><span class="txt">1080P</span></button>
+                <button class="bbtn" title="播放模式"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 12V7.5M4.5 12H9"/></svg><span class="lab">循环</span></button>
+                <button class="bbtn" title="player.parser"><span class="txt">解析</span></button>
+                <button class="bbtn" title="画面比例"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M17 11v3.5h-3.5"/></svg><span class="lab">自动</span></button>
+                <span class="bbtn" style="cursor:default;padding:0;min-width:6px;"></span>
+                <button class="bbtn" title="倍速" onclick="speedOsd()"><span class="kv">1.0X</span></button>
+                <button class="bbtn kernelbtn" title="内核切换"><span class="txt">MPV</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:-2px;"><path d="M6 9.5l6 6 6-6"/></svg></button>
+                <span class="bbtn" style="cursor:default;padding:0;min-width:6px;"></span>
+                <button class="bbtn" title="退出全屏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M15 4v3.5A1.5 1.5 0 0 0 16.5 9H20M9 20v-3.5A1.5 1.5 0 0 0 7.5 15H4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20"/></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 锁定浮钮（全屏 top:72 right:8，KernelIcons.lock 15px 线性） -->
+          <button class="lockbtn" title="锁定控制层"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></button>
+          <div class="speedosd" id="speedOsd">2.0X 倍速中</div>
+          <div class="toast" id="toast"></div>
+
+          <!-- ===== 右侧滑入半宽面板（showSidePanel 形态；日场纸白 + 落日焰火选中） ===== -->
+          <div class="side-panel" id="sidePanel">
+            <div class="panel-head">
+              <button class="back" onclick="closePanel()">‹</button>
+              <span class="title" id="panelTitle">播放设置</span>
+            </div>
+            <div class="panel-body" id="panelBody"></div>
+          </div>
+        </div>
+      </div>
+      <ul class="note-list">
+        <li>控制栏为<b>实装形态重绘</b>（顶栏 8 钮 / 底栏 MPV 全序 13 元素），原型<b>不新增控制栏按钮</b>——字幕入口收敛在三点面板「字幕」分节（与弹幕分节对称）。</li>
+        <li>叠加层（顶/底栏）钉 mockup 蓝 <code>#1677FF</code>；弹出面板走<b>应用主题</b>：日场纸白 surface、选中色=主题色「落日焰火」<code>#FF512F</code>（<code>_primaryOf</code> 同语义）。</li>
+        <li>Exo 内核时底栏右组「效率（超分）」自动消失（能力位）；竖屏/窄屏（&lt;500）右组塌缩为 <code>[1.0X][选集][解析][内核⌄][⛶]</code>。</li>
+      </ul>
+    </div>
+
+    <!-- ============ 竖屏紧凑形态 ============ -->
+    <div class="frame-card narrow">
+      <div class="tag"><span class="chip gray">静态示意</span> 竖屏/窄窗 · 紧凑底栏（D7）· 底部弹层</div>
+      <div class="screen portrait">
+        <div class="fake-shot"></div>
+        <div class="subtitle-layer"><div class="subtitle-text" style="--sub-size:13px;">同一条字幕，非全屏字号档</div></div>
+        <div class="layer">
+          <div class="topbar" style="padding:4px 8px;">
+            <button class="tbtn"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5.5L8.5 12 15 18.5"/></svg></button>
+            <span class="title">流浪地球2 第01集</span>
+            <button class="tbtn on"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M7.5 10.5h9M7.5 14h5"/></svg></button>
+            <button class="tbtn"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+          </div>
+          <div class="bottom-grad">
+            <div class="seekrow" style="padding:8px 10px 2px; gap:8px;">
+              <span class="t">17:24</span>
+              <div class="rail"><div class="track"></div><div class="played" style="width:38%"></div><div class="thumb"></div></div>
+              <span class="t">45:02</span>
+            </div>
+            <div class="botbar" style="padding:2px 6px 6px;">
+              <div class="bgroup">
+                <button class="bbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+                <span class="timecap" style="padding:0 4px;"><span class="cur">17:24</span><span class="sep"> / </span><span class="dur">45:02</span></span>
+                <button class="bbtn" title="上一集（竖屏纯图标）"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5.5L4.5 12 11 18.5M19 7v10"/></svg></button>
+                <button class="bbtn" title="下一集"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5.5L19.5 12 13 18.5M5 7v10"/></svg></button>
+              </div>
+              <div class="bgroup">
+                <button class="bbtn"><span class="kv">1.0X</span></button>
+                <button class="bbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+                <button class="bbtn"><span class="txt">解析</span></button>
+                <button class="bbtn kernelbtn"><span class="txt">MPV</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:-2px;"><path d="M6 9.5l6 6 6-6"/></svg></button>
+                <button class="bbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8M4 8v8M20 8v8M8 20h8" opacity="0"/><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M15 4v3.5A1.5 1.5 0 0 0 16.5 9H20M9 20v-3.5A1.5 1.5 0 0 0 7.5 15H4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 底部弹层（showAppSheetBox 形态，日场纸白 + dragHandle） -->
+        <div class="bottom-sheet-mock">
+          <div class="grab"></div>
+          <div class="bs-title">字幕</div>
+          <div class="tile sel"><span class="radio"></span>关闭</div>
+          <div class="tile"><span class="radio"></span>简体中文（内嵌）<span class="badge">内嵌</span></div>
+          <div class="tile"><span class="radio"></span>流浪地球2.srt<span class="trail">本地</span></div>
+          <div class="btnrow"><button>📁 加载本地字幕</button><button class="disabled">🌐 在线搜索</button></div>
+          <div class="btnrow"><button>字体样式…</button></div>
+        </div>
+      </div>
+      <div class="portrait-note">
+        竖屏/窄窗（&lt;500）：底栏左组纯图标、右组塌缩五钮；面板走 <b>showAppSheetBox 底部弹层</b>（日场纸白 + dragHandle）。全屏/TV 走右侧滑入半宽面板——与现有播放设置面板<b>双形态完全同构</b>。
+      </div>
+    </div>
+  </div>
+
+  <h2>保真基准与层级约定</h2>
+  <div class="h2-sub">
+    原型控制层全部规格取自实装代码（非想象）：顶/底栏按钮壳 36 高（顶栏 36×36）、radius 8、hover <code>rgba(255,255,255,.12)</code>；图标 18/19px 线性族（stroke 1.8 round）；icon+label 组合 11px 标签、gap 5；纯文字钮 12px；进度行时间 11px dim、轨 3.5px（底 .24 / 缓冲 .38 / 已播 mockup 蓝）、thumb 白 11px + 4px 蓝光晕；底部渐变 transparent → rgba(0,0,0,.62)@38%。
+    渲染层级自下而上：<b>视频 → 字幕 → 弹幕 → 锁定钮/控制层</b>；字幕开关与弹幕开关完全正交。
+  </div>
+  <div class="duo">
+    <div class="frame-card" style="flex:1 1 340px;">
+      <div class="tag"><span class="chip gray">约定</span> 三内核适配（Exo / MPV / IJK）</div>
+      <ul class="note-list" style="margin-top:2px;">
+        <li><b>外挂字幕三内核全支持</b>：MPV 走 <code>SubtitleTrack.uri</code>（经统一 Loader 下载/编码归一后挂本地缓存路径），Exo/IJK 走自绘 Overlay——同一文件、同一组样式值，三内核出字视觉一致。</li>
+        <li><b>内嵌字幕轨仅 MPV</b>（video_player/IJK 内核无通道，已知限制）；轨道面板三内核同构，无内核级差异入口。</li>
+        <li>装载链共用（带 headers 下载 + UTF-8/GBK 归一），桥接口/插件 <b>零改动</b>，IJK 白得外挂字幕。</li>
+      </ul>
+    </div>
+    <div class="frame-card" style="flex:1 1 340px;">
+      <div class="tag"><span class="chip gray">约定</span> 与弹幕的关系</div>
+      <ul class="note-list" style="margin-top:2px;">
+        <li>字幕 = <b>对白轨</b>（媒体内容）；弹幕 = 评论叠加层。二者<b>不共用渲染、开关、触发与匹配逻辑</b>。</li>
+        <li>字幕层 <code>IgnorePointer</code> 不挡手势；拖动定位沿用 MPV <code>enableDragSubtitle</code> 通道。</li>
+        <li>面板全部注册 UiActions id（<code>sheet.sub.*</code>），TV 遥控走 DsFocusable 现有体系。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---------- 字幕 cue 轮播 ----------
+  const cues = [
+    "在遥远的过去，人们曾仰望同一片星空",
+    "「我们的征途，是星辰大海。」",
+    "MOSS：让人类永远保持理智，的确是一种奢求。",
+    "没有人的文明，毫无意义。",
+    "（低语）……希望，是我们这个年代像钻石一样珍贵的东西。"
+  ];
+  let cueIdx = 0;
+  setInterval(() => {
+    cueIdx = (cueIdx + 1) % cues.length;
+    const el = document.getElementById('subText');
+    if (activeTrack !== 'off') el.textContent = cues[cueIdx];
+  }, 3200);
+
+  // ---------- 状态 ----------
+  let activeTrack = 'emb0';
+  const tracks = [
+    { id: 'emb0', name: '简体中文（内嵌）', badge: '内嵌' },
+    { id: 'emb1', name: 'English (SDH)',   badge: '内嵌' },
+    { id: 'ext0', name: '流浪地球2.srt',    badge: '外挂', meta: '本地' },
+  ];
+
+  // ---------- 样式联动 ----------
+  const style = { scale: 1.0, padB: 52, bg: 0.67, stroke: 0, weight: 500, color: '#ffffff' };
+  function applyStyle() {
+    const r = document.documentElement.style;
+    r.setProperty('--sub-size', Math.round(20 * style.scale) + 'px');
+    r.setProperty('--sub-bottom', style.padB + 'px');
+    r.setProperty('--sub-bg', style.bg);
+    r.setProperty('--sub-stroke', style.bg === 0 ? style.stroke : 0);
+    r.setProperty('--sub-weight', style.weight);
+    r.setProperty('--sub-color', style.color);
+    document.querySelectorAll('.subtitle-text').forEach(el => el.classList.toggle('nobg', style.bg === 0));
+  }
+
+  // ---------- 面板 ----------
+  const panel = document.getElementById('sidePanel');
+  const panelTitle = document.getElementById('panelTitle');
+  const panelBody = document.getElementById('panelBody');
+
+  function openPanel(name) {
+    if (name === 'more') renderMore();
+    else if (name === 'track') renderTrack();
+    else if (name === 'style') renderStyle();
+    else if (name === 'search') renderSearch();
+    panel.classList.add('open');
+  }
+  function closePanel() { panel.classList.remove('open'); }
+
+  // 三点 → 播放设置面板（分节结构对齐实装 _settingsList：13px w700 标题 + Divider）
+  function renderMore() {
+    panelTitle.textContent = '播放设置';
+    panelBody.innerHTML = `
+      <div class="sec"><div class="sec-t">播放器</div></div>
+      <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M17 11v3.5h-3.5"/></svg>画面比例<span class="trail">自动 ›</span></div>
+      <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 12V7.5M4.5 12H9"/></svg>循环模式<span class="trail">顺序播放 ›</span></div>
+      <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>跳过片头片尾<span class="trail">片头 90s / 片尾 0s ›</span></div>
+      <div class="sec"><div class="sec-t">弹幕</div></div>
+      <div class="tile" onclick="toast('演示：弹幕列表面板')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M7.5 10.5h9M7.5 14h5"/></svg>弹幕列表<span class="trail">›</span></div>
+      <div class="tile" onclick="toast('演示：弹幕设置面板')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M7.5 10.5h6M16.6 9.2l1.2 1.2 2-2"/><path d="M7.5 14h4"/></svg>弹幕设置<span class="trail">›</span></div>
+      <div class="sec"><div class="sec-t">字幕</div></div>
+      <div class="tile" onclick="openPanel('track')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M6.5 12.5h11M6.5 15.5h7"/></svg>字幕轨道<span class="trail">简体中文 ›</span></div>
+      <div class="tile" onclick="openPanel('style')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19c0-2 1.5-2.5 1.5-4.5V8a3 3 0 0 1 6 0"/><path d="M14 13l5 6M19 13l-5 6"/></svg>字幕样式<span class="trail">›</span></div>
+      <div class="sec"><div class="sec-t">片源</div></div>
+      <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>线路 / 换源<span class="trail">官方线路 ›</span></div>`;
+  }
+
+  function renderTrack() {
+    panelTitle.textContent = '字幕轨道';
+    const rows = [{ id: 'off', name: '关闭', off: true }].concat(tracks).map(t => `
+      <div class="tile ${activeTrack === t.id ? 'sel' : ''}" onclick="pickTrack('${t.id}')">
+        ${t.off ? '<span class="radio"></span>' : '<span class="radio"></span>'}
+        <span>${t.name}</span>
+        ${t.badge ? `<span class="badge">${t.badge}</span>` : ''}
+        ${t.meta ? `<span class="trail">${t.meta}</span>` : ''}
+      </div>`).join('');
+    panelBody.innerHTML = `
+      <div class="sec"><div class="sec-t">轨道</div></div>${rows}
+      <div class="btnrow"><button onclick="toast('演示：PathPicker 选择 srt/ass/vtt（SAF）')">📁 加载本地字幕</button><button onclick="openPanel('search')">🌐 在线搜索</button></div>
+      <div class="sec"><div class="sec-t">说明</div></div>
+      <div class="token-tip">内嵌轨仅 MPV 内核提供（state.tracks.subtitle）；Exo / IJK 走外挂自绘管线。外挂与内嵌互斥，激活外挂时内嵌轨自动关闭，防同屏双字幕。</div>`;
+  }
+
+  function pickTrack(id) {
+    activeTrack = id;
+    const el = document.getElementById('subText');
+    el.style.display = id === 'off' ? 'none' : '';
+    if (id === 'off') toast('字幕已关闭');
+    else {
+      const t = tracks.find(x => x.id === id);
+      if (t && t.badge === '外挂') toast('已挂载外挂字幕（' + (t.meta === '本地' ? '自绘管线' : 'mpv uri 管线') + '）');
+      else { cueIdx = (cueIdx + 1) % cues.length; el.textContent = cues[cueIdx]; toast('已切换内嵌字幕轨'); }
+    }
+    renderTrack();
+  }
+
+  function renderStyle() {
+    panelTitle.textContent = '字幕样式';
+    const colors = ['#ffffff', '#FFEB3B', '#00E5FF', '#76FF03', '#FF9800'];
+    const wnames = ['细体', '特细', '较细', '常规偏细', '常规', '中等', '加粗', '特粗', '最粗'];
+    panelBody.innerHTML = `
+      <div class="preview-strip"><div class="subtitle-text" style="position:static;">字幕样式预览 ABC 123</div></div>
+      <div class="style-item"><div class="lab"><span>字号（窗口档）</span><span class="val">${style.scale.toFixed(2)}×</span></div>
+        <input type="range" min="0.6" max="2" step="0.05" value="${style.scale}" oninput="style.scale=+this.value;applyStyle();this.previousElementSibling.querySelector('.val').textContent=(+this.value).toFixed(2)+'×'"></div>
+      <div class="style-item"><div class="lab"><span>底部边距</span><span class="val">${style.padB}px</span></div>
+        <input type="range" min="8" max="200" step="2" value="${style.padB}" oninput="style.padB=+this.value;applyStyle();this.previousElementSibling.querySelector('.val').textContent=this.value+'px'"></div>
+      <div class="swatches">${colors.map(c => `<div class="sw ${style.color === c ? 'sel' : ''}" style="background:${c}" onclick="pickColor('${c}',this)"></div>`).join('')}</div>
+      <div class="style-item"><div class="lab"><span>背景透明度</span><span class="val">${style.bg.toFixed(2)}</span></div>
+        <input type="range" min="0" max="0.9" step="0.01" value="${style.bg}" oninput="style.bg=+this.value;applyStyle();this.previousElementSibling.querySelector('.val').textContent=(+this.value).toFixed(2)"></div>
+      <div class="style-item"><div class="lab"><span>描边宽（无背景时生效）</span><span class="val">${style.stroke}px</span></div>
+        <input type="range" min="0" max="6" step="0.5" value="${style.stroke}" oninput="style.stroke=+this.value;applyStyle();this.previousElementSibling.querySelector('.val').textContent=this.value+'px'"></div>
+      <div class="style-item"><div class="lab"><span>字重</span><span class="val">${wnames[style.weight]}</span></div>
+        <input type="range" min="0" max="8" step="1" value="${style.weight}" oninput="style.weight=+this.value;applyStyle()"></div>
+      <button class="reset-btn" onclick="resetStyle()">恢复默认</button>
+      <div class="token-tip" style="margin:8px 14px;">参数与 MPV / 自绘两管线共用同一组 Pref（subtitle*），三内核视觉一致。</div>`;
+  }
+  function pickColor(c, el) { style.color = c; applyStyle(); document.querySelectorAll('.sw').forEach(s => s.classList.remove('sel')); el.classList.add('sel'); }
+  function resetStyle() { Object.assign(style, { scale: 1.0, padB: 52, bg: 0.67, stroke: 0, weight: 5, color: '#ffffff' }); applyStyle(); renderStyle(); toast('已恢复默认'); }
+
+  function renderSearch() {
+    panelTitle.textContent = '在线字幕搜索';
+    panelBody.innerHTML = `
+      <div class="search-box"><input id="kw" value="流浪地球2" placeholder="影片名 / 关键词"><button onclick="toast('演示：assrt search(q/cnt/pos/filelist)')">搜索</button></div>
+      <div class="token-tip">数据源：assrt.net（射手字幕）· Token 在「设置 → 播放器」中配置（P1）</div>
+      <div class="sec"><div class="sec-t">搜索结果</div></div>
+      <div class="tile" onclick="applySearch(this,'流浪地球2.The.Wandering.Earth.2.2023.CHS.zip')"><span>🌍 流浪地球2 (2023) 简繁英</span><span class="trail">ZIP · 3 文件</span></div>
+      <div class="tile" onclick="applySearch(this,'Wandering.Earth.2.2023.WEB-DL.srt')"><span>🌍 The Wandering Earth Ⅱ WEB-DL</span><span class="trail">SRT</span></div>
+      <div class="tile" onclick="applySearch(this,'流浪地球2.简体.ass')"><span>🌍 流浪地球2 简体特效字幕</span><span class="trail">ASS</span></div>
+      <div class="sec"><div class="sec-t">说明</div></div>
+      <div class="token-tip">ZIP 自动解压为候选列表（archive 包）；下载缓存至临时目录，换集自动清理。</div>`;
+  }
+  function applySearch(el, name) {
+    el.querySelector('.trail').textContent = '下载中…';
+    setTimeout(() => {
+      el.querySelector('.trail').textContent = '已应用';
+      const id = 'ext' + tracks.length;
+      tracks.push({ id, name: name, badge: '外挂', meta: '搜索' });
+      toast('已下载并挂载：' + name);
+      setTimeout(() => { pickTrack(id); openPanel('track'); }, 700);
+    }, 900);
+  }
+
+  // ---------- 倍速 OSD（长按中央提示示意） ----------
+  let osdTimer;
+  function speedOsd() {
+    const o = document.getElementById('speedOsd');
+    o.classList.add('show');
+    clearTimeout(osdTimer);
+    osdTimer = setTimeout(() => o.classList.remove('show'), 1200);
+  }
+
+  // ---------- TV 焦点 ----------
+  function toggleTv(btn) {
+    document.getElementById('mainScreen').classList.toggle('tv');
+    const on = document.getElementById('mainScreen').classList.contains('tv');
+    btn.textContent = on ? '退出 TV 焦点态' : 'TV 焦点态';
+    if (on && !panel.classList.contains('open')) openPanel('track');
+    toast(on ? 'TV 形态：面板行焦点描边（落日焰火），↑↓/OK 驱动' : '触摸形态');
+  }
+
+  // ---------- 工具 ----------
+  let toastTimer;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+  }
+  function resetAll() {
+    closePanel();
+    tracks.length = 3;
+    activeTrack = 'emb0';
+    document.getElementById('subText').style.display = '';
+    resetStyle();
+    document.getElementById('mainScreen').classList.remove('tv');
+    toast('已重置演示状态');
+  }
+  applyStyle();
+</script>
+</body>
+</html>

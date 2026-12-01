@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<!-- 状态：部分实施（B3 备份中心/B4 恢复预览与结果页已按此原型布局落地；真机验收待做） ｜ 最后更新：2026-10-03 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer 备份与恢复 · 四屏原型（亮色，可交互）</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:#eef0f3; color:#16161A;
+    display:flex; flex-direction:column; align-items:center; gap:22px; padding:28px 16px 64px;
+  }
+  h1 { font-size:19px; font-weight:600; color:#16161A; text-align:center; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:#9B9EA6; margin-top:6px; }
+
+  .row { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .cap { font-size:12.5px; color:#5C5F66; }
+  .cap b { color:#FF512F; }
+
+  /* ===== 手机壳 ===== */
+  .phone {
+    width:360px; height:680px; max-width:96vw; border-radius:28px;
+    background:#F7F6F3; border:1px solid #E5E3DE; position:relative; overflow:hidden;
+    box-shadow:0 24px 60px rgba(22,22,26,.14);
+    display:flex; flex-direction:column;
+  }
+  .statusbar {
+    height:30px; flex:none; display:flex; align-items:center; justify-content:space-between;
+    padding:0 18px; font-size:11.5px; font-weight:600; color:#16161A;
+  }
+  .statusbar .right { display:flex; gap:5px; align-items:center; opacity:.75; }
+  .pill-nav { width:110px; height:4px; border-radius:2px; background:#D9D6D0; margin:7px auto; flex:none; }
+
+  .page { flex:1; display:flex; flex-direction:column; padding:4px 12px 0; min-height:0; }
+  .appbar { display:flex; align-items:center; gap:10px; padding:6px 2px 10px; flex:none; }
+  .appbar .back { width:30px; height:30px; border-radius:15px; background:#fff; border:1px solid #E5E3DE;
+    display:flex; align-items:center; justify-content:center; font-size:15px; color:#5C5F66; cursor:pointer; }
+  .appbar .title { font-size:16px; font-weight:600; }
+  .appbar .sub { font-size:11px; color:#9B9EA6; margin-top:1px; }
+  .scroll { flex:1; overflow-y:auto; min-height:0; padding-bottom:14px; }
+  .scroll::-webkit-scrollbar { width:0; }
+
+  .card { background:#fff; border:1px solid #E5E3DE; border-radius:14px; padding:12px 14px; margin-bottom:10px; }
+  .card-title { font-size:13px; font-weight:600; display:flex; align-items:center; gap:7px; }
+  .card-title .tag { font-size:10px; font-weight:500; padding:1px 7px; border-radius:8px; background:#FFF1EC; color:#FF512F; }
+  .card-title .tag.gray { background:#F0F1F3; color:#8A8D94; }
+  .card-desc { font-size:11px; color:#8A8D94; line-height:1.55; margin-top:4px; }
+
+  .btn {
+    display:flex; align-items:center; justify-content:center; gap:7px;
+    height:40px; border-radius:20px; border:none; cursor:pointer;
+    font-size:13.5px; font-weight:600; font-family:inherit;
+    background:#FF512F; color:#fff; width:100%;
+    transition:opacity .15s;
+  }
+  .btn:active { opacity:.82; }
+  .btn.ghost { background:#fff; color:#16161A; border:1px solid #E0DDD7; }
+  .btn.danger { background:#E23E2B; }
+  .btn[disabled] { opacity:.45; cursor:default; }
+  .btn .spin { width:14px; height:14px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:rot .7s linear infinite; }
+  @keyframes rot { to { transform:rotate(360deg); } }
+
+  /* ===== 开关 ===== */
+  .sw { width:38px; height:22px; border-radius:11px; background:#DDDAD3; position:relative; cursor:pointer; flex:none; transition:background .2s; }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:9px; background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.25); transition:left .2s; }
+  .sw.on { background:#FF512F; }
+  .sw.on::after { left:18px; }
+
+  /* ===== 行 / 列表 ===== */
+  .li { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid #F2F0EB; }
+  .li:last-child { border-bottom:none; }
+  .li .ico { width:30px; height:30px; border-radius:9px; background:#FFF1EC; color:#FF512F; flex:none;
+    display:flex; align-items:center; justify-content:center; font-size:14px; }
+  .li .ico.gray { background:#F0F1F3; color:#8A8D94; }
+  .li .grow { flex:1; min-width:0; }
+  .li .t { font-size:12.5px; font-weight:500; display:flex; align-items:center; gap:6px; }
+  .li .s { font-size:10.5px; color:#9B9EA6; margin-top:1px; }
+  .li .num { font-size:11px; color:#5C5F66; flex:none; }
+
+  .badge { font-size:9.5px; padding:1px 6px; border-radius:7px; background:#FFF4E5; color:#C77700; font-weight:500; flex:none; }
+  .badge.red { background:#FDEEEC; color:#E23E2B; }
+  .badge.green { background:#EAF7EE; color:#2E9E53; }
+
+  /* ===== 复选框 ===== */
+  .ck { width:18px; height:18px; border-radius:5px; border:1.5px solid #CFCCC5; background:#fff; flex:none; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; transition:all .12s; }
+  .ck.on { background:#FF512F; border-color:#FF512F; }
+  .ck:active { transform:scale(.92); }
+
+  /* ===== segmented ===== */
+  .seg { display:flex; background:#F0EFEA; border-radius:9px; padding:2px; gap:2px; flex:none; }
+  .seg span { font-size:10.5px; padding:4px 9px; border-radius:7px; color:#8A8D94; cursor:pointer; white-space:nowrap; }
+  .seg span.on { background:#fff; color:#16161A; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .seg.danger span.on { background:#E23E2B; color:#fff; }
+
+  .toast {
+    position:absolute; left:50%; bottom:64px; transform:translateX(-50%) translateY(8px);
+    background:rgba(22,22,26,.88); color:#fff; font-size:12px; padding:9px 16px; border-radius:10px;
+    opacity:0; pointer-events:none; transition:all .25s; max-width:82%; text-align:center; z-index:9;
+  }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .sheet-mask { position:absolute; inset:0; background:rgba(22,22,26,.35); opacity:0; pointer-events:none; transition:opacity .2s; z-index:5; }
+  .sheet-mask.show { opacity:1; pointer-events:auto; }
+  .sheet {
+    position:absolute; left:0; right:0; bottom:0; background:#F7F6F3; border-radius:20px 20px 0 0;
+    transform:translateY(102%); transition:transform .28s cubic-bezier(.2,.8,.25,1); z-index:6;
+    max-height:88%; display:flex; flex-direction:column;
+  }
+  .sheet.show { transform:translateY(0); }
+  .sheet .grab { width:36px; height:4px; border-radius:2px; background:#D9D6D0; margin:9px auto 2px; flex:none; }
+  .sheet .shead { display:flex; align-items:center; justify-content:space-between; padding:8px 16px 10px; flex:none; }
+  .sheet .shead .t { font-size:15px; font-weight:600; }
+  .sheet .shead .x { font-size:13px; color:#9B9EA6; cursor:pointer; padding:4px; }
+  .sheet .sbody { flex:1; overflow-y:auto; padding:0 12px 12px; min-height:0; }
+
+  .view { display:none; flex:1; flex-direction:column; min-height:0; padding:4px 12px 0; }
+  .view.on { display:flex; }
+
+  .ok-ring { width:62px; height:62px; border-radius:31px; background:#EAF7EE; color:#2E9E53; font-size:30px;
+    display:flex; align-items:center; justify-content:center; margin:10px auto 6px; }
+  .center { text-align:center; }
+
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:10.5px; }
+  .hr { height:1px; background:#F2F0EB; margin:8px 0; }
+  .warn-strip { display:flex; gap:8px; align-items:flex-start; background:#FDF6F5; border:1px solid #F5D9D5;
+    border-radius:10px; padding:8px 10px; font-size:10.5px; color:#B4382A; line-height:1.5; }
+  .info-strip { display:flex; gap:8px; align-items:flex-start; background:#F4F6F8; border:1px solid #E2E6EA;
+    border-radius:10px; padding:8px 10px; font-size:10.5px; color:#5C6B7A; line-height:1.5; }
+</style>
+</head>
+<body>
+<h1>DsPlayer 备份与恢复 · 原型
+  <small>docs/infra/BACKUP-RESTORE-DESIGN.md §六 配套 ｜ 屏 C 点「开始恢复」可演示执行 → 结果全流程</small>
+</h1>
+
+<div class="row">
+
+<!-- ============ 屏 A · 数据管理页（入口） ============ -->
+<div class="col">
+<div class="phone">
+  <div class="statusbar"><span>15:32</span><span class="right"><span>📶</span><span>🔋</span></span></div>
+  <div class="page">
+    <div class="appbar">
+      <div class="back">‹</div>
+      <div><div class="title">数据管理</div><div class="sub">设置</div></div>
+    </div>
+    <div class="scroll">
+      <!-- 新增：备份与恢复入口卡 -->
+      <div class="card" style="border-color:#FFC9B8; background:linear-gradient(135deg,#FFF7F4,#fff 55%); cursor:pointer;" id="entryCard" onclick="toast('进入「备份与恢复」→ 屏 B', 'toastA')">
+        <div class="card-title" style="color:#FF512F;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF512F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
+          备份与恢复
+          <span class="tag" style="margin-left:auto;">3 份快照</span>
+        </div>
+        <div class="card-desc" style="color:#B0654F;">自动快照防丢失 · 接口 / 收藏 / 历史 / 外观 / 插件 / 服务全量导出导入 · 跨设备迁移</div>
+        <div class="card-desc" style="color:#9B9EA6;">上次备份：今天 09:12 · 2.1MB（数据快照，插件本体未变未携带）</div>
+      </div>
+
+      <div class="card">
+        <div class="li">
+          <div class="ico gray">🔒</div>
+          <div class="grow"><div class="t">童锁</div><div class="s">启动时需点亮七段 LED 拼出随机数字</div></div>
+          <div class="sw on"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">图片与缓存</div>
+        <div class="li"><div class="ico gray">🖼️</div><div class="grow"><div class="t">图片下载并发数</div></div><div class="num">− 16 ＋</div></div>
+        <div class="li"><div class="ico gray">💾</div><div class="grow"><div class="t">图片缓存上限</div></div><div class="num">− 512MB ＋</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">导出 / 导入 <span class="tag gray">单类细粒度</span></div>
+        <div class="li"><div class="ico gray">📤</div><div class="grow"><div class="t">导出收藏 / 导出历史</div><div class="s">全量备份请使用上方「备份与恢复」</div></div><div class="num">›</div></div>
+        <div class="li"><div class="ico gray">📥</div><div class="grow"><div class="t">导入收藏 / 导入历史</div></div><div class="num">›</div></div>
+        <div class="li"><div class="ico gray">🧹</div><div class="grow"><div class="t">清空搜索历史</div></div></div>
+      </div>
+
+      <div class="info-strip" style="margin-top:2px;">
+        🔎 数据安全说明：观看历史 / 接口配置 / 收藏 / 书架 / 设置均有<b style="margin:0 3px;">崩溃防损快照</b>（应用数据目录内自动维护），异常清空后下次启动自动还原，无需手动操作。
+      </div>
+    </div>
+  </div>
+  <div class="pill-nav"></div>
+  <div class="toast" id="toastA"></div>
+</div>
+<div class="cap"><b>屏 A</b> · 设置 → 数据管理：新增「备份与恢复」入口卡（含快照数 / 上次备份时间）</div>
+</div>
+
+<!-- ============ 屏 B · 备份中心 ============ -->
+<div class="col">
+<div class="phone">
+  <div class="statusbar"><span>15:32</span><span class="right"><span>📶</span><span>🔋</span></span></div>
+  <div class="page">
+    <div class="appbar">
+      <div class="back">‹</div>
+      <div><div class="title">备份与恢复</div><div class="sub">快照与迁移</div></div>
+    </div>
+    <div class="scroll">
+      <div class="card">
+        <div class="li" style="border-bottom:1px solid #F2F0EB;">
+          <div class="ico">⏱️</div>
+          <div class="grow">
+            <div class="t">每日自动快照</div>
+            <div class="s">每天首次启动后静默备份 · 保留最近 5 份 · 插件本体变更时才携带</div>
+          </div>
+          <div class="sw on" onclick="this.classList.toggle('on'); toast(this.classList.contains('on')?'已开启每日自动快照':'已关闭自动快照（手动备份仍可用）')"></div>
+        </div>
+        <div class="li">
+          <div class="ico gray">🗂️</div>
+          <div class="grow"><div class="t">上次快照</div><div class="s">今天 09:12 · 2.1MB · v0.8.2</div></div>
+          <div class="badge green">健康</div>
+        </div>
+        <div style="height:10px;"></div>
+        <button class="btn" id="btnBackup" onclick="doBackup(this)">⬆ 立即备份（10 / 10 类已选）</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">备份内容 <span class="tag gray">点按可勾选</span></div>
+        <div id="ckList">
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">📡</div><div class="grow"><div class="t">接口配置</div><div class="s">12 个源 · 多配置 / 电视 / 嗅探规则</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">❤️</div><div class="grow"><div class="t">收藏</div><div class="s">86 条</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">🕘</div><div class="grow"><div class="t">观看历史</div><div class="s">342 条 · 含续播进度</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">🎨</div><div class="grow"><div class="t">外观与设置</div><div class="s">主题 / 背景 / 导航 tab / 弹幕 / 各类开关</div></div><span class="badge">含凭据</span></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico gray">▶</div><div class="grow"><div class="t">播放偏好</div><div class="s">倍速记忆 / 画面适配 / 循环模式</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">🧩</div><div class="grow"><div class="t">插件与服务本体</div><div class="s">binary 2 + so 载体 3 + agent-ui · 服务包 2 · 本体 38MB</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">📚</div><div class="grow"><div class="t">书架</div><div class="s">8 本 · 不含已下载正文</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico">🎵</div><div class="grow"><div class="t">音乐收藏</div><div class="s">45 首</div></div></div>
+          <div class="li"><div class="ck on" onclick="ck(this)">✓</div><div class="ico gray">🔍</div><div class="grow"><div class="t">搜索历史</div><div class="s">18 条</div></div></div>
+          <div class="li"><div class="ck" onclick="ck(this)"></div><div class="ico gray">💿</div><div class="grow"><div class="t">本地音乐索引</div><div class="s">132 首 · 可重新扫描重建</div></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">本地快照 <span class="tag gray">保留 5 份</span></div>
+        <div class="li"><div class="ico gray">📄</div>
+          <div class="grow"><div class="t">今天 09:12</div><div class="s mono">2.1MB · v0.8.2 · 自动</div></div>
+          <div class="num" style="cursor:pointer;" onclick="toast('已通过系统分享导出')">分享</div>
+          <div class="num" style="cursor:pointer;color:#E23E2B;" onclick="toast('已删除该快照')">删</div>
+        </div>
+        <div class="li"><div class="ico gray">📄</div>
+          <div class="grow"><div class="t">昨天 21:14</div><div class="s mono">38.4MB · v0.8.1 · 自动 · 含插件本体</div></div>
+          <div class="num" style="cursor:pointer;" onclick="toast('已通过系统分享导出')">分享</div>
+          <div class="num" style="cursor:pointer;color:#E23E2B;" onclick="toast('已删除该快照')">删</div>
+        </div>
+        <div class="li"><div class="ico gray">📄</div>
+          <div class="grow"><div class="t">10-01 08:03</div><div class="s mono">2.0MB · v0.8.0 · 手动</div></div>
+          <div class="num" style="cursor:pointer;" onclick="toast('已通过系统分享导出')">分享</div>
+          <div class="num" style="cursor:pointer;color:#E23E2B;" onclick="toast('已删除该快照')">删</div>
+        </div>
+        <div style="height:10px;"></div>
+        <button class="btn ghost" onclick="openSheet()">📂 从文件恢复…</button>
+      </div>
+
+      <div class="info-strip">
+        📁 快照落盘 <b class="mono" style="font-size:10px;">sdcard/dsplayer/backup/</b>（文件管理器可直接拷走迁移）· zip 包含站点凭据 / API Key 等敏感信息，请妥善保管。
+      </div>
+    </div>
+  </div>
+  <div class="pill-nav"></div>
+  <div class="toast" id="toastB"></div>
+</div>
+<div class="cap"><b>屏 B</b> · 备份中心：自动快照 + 按类勾选 + 立即备份 + 本地快照管理（点按均有交互）</div>
+</div>
+
+<!-- ============ 屏 C · 恢复预览 → 执行（可演示流程） ============ -->
+<div class="col">
+<div class="phone">
+  <div class="statusbar"><span>15:33</span><span class="right"><span>📶</span><span>🔋</span></span></div>
+
+  <!-- 视图1：恢复预览 -->
+  <div class="view on" id="vPre">
+    <div class="appbar">
+      <div class="back" onclick="closeSheet(); switchView('vPre')">‹</div>
+      <div><div class="title">恢复预览</div><div class="sub">选择要恢复的内容与冲突策略</div></div>
+    </div>
+    <div class="scroll" style="padding:0 12px 12px;">
+      <div class="card">
+        <div class="card-title mono">📄 dsplayer_backup_20261002_211430.zip</div>
+        <div class="card-desc">2026-10-02 21:14 · v0.8.1+77 · Android · 38.4MB（数据 2.1 + 插件/服务本体，deflate）· 9 类</div>
+        <div class="card-desc" style="color:#2E9E53;">✓ 解压校验通过（schema v1）</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">恢复内容 <span class="tag gray">默认：合并</span></div>
+        <div class="li">
+          <div class="ck on" onclick="ck(this)">✓</div>
+          <div class="grow"><div class="t">外观与设置 <span class="badge">含凭据</span></div><div class="s">备份 214 项 / 当前 198 项</div></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding:0 0 6px 28px;"><div class="seg"><span class="on">合并</span><span>仅补缺</span><span>覆盖</span></div></div>
+        <div class="li">
+          <div class="ck on" onclick="ck(this)">✓</div>
+          <div class="grow"><div class="t">接口配置</div><div class="s">备份 12 源 / 当前 9 源</div></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding:0 0 6px 28px;"><div class="seg"><span class="on">合并</span><span>仅补缺</span><span>覆盖</span></div></div>
+        <div class="li">
+          <div class="ck on" onclick="ck(this)">✓</div>
+          <div class="grow"><div class="t">收藏</div><div class="s">备份 86 条 / 当前 91 条</div></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding:0 0 6px 28px;"><div class="seg"><span class="on">合并</span><span>仅补缺</span><span style="color:#E23E2B;">覆盖</span></div></div>
+        <div class="li">
+          <div class="ck on" onclick="ck(this)">✓</div>
+          <div class="grow"><div class="t">观看历史</div><div class="s">备份 342 条 / 当前 355 条</div></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding:0 0 6px 28px;"><div class="seg"><span class="on">合并</span><span>仅补缺</span><span>覆盖</span></div></div>
+        <div class="li">
+          <div class="ck on" onclick="ck(this)">✓</div>
+          <div class="grow"><div class="t">插件与服务本体（binary 2 + so 载体 3 + agent-ui + 服务包 2 · 38MB）</div><div class="s">其余：书架 / 音乐收藏 / 搜索历史 / 播放偏好，均按「合并」</div></div>
+        </div>
+      </div>
+
+      <div class="warn-strip" id="dangerTip" style="display:none;">
+        ⚠️ 「覆盖」将先清空当前收藏再导入备份内容，当前多出的 5 条将丢失。
+      </div>
+      <div class="info-strip">
+        🧩 import 类插件与服务<b style="margin:0 3px;">本体已随备份携带</b>（binary / so 载体 / agent-ui / 服务包，恢复即用）；APK 类插件按安装记录引导从市场重装。
+      </div>
+      <div class="info-strip">
+        🛟 执行前自动保存「恢复前快照」并停止运行中的服务——恢复错了可从快照列表回到恢复前状态。
+      </div>
+      <div style="height:10px;"></div>
+      <button class="btn" onclick="startRestore(this)">开始恢复</button>
+    </div>
+  </div>
+
+  <!-- 视图2：执行中/结果 -->
+  <div class="view" id="vDone">
+    <div class="appbar">
+      <div class="back">‹</div>
+      <div><div class="title">恢复结果</div><div class="sub">耗时 6.4 秒（含本体解压与重探）</div></div>
+    </div>
+    <div class="scroll" style="padding:0 12px 12px;">
+      <div class="center">
+        <div class="ok-ring">✓</div>
+        <div style="font-size:16px;font-weight:600;">恢复完成</div>
+        <div style="font-size:11px;color:#9B9EA6;margin-top:3px;">导入 679 项 · 插件/服务本体 6 + 2 还原 · 失败 0</div>
+      </div>
+      <div style="height:10px;"></div>
+      <div class="card">
+        <div class="li"><div class="ico" style="background:#EAF7EE;color:#2E9E53;">✓</div><div class="grow"><div class="t">外观与设置</div><div class="s">导入 214 · 跳过 0</div></div></div>
+        <div class="li"><div class="ico" style="background:#EAF7EE;color:#2E9E53;">✓</div><div class="grow"><div class="t">接口配置</div><div class="s">导入 12 源（合并后 15 源）</div></div></div>
+        <div class="li"><div class="ico" style="background:#EAF7EE;color:#2E9E53;">✓</div><div class="grow"><div class="t">收藏 / 观看历史</div><div class="s">导入 86 / 342 · 合并去重</div></div></div>
+        <div class="li"><div class="ico" style="background:#EAF7EE;color:#2E9E53;">✓</div><div class="grow"><div class="t">插件与服务 / 书架 / 音乐收藏 / 搜索历史 / 播放偏好</div><div class="s">全部导入</div></div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🧩 插件与服务还原 <span class="badge green">本体已还原</span></div>
+        <div class="li"><div class="ico" style="background:#EAF7EE;color:#2E9E53;">✓</div><div class="grow"><div class="t">binary 插件 ×2 + agent-ui</div><div class="s">已还原并重打可执行位 · 插件中心可直接看到已安装</div></div></div>
+        <div class="li"><div class="ico" style="background:#EAF7EE;color:#2E9E53;">✓</div><div class="grow"><div class="t">服务包本体 ×2（danmu-api / lxmusic）</div><div class="s">已还原 · 服务页探活即通过</div></div></div>
+        <div class="li"><div class="ico gray">⬇</div><div class="grow"><div class="t">Py 爬虫源插件 <span class="badge gray">APK 类</span></div><div class="s">系统安装不随备份携带 · 点「安装」直达市场</div></div><div class="num" style="color:#FF512F;cursor:pointer;">安装</div></div>
+      </div>
+      <div class="info-strip">
+        📌 部分外观设置重启后完全生效；服务若引用绝对路径，请到插件中心 → 服务核对探活状态。
+      </div>
+      <div style="height:10px;"></div>
+      <button class="btn ghost" onclick="switchView('vPre')">完成</button>
+    </div>
+  </div>
+
+  <div class="pill-nav"></div>
+  <div class="toast" id="toastC"></div>
+</div>
+<div class="cap"><b>屏 C</b> · 恢复预览：文件校验 + 逐类条目对比 + 冲突策略（点「覆盖」看警示；「开始恢复」演示全流程）</div>
+</div>
+
+<!-- ============ 屏 D · 恢复执行完成态（静态全貌） ============ -->
+<div class="col">
+<div class="phone">
+  <div class="statusbar"><span>15:33</span><span class="right"><span>📶</span><span>🔋</span></span></div>
+  <div class="page">
+    <div class="appbar">
+      <div class="back">‹</div>
+      <div><div class="title">备份与恢复</div><div class="sub">恢复后状态</div></div>
+    </div>
+    <div class="scroll">
+      <div class="card" style="border-color:#BBE3C8;">
+        <div class="card-title" style="color:#2E9E53;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E9E53" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+          恢复完成 · 数据已回填并重新加载
+          <span class="badge green" style="margin-left:auto;">+ 防损快照已更新</span>
+        </div>
+        <div class="card-desc">导入的每一类数据已立即补拍崩溃防损快照——若恢复后发生异常损坏，将回滚到本次恢复的状态而非更早。</div>
+      </div>
+      <div class="card">
+        <div class="card-title">导入明细</div>
+        <div class="li"><div class="grow"><div class="t">接口配置</div></div><div class="num">12 源 ✓</div></div>
+        <div class="li"><div class="grow"><div class="t">收藏 / 历史</div></div><div class="num">86 / 342 ✓</div></div>
+        <div class="li"><div class="grow"><div class="t">外观与设置</div></div><div class="num">214 项 ✓</div></div>
+        <div class="li"><div class="grow"><div class="t">插件与服务本体（可执行位已重打）</div></div><div class="num">6 / 2 ✓</div></div>
+        <div class="li"><div class="grow"><div class="t">书架 / 音乐收藏 / 搜索历史</div></div><div class="num">8 / 45 / 18 ✓</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">恢复记录</div>
+        <div class="li"><div class="ico gray">🛡️</div><div class="grow"><div class="t">backup.import 审计已写入</div><div class="s">悬浮日志可查：来源版本 / 各类计数 / 耗时</div></div></div>
+      </div>
+      <div class="warn-strip">
+        ⚠️ 未勾选「本地音乐索引」：该类可由扫描重建，默认不随备份迁移。
+      </div>
+    </div>
+  </div>
+  <div class="pill-nav"></div>
+</div>
+<div class="cap"><b>屏 D</b> · 恢复完成态：导入明细 + 防损快照联动说明 + 审计记录</div>
+</div>
+
+</div><!-- /row -->
+
+<script>
+  /* ---------- 通用 ---------- */
+  function toast(msg, id='toastB') {
+    const t = document.getElementById(id);
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('show'), 2200);
+  }
+  function ck(el) { el.classList.toggle('on'); el.textContent = el.classList.contains('on') ? '✓' : ''; refreshCount(); }
+  function refreshCount() {
+    const n = document.querySelectorAll('#ckList .ck.on').length;
+    document.getElementById('btnBackup').textContent = '⬆ 立即备份（' + n + ' / 10 类已选）';
+  }
+  function switchView(id) {
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+    document.getElementById(id).classList.add('on');
+  }
+
+  /* ---------- 屏 B：立即备份 ---------- */
+  function doBackup(btn) {
+    if (btn._busy) return;
+    btn._busy = true;
+    const n = document.querySelectorAll('#ckList .ck.on').length;
+    btn.innerHTML = '<span class="spin"></span> 正在备份…';
+    setTimeout(()=>{
+      btn.innerHTML = '✓ 已生成快照（' + n + ' 类）';
+      toast('已备份到本地快照 #4 · 可分享导出');
+      setTimeout(()=>{ btn.innerHTML = '⬆ 立即备份（' + n + ' / 10 类已选）'; btn._busy = false; }, 1600);
+    }, 1200);
+  }
+
+  /* ---------- 屏 C：策略与流程 ---------- */
+  document.querySelectorAll('.seg').forEach(seg => {
+    seg.addEventListener('click', e => {
+      const s = e.target.closest('span'); if (!s) return;
+      seg.querySelectorAll('span').forEach(x => x.classList.remove('on'));
+      s.classList.add('on');
+      seg.classList.toggle('danger', s.textContent === '覆盖');
+      document.getElementById('dangerTip').style.display =
+        document.querySelector('.seg.danger') ? 'flex' : 'none';
+    });
+  });
+  function startRestore(btn) {
+    if (btn._busy) return;
+    btn._busy = true;
+    btn.innerHTML = '<span class="spin"></span> 正在恢复… 3 / 9';
+    setTimeout(()=>{ btn.innerHTML = '<span class="spin"></span> 正在恢复… 7 / 9'; }, 700);
+    setTimeout(()=>{ switchView('vDone'); toast('恢复完成 · 导入 679 项', 'toastC'); btn._busy = false; btn.innerHTML = '开始恢复'; }, 1500);
+  }
+</script>
+</body>
+</html>

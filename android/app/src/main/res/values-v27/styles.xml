@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 27+ 挖孔延伸（与 Flutter 官方模板同构）：窗口真正画进挖孔区，
+         沉浸横屏下系统不再把 app 窗口整边裁出 ~34dp 黑区（2026-09-25 实锤：
+         mAppBounds=Rect(94,0-...)，该属性写在 Manifest activity 标签上无效，
+         只能作为 theme/window 属性在此声明）。Flutter 侧由 shell_page 的
+         图标列避孔逻辑消费 padding.left（=挖孔 safe inset） -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

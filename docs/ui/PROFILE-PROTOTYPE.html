@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer「我的」页面 · 交互原型（亮/暗双主题）</title>
+<style>
+  :root{
+    /* 日场令牌（对齐 AppColors 放映手册日场轨 + 影院红 primary） */
+    --bg:#F7F6F3; --surface:#FFFFFF; --surface2:#EFEDEA; --border:#E5E3DE;
+    --t1:#16161A; --t2:#5C5F66; --t3:#9B9EA6;
+    --primary:#E23E2B; --primary-deep:#C93322;
+    --tint:rgba(226,62,43,.10);
+    --shadow:0 8px 24px rgba(22,22,26,.08);
+    --shadow-lg:0 18px 44px rgba(22,22,26,.14);
+    --bar:rgba(255,255,255,.82);
+  }
+  html[data-theme="dark"]{
+    --bg:#16161C; --surface:#232330; --surface2:#2C2C3A; --border:#3A3A4A;
+    --t1:#F2F2F5; --t2:#B9BAC4; --t3:#7C7E8A;
+    --primary:#FF6B57; --primary-deep:#E23E2B;
+    --tint:rgba(255,107,87,.14);
+    --shadow:0 8px 24px rgba(0,0,0,.35);
+    --shadow-lg:0 18px 44px rgba(0,0,0,.5);
+    --bar:rgba(30,30,40,.82);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{background:linear-gradient(180deg,var(--surface),var(--bg));color:var(--t1);min-height:100vh;padding:28px 20px 60px;transition:.3s;}
+  h1{font-size:22px;font-weight:700;letter-spacing:1px;}
+  .sub{color:var(--t3);font-size:12.5px;margin-top:6px;}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 26px;}
+  .tab{padding:8px 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);
+       color:var(--t2);font-size:13px;cursor:pointer;transition:.18s;user-select:none;box-shadow:var(--shadow);}
+  .tab:hover{border-color:var(--t3);}
+  .tab.on{background:linear-gradient(135deg,var(--primary),var(--primary-deep));color:#fff;border-color:transparent;font-weight:600;}
+  .stage{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start;}
+  /* ===== 手机框 ===== */
+  .phone{width:340px;height:700px;border-radius:38px;border:1px solid var(--border);background:var(--bg);
+         box-shadow:var(--shadow-lg), inset 0 0 0 3px var(--surface);overflow:hidden;position:relative;flex:none;transition:.3s;}
+  .phone .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:24px;
+                border-radius:12px;background:#16161A;z-index:60;}
+  html[data-theme="dark"] .phone .notch{background:#000;}
+  .statusbar{height:44px;display:flex;justify-content:space-between;align-items:center;
+             padding:14px 22px 0;font-size:11px;color:var(--t2);}
+  .note{max-width:330px;font-size:12.5px;line-height:1.8;color:var(--t2);
+        background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);transition:.3s;}
+  .note b{color:var(--t1);}
+  .note .k{color:var(--primary);font-weight:600;}
+  .note + .note{margin-top:14px;}
+  /* ===== 页面：hero ===== */
+  .page{position:absolute;inset:44px 0 0 0;display:flex;flex-direction:column;
+        padding:6px 12px 64px;overflow:hidden;}
+  .hero{border-radius:18px;padding:16px 16px 12px;color:#fff;position:relative;overflow:hidden;
+        background:linear-gradient(135deg,var(--primary) 0%,var(--primary-deep) 100%);
+        box-shadow:0 10px 26px rgba(226,62,43,.28);}
+  html[data-theme="dark"] .hero{box-shadow:0 10px 26px rgba(0,0,0,.4);}
+  .hero::before{content:"";position:absolute;right:-46px;top:-52px;width:170px;height:170px;border-radius:50%;
+        background:rgba(255,255,255,.14);}
+  .hero::after{content:"";position:absolute;right:36px;bottom:-64px;width:120px;height:120px;border-radius:50%;
+        background:rgba(255,255,255,.08);}
+  .hero-row{display:flex;align-items:center;gap:12px;position:relative;z-index:1;}
+  .avatar{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.5);
+          display:flex;align-items:center;justify-content:center;flex:none;backdrop-filter:blur(4px);}
+  .avatar svg{width:26px;height:26px;fill:#fff;}
+  .hero-name{font-size:17px;font-weight:700;letter-spacing:.5px;display:flex;align-items:center;gap:8px;}
+  .ver{font-size:10px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);}
+  .hero-src{margin-top:3px;font-size:11.5px;font-weight:500;opacity:.78;display:flex;align-items:center;gap:5px;}
+  .hero-src .dot{width:6px;height:6px;border-radius:50%;background:#7CFFB2;box-shadow:0 0 6px #7CFFB2;}
+  .hero-stats{display:flex;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.22);position:relative;z-index:1;}
+  .stat{flex:1;text-align:center;cursor:pointer;border-radius:10px;padding:4px 0;transition:.15s;}
+  .stat:active{background:rgba(255,255,255,.12);transform:scale(.97);}
+  .stat b{display:block;font-size:17px;font-weight:700;}
+  .stat span{font-size:10.5px;opacity:.75;letter-spacing:1px;}
+  /* ===== 快捷宫格 ===== */
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px;}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+        padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;
+        cursor:pointer;transition:.15s;box-shadow:0 2px 8px rgba(22,22,26,.04);}
+  .tile:active{transform:scale(.96);}
+  .tile .ic{width:44px;height:44px;border-radius:12px;background:var(--tint);
+            display:flex;align-items:center;justify-content:center;}
+  .tile .ic svg{width:21px;height:21px;stroke:var(--primary);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+  .tile span{font-size:11px;color:var(--t2);}
+  /* ===== 弹性空档 + 底部锚定菜单 ===== */
+  .spacer{flex:1;min-height:14px;}
+  .menu{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;transition:.3s;}
+  .menu-title{font-size:10.5px;color:var(--t3);letter-spacing:2px;padding:10px 16px 4px;}
+  .row{display:flex;align-items:center;gap:12px;padding:0 16px;height:52px;cursor:pointer;transition:.12s;}
+  .row:active{background:var(--surface2);}
+  .row + .row{border-top:1px solid var(--border);}
+  .row .ric{width:30px;height:30px;border-radius:9px;background:var(--surface2);display:flex;align-items:center;justify-content:center;flex:none;}
+  .row .ric svg{width:16px;height:16px;stroke:var(--t2);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+  .row .rt{font-size:14px;color:var(--t1);flex:1;}
+  .row .rv{font-size:11.5px;color:var(--t3);}
+  .row .chev{width:14px;height:14px;stroke:var(--t3);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+  .row.set{height:56px;}
+  .row.set .ric{background:var(--tint);}
+  .row.set .ric svg{stroke:var(--primary);}
+  .row.set .rt{font-weight:600;color:var(--primary);}
+  /* ===== 背景图模式：Hero 切毛玻璃（对应 AppBackground.glassBar 分支） ===== */
+  body.bgimg{background:linear-gradient(165deg,#31437A 0%,#5C4A78 45%,#8A5B6E 75%,#C96A5A 100%);}
+  body.bgimg .hero{background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+                   border:1px solid var(--border);color:var(--t1);box-shadow:0 10px 26px rgba(0,0,0,.25);}
+  body.bgimg .hero::before,body.bgimg .hero::after{display:none;}
+  body.bgimg .avatar{background:var(--tint);border-color:var(--primary);}
+  body.bgimg .avatar svg{fill:var(--primary);}
+  body.bgimg .ver{background:var(--tint);border-color:var(--border);color:var(--t2);}
+  body.bgimg .hero-stats{border-top:1px solid var(--border);}
+  body.bgimg .stat:active{background:var(--surface2);}
+  /* ===== 主体色切换 swatches ===== */
+  .swatches{display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle;}
+  .sw{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:.15s;}
+  .sw:hover{transform:scale(1.15);}
+  .sw.on{border-color:var(--t1);box-shadow:0 0 0 2px var(--bg) inset;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .nav{position:absolute;left:0;right:0;bottom:0;background:var(--bar);backdrop-filter:blur(16px);
+       border-top:1px solid var(--border);display:flex;padding:6px 4px 14px;}
+  .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;}
+  .nav-item svg{width:22px;height:22px;stroke:var(--t3);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:.15s;}
+  .nav-item span{font-size:9.5px;color:var(--t3);}
+  .nav-item.on svg{stroke:var(--primary);}
+  .nav-item.on span{color:var(--primary);font-weight:600;}
+  .nav-item.on{position:relative;}
+  .nav-item.on::before{content:"";position:absolute;top:-7px;width:18px;height:3px;border-radius:0 0 3px 3px;background:var(--primary);}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .page{animation:fade .3s ease;}
+</style>
+</head>
+<body>
+<h1>DsPlayer「我的」页面 · 重设计原型</h1>
+<div class="sub">底部锚定菜单 · 设置沉底 · 品牌渐变 Hero —— 点击右上主题按钮切换亮/暗</div>
+<div class="tabs">
+  <button class="tab on" id="tab-light" onclick="setTheme(this,'light')">☀️ 日场（亮色）</button>
+  <button class="tab" id="tab-dark" onclick="setTheme(this,'dark')">🌙 夜场（暗色）</button>
+  <button class="tab" id="tab-bg" onclick="toggleBg(this)">🖼️ 背景图：关</button>
+  <span class="tab" style="cursor:default">主体色：
+    <span class="swatches">
+      <span class="sw on" style="background:linear-gradient(135deg,#E23E2B,#C93322)" title="影院红" onclick="setAccent(this,'#E23E2B','#C93322')"></span>
+      <span class="sw" style="background:linear-gradient(135deg,#5CB67B,#3F9B60)" title="绿色" onclick="setAccent(this,'#5CB67B','#3F9B60')"></span>
+      <span class="sw" style="background:linear-gradient(135deg,#FF7299,#E5517D)" title="粉红色" onclick="setAccent(this,'#FF7299','#E5517D')"></span>
+      <span class="sw" style="background:linear-gradient(135deg,#FF512F,#F09819)" title="落日橙" onclick="setAccent(this,'#FF512F','#F09819')"></span>
+      <span class="sw" style="background:linear-gradient(135deg,#7F00FF,#E100FF)" title="幻紫" onclick="setAccent(this,'#7F00FF','#E100FF')"></span>
+      <span class="sw" style="background:linear-gradient(135deg,#36D1DC,#5B86E5)" title="海青" onclick="setAccent(this,'#36D1DC','#5B86E5')"></span>
+    </span>
+  </span>
+</div>
+
+<div class="stage">
+  <div class="phone">
+    <div class="notch"></div>
+    <div class="statusbar"><span>13:28</span><span>▂▄▆ 🔋</span></div>
+    <div class="page">
+
+      <!-- Hero 品牌资料卡 -->
+      <div class="hero">
+        <div class="hero-row">
+          <div class="avatar"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+          <div>
+            <div class="hero-name">DsPlayer <span class="ver">v0.1.0</span></div>
+            <div class="hero-src"><span class="dot"></span>当前源 · 欢影视频（T4）</div>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div class="stat"><b>128</b><span>收藏</span></div>
+          <div class="stat"><b>356</b><span>历史</span></div>
+          <div class="stat"><b>4</b><span>源</span></div>
+        </div>
+      </div>
+
+      <!-- 快捷宫格 -->
+      <div class="grid">
+        <div class="tile"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9l5 3-5 3z"/></svg></div><span>观看历史</span></div>
+        <div class="tile"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 4v10m0 0l-4-4m4 4l4-4"/><path d="M5 18h14"/></svg></div><span>离线下载</span></div>
+        <div class="tile"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></div><span>音乐库</span></div>
+        <div class="tile"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 4h4v4H6zM14 4h4v4h-4zM10 12h4v4h-4z"/></svg></div><span>插件中心</span></div>
+      </div>
+
+      <!-- 弹性留白：把菜单压到底部导航栏上沿 -->
+      <div class="spacer"></div>
+
+      <!-- 底部锚定菜单组 -->
+      <div class="menu">
+        <div class="menu-title">更 多</div>
+        <div class="row">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+          <div class="rt">Py 源管理</div><div class="rv">2 个脚本</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+        <div class="row">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.5 13h-11z"/><path d="M9 7a3 3 0 016 0"/></svg></div>
+          <div class="rt">清理图片缓存</div><div class="rv">1.2 GB</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+        <div class="row set">
+          <div class="ric"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/></svg></div>
+          <div class="rt">设置</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部导航（现状复刻：首页/点播/电视/书架/我的） -->
+    <div class="nav">
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/></svg><span>首页</span></div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M10 10l5 2.5-5 2.5z"/></svg><span>点播</span></div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 3l4 4 4-4"/></svg><span>电视</span></div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5z"/><path d="M4 18a2.5 2.5 0 012.5-2.5H20"/></svg><span>书架</span></div>
+      <div class="nav-item on"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg><span>我的</span></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="note">
+      <b>① Hero 品牌资料卡</b>：影院红渐变（primary → 深化15%）+ 光斑装饰，承担第一眼高级感；<span class="k">数据三连</span>（收藏/历史/源）可点击直达，P1 接真实计数。<br><br>
+      <b>② 快捷宫格</b>：历史/下载/音乐/插件四个高频入口，M3 tinted container 图标底（primary 12% 透明度）。
+    </div>
+    <div class="note">
+      <b>③ 底部锚定（核心诉求）</b>：宫格与菜单之间是 <span class="k">Spacer</span>（Flutter 侧用 SliverFillRemaining + Column 实现），菜单组<strong>永远贴住底部导航栏上沿</strong>——屏幕再高也不留空档。<br><br>
+      <b>④ 设置沉底</b>：低频项（Py源/清缓存/设置）收进「更多」组，<span class="k">设置是最后一行</span>且用 primary 强调，符合「在底部找设置」的习惯。
+    </div>
+    <div class="note">
+      <b>⑤ 跟随「外观」设置（非锁死配色）</b>：Hero 渐变取自 <span class="k">cs.primary</span>（外观-主体色），顶部 swatches 可切换预览；开启背景图后 Hero 自动切<span class="k">毛玻璃卡</span>（AppBackground.glassBar 同款分支）。版本号/当前源只由 Hero 承载，底部不再重复。
+      <b>实现映射</b>：只重写 <span class="k">profile_page.dart</span>，取色全走 <span class="k">Theme.of(context).colorScheme</span>（material_ui fork，禁 flutter/material 直取）；清缓存交互原样保留。详见 docs/ui/PROFILE-DESIGN.md。
+    </div>
+  </div>
+</div>
+
+<script>
+function setTheme(btn, t){
+  document.documentElement.dataset.theme = t;
+  document.getElementById('tab-light').classList.toggle('on', t === 'light');
+  document.getElementById('tab-dark').classList.toggle('on', t === 'dark');
+}
+function toggleBg(btn){
+  const on = document.body.classList.toggle('bgimg');
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? '🖼️ 背景图：开' : '🖼️ 背景图：关';
+}
+function setAccent(el, hex, deep){
+  const r = document.documentElement.style;
+  r.setProperty('--primary', hex);
+  r.setProperty('--primary-deep', deep);
+  const n = parseInt(hex.slice(1), 16);
+  r.setProperty('--tint', `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},.12)`);
+  document.querySelectorAll('.sw').forEach(s=>s.classList.remove('on'));
+  el.classList.add('on');
+}
+</script>
+</body>
+</html>

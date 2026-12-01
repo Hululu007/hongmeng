@@ -1,0 +1,577 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:ds_player/common/density.dart';
+import 'package:ds_player/common/t4_image.dart';
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/actress/actress_library_db.dart';
+import 'package:ds_player/services/actress/actress_models.dart';
+import 'package:ds_player/services/actress/actress_offline_port.dart';
+import 'package:ds_player/services/actress/actress_online_service.dart';
+import 'package:ds_player/services/drive/drive_offline_port.dart';
+import 'package:ds_player/services/site/detail_enrich_service.dart'
+    show extractDetailAvCode;
+import 'package:ds_player/utils/app_colors.dart';
+
+import 'actress_person_page.dart';
+import 'actress_play_page.dart';
+import 'actress_widgets.dart';
+
+/// 演员库作品详情页。版式照全线定版（AvPlay 式）：大海报带
+/// 居中播放键、信息卡（番号/发行/分类/评分）、演员卡、剧照、
+/// 线路、磁力区；数据以本地库为准、在线只补空缺字段，补不到
+/// 不显示不编造。
+///
+/// 播放口径：本地库线路默认优先，在线线按番号竞速追加在后；
+/// 点大播放键 = 顺序探活、第一条验活的先播；点单条线路 =
+/// 直接从那条起播（播放页内再逐条换线兜底）。磁力点「离线」
+/// 走 115 离线接线口（未接通时如实中文说明，不假装已提交），
+/// 长按复制链接。
+class ActressWorkPage extends StatefulWidget {
+  const ActressWorkPage.local({super.key, required String vodId})
+    : localVodId = vodId,
+      initialWork = null,
+      site = null;
+
+  const ActressWorkPage.online({
+    super.key,
+    required ActressWork work,
+    this.site,
+  }) : localVodId = null,
+       initialWork = work;
+
+  final String? localVodId;
+  final ActressWork? initialWork;
+  final T4Site? site;
+
+  @override
+  State<ActressWorkPage> createState() => _ActressWorkPageState();
+}
+
+class _ActressWorkPageState extends State<ActressWorkPage> {
+  final _service = ActressOnlineService();
+  ActressWork? _work;
+  var _lines = <ActressPlayLine>[];
+  var _magnets = <ActressMagnet>[];
+  var _autoOfflineTried = false;
+  var _autoOfflineNote = '';
+  var _loading = true;
+  var _enriching = false;
+  var _enrichSource = '';
+
+  bool get _isLocal => widget.localVodId != null;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    if (_isLocal) {
+      final db = await ActressLibraryDb.instance.open();
+      final shape = ActressLibraryDb.instance.shape;
+      if (db != null && shape != null) {
+        final detail = await actressWorkDetail(
+          actressQueryFnOf(db),
+          shape,
+          widget.localVodId!,
+        );
+        if (!mounted) return;
+        if (detail != null) {
+          setState(() {
+            _work = detail.work;
+            _lines = detail.lines;
+            _magnets = detail.magnets;
+            _loading = false;
+          });
+          unawaited(_enrichOnline());
+          return;
+        }
+      }
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    // 在线作品：先用列表带的信息出画，再拉详情补线/剧照/磁力。
+    final initial = widget.initialWork!;
+    setState(() {
+      _work = initial;
+      _loading = false;
+    });
+    final site = widget.site;
+    if (site != null) {
+      final bundle = await _service.fetchSiteDetail(site, initial.vodId);
+      if (!mounted || bundle == null) return;
+      setState(() {
+        _mergeWork(bundle.work);
+        _appendLines(bundle.lines);
+        _appendMagnets(bundle.magnets);
+      });
+      return;
+    }
+    // 无站作品（JavDB 卡）：走 JavDB 详情补剧照/磁力。
+    try {
+      final detail = await _service.javdb.workDetail(initial.vodId);
+      if (!mounted) return;
+      setState(() {
+        _work = _work?.copyWith(
+          picUrl: detail.coverUrl.isNotEmpty ? detail.coverUrl : null,
+          pubdate: detail.dateText.isNotEmpty ? detail.dateText : null,
+          stills: detail.stills.isNotEmpty ? detail.stills : null,
+          score: detail.scoreText.isNotEmpty ? detail.scoreText : null,
+          actresses: detail.actresses.isNotEmpty
+              ? [
+                  for (final a in detail.actresses)
+                    ActressPerson(name: a.name),
+                ]
+              : null,
+        );
+        _appendMagnets(detail.magnets);
+      });
+    } catch (_) {
+      // JavDB 兜底取不到就只显示已有信息，不报错打断看页。
+    }
+  }
+
+  /// 在线补全（本地作品）：按番号问主链（1wk → 模块源 →
+  /// JavDB），只填空缺字段、线与磁力去重追加。
+  Future<void> _enrichOnline() async {
+    final work = _work;
+    if (work == null) return;
+    final code = extractDetailAvCode(work.title, id: work.vodId);
+    if (code == null || code.isEmpty) return;
+    setState(() => _enriching = true);
+    final bundle = await _service.fetchByCode(code);
+    if (!mounted) return;
+    setState(() {
+      _enriching = false;
+      if (bundle.found) {
+        _enrichSource = bundle.sourceUsed;
+        _mergeWork(bundle.work);
+        _appendLines(bundle.lines);
+        _appendMagnets(bundle.magnets);
+      }
+    });
+  }
+
+  void _mergeWork(ActressWork? online) {
+    final local = _work;
+    if (local == null || online == null) return;
+    _work = local.copyWith(
+      picUrl: local.picUrl.isEmpty ? online.picUrl : null,
+      content: local.content.isEmpty ? online.content : null,
+      year: local.year.isEmpty ? online.year : null,
+      area: local.area.isEmpty ? online.area : null,
+      pubdate: local.pubdate.isEmpty ? online.pubdate : null,
+      category: local.category.isEmpty ? online.category : null,
+      score: local.score.isEmpty ? online.score : null,
+      actresses: local.actresses.isEmpty ? online.actresses : null,
+      stills: local.stills.isEmpty ? online.stills : null,
+      tags: local.tags.isEmpty ? online.tags : null,
+    );
+  }
+
+  void _appendLines(List<ActressPlayLine> extra) {
+    for (final line in extra) {
+      if (_lines.any((l) => l.url == line.url)) continue;
+      _lines = [..._lines, line];
+    }
+  }
+
+  void _appendMagnets(List<ActressMagnet> extra) {
+    for (final magnet in extra) {
+      if (_magnets.any((m) => m.url == magnet.url)) continue;
+      _magnets = [..._magnets, magnet];
+    }
+    // 磁力首次落地后自动离线一轮（网盘批件2 接真；守卫保证
+    // 一次打开最多跑一轮，结果只落磁力区一行状态小字）。
+    if (!_autoOfflineTried && _magnets.isNotEmpty) {
+      _autoOfflineTried = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_runAutoOffline());
+      });
+    }
+  }
+
+  /// 详情页自动离线（用户 2026-11-27 定版、19:25 续钉）：开关
+  /// 关/未登录/已提交过都只落小字或静默，不弹窗、不挡播放。
+  Future<void> _runAutoOffline() async {
+    final work = _work;
+    if (work == null || _magnets.isEmpty) return;
+    final code = extractDetailAvCode(work.title, id: work.vodId) ?? '';
+    final result = await buildActressAutoOffline().run(
+      code: code,
+      links: [for (final m in _magnets) (name: m.name, url: m.url)],
+    );
+    if (!mounted || result.message.isEmpty) return;
+    setState(() => _autoOfflineNote = result.message);
+  }
+
+  Future<void> _playRacing() async {
+    if (_lines.isEmpty) {
+      SmartDialog.showToast('暂无可播线路');
+      return;
+    }
+    SmartDialog.showLoading(msg: '正在找可播线路…');
+    final alive = await _service.firstAliveLine(_lines);
+    SmartDialog.dismiss();
+    if (!mounted) return;
+    if (alive == null) {
+      SmartDialog.showToast('暂无可播线路：线路都验不活，换个时间再试');
+      return;
+    }
+    final index = _lines.indexOf(alive);
+    await Get.to(
+      () => ActressPlayPage(
+        title: _work?.title ?? '播放',
+        lines: _lines,
+        startIndex: index < 0 ? 0 : index,
+        service: _service,
+      ),
+    );
+  }
+
+  Future<void> _submitOffline(ActressMagnet magnet) async {
+    SmartDialog.showLoading(msg: '正在提交离线…');
+    final result = await ActressOfflinePorts.current.submitMagnet(
+      magnet.url,
+    );
+    SmartDialog.dismiss();
+    SmartDialog.showToast(result.message);
+  }
+
+  Future<void> _copyMagnet(ActressMagnet magnet) async {
+    await Clipboard.setData(ClipboardData(text: magnet.url));
+    SmartDialog.showToast('磁力链接已复制');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final work = _work;
+    if (_loading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('作品详情')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (work == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('作品详情')),
+        body: const ActressEmptyState(message: '这部作品在演员库里找不到了'),
+      );
+    }
+    final code = extractDetailAvCode(work.title, id: work.vodId);
+    return Scaffold(
+      appBar: AppBar(title: Text(code ?? '作品详情')),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          _header(context, work),
+          Padding(
+            padding: const EdgeInsets.all(Ds.sp6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  work.title,
+                  style: TextStyle(
+                    fontSize: Ds.fsDialog,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+                if (work.remarks.isNotEmpty) ...[
+                  const SizedBox(height: Ds.sp2),
+                  Text(
+                    work.remarks,
+                    style: TextStyle(
+                      fontSize: Ds.fsCaption,
+                      color: AppColors.text2,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: Ds.sp5),
+                _infoCard(context, work, code),
+                if (work.actresses.isNotEmpty) ...[
+                  const ActressSectionHeader(title: '演员'),
+                  _actressRow(context, work),
+                ],
+                if (work.stills.isNotEmpty) ...[
+                  const ActressSectionHeader(title: '剧照'),
+                  _stillsRow(context, work),
+                ],
+                if (work.content.isNotEmpty) ...[
+                  const ActressSectionHeader(title: '简介'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Ds.sp6,
+                    ),
+                    child: Text(
+                      work.content,
+                      style: TextStyle(
+                        fontSize: Ds.fsBody,
+                        height: 1.5,
+                        color: AppColors.text1,
+                      ),
+                    ),
+                  ),
+                ],
+                _linesSection(context),
+                if (_magnets.isNotEmpty) _magnetsSection(context),
+                const SizedBox(height: Ds.sp6),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 大海报 + 居中播放键（定版形态）。
+  Widget _header(BuildContext context, ActressWork work) {
+    return AspectRatio(
+      aspectRatio: 16 / 10,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          T4Image(work.picUrl, fit: BoxFit.cover),
+          Container(color: Colors.black.withValues(alpha: 0.25)),
+          Center(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                shape: const CircleBorder(),
+                padding: const EdgeInsets.all(18),
+              ),
+              onPressed: _lines.isEmpty && !_enriching ? null : _playRacing,
+              child: const Icon(Icons.play_arrow, size: 34),
+            ),
+          ),
+          if (_enriching)
+            const Positioned(
+              right: Ds.sp5,
+              bottom: Ds.sp5,
+              child: Chip(
+                label: Text('正在找在线线路…', style: TextStyle(fontSize: 11)),
+              ),
+            ),
+          if (_enrichSource.isNotEmpty)
+            Positioned(
+              left: Ds.sp5,
+              bottom: Ds.sp5,
+              child: Chip(
+                label: Text(
+                  '在线补全：$_enrichSource',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoCard(BuildContext context, ActressWork work, String? code) {
+    final rows = <(String, String)>[
+      if (code != null) ('番号', code),
+      if (work.pubdate.isNotEmpty) ('发行日期', work.pubdate),
+      if (work.year.isNotEmpty) ('年份', work.year),
+      if (work.area.isNotEmpty) ('地区', work.area),
+      if (work.category.isNotEmpty) ('分类', work.category),
+      if (work.score.isNotEmpty) ('评分', work.score),
+    ];
+    if (rows.isEmpty && work.tags.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(Ds.sp5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      child: Text(
+                        row.$1,
+                        style: TextStyle(
+                          fontSize: Ds.fsBody,
+                          color: AppColors.text2,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        row.$2,
+                        style: TextStyle(
+                          fontSize: Ds.fsBody,
+                          color: AppColors.text1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (work.tags.isNotEmpty) ...[
+              const SizedBox(height: Ds.sp4),
+              Wrap(
+                spacing: Ds.sp3,
+                runSpacing: Ds.sp3,
+                children: [
+                  for (final tag in work.tags)
+                    Chip(
+                      label: Text(tag, style: const TextStyle(fontSize: 11)),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actressRow(BuildContext context, ActressWork work) {
+    return SizedBox(
+      height: 118,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+        itemCount: work.actresses.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Ds.sp5),
+        itemBuilder: (context, i) {
+          final person = work.actresses[i];
+          return SizedBox(
+            width: 76,
+            child: ActressPersonCard(
+              person: person,
+              onTap: () =>
+                  Get.to(() => ActressPersonPage(person: person)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _stillsRow(BuildContext context, ActressWork work) {
+    return SizedBox(
+      height: 96,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+        itemCount: work.stills.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Ds.sp4),
+        itemBuilder: (context, i) => ClipRRect(
+          borderRadius: BorderRadius.circular(Ds.r3),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: T4Image(work.stills[i], fit: BoxFit.cover),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _linesSection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ActressSectionHeader(
+          title: '播放线路',
+          trailing: _lines.isEmpty ? '暂无' : '共 ${_lines.length} 条',
+        ),
+        if (_lines.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+            child: Text(
+              _enriching ? '正在找在线线路…' : '这部作品暂时没有可播线路',
+              style: TextStyle(
+                fontSize: Ds.fsBody,
+                color: AppColors.text2,
+              ),
+            ),
+          ),
+        for (var i = 0; i < _lines.length; i++)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.play_circle_outline, size: 20),
+            title: Text(
+              _lines[i].label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              _lines[i].source,
+              style: const TextStyle(fontSize: Ds.fsCaption),
+            ),
+            trailing: _lines[i].isDirect
+                ? null
+                : const Chip(
+                    label: Text('站内', style: TextStyle(fontSize: 10)),
+                    visualDensity: VisualDensity.compact,
+                  ),
+            onTap: () => Get.to(
+              () => ActressPlayPage(
+                title: _work?.title ?? '播放',
+                lines: _lines,
+                startIndex: i,
+                service: _service,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _magnetsSection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ActressSectionHeader(
+          title: '磁力链接',
+          trailing: '点「离线」提交 115 离线，长按复制',
+        ),
+        if (_autoOfflineNote.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              _autoOfflineNote,
+              style: TextStyle(fontSize: Ds.fsCaption, color: AppColors.text2),
+            ),
+          ),
+        for (final magnet in _magnets)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.link, size: 20),
+            title: Text(
+              magnet.name.isNotEmpty ? magnet.name : '磁力链接',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              [
+                if (magnet.sizeText.isNotEmpty) magnet.sizeText,
+                if (magnet.dateText.isNotEmpty) magnet.dateText,
+                if (magnet.source.isNotEmpty) magnet.source,
+              ].join(' · '),
+              style: const TextStyle(fontSize: Ds.fsCaption),
+            ),
+            trailing: FilledButton(
+              style: Ds.compactButton(),
+              onPressed: () => _submitOffline(magnet),
+              child: const Text('离线'),
+            ),
+            onLongPress: () => _copyMagnet(magnet),
+          ),
+      ],
+    );
+  }
+}

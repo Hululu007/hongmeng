@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN" data-page-node-id="FOEXIJnmM6tZVAu2zXOecc">
+<head data-page-node-id="THAi0emCoHqfk0fRiYffNb">
+<meta charset="UTF-8" data-page-node-id="lbFEHRq2z78tCK43aZBACW">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="m88ro5lDG06UFPxAYf84Lp">
+<title>DsPlayer 统一控制栏布局设计稿</title>
+<style>
+  :root {
+    --blue: #1677ff;
+    --screen-bg: #0d1117;
+    --bar-bg: rgba(0, 0, 0, 0.62);
+    --bar-bg-solid: #14181f;
+    --text: #f5f6f8;
+    --text-dim: rgba(245, 246, 248, 0.72);
+    --text-faint: rgba(245, 246, 248, 0.45);
+    --ink: #1f2329;
+    --ink-dim: #646a73;
+    --card-border: #e2e5ea;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    background: #f5f6f8;
+    color: var(--ink);
+    padding: 40px 32px 64px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: var(--ink-dim); margin-bottom: 36px; line-height: 1.7; }
+  .sub b { color: var(--blue); font-weight: 500; }
+  h2 { font-size: 16px; font-weight: 600; margin: 40px 0 6px; }
+  .h2-sub { font-size: 12.5px; color: var(--ink-dim); margin-bottom: 14px; line-height: 1.7; }
+  .duo { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-card { background: #fff; border: 1px solid var(--card-border); border-radius: 12px; padding: 18px 18px 14px; }
+  .frame-card.wide { flex: 1 1 640px; }
+  .frame-card.tall { flex: 0 1 340px; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-dim); margin-bottom: 12px; }
+  .tag .chip { background: #e8f1ff; color: var(--blue); padding: 2px 8px; border-radius: 4px; font-weight: 500; }
+  .tag .chip.gray { background: #eef0f3; color: var(--ink-dim); }
+
+  /* ---------- player screen ---------- */
+  .screen { position: relative; background: var(--screen-bg); border-radius: 10px; overflow: hidden; }
+  .screen.landscape { aspect-ratio: 16 / 9; }
+  .screen.portrait { aspect-ratio: 9 / 16; max-width: 300px; }
+  .fake-shot {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(120% 90% at 78% 34%, rgba(58,110,165,0.50) 0%, rgba(58,110,165,0) 55%),
+      radial-gradient(90% 80% at 22% 70%, rgba(122,84,60,0.45) 0%, rgba(122,84,60,0) 60%),
+      linear-gradient(150deg, #1b2129 0%, #12161d 60%, #0e1218 100%);
+  }
+  .fake-shot::after {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(40% 30% at 50% 42%, rgba(240,225,200,0.16), transparent 70%);
+  }
+  .layer { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
+
+  /* top bar */
+  .topbar {
+    display: flex; align-items: center; gap: 4px;
+    padding: 0 10px; height: 44px; flex: 0 0 44px;
+    background: linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0));
+  }
+  .ibtn {
+    width: 36px; height: 36px; flex: 0 0 36px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 8px; color: var(--text); cursor: pointer;
+    background: transparent; border: none;
+  }
+  .ibtn:hover { background: rgba(255,255,255,0.12); }
+  .ibtn svg { width: 19px; height: 19px; }
+  .ibtn.on { color: var(--blue); }
+  .title { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+  .clock { flex: 0 0 auto; font-size: 12px; color: var(--text-dim); padding: 0 8px 0 4px; font-variant-numeric: tabular-nums; }
+
+  /* info overlay — top-right, tight under topbar */
+  .info-col { position: absolute; top: 46px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 5; }
+  .info-osd { font-size: 11.5px; color: rgba(255,255,255,0.94); letter-spacing: 0.2px; text-shadow: 0 1px 3px rgba(0,0,0,0.65); font-variant-numeric: tabular-nums; }
+  .info-osd .sep { margin: 0 5px; color: rgba(255,255,255,0.55); }
+  .lockbtn {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.28);
+    display: flex; align-items: center; justify-content: center; color: var(--text);
+  }
+  .lockbtn svg { width: 15px; height: 15px; }
+
+  /* center fill */
+  .mid { flex: 1 1 auto; }
+
+  /* bottom cluster */
+  .bottom { flex: 0 0 auto; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.62) 38%); padding-bottom: 4px; }
+  .seek { display: flex; align-items: center; gap: 10px; padding: 8px 14px 2px; }
+  .seek .t { font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .rail { position: relative; flex: 1; height: 14px; display: flex; align-items: center; }
+  .rail .track { position: absolute; left: 0; right: 0; height: 3.5px; border-radius: 2px; background: rgba(255,255,255,0.24); }
+  .rail .buf { position: absolute; left: 0; width: 62%; height: 3.5px; border-radius: 2px; background: rgba(255,255,255,0.38); }
+  .rail .played { position: absolute; left: 0; width: 38%; height: 3.5px; border-radius: 2px; background: var(--blue); }
+  .rail .thumb { position: absolute; left: 38%; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(22,119,255,0.25); }
+  .btnbar { display: flex; align-items: center; gap: 2px; padding: 2px 8px 6px; }
+  .btnbar.left { justify-content: flex-start; }
+  .btnbar.right { justify-content: flex-end; }
+  .bbtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 36px; min-width: 36px; padding: 0 8px;
+    border-radius: 8px; border: none; background: transparent;
+    color: var(--text); font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .bbtn:hover { background: rgba(255,255,255,0.12); }
+  .bbtn svg { width: 18px; height: 18px; }
+  .bbtn.time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-dim); cursor: default; }
+  .bbtn.time:hover { background: transparent; }
+  .bbtn.time b { color: var(--text); font-weight: 500; }
+  .bbtn.gap { margin-left: 6px; }
+
+  /* legend */
+  .legend { margin-top: 14px; font-size: 12px; color: var(--ink-dim); line-height: 1.9; }
+  .legend .k { display: inline-block; padding: 1px 7px; border-radius: 4px; background: #eef0f3; color: var(--ink); font-size: 11.5px; margin: 0 2px; }
+  .legend .hl { color: var(--blue); }
+  .note { margin-top: 26px; background: #fff; border: 1px solid var(--card-border); border-radius: 12px; padding: 18px 22px; }
+  .note h3 { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+  .note ul { list-style: none; }
+  .note li { font-size: 12.5px; color: var(--ink-dim); line-height: 2; padding-left: 16px; position: relative; }
+  .note li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--blue); }
+  .note li b { color: var(--ink); font-weight: 500; }
+</style>
+</head>
+<body data-page-node-id="441Tn3ezjAIm9L4W6vy4AM">
+<div class="wrap" data-page-node-id="sm60BeWBpAjpIXgbGQ5gej">
+  <h1 data-page-node-id="OnLiq4P5NLZkGlcg0N1NBN">DsPlayer 统一控制栏布局设计稿</h1>
+  <p class="sub" data-page-node-id="NCjzp3hYVaGEB52CopAhMI">
+    底座 = MPV 内核现行布局；<b data-page-node-id="7FN370YUnHtot7MMk1WrA3">蓝色高亮</b>为本设计新增/变更项：右上「分辨率 · 网速」OSD、底栏内核切换钮、横屏常驻锁定钮。
+    顶栏时钟仅横屏全屏显示（D9）；<b data-page-node-id="SBOjDHnFvOETSQLtQPAHVM">无弹幕源时弹幕三钮整体不渲染</b>（下方灰态对比）。
+    <br><b>阅读须知</b>：本稿为布局示意——四帧均为<b>全屏态</b>（弹幕列表/设置仅全屏渲染，内嵌态无此二钮、横屏内嵌也无时钟）；
+    <b style="color:var(--blue)">2026-09-08 返工裁定：视觉规格一律以本稿渲染值为准</b>（按钮 36px 高、图标 18px SVG 线性族、
+    字号 12px、1.0X/内核/全屏 组前 6px 分组间隙、seek 行左右 11px 时间）。若与
+    docs/player/CONTROL-BAR-UNIFY-DESIGN.md §2 文字描述冲突，以本稿为准并回报文档修正；
+    图中「上一集/下一集/选集/循环」等 11px 中文标签 = 该按钮的 <b>icon+label 组合形态</b>，
+    须如实实现（参照 control-bar-mockup 帧内对应 SVG），不再是"可省略示意"。
+  </p>
+
+  <!-- ================= 横屏 ================= -->
+  <h2 data-page-node-id="Xy15DYzC0gAGjZ0tscPz3W">横屏全屏 · 有弹幕</h2>
+  <p class="h2-sub" data-page-node-id="73RzOR248o88u7W6DgvaHj">顶栏：返回 → 标题 → 时钟 → 弹幕开关 → 弹幕列表 → 弹幕设置 → PiP → 三点（MPV 原序）；OSD 与锁定钮同列于右侧。</p>
+  <div class="duo" data-page-node-id="QmQUpyI0X0GmCaOoLhxopi">
+    <div class="frame-card wide" data-page-node-id="RzGaTGM9tV6OuGAzVm4jhV">
+      <div class="tag" data-page-node-id="ObHPSZEzB1WtxkryMz6cLO"><span class="chip" data-page-node-id="40cglnSsDCUz2ncYC8sbrd">横屏全屏</span><span class="chip gray" data-page-node-id="ha0q22hseft7esp06BbTCm">弹幕源：有</span>弹幕三钮全显示</div>
+      <div class="screen landscape" data-page-node-id="03UAyLCxQMqpOcZU70z5A4">
+        <div class="fake-shot" data-page-node-id="MGPCWwXWtjQnavqagozV8H"></div>
+        <div class="layer" data-page-node-id="BCiX5Vkn1Dx0kTGNxugT4r">
+          <div class="topbar" data-page-node-id="GCJioWIEjvUMr8CUTG7nx6">
+            <button class="ibtn" data-page-node-id="kg51RzCHefdd6dqTdsF4B9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="MAZra7whSzuQ5bsQL28moN"><path d="M15 5l-7 7 7 7" data-page-node-id="yTiHrnDo87zDcZH27EudgH"/></svg></button>
+            <div class="title" data-page-node-id="YSgiqXjDAzDvU7L6HgwmQF">进击的巨人 完结篇 · 最终季 特别总集篇 04</div>
+            <div class="clock" data-page-node-id="g8PI0i09fgjnFBNjwe8pjv">21:30</div>
+            <button class="ibtn on" data-page-node-id="jyFOCSqUzJAJh3zCJP92Ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="ApWcv3brO3QwNrAn4euqLJ"><rect x="2.5" y="5" width="19" height="14" rx="3" data-page-node-id="8fXWV1W754h71zU07W9XKS"/><path d="M6 9.5h7M6 13h4.5" stroke-linecap="round" data-page-node-id="HQQJh61fb1Qw8A7ccn09DL"/><circle cx="17" cy="12.5" r="1.4" fill="currentColor" stroke="none" data-page-node-id="5OyZyF8tvOgwkhYExzafbE"/></svg></button>
+            <button class="ibtn" data-page-node-id="qpwFUnvyCpWbrMEPLWMzdV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="8zOSUszFAJau4FwgmExYzu"><path d="M4 6h16M4 12h16M4 18h10" data-page-node-id="8uq9w4qz4gydyyzTRemgxp"/></svg></button>
+            <button class="ibtn" data-page-node-id="SCGxaSHn9wTRxWSXUiAb2r"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="R1eKZZ42DBPBpkc2FFSelD"><circle cx="12" cy="12" r="3" data-page-node-id="P9n3MUu0WZqjlUoRypCXC8"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4" data-page-node-id="327oSOphFwXeD9eaCGj9Nw"/></svg></button>
+            <button class="ibtn" data-page-node-id="s1ylqs0kqHjqMT6GLa2a5n"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="WjBEWXHdapSmVpEcvpaLZP"><rect x="3" y="5" width="18" height="14" rx="2.5" data-page-node-id="WTueXWen5iBukkLj7Aus4s"/><rect x="12.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none" data-page-node-id="SgtzD9gXLrKpRnUmFAWq7T"/></svg></button>
+            <button class="ibtn" data-page-node-id="fbQLAojgKDFhDaRh6DEicj"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="2QQDDg8VsSsiFlu1gHbgrt"><circle cx="5" cy="12" r="1.7" data-page-node-id="p0Y31EcB4QnbBvLZyYXqtC"/><circle cx="12" cy="12" r="1.7" data-page-node-id="qGgH0gOSrTjNPf57IC4FMh"/><circle cx="19" cy="12" r="1.7" data-page-node-id="CqM8QrbCbVIQGKT3VQ7QaB"/></svg></button>
+          </div>
+          <div class="mid" data-page-node-id="Wi6SOrI2LZcbrBFaQYTvat"></div>
+          <div class="bottom" data-page-node-id="XyMHiaerJvo5L1jJ4TKFup">
+            <div class="seek" data-page-node-id="7fWGRyxVPuCEZS4Krib1XA">
+              <span class="t" data-page-node-id="yqZPvwVVZMe1HmkzCOmPhf">12:34</span>
+              <div class="rail" data-page-node-id="XBECwtmGXd4trcu9YoaA83"><div class="track" data-page-node-id="AoCBVunZ4vdkGxQduSvtFw"></div><div class="buf" data-page-node-id="gKwe2GRdN7mOXduURxgsaW"></div><div class="played" data-page-node-id="FhB50JXU1zenEDHg7pVW54"></div><div class="thumb" data-page-node-id="qVcXPin9hi1kDwRQc05dW3"></div></div>
+              <span class="t" data-page-node-id="Qe7RplxKytPAWoVyjj3jsn">45:00</span>
+            </div>
+            <div class="btnbar left" data-page-node-id="rtDLvSlOcv7PrTnGcbw2nq">
+              <button class="bbtn" data-page-node-id="BxMCCo8YHSL2wHM5hFJfxS"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="GPFgVGjaGWCSxNUWLHP8vt"><path d="M8 5.5v13l10-6.5z" data-page-node-id="hikwKjKeCXf18Ic8lla1MA"/></svg></button>
+              <button class="bbtn time" data-page-node-id="CQA1MRJckU5Wjz6nSjFX2h"><b data-page-node-id="xSD6ynmGrcIfGFS39PqjZB">12:34</b>&nbsp;/&nbsp;45:00</button>
+              <button class="bbtn" data-page-node-id="69dqHVitsDmVKXoywDR1wO"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="YaU1Jdu7txMhRJkKZWq714"><path d="M11 5.5L4.5 12 11 18.5M19 7v10" data-page-node-id="5CStOT0XGDRaJqbhJH301k"/></svg><span style="font-size:11px" data-page-node-id="8jWnOw8A11ywkCOgmB45jY">上一集</span></button>
+              <button class="bbtn" data-page-node-id="4XoDeRTXlGRJODApNFBGhl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="7FRaGHlateAMxylSLUYPmI"><path d="M13 5.5L19.5 12 13 18.5M5 7v10" data-page-node-id="77PXvqa2EnCazqaI9nlWN4"/></svg><span style="font-size:11px" data-page-node-id="3zDqAo8vLr4aqLeFz0YI7x">下一集</span></button>
+            </div>
+            <div class="btnbar right" data-page-node-id="DFkoF5LcYVEaSpIPdH8zCj">
+              <button class="bbtn" data-page-node-id="xghcQ8mDjECDeDdQgvHXSV">超分</button>
+              <button class="bbtn" data-page-node-id="4EXuznUEk5tvR8NlYHFM8x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="jGEfAmCPwUr4JTaBHN7azn"><path d="M4 6h16M4 12h16M4 18h10" data-page-node-id="7bkYeUJqKdG0wjTwEdxgYR"/></svg>选集</button>
+              <button class="bbtn" data-page-node-id="D14RTOt8m25r8edyd0UgZB">画质</button>
+              <button class="bbtn" data-page-node-id="LHGqNstb5D4Yc5YvvrZlve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="pfptFr5kZxLYb8GUb4Vr0w"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 12V7.5M4.5 12H9" data-page-node-id="DNUr5d5xxIX8Tb6ML0bC0z"/></svg>循环</button>
+              <button class="bbtn" data-page-node-id="nzzdb13Z1xoexRgAgSonhZ">解析</button>
+              <button class="bbtn" data-page-node-id="wCJHgFfVG4SrUx3mRiHCpv">比例</button>
+              <button class="bbtn gap" data-page-node-id="CK9aufIzs3CQ4f7uiT0jAU">1.0X</button>
+              <button class="bbtn" style="color:var(--blue)" data-page-node-id="y6rrwjErQZ0vQTC0Aj6MgP">MPV ⌄</button>
+              <button class="bbtn gap" data-page-node-id="ofmchEcC5KfqjbG30aV6vc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="UVoyLltLcCLUVKjAnfh3Dr"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" data-page-node-id="DPFG3mbxlEZQh57FNkVKHi"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="info-col" data-page-node-id="iyuDLXBDdtAUcZngcGDT8b">
+          <div class="info-osd" data-page-node-id="ZhxBhosW5FDeLpt8V5WoIH">1920×1080<span class="sep" data-page-node-id="f9cjArQeC9NcnJvvS4Db2I">·</span>2.5 MB/s</div>
+          <div class="lockbtn" data-page-node-id="f2cex5omZneguARyJIC0vE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="xRWgDlJXNJRGxNkn8kuCXp"><rect x="5.5" y="10.5" width="13" height="9" rx="2" data-page-node-id="iAGbvpa4iiYlEh1L7RJPpY"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" data-page-node-id="FdYf4gEQlDttsq33sWhPAW"/></svg></div>
+        </div>
+      </div>
+      <div class="legend" data-page-node-id="Anb57fvUm8dbRB4Tyg1VeT">
+        右组顺序 = MPV 原序：<span class="k" data-page-node-id="6i0qkzOctwNqKTfZcH4gSy">超分</span><span class="k" data-page-node-id="OtNcnDPiVMgXll2VgXLSTk">选集</span><span class="k" data-page-node-id="CjsFwFJEHsR9FbDcTNy2fi">画质</span><span class="k" data-page-node-id="sZDiAVRMr2lIJZHUl1RQhh">循环</span><span class="k" data-page-node-id="zCFjHkFqFoUJdXQ9DlPje2">解析</span><span class="k" data-page-node-id="kh8Eid5BWLZDQm1U3f7ySH">比例</span><span class="k" data-page-node-id="TN12HBjLhWQGRReqIkRfy1">1.0X</span><span class="k hl" data-page-node-id="h0ME5B07QZaTdjSrUeX5Mm">内核切换</span><span class="k" data-page-node-id="oUhD5age2mqjwKbyE9DSCU">全屏</span>　·　超分/比例按能力位，Exo 上自动消失；解析为条件渲染（jx 播放/池非空），池空时右组各少一项
+      </div>
+    </div>
+  </div>
+
+  <h2 data-page-node-id="h866WJiHH0BNWRNPFOwpzK">横屏全屏 · 无弹幕</h2>
+  <p class="h2-sub" data-page-node-id="1wZ3yEgsQkNJohlJW9m3DF">源无弹幕（或弹幕关闭入口不存在）时，顶栏弹幕三钮整体不渲染，标题 Expanded 直接拿走释放宽度。</p>
+  <div class="duo" data-page-node-id="abZdRQoh8DeaklvnRSNQGy">
+    <div class="frame-card wide" data-page-node-id="tRhZBmof6QeRKeDHHIOtOd">
+      <div class="tag" data-page-node-id="hUl16afhnH4Bj7D0Pub60x"><span class="chip" data-page-node-id="UyZREVn2YOqmu9i5GwIxMe">横屏全屏</span><span class="chip gray" data-page-node-id="tf1XrSHhXIL1aC8FxjGAyp">弹幕源：无</span>弹幕三钮隐藏</div>
+      <div class="screen landscape" data-page-node-id="UfY6s00Kk3dpXkj7aoyQ9M">
+        <div class="fake-shot" data-page-node-id="k6qIwNqlxpX3CBbNDGE4I3"></div>
+        <div class="layer" data-page-node-id="p7SVdl86WPexdivI78zGPH">
+          <div class="topbar" data-page-node-id="pgGA2yXLRA03O8ZkvOJShz">
+            <button class="ibtn" data-page-node-id="6nvNTtwCuEV6qIXLi3Y0Ah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="8Sl84d1WkKdHzkxDb5O1nx"><path d="M15 5l-7 7 7 7" data-page-node-id="aqxMEUcEwHGTGz7Q6p3ZzT"/></svg></button>
+            <div class="title" data-page-node-id="JI0RdNsdvrnrYDsjWZPILE">进击的巨人 完结篇 · 最终季 特别总集篇 04 —— 弹幕三钮隐藏后标题完整显示更长</div>
+            <div class="clock" data-page-node-id="VMtFRv0T8Q05zEDNVc6Xw5">21:30</div>
+            <button class="ibtn" data-page-node-id="0D9G2pFlaKhC7UwaF0aCvZ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="YjI6lCHiOb7PeJv2aafLnn"><rect x="3" y="5" width="18" height="14" rx="2.5" data-page-node-id="C8pcHwKPyiNdnY3zoOfD2K"/><rect x="12.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none" data-page-node-id="p3VB766A5hu3TGtMi9bJoY"/></svg></button>
+            <button class="ibtn" data-page-node-id="Sz5Eoe7QQmRVXEHQcicN5M"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="7ylxGX1TugpnCgEg7rvkNX"><circle cx="5" cy="12" r="1.7" data-page-node-id="ozEbpbOCOese7yOdAhvxSN"/><circle cx="12" cy="12" r="1.7" data-page-node-id="dW9zttGsShgbzsGdbHS0GF"/><circle cx="19" cy="12" r="1.7" data-page-node-id="lTksXlpAaP3QaQuBWHBwi3"/></svg></button>
+          </div>
+          <div class="mid" data-page-node-id="Ndum13Yw8dDQoNxmkAEBjO"></div>
+          <div class="bottom" data-page-node-id="gOBmQuJXt46bhxy85inC2q">
+            <div class="seek" data-page-node-id="FOxhFjUv0L7uDITEKnf0Mi">
+              <span class="t" data-page-node-id="G4fQlD9UNAcB2Moax7xp6L">12:34</span>
+              <div class="rail" data-page-node-id="mpAo0XdwxCxhOW7mIzq9eU"><div class="track" data-page-node-id="jEF17gVTraCf0ETgWdVw3s"></div><div class="buf" data-page-node-id="NeAMfLEP4rdunRJnBA7HOX"></div><div class="played" data-page-node-id="L0pC5RHEOAaeCvZneZGiDe"></div><div class="thumb" data-page-node-id="okhzk9rCQk4mXHBThwo3rB"></div></div>
+              <span class="t" data-page-node-id="Q5XQJYvczeTHE2PhxXHppI">45:00</span>
+            </div>
+            <div class="btnbar left" data-page-node-id="WeUFI1mPy8ll5NknuRx8Nq">
+              <button class="bbtn" data-page-node-id="7ifKefU0ENbQ2rPPtDO99w"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="8Sqaf6P93VbcD7EIlw6A1n"><path d="M8 5.5v13l10-6.5z" data-page-node-id="XkTTiePJPTx1KBr75c73bo"/></svg></button>
+              <button class="bbtn time" data-page-node-id="kU7NFwJoFDBQnEuU9wS7dC"><b data-page-node-id="pjRdIsbu6nW0TD1EmOEaAq">12:34</b>&nbsp;/&nbsp;45:00</button>
+              <button class="bbtn" data-page-node-id="MVB1be71MsMqiZKPGmNq2c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="65ditMxKYd2CspLHTAzyy2"><path d="M11 5.5L4.5 12 11 18.5M19 7v10" data-page-node-id="HSSvQwEhwpfeLHkRjjJGLd"/></svg><span style="font-size:11px" data-page-node-id="L5oyDTzANJlWzfab1NKyVD">上一集</span></button>
+              <button class="bbtn" data-page-node-id="OYO5QOzEXyegPkxatqAm9E"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="1hVMxe8RNGooGZJS2ZCJRw"><path d="M13 5.5L19.5 12 13 18.5M5 7v10" data-page-node-id="FHwPDQL7AACRAbkWbU9bD4"/></svg><span style="font-size:11px" data-page-node-id="JaIpWoGdBULgMIO5j7GysN">下一集</span></button>
+            </div>
+            <div class="btnbar right" data-page-node-id="DT7fAjnzO6BTmpfOVFM5vT">
+              <button class="bbtn" data-page-node-id="wsisU1HUyqe5pYpGLrOFTB">超分</button>
+              <button class="bbtn" data-page-node-id="W33eOMVh9jaZpg8M3NCm8Q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="JGWbeujhneChT9Tmnxt6Dc"><path d="M4 6h16M4 12h16M4 18h10" data-page-node-id="6Y8HSHGPrtqEmwTTOPpJog"/></svg>选集</button>
+              <button class="bbtn" data-page-node-id="COAjBnUNEzgEFFOo3Ls0a3">画质</button>
+              <button class="bbtn" data-page-node-id="VPJG26pIVduoGu7bKjL2Dd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="7VnE3H3cFUr1vL8N3UfCew"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 12V7.5M4.5 12H9" data-page-node-id="rK2YtoptGkWsPsjEKbDFo1"/></svg>循环</button>
+              <button class="bbtn" data-page-node-id="aeFhMdVPE9dIlnfnVRVoO8">解析</button>
+              <button class="bbtn" data-page-node-id="dtaY3W6n7QBhTnUOQtYPFw">比例</button>
+              <button class="bbtn gap" data-page-node-id="GrD4Dlf0rYO22MolDHxLB7">1.0X</button>
+              <button class="bbtn" style="color:var(--blue)" data-page-node-id="PHo0NL6rjvLmr2q1YVmQxE">MPV ⌄</button>
+              <button class="bbtn gap" data-page-node-id="pDF3KADhY6rKKe3KerHLkL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="sdCApK3ZEO09ICukuEjoV7"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" data-page-node-id="uG8vu9H4sZJly48o8S5ixH"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="info-col" data-page-node-id="Xi447ICPu8auTmot25L0Qr">
+          <div class="info-osd" data-page-node-id="KCrfvEfEuD8OI5RwW1uyq7">1920×1080<span class="sep" data-page-node-id="bafJNUCmTwfa3T8CSBwuGo">·</span>2.5 MB/s</div>
+          <div class="lockbtn" data-page-node-id="YpsuVAoCOKegKHxEpz4nDu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="vs4c0KO11xp0XpSoewZimi"><rect x="5.5" y="10.5" width="13" height="9" rx="2" data-page-node-id="fuQW1LJpMPiRhncBmbInLH"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" data-page-node-id="qK0SZWrbTRj1hmewN4eMbI"/></svg></div>
+        </div>
+      </div>
+      <div class="legend" data-page-node-id="ZbkzRpOKfQsiBo3GBAaOEJ">顶栏剩 2 个图标（PiP + 三点），标题可用宽度约多出 <b style="color:var(--blue)" data-page-node-id="8LpqDIAZoHCJUbC3xsLsII">132px</b>；底栏与其他区域不受影响。</div>
+    </div>
+  </div>
+
+  <!-- ================= 竖屏 ================= -->
+  <h2 data-page-node-id="V1IcZRYftexdAgC73yOtWn">竖屏 · 有弹幕 / 无弹幕</h2>
+  <p class="h2-sub" data-page-node-id="CFCTWh8eU5mMY0zCY9Mkba">
+    无时钟（D9，沉浸式系统状态栏自带时间）；底栏右组精选 5 项：<span class="k" data-page-node-id="8aooCg6yi9iiCgvjDF46pk">1.0X</span><span class="k" data-page-node-id="HhdIWgkSiSZmsiBU0EEVrx">选集</span><span class="k" data-page-node-id="1NxkVbV1IqjUyIWre8pgGr">解析</span><span class="k" data-page-node-id="FeVn12pS1b1QchHB8pGg7N">MPV</span><span class="k">全屏</span>（解析为播放失败换线路的救急钮，竖屏不藏，代价是底栏等比缩放约 0.85-0.9）；其余收进三点面板。
+    沉浸式状态栏示意画在播放区顶部（系统时间由系统渲染，播放器不重复显示）。
+  </p>
+  <div class="duo" data-page-node-id="1kvQKEfsK3FvsGcJasbiMl">
+    <div class="frame-card tall" data-page-node-id="COeDKGUkuXEWjZv6BBG9j4">
+      <div class="tag" data-page-node-id="SVMf7CsYKCBdk0c1w76ARO"><span class="chip" data-page-node-id="E1yekRwX5fTbh88ECszj7u">竖屏</span><span class="chip gray" data-page-node-id="IkpIf2m1oxCUpzLtzC0RTL">弹幕源：有</span></div>
+      <div class="screen portrait" data-page-node-id="GZd1W0ALGJyRJnxIdc0BFL">
+        <div class="fake-shot" data-page-node-id="HTrGNCIybJ4wiTvMaprw9T"></div>
+        <div style="position:absolute;top:0;left:0;right:0;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:10px;color:rgba(255,255,255,0.85);" data-page-node-id="aogY3g6QznAq97ICjDGv4a">
+          <span data-page-node-id="k30PRqhcl7Cnkh8s7iTLlJ">21:30</span>
+          <span style="display:flex;gap:4px;align-items:center;" data-page-node-id="SatBtYR7wvLCCQHzgjCFYY">
+            <svg width="12" height="9" viewBox="0 0 12 9" fill="rgba(255,255,255,0.85)" data-page-node-id="LR8XmZ7TahlDJtxb12nuHS"><path d="M1 6h1.5v3H1zM4 4h1.5v5H4zM7 2h1.5v7H7zM10 0h1.5v9H10z" data-page-node-id="GK6f7XY0krvaz6RxPMapSy"/></svg>
+            <svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1" data-page-node-id="7ZAVEszPh3DpVQsvgxG8Rv"><rect x="0.5" y="1" width="10" height="7" rx="1.5" data-page-node-id="nC4q8hUZUQofDtTslegXdG"/><rect x="2" y="2.5" width="5" height="4" rx="0.5" fill="rgba(255,255,255,0.85)" stroke="none" data-page-node-id="YyI9cVcFNIbkQzDzIQFwrW"/><path d="M12 3v3" stroke-linecap="round" data-page-node-id="pZs098UypjBcmobtEDc6Db"/></svg>
+          </span>
+        </div>
+        <div class="layer" style="top:24px;" data-page-node-id="DbqTlh4ofyYlGFSaaFnoLC">
+          <div class="topbar" style="height:40px;flex-basis:40px;padding:0 6px;" data-page-node-id="YuMwpCq9gqXl3sgcFM2GEH">
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="H6aZA98lCuicDZ7kyqHA3W"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="PW4IESjcdwTWCncvSYZRwa"><path d="M15 5l-7 7 7 7" data-page-node-id="Ebp8EDDIZYXvvB8gtkn3ID"/></svg></button>
+            <div class="title" style="font-size:12.5px;" data-page-node-id="zAR63522K3QNyD5alZEJxs">我的完美秘书 第04集 职场修罗场</div>
+            <button class="ibtn on" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="RV4VdsQfRE2dujBEgvFIid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="p3kSiFPRVvcBYiVdxLbqi9"><rect x="2.5" y="5" width="19" height="14" rx="3" data-page-node-id="R7Mz4pVNtCH9NQTWS2YC8b"/><path d="M6 9.5h7M6 13h4.5" stroke-linecap="round" data-page-node-id="2LTAVyurbY1WHfFrr4ZuQF"/><circle cx="17" cy="12.5" r="1.4" fill="currentColor" stroke="none" data-page-node-id="laJqFUkgkJrXZrjM181sFr"/></svg></button>
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="lVFvgUiP5sdVFC5yLQjOe1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="hIqudXwZFC2xeE1cCYzzJH"><path d="M4 6h16M4 12h16M4 18h10" data-page-node-id="O9m85mjhn2DvVwCwKSKuBw"/></svg></button>
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="AuC5x0lLlTuANSeFmF0Ot4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="gcw32EBC7RcKi1bvsrTKEm"><circle cx="12" cy="12" r="3" data-page-node-id="Gt2fk0JvASWUKrBrIhVssn"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4" data-page-node-id="Wg2RvLsHcTXRMmAqVy26aC"/></svg></button>
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="cSAjXiuUdveoezn0XWpui2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="HBVGAF3ObryqCYQFsHfv3r"><rect x="3" y="5" width="18" height="14" rx="2.5" data-page-node-id="K6Zo3rzPDzg21SaVg6qi6V"/><rect x="12.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none" data-page-node-id="brHEgbk41LNXcYfprfzv5i"/></svg></button>
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="IwXnMhZQR6mkp1Nn2gnsMU"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="IEXdjINi0yeYQqEqLFjDUe"><circle cx="5" cy="12" r="1.7" data-page-node-id="HNfNwuM8JGJTl9b3T2y1Ha"/><circle cx="12" cy="12" r="1.7" data-page-node-id="uNRaR27PsTPORmGehQPlPx"/><circle cx="19" cy="12" r="1.7" data-page-node-id="AJ8xnj5c6zp3e1dmNxcjLX"/></svg></button>
+          </div>
+          <div class="mid" data-page-node-id="uKwQvHbcVbSwVvB4hRJCZD"></div>
+          <div class="bottom" data-page-node-id="cMUlnzvmq4QqYExCOgX11Y">
+            <div class="seek" style="padding:6px 10px 0;" data-page-node-id="1jYkQsUtX6sqrX3V5ZUDxI">
+              <span class="t" data-page-node-id="Db7ICMjZhELFusfcdTw0s8">12:34</span>
+              <div class="rail" data-page-node-id="W7cKb93dLvw1y2dHQmZ5qR"><div class="track" data-page-node-id="ISbrxQG4eppmQDH4y343lE"></div><div class="buf" data-page-node-id="oGlGznccbIb1qjQrkcvArB"></div><div class="played" data-page-node-id="yvsOH1APOVQd4CKpialOYg"></div><div class="thumb" data-page-node-id="OQhk4ei0FJkauo0oOb9R9M"></div></div>
+              <span class="t" data-page-node-id="D8O0GAwZ8evbntuOeaNrY1">45:00</span>
+            </div>
+            <div class="btnbar left" style="padding:2px 6px 4px;" data-page-node-id="giWJ1fbq0RGAuAj0jm14CL">
+              <button class="bbtn" style="height:32px;min-width:32px;" data-page-node-id="A3E3RMvCfQGnJkQ0qACQNN"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="u5yP2FDwTUBkJnwm6EMAxw"><path d="M8 5.5v13l10-6.5z" data-page-node-id="ZB9MhVdt9Nv2br4wmTqIUH"/></svg></button>
+              <button class="bbtn time" style="font-size:11px;" data-page-node-id="bG3BWptW2bWqQw5wSm8yF7"><b data-page-node-id="FhKuChJhyXgolOp6gDhD63">12:34</b>&nbsp;/&nbsp;45:00</button>
+              <button class="bbtn" style="height:32px;min-width:32px;padding:0 4px;" data-page-node-id="1Mu1Su0qQOl2DXjb3vb09m"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="clP4kte8CpYvgPNDZycudJ"><path d="M11 5.5L4.5 12 11 18.5M19 7v10" data-page-node-id="DAHpjySkLZtkakDGEvOgzJ"/></svg></button>
+              <button class="bbtn" style="height:32px;min-width:32px;padding:0 4px;" data-page-node-id="dOskDXp73FtNW2xDcgzhc6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="EyFP6Mocdltufvdzxe5bOO"><path d="M13 5.5L19.5 12 13 18.5M5 7v10" data-page-node-id="zTQ6kbmRb6BsI9CRTq4nKw"/></svg></button>
+            </div>
+            <div class="btnbar right" style="padding:2px 6px 6px;" data-page-node-id="bIIPjlO1lHB4tRsnRaLMbH">
+              <button class="bbtn" style="height:32px;" data-page-node-id="FcB4RwjEM5iSCIoGbvOmyE">1.0X</button>
+              <button class="bbtn" style="height:32px;" data-page-node-id="l5KYGREBWe29btNnJMi9fw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="N2dfpjeBHE31HY9dkrCdaM"><path d="M4 6h16M4 12h16M4 18h10" data-page-node-id="Mo3VApqH2cYJKgEYzYUtuE"/></svg>选集</button>
+              <button class="bbtn" style="height:32px;" data-page-node-id="JiuM79WRLeBW2QgzAx9hZT-add">解析</button>
+              <button class="bbtn" style="height:32px;color:var(--blue);" data-page-node-id="JiuM79WRLeBW2QgzAx9hZT">MPV</button>
+              <button class="bbtn" style="height:32px;" data-page-node-id="1QHFcZLwn8HkmCKtQYoA5f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="lfA9dWYQI6vQmbG9lDZh0H"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" data-page-node-id="6SFxe8ayfrRhKuHrz8FaLF"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="info-col" style="top:70px;right:8px;" data-page-node-id="ojF4M1ea89EIbxwCUWCPKo">
+          <div class="info-osd" style="font-size:11px;" data-page-node-id="sQ2OrzLM36eQzRnmyiSgXU">1080×1920<span class="sep" data-page-node-id="88EMAZZBAlZiiMVmYRvAFl">·</span>2.4 MB/s</div>
+        </div>
+      </div>
+      <div class="legend" data-page-node-id="3DyJRnx6RTFbNS13lHnHg8">顶栏 6 元素 + 标题；无时钟后标题宽度显著加长。</div>
+    </div>
+
+    <div class="frame-card tall" data-page-node-id="1QAHMZo5ZpLD4wwEHMFafs">
+      <div class="tag" data-page-node-id="YE7rbMB11rGbZbilpeDTIg"><span class="chip" data-page-node-id="jcZlPTqO9lAsi5SfWQFUfF">竖屏</span><span class="chip gray" data-page-node-id="2D8ZNcZlNp8qLkduSPVdke">弹幕源：无</span></div>
+      <div class="screen portrait" data-page-node-id="JcVSUwCwYqbo4wlcc7MKAP">
+        <div class="fake-shot" data-page-node-id="nCP4KcKBXZThlPgj3K8nxN"></div>
+        <div style="position:absolute;top:0;left:0;right:0;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:10px;color:rgba(255,255,255,0.85);" data-page-node-id="DzqCQAOT6gyXSJXKPfIptM">
+          <span data-page-node-id="Bdx1Pk5U9yD9xjNjC7uBS8">21:30</span>
+          <span style="display:flex;gap:4px;align-items:center;" data-page-node-id="6DhjJ5feSL5dcomd3Odu9U">
+            <svg width="12" height="9" viewBox="0 0 12 9" fill="rgba(255,255,255,0.85)" data-page-node-id="e539vbrWt2DTjJuqmEDCAY"><path d="M1 6h1.5v3H1zM4 4h1.5v5H4zM7 2h1.5v7H7zM10 0h1.5v9H10z" data-page-node-id="GxIWBcs3kWurH9FtybesOe"/></svg>
+            <svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1" data-page-node-id="vSQSJcRpBzY7Hr46Y5L1Cs"><rect x="0.5" y="1" width="10" height="7" rx="1.5" data-page-node-id="pyQaR8m9rGVL6x1NoliAHI"/><rect x="2" y="2.5" width="5" height="4" rx="0.5" fill="rgba(255,255,255,0.85)" stroke="none" data-page-node-id="QtER6GgUyyZojJ45Km7XhM"/><path d="M12 3v3" stroke-linecap="round" data-page-node-id="oV6XRv7Pkev4eDjoTPeZYb"/></svg>
+          </span>
+        </div>
+        <div class="layer" style="top:24px;" data-page-node-id="gw1YgeZ87UvsLBGE3mMZf3">
+          <div class="topbar" style="height:40px;flex-basis:40px;padding:0 6px;" data-page-node-id="9in5Db11CAlKTJTEe6FNu8">
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="n4Wan2kjEV3AVhJQ5XQX18"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="SQxUhy3v1ViEs8OJd9j84j"><path d="M15 5l-7 7 7 7" data-page-node-id="er255k8xJUcKLUAsw8wpBR"/></svg></button>
+            <div class="title" style="font-size:12.5px;" data-page-node-id="qBN5lPmBhwsZLwGDRFHF0U">我的完美秘书 第04集 职场修罗场 名场面全收录 —— 标题完整显示</div>
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="9fFXQ6xyY85op35Gl1BPpi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" data-page-node-id="6SCVhA9naibc6DwxOCMCL2"><rect x="3" y="5" width="18" height="14" rx="2.5" data-page-node-id="GrHegwfiZHsKQl7m0Dg6E5"/><rect x="12.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none" data-page-node-id="DOb2NXnWTZK1kDi6XmEzcu"/></svg></button>
+            <button class="ibtn" style="width:32px;height:32px;flex-basis:32px;" data-page-node-id="W95gml8dUJScleZZNJFVND"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="M4HGNFrjyqY5DDhrpvcXCG"><circle cx="5" cy="12" r="1.7" data-page-node-id="N0UXhAlbATkdnOwdBoga5x"/><circle cx="12" cy="12" r="1.7" data-page-node-id="bWIUOIEYzRvaWgnD8epPGC"/><circle cx="19" cy="12" r="1.7" data-page-node-id="hwP2yS9rByIHv6GWcWvU2w"/></svg></button>
+          </div>
+          <div class="mid" data-page-node-id="sdsWX6fn8dWO2FrCAyWHfl"></div>
+          <div class="bottom" data-page-node-id="yk1TGXYgj27PcHUHkIdAd1">
+            <div class="seek" style="padding:6px 10px 0;" data-page-node-id="G2HGjHErl2ciquiEk9lCt6">
+              <span class="t" data-page-node-id="6QHg6shhpSTWXQZ3eMlYiS">12:34</span>
+              <div class="rail" data-page-node-id="qMxP0NGbmfMTh3PCs1zTGh"><div class="track" data-page-node-id="LBDgGrrwPARTn0SHyTScvq"></div><div class="buf" data-page-node-id="6cE8sNSYY855QXBa05GHVc"></div><div class="played" data-page-node-id="6jUQBlUU4uqC59LWKHZheV"></div><div class="thumb" data-page-node-id="o61eiGrCXRGy0XgPnhuAJ2"></div></div>
+              <span class="t" data-page-node-id="HQlAgJah9aQRRiiMLYZrg4">45:00</span>
+            </div>
+            <div class="btnbar left" style="padding:2px 6px 4px;" data-page-node-id="JfVfo0386b9nbpfFvSwPdR">
+              <button class="bbtn" style="height:32px;min-width:32px;" data-page-node-id="34hHAVcaKRG59e7woy9ebg"><svg viewBox="0 0 24 24" fill="currentColor" data-page-node-id="oBvBVqdeI50Lb5V5Qd2EdL"><path d="M8 5.5v13l10-6.5z" data-page-node-id="8CswVzmy5FtThVbMMrR5dc"/></svg></button>
+              <button class="bbtn time" style="font-size:11px;" data-page-node-id="HKMkIfNzAXC7a6IZbhJeGC"><b data-page-node-id="IoNBiTUU7R0sHJ7fryXy9Q">12:34</b>&nbsp;/&nbsp;45:00</button>
+              <button class="bbtn" style="height:32px;min-width:32px;padding:0 4px;" data-page-node-id="Fmd6uyNuXLny7TtC5GC4TY"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="4mnEKq2zu2sa8SS5c2wWuV"><path d="M11 5.5L4.5 12 11 18.5M19 7v10" data-page-node-id="BeGKS5Nu6i5JMWkoCNHZQZ"/></svg></button>
+              <button class="bbtn" style="height:32px;min-width:32px;padding:0 4px;" data-page-node-id="jhaXRmWVu0PjCsk8OyImGx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="m4fUtJahJUbZySETx4rci2"><path d="M13 5.5L19.5 12 13 18.5M5 7v10" data-page-node-id="FxL3hsp5ZhMZKMDvWF3zze"/></svg></button>
+            </div>
+            <div class="btnbar right" style="padding:2px 6px 6px;" data-page-node-id="MM1E91PDadu32Pnyc8geZs">
+              <button class="bbtn" style="height:32px;" data-page-node-id="nD1OejuzcG1Vrby5FmV185">1.0X</button>
+              <button class="bbtn" style="height:32px;" data-page-node-id="khFka93aa07HUXsRT6bgj3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" data-page-node-id="7sQEBuQaQzprWtGiPgNFzK"><path d="M4 6h16M4 12h16M4 18h10" data-page-node-id="UD7ZXaJrcE6xiQOYBrMKYD"/></svg>选集</button>
+              <button class="bbtn" style="height:32px;">解析</button>
+              <button class="bbtn" style="height:32px;color:var(--blue);" data-page-node-id="DXlD0f95sLv6Cq7aDwLURU">MPV</button>
+              <button class="bbtn" style="height:32px;" data-page-node-id="fiKDfNOTniAqNDHYENRJQV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="zMdsQLWwQTcaIMjhzcU52a"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" data-page-node-id="wwmPGBkeJGOoOcnB8OBWqi"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="info-col" style="top:70px;right:8px;" data-page-node-id="QF8rEtvA0yEa8HPR3xdvsZ">
+          <div class="info-osd" style="font-size:11px;" data-page-node-id="beRmIVGPgEBwSjfjyWxLcn">1080×1920<span class="sep" data-page-node-id="bsGWKLmD8yKR4NhD1zFd1y">·</span>2.4 MB/s</div>
+        </div>
+      </div>
+      <div class="legend" data-page-node-id="o9lm6401knEZasVVEfPukm">顶栏只剩 PiP + 三点，长标题几乎完整显示。</div>
+    </div>
+  </div>
+
+  <!-- ================= 电视场景 ================= -->
+  <h2>电视全屏（D10，scene = live）</h2>
+  <p class="h2-sub">
+    同一套控制栏按 scene 裁剪：循环/选集/画质/解析/弹幕组/三点 全部不渲染；
+    <b>seek 类控件（进度条/时间/倍速）不按 scene 裁剪，按 duration&gt;0 运行时判定</b>——
+    电视源常见「假电视」（m3u8/mp4 点播内容扔进电视列表），照常出进度条/时间/倍速；
+    真电视（duration==0）才回落 <b>● LIVE 徽标</b>占位。上/下一集语义 = 换台；超分（能力位）/内核切换/全屏/PiP/OSD/锁定 照常。
+  </p>
+  <div class="duo">
+    <div class="frame-card wide">
+      <div class="tag"><span class="chip">电视全屏 · 真电视</span><span class="chip gray">scene = live · duration == 0</span>横屏</div>
+      <div class="screen landscape">
+        <div class="fake-shot"></div>
+        <div class="layer">
+          <div class="topbar">
+            <button class="ibtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <div class="title">CCTV-1 综合 · 高清</div>
+            <div class="clock">21:30</div>
+            <button class="ibtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none"/></svg></button>
+          </div>
+          <div class="mid"></div>
+          <div class="bottom">
+            <div style="display:flex;justify-content:center;padding:10px 0 0;">
+              <span style="display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,0.45);border-radius:10px;padding:3px 10px;">
+                <span style="width:7px;height:7px;border-radius:50%;background:#e24b4a;display:inline-block;"></span>
+                <span style="font-size:11px;color:#fff;font-weight:500;letter-spacing:1px;">LIVE</span>
+              </span>
+            </div>
+            <div class="btnbar left" style="padding-top:4px;">
+              <button class="bbtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg></button>
+              <span style="display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 8px;">
+                <span style="width:6px;height:6px;border-radius:50%;background:#e24b4a;display:inline-block;"></span>
+                <span style="font-size:12px;color:var(--text);font-weight:500;letter-spacing:1px;">LIVE</span>
+              </span>
+              <button class="bbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 5.5L4.5 12 11 18.5M19 7v10"/></svg><span style="font-size:11px">上一台</span></button>
+              <button class="bbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13 5.5L19.5 12 13 18.5M5 7v10"/></svg><span style="font-size:11px">下一台</span></button>
+            </div>
+            <div class="btnbar right">
+              <button class="bbtn">超分</button>
+              <button class="bbtn">比例</button>
+              <button class="bbtn" style="color:var(--blue)">MPV ⌄</button>
+              <button class="bbtn gap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="info-col">
+          <div class="info-osd">1920×1080<span class="sep">·</span>3.8 MB/s</div>
+          <div class="lockbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></div>
+        </div>
+      </div>
+      <div class="legend">
+        真电视：顶栏无弹幕组/无三点（电视无 sheets）；底栏进度条/时间/倍速不渲染（duration==0），时间位与进度区由 <b>● LIVE 徽标</b>占位——<b style="color:var(--blue)">scene 是渲染裁剪参数，不是第二套布局</b>。
+      </div>
+    </div>
+
+    <!-- 假电视：m3u8/mp4 点播内容扔进电视列表 -->
+    <div class="frame-card wide">
+      <div class="tag"><span class="chip" style="background:rgba(226,75,74,0.16);color:#ff8b8a;">电视全屏 · 假电视</span><span class="chip gray">scene = live · duration &gt; 0</span>横屏</div>
+      <div class="screen landscape">
+        <div class="fake-shot"></div>
+        <div class="layer">
+          <div class="topbar">
+            <button class="ibtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <div class="title">影视回放 · 精选轮播（实为 m3u8 点播源）</div>
+            <div class="clock">21:30</div>
+            <button class="ibtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none"/></svg></button>
+          </div>
+          <div class="mid"></div>
+          <div class="bottom">
+            <div class="seek">
+              <span class="t">18:22</span>
+              <div class="rail"><div class="track"></div><div class="buf" style="width:64%;"></div><div class="played" style="width:41%;"></div><div class="thumb" style="left:41%;"></div></div>
+              <span class="t">45:00</span>
+            </div>
+            <div class="btnbar left">
+              <button class="bbtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg></button>
+              <button class="bbtn time"><b>18:22</b>&nbsp;/&nbsp;45:00</button>
+              <button class="bbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 5.5L4.5 12 11 18.5M19 7v10"/></svg><span style="font-size:11px">上一台</span></button>
+              <button class="bbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13 5.5L19.5 12 13 18.5M5 7v10"/></svg><span style="font-size:11px">下一台</span></button>
+            </div>
+            <div class="btnbar right">
+              <button class="bbtn">超分</button>
+              <button class="bbtn">比例</button>
+              <button class="bbtn gap">1.0X</button>
+              <button class="bbtn" style="color:var(--blue)">MPV ⌄</button>
+              <button class="bbtn gap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="info-col">
+          <div class="info-osd">1920×1080<span class="sep">·</span>3.8 MB/s</div>
+          <div class="lockbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></div>
+        </div>
+      </div>
+      <div class="legend">
+        假电视：源有真实时长 → <b>进度条可 seek、时间胶囊、倍速钮照常出现</b>（与点播完全同规格）；仍无 选集/画质/循环/解析/弹幕组（场景专属钮照裁）；seek 手势维持禁用，拖进度条即可回看。
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 规则说明 ================= -->
+  <div class="note" data-page-node-id="WcLLqQMDlyRFQ6qiPMIAVw">
+    <h3 data-page-node-id="czDqdN3WBGaHMpqEuanPZg">渲染规则（实现口径）</h3>
+    <ul data-page-node-id="ERG1vH1AFEqaEKJmsPT3Um">
+      <li data-page-node-id="uaZYOsJF66QHVyHhA7G4Fl"><b data-page-node-id="Ia6vxyYIJiFa3iVmuPENXG">弹幕按钮组</b>：由 <span class="k" data-page-node-id="chYKcR2c6H1QA7Yi0RxLc6">hasDanmaku</span>（= danmuWidget != null）驱动——false 时「弹幕开关 / 弹幕列表 / 弹幕设置」三钮整体不渲染，不是置灰；关闭弹幕仅切换开关态，不隐藏按钮。<b>注意：现行 MPV 的列表/设置只看全屏、未随弹幕源门控，统一控制层补齐该条件（有意变更）。</b></li>
+      <li data-page-node-id="Ja76eDhyvix7pDqpVFNEgp"><b data-page-node-id="Kutaa7NXi8B1zXagF5sk1t">时钟（D9）</b>：仅横屏全屏渲染 <span class="k" data-page-node-id="SQlBdHU6m7NJK5jn7bJATK">21:30</span>；竖屏不渲染（沉浸式状态栏自带时间），释放宽度全部给标题 Expanded。</li>
+      <li data-page-node-id="iF0G8jsvNX31wj4EgLeBmG"><b data-page-node-id="8Vx0lOn4Z2JfYqgr6fdklG">OSD 信息浮层（D8）</b>：右上角紧贴顶栏下缘右对齐，白色 11-12px 带阴影，随控制层显隐；格式 <span class="k" data-page-node-id="2gzO5f4OZXO6XNpGyYD2PH">宽×高 · 网速</span>，任一段为空不渲染该段，全空整行不渲染。</li>
+      <li data-page-node-id="uV9ie10RavlsdPCRzBxOCT"><b data-page-node-id="p1jQbcyejhxPKliLixuRWe">内核切换钮（D6）</b>：底栏右组「1.0X」与「全屏」之间，当前内核名文字钮，点击弹底部面板；桌面恒 MPV 只显示不可点。</li>
+      <li data-page-node-id="pHmOgQkrBACENwEZAvaLRI"><b data-page-node-id="4dyCrt6BUMHx8kmo2JqXWn">锁定钮</b>：仅横屏全屏常驻右上（OSD 下方），不随控制层显隐消失。</li>
+      <li data-page-node-id="HvKEIA2iJrqF8TF7z6lBrM"><b data-page-node-id="EIyGkDjKZDikO7g2AofkBa">竖屏右组精选（D7）</b>：宽 &lt; 500 或 isVertical 时右组收敛为 <span class="k" data-page-node-id="RCGKkDmF2zOw9LRWJvzFkq">1.0X</span><span class="k" data-page-node-id="QS7AH8JU3EfzzYqL3PLGiM">选集</span><span class="k">解析</span><span class="k" data-page-node-id="7gaHfhDfY9MRQ5AMEJPW1H">MPV</span><span class="k" data-page-node-id="BWiVicVG0bOmz288IrZFBd">全屏</span>，其余收进三点面板——同一组件裁剪渲染，非第二套布局。</li>
+      <li data-page-node-id="tui9jSErb6O5GbWl3B18T4"><b data-page-node-id="KzyvWbd5efFaATfR2RHtgG">能力位</b>：超分 / 比例由 KernelCapabilities 驱动，Exo 上两钮自动消失；未来 ijk / vlc 声明能力位即自动获得一致控制栏。</li>
+      <li><b>解析按钮 = 条件渲染</b>（非能力位）：宿主 <span class="k">showParserButton</span>（当前结果 type==parse 或解析池非空）为 true 才渲染；非 jx 且池空时该钮不出现，横屏/竖屏右组自然各少一项。位置 = MPV 原序「循环」与「比例」之间，文字胶囊形态；点击弹宿主 parser_sheet（详见 docs/t4/PARSE-MANAGE-DESIGN.md §3.3）。</li>
+      <li><b>电视场景（D10，scene = live）</b>：共享控制层显式 scene 参数（宿主传入，缺省 vod），<b>废除「参数为 null 就隐藏」的副作用兜底</b>。scene 裁剪<b>场景专属钮</b>：循环、选集、画质、解析、弹幕组、三点；<b>seek 类控件（进度条/时间/倍速）不按 scene 裁剪，按 <span class="k">duration &gt; 0</span> 运行时判定</b>——假电视（m3u8/mp4 点播内容扔进电视列表）照常出进度条/时间/倍速，真电视（duration==0）回落 <span class="k">● LIVE</span> 徽标占位（kernel_live_badge，仅 live 且 duration==0 渲染）；修掉现状 00:00/00:00 与 total=0 空条；上/下一集语义 = 换台；超分/比例（能力位）、内核切换、全屏、PiP、OSD 浮层、锁定、时钟（横屏全屏）照常；长按倍速手势同步放开 isLive 禁用（假电视可用），seek 类滑动手势维持禁用（拖进度条回看，防误触换台）。scene 与内核实例解耦，switchKernel 后 scene 保持 live。电视竖屏 = D7 规则再裁剪，右组按 duration 取 <span class="k">1.0X·MPV·全屏</span> 或 <span class="k">MPV·全屏</span>。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 17 · 悬浮日志窗</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* 背景页面（假内容，只为说明「日志窗浮在一切之上」） */
+  .bgpage { position: absolute; inset: 0; padding: 0 var(--space-4); opacity: .45; }
+  .bgpage .blk { height: 14px; border-radius: 7px; background: var(--bg-hover); margin-bottom: 12px; }
+  .bgpage .blk.hero { height: 132px; background: color-mix(in srgb, var(--primary) 16%, transparent); }
+  .bgpage .blk.w70 { width: 70%; }
+  .bgpage .blk.w45 { width: 45%; }
+
+  /* ============ 悬浮球（44 + 2px 外扩热区） ============ */
+  .ball { position: absolute; z-index: 35; width: 48px; height: 48px; padding: 2px; cursor: grab; }
+  .ball .c {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff;
+    display: grid; place-items: center; box-shadow: 0 3px 6px rgba(22, 22, 26, .25);
+  }
+  .ball.dragging .c { box-shadow: 0 3px 12px rgba(22, 22, 26, .28); transform: scale(1.06); }
+  .ball .bg2 {
+    position: absolute; right: -2px; top: -2px; min-width: 16px; height: 16px; border-radius: 50%;
+    border: 1px solid #fff; display: grid; place-items: center; padding: 0 4px;
+    font-size: 9px; font-weight: 700; color: #fff; background: var(--warning);
+  }
+  .ball .bg2.err { background: var(--danger); }
+
+  /* ============ 日志窗本体 ============ */
+  .win {
+    position: absolute; z-index: 30; display: flex; flex-direction: column;
+    border-radius: 10px; border: 1px solid var(--border); overflow: hidden;
+  }
+  .win .tb { height: 32px; flex: 0 0 32px; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--bg-hover); }
+  .win .tb .tt { font-size: 12px; font-weight: 600; }
+  .win .tb .cnt { font-size: 10px; color: var(--text-3); }
+  .win .tb .sp { flex: 1; }
+  .iconb { padding: 5px; display: grid; place-items: center; color: var(--text-2); cursor: pointer; }
+  .iconb.pri { color: var(--primary); }
+  .iconb.off { color: var(--text-3); }
+  .lvdot { width: 16px; height: 16px; border-radius: 50%; margin: 0 1px; display: grid; place-items: center; font-size: 8px; font-weight: 700; border: 1px solid var(--text-3); color: var(--text-3); cursor: pointer; }
+  .lvdot.on { color: #fff; border-color: transparent; }
+
+  /* 过滤条 */
+  .fbar { height: 40px; flex: 0 0 40px; display: flex; align-items: center; gap: 3px; padding: 4px 6px; border-top: .5px solid var(--border); }
+  .lvchip { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font-size: 10px; font-weight: 700; border: 1px solid var(--text-3); color: var(--text-3); cursor: pointer; }
+  .lvchip.on { color: #fff; border-color: transparent; }
+  .tagsel { display: flex; align-items: center; gap: 1px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 10px; color: var(--text-2); max-width: 80px; cursor: pointer; }
+  .fsearch { flex: 1; min-width: 0; height: 26px; border: 1px solid var(--border); border-radius: 4px; padding: 0 8px; display: flex; align-items: center; font-size: 11px; color: var(--text-3); }
+
+  /* 日志列表 */
+  .llist { flex: 1; min-height: 0; overflow: hidden; padding: 2px 0; position: relative; }
+  .lrow { display: flex; align-items: center; gap: 5px; height: 27.5px; padding: 0 6px; }
+  .lrow.we { border-left: 3px solid var(--warning); }
+  .lrow.we.e { border-left-color: var(--danger); }
+  .lrow .tm { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .lrow .bar { width: 3px; height: 15.5px; border-radius: 1.5px; flex: 0 0 3px; }
+  .lrow .lv { font-size: 11.5px; font-weight: 700; }
+  .lrow .tg { width: 72px; flex: 0 0 72px; font-size: 10.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow .msg { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow .ex { color: var(--text-3); }
+  .lexp { background: var(--bg-hover); padding: 6px; max-height: 132px; overflow: hidden; }
+  .lexp .m { font-size: 11.5px; color: var(--text-1); }
+  .lexp .d { margin-top: 4px; font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; color: var(--text-2); white-space: pre-wrap; }
+
+  /* 多行（精简模式）行 */
+  .mrow { display: flex; gap: 6px; padding: 4px 6px; border-left: 3px solid var(--text-3); }
+  .mrow .meta { font-size: 10px; color: var(--text-3); }
+  .mrow .meta b { color: var(--text-2); }
+  .mrow .full { font-size: 11.5px; color: var(--text-1); line-height: 1.45; word-break: break-all; }
+
+  /* 状态栏 */
+  .sbar { height: 22px; flex: 0 0 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--bg-hover); font-size: 10px; color: var(--text-3); }
+  .sbar .grow { flex: 1; }
+  .tracechip { display: flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 8px; font-size: 10px; color: var(--gold); background: color-mix(in srgb, var(--gold) 15%, transparent); }
+  .newpill { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 2px; padding: 4px 10px; border-radius: 12px; background: var(--primary); color: var(--primary-ink); font-size: 11px; box-shadow: var(--shadow-card); }
+
+  /* 三把手（24×24 热区 + 20×20 内框） */
+  .handle { position: absolute; width: 24px; height: 24px; padding: 2px; z-index: 4; }
+  .hbox { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); background: color-mix(in srgb, var(--bg-hover) 80%, transparent); border: 1px solid var(--border); }
+
+  /* 宿主弹层（复用 log_overlay_host 的 Stack 内弹层形态） */
+  .lscrim { position: absolute; inset: 0; z-index: 40; background: color-mix(in srgb, var(--text-1) 30%, transparent); }
+  .lsheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 560px; overflow: hidden;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 18px 18px 0 0;
+  }
+  .lsect { padding: 10px 16px 2px; font-size: 11px; font-weight: 600; color: var(--text-3); }
+  .lmi { display: flex; align-items: center; gap: 12px; padding: 9px 16px; font-size: 13px; cursor: pointer; }
+  .lmi:hover { background: var(--bg-hover); }
+  .lmi.red { color: var(--danger); }
+  .lmi .grow { flex: 1; }
+  .lrt { display: flex; align-items: center; padding: 8px 16px; font-size: 13px; cursor: pointer; }
+  .lrt.on { color: var(--primary); }
+  .lrt:hover { background: var(--bg-hover); }
+  .lrt .grow { flex: 1; }
+  .lrt .ck { color: var(--primary); }
+  .lrt .sub { font-size: 10px; color: var(--text-3); margin-left: 6px; }
+
+  .cap {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 70; max-width: 88%;
+    text-align: center; font-size: 11px; font-weight: 700; line-height: 1.5; color: var(--primary);
+    background: color-mix(in srgb, var(--bg-app) 82%, transparent); backdrop-filter: blur(6px);
+    padding: 4px 12px; border-radius: var(--r-2);
+  }
+  .legend { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .legend span { font-size: 10.5px; padding: 2px 8px; border-radius: var(--r-full); background: var(--bg-hover); color: var(--text-2); }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     1 · 悬浮球（常态 0.85 + 橙色角标）+ 三种不透明度
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px">
+      <div class="blk hero"></div><div class="blk"></div><div class="blk w70"></div><div class="blk"></div><div class="blk w45"></div>
+    </div>
+    <!-- 未读角标 = warn+error 计数（>99 显示 99+）；有 error 用 danger 红，否则 warning 橙 -->
+    <div class="ball" style="right:0;top:56%"><span style="display:block;opacity:.85"><span class="c" data-xic="terminal" data-sz="20"></span></span><span class="bg2">12</span></div>
+    <div class="cap">
+      <div class="legend" style="margin-bottom:4px"><span>常态 0.85</span><span>静置 3s → 0.35</span><span>拖动 → 1.0 且放大 1.06</span></div>
+      拖动松手：距左/右边缘 &lt; 40px → 180ms easeOutCubic 吸附贴边（边距 8 + 半径）；位置按比例持久化
+    </div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px">
+      <div class="blk hero"></div><div class="blk"></div><div class="blk w70"></div>
+    </div>
+    <!-- 静置 3s：0.35；有 error → 角标转红并显示 99+ -->
+    <div class="ball" style="left:0;top:36%"><span style="display:block;opacity:.35"><span class="c" data-xic="terminal" data-sz="20"></span></span><span class="bg2 err">99+</span></div>
+    <div class="cap" style="bottom:auto;top:96px">
+      静置态（0.35）+ 错误角标（红 · 99+）<br>
+      视频全屏（沉浸遮蔽位）时悬浮球<b>直接隐藏</b>，不降透明保留
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     2 · 专业模式 · 半屏档（默认 50% 贴底）—— 全要素
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div><div class="blk w70"></div></div>
+
+    <div class="win" style="left:12px;right:12px;bottom:40px;height:50%">
+      <div class="tb">
+        <span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span>
+        <span class="tt">日志</span><span class="cnt">·812</span>
+        <span class="sp"></span>
+        <span class="iconb pri" data-ic="refresh" data-sz="14" title="跟随中（点击暂停）"></span>
+        <span class="iconb" data-ic="more" data-sz="14" title="⋮ 菜单"></span>
+        <span class="iconb" data-ic="close" data-sz="14" title="收起窗口（采集继续）"></span>
+      </div>
+      <div class="fbar">
+        <span class="lvchip" title="V 冗长（默认关）">V</span>
+        <span class="lvchip" title="D 调试（默认关）">D</span>
+        <span class="lvchip on" style="background:var(--primary)">I</span>
+        <span class="lvchip on" style="background:var(--warning)">W</span>
+        <span class="lvchip on" style="background:var(--danger)">E</span>
+        <span class="lvchip on" style="background:var(--gold)">A</span>
+        <span class="tagsel">全部 <span data-ic="chev_down" data-sz="14"></span></span>
+        <span class="fsearch">搜索日志…</span>
+      </div>
+      <div class="llist">
+        <div class="lrow we e">
+          <span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span>
+          <span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span>
+          <span class="msg">接口 /vod 请求失败：SocketTimeoutException after 8000ms</span>
+          <span class="ex" data-ic="chev_down" data-sz="14"></span>
+        </div>
+        <div class="lexp">
+          <div class="m">接口 /vod 请求失败：SocketTimeoutException after 8000ms</div>
+          <div class="d">java.net.SocketTimeoutException: timeout
+  at okio.SocketAsyncTimeout.newTimeoutException
+  at okhttp3.internal.connection.RealCall.timeoutExit
+  → url: https://example.com/api.php/provide/vod?ac=list&amp;pg=1</div>
+        </div>
+        <div class="lrow we">
+          <span class="tm">21:04:12.117</span><span class="bar" style="background:var(--warning)"></span>
+          <span class="lv" style="color:var(--warning)">W</span><span class="tg">sniffer</span>
+          <span class="msg">嗅探超时，回退直链播放（12s）</span>
+        </div>
+        <div class="lrow">
+          <span class="tm">21:04:11.482</span><span class="bar" style="background:var(--primary)"></span>
+          <span class="lv" style="color:var(--primary)">I</span><span class="tg">player</span>
+          <span class="msg">session kernel=exo ready</span>
+        </div>
+        <div class="lrow">
+          <span class="tm">21:04:11.233</span><span class="bar" style="background:var(--gold)"></span>
+          <span class="lv" style="color:var(--gold)">A</span><span class="tg">audit</span>
+          <span class="msg">pref.set 播放内核 {kernel: mpv}</span>
+        </div>
+        <div class="lrow">
+          <span class="tm">21:04:10.011</span><span class="bar" style="background:var(--text-3)"></span>
+          <span class="lv" style="color:var(--text-3)">V</span><span class="tg">http</span>
+          <span class="msg">GET /api/js/DS音乐/proxy?do=qjs 200 (18ms)</span>
+        </div>
+        <div class="newpill"><span data-ic="download" data-sz="12"></span> 12 条新日志</div>
+      </div>
+      <div class="sbar">
+        <span>显示 24 · 缓冲 812/3000 · 丢弃 3</span>
+        <span class="grow"></span>
+        <span style="display:flex;align-items:center;gap:2px;color:var(--text-2)"><span data-xic="share" data-sz="11"></span>导出</span>
+      </div>
+      <div class="handle" style="right:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7 17 17M17 11v6h-6"/></svg></div></div>
+      <div class="handle" style="left:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17M7 11v6h6"/></svg></div></div>
+      <div class="handle" style="left:calc(50% - 12px);bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v12M8 14l4 4 4-4"/></svg></div></div>
+    </div>
+    <div class="cap" style="top:62px;bottom:auto">半屏档 = 默认档（屏高 50% · 左右边距 12 · 贴底 8）；三把手 = 右下宽高 / 左下左向宽+高 / 底边中点仅高</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     3 · 迷你条档（132 高）：密度收缩到标题栏
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div><div class="blk w70"></div><div class="blk w45"></div></div>
+    <div class="win" style="left:12px;right:12px;bottom:40px;height:132px">
+      <div class="tb">
+        <span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span>
+        <span class="tt">日志</span><span class="cnt">·812</span>
+        <span class="lvdot" style="color:var(--text-3)">V</span>
+        <span class="lvdot" style="color:var(--text-3)">D</span>
+        <span class="lvdot on" style="background:var(--primary)">I</span>
+        <span class="lvdot on" style="background:var(--warning)">W</span>
+        <span class="lvdot on" style="background:var(--danger)">E</span>
+        <span class="lvdot on" style="background:var(--gold)">A</span>
+        <span class="iconb" data-ic="search" data-sz="14" title="紧凑形态：筛选折进标题栏，点击开筛选浮层"></span>
+        <span class="sp"></span>
+        <span class="iconb pri" data-ic="refresh" data-sz="14"></span>
+        <span class="iconb" data-ic="more" data-sz="14"></span>
+        <span class="iconb" data-ic="close" data-sz="14"></span>
+      </div>
+      <div class="llist">
+        <div class="lrow we e"><span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span><span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span><span class="msg">接口 /vod 请求失败：SocketTimeoutException</span></div>
+        <div class="lrow we"><span class="tm">21:04:12.117</span><span class="bar" style="background:var(--warning)"></span><span class="lv" style="color:var(--warning)">W</span><span class="tg">sniffer</span><span class="msg">嗅探超时，回退直链播放（12s）</span></div>
+        <div class="lrow"><span class="tm">21:04:11.482</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">player</span><span class="msg">session kernel=exo ready</span></div>
+        <div class="lrow"><span class="tm">21:04:11.233</span><span class="bar" style="background:var(--gold)"></span><span class="lv" style="color:var(--gold)">A</span><span class="tg">audit</span><span class="msg">pref.set 播放内核 {kernel: mpv}</span></div>
+      </div>
+      <div class="handle" style="right:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7 17 17M17 11v6h-6"/></svg></div></div>
+      <div class="handle" style="left:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17M7 11v6h6"/></svg></div></div>
+      <div class="handle" style="left:calc(50% - 12px);bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v12M8 14l4 4 4-4"/></svg></div></div>
+    </div>
+    <div class="cap" style="top:62px;bottom:auto">迷你条档（高 132）：<b>窗口高 &lt; 200 折筛选行、&lt; 140 连状态栏一起收</b>——收的是外壳，日志区永不被挤没</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     4 · 大窗档（62%）+ 跟踪中 + 丢弃计数
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div></div>
+    <div class="win" style="left:12px;right:12px;top:64px;height:62%">
+      <div class="tb">
+        <span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span>
+        <span class="tt">日志</span><span class="cnt">·1042</span><span class="sp"></span>
+        <span class="iconb off" data-ic="pause" data-sz="14" title="跟随已暂停（上滑看历史）"></span>
+        <span class="iconb" data-ic="more" data-sz="14"></span>
+        <span class="iconb" data-ic="close" data-sz="14"></span>
+      </div>
+      <div class="fbar">
+        <span class="lvchip">V</span><span class="lvchip">D</span>
+        <span class="lvchip on" style="background:var(--primary)">I</span>
+        <span class="lvchip on" style="background:var(--warning)">W</span>
+        <span class="lvchip on" style="background:var(--danger)">E</span>
+        <span class="lvchip on" style="background:var(--gold)">A</span>
+        <span class="tagsel">t4 <span data-ic="chev_down" data-sz="14"></span></span>
+        <span class="fsearch">搜索日志…</span>
+      </div>
+      <div class="llist">
+        <div class="lrow we e"><span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span><span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span><span class="msg">接口 /vod 请求失败：SocketTimeoutException</span><span class="ex" data-xic="chev_up" data-sz="14"></span></div>
+        <div class="lexp"><div class="m">接口 /vod 请求失败：SocketTimeoutException after 8000ms</div><div class="d">→ url: https://example.com/api.php/provide/vod?ac=list&amp;pg=1
+→ retry 2/3，已切换备用线路</div></div>
+        <div class="lrow"><span class="tm">21:04:11.482</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">player</span><span class="msg">session kernel=exo ready</span></div>
+        <div class="lrow"><span class="tm">21:04:10.901</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">t4</span><span class="msg">detail 解析完成 lines=3 episodes=36</span></div>
+        <div class="lrow"><span class="tm">21:04:10.622</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">t4</span><span class="msg">play ac=play url=https://…/index.m3u8</span></div>
+        <div class="lrow"><span class="tm">21:04:10.011</span><span class="bar" style="background:var(--text-3)"></span><span class="lv" style="color:var(--text-3)">V</span><span class="tg">http</span><span class="msg">GET /api/js/DS音乐/proxy?do=qjs 200 (18ms)</span></div>
+        <div class="lrow we"><span class="tm">21:04:09.880</span><span class="bar" style="background:var(--warning)"></span><span class="lv" style="color:var(--warning)">W</span><span class="tg">sniffer</span><span class="msg">嗅探超时，回退直链播放（12s）</span></div>
+        <div class="lrow"><span class="tm">21:04:09.301</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">plugins</span><span class="msg">QJS 引擎已加载 libquickjs_bridge.so</span></div>
+        <div class="lrow"><span class="tm">21:04:08.774</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">gateway</span><span class="msg">本地网关已启动 port=9978</span></div>
+      </div>
+      <div class="sbar">
+        <span>显示 42 · 缓冲 1042/3000 · 丢弃 3</span>
+        <span class="grow"></span>
+        <span class="tracechip">跟踪中<span data-ic="close" data-sz="10"></span></span>
+        <span style="display:flex;align-items:center;gap:2px;color:var(--text-2)"><span data-xic="share" data-sz="11"></span>导出</span>
+      </div>
+      <div class="handle" style="right:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7 17 17M17 11v6h-6"/></svg></div></div>
+      <div class="handle" style="left:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17M7 11v6h6"/></svg></div></div>
+      <div class="handle" style="left:calc(50% - 12px);bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v12M8 14l4 4 4-4"/></svg></div></div>
+    </div>
+    <div class="cap" style="bottom:8px">大窗档 62% · 弹层期间窗口被压（避免遮挡）：<span class="mono">全屏档 = 顶留状态栏 + 底留手势条 + 左右仍留 12</span></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     5 · 全屏档
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="win" style="left:12px;right:12px;top:48px;bottom:12px">
+      <div class="tb">
+        <span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span>
+        <span class="tt">日志</span><span class="cnt">·1042</span><span class="sp"></span>
+        <span class="iconb pri" data-ic="refresh" data-sz="14"></span>
+        <span class="iconb" data-ic="more" data-sz="14"></span>
+        <span class="iconb" data-ic="close" data-sz="14"></span>
+      </div>
+      <div class="fbar">
+        <span class="lvchip">V</span><span class="lvchip">D</span>
+        <span class="lvchip on" style="background:var(--primary)">I</span>
+        <span class="lvchip on" style="background:var(--warning)">W</span>
+        <span class="lvchip on" style="background:var(--danger)">E</span>
+        <span class="lvchip on" style="background:var(--gold)">A</span>
+        <span class="tagsel">全部 <span data-ic="chev_down" data-sz="14"></span></span>
+        <span class="fsearch">搜索日志…</span>
+      </div>
+      <div class="llist">
+        <div class="lrow we e"><span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span><span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span><span class="msg">接口 /vod 请求失败：SocketTimeoutException</span><span class="ex" data-ic="chev_down" data-sz="14"></span></div>
+        <div class="lrow we"><span class="tm">21:04:12.117</span><span class="bar" style="background:var(--warning)"></span><span class="lv" style="color:var(--warning)">W</span><span class="tg">sniffer</span><span class="msg">嗅探超时，回退直链播放（12s）</span></div>
+        <div class="lrow"><span class="tm">21:04:11.482</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">player</span><span class="msg">session kernel=exo ready</span></div>
+        <div class="lrow"><span class="tm">21:04:11.233</span><span class="bar" style="background:var(--gold)"></span><span class="lv" style="color:var(--gold)">A</span><span class="tg">audit</span><span class="msg">pref.set 播放内核 {kernel: mpv}</span></div>
+        <div class="lrow"><span class="tm">21:04:10.901</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">t4</span><span class="msg">detail 解析完成 lines=3 episodes=36</span></div>
+        <div class="lrow"><span class="tm">21:04:10.622</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">t4</span><span class="msg">play ac=play url=https://…/index.m3u8</span></div>
+        <div class="lrow"><span class="tm">21:04:10.011</span><span class="bar" style="background:var(--text-3)"></span><span class="lv" style="color:var(--text-3)">V</span><span class="tg">http</span><span class="msg">GET /api/js/DS音乐/proxy?do=qjs 200 (18ms)</span></div>
+        <div class="lrow"><span class="tm">21:04:09.880</span><span class="bar" style="background:var(--warning)"></span><span class="lv" style="color:var(--warning)">W</span><span class="tg">sniffer</span><span class="msg">嗅探超时，回退直链播放（12s）</span></div>
+        <div class="lrow"><span class="tm">21:04:09.301</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">plugins</span><span class="msg">QJS 引擎已加载 libquickjs_bridge.so</span></div>
+        <div class="lrow"><span class="tm">21:04:08.774</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">gateway</span><span class="msg">本地网关已启动 port=9978</span></div>
+        <div class="lrow"><span class="tm">21:04:08.120</span><span class="bar" style="background:var(--text-3)"></span><span class="lv" style="color:var(--text-3)">D</span><span class="tg">storage</span><span class="msg">site box 已持久化（18 条）</span></div>
+        <div class="lrow"><span class="tm">21:04:07.640</span><span class="bar" style="background:var(--text-3)"></span><span class="lv" style="color:var(--text-3)">V</span><span class="tg">http</span><span class="msg">DNS lookup raw.githubusercontent.com (32ms)</span></div>
+      </div>
+      <div class="sbar">
+        <span>显示 168 · 缓冲 1042/3000 · 丢弃 3</span>
+        <span class="grow"></span>
+        <span style="display:flex;align-items:center;gap:2px;color:var(--text-2)"><span data-xic="share" data-sz="11"></span>导出</span>
+      </div>
+      <div class="handle" style="right:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7 17 17M17 11v6h-6"/></svg></div></div>
+      <div class="handle" style="left:0;bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17M7 11v6h6"/></svg></div></div>
+      <div class="handle" style="left:calc(50% - 12px);bottom:0"><div class="hbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v12M8 14l4 4 4-4"/></svg></div></div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">全屏档（退出回上一档）· 空态为「暂无日志」/「无匹配日志」</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     6 · 精简模式 + 切回专业的二次确认
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div></div>
+    <div class="win" style="left:0;right:0;top:40%;bottom:0;border-radius:10px;background:color-mix(in srgb, var(--bg-surface) 85%, transparent)">
+      <div class="tb" style="height:36px;flex:0 0 36px;padding:0 4px">
+        <span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span>
+        <span style="flex:1;min-width:0;height:26px;border:1px solid var(--border);border-radius:4px;padding:0 8px;display:flex;align-items:center;font-size:11px;color:var(--text-3)">搜索日志，或点右上角导出给开发者</span>
+        <span class="iconb pri" data-xic="share" data-sz="16" title="导出（发给开发者）"></span>
+        <span class="iconb pri" data-xic="tune" data-sz="16" title="切回专业模式"></span>
+        <span class="iconb" data-ic="close" data-sz="16"></span>
+      </div>
+      <div class="llist" style="padding-bottom:20px">
+        <div class="mrow" style="border-left-color:var(--danger)">
+          <div><div class="meta">21:04:13.902 <b style="color:var(--danger)">E · t4</b></div>
+            <div class="full">接口 /vod 请求失败：SocketTimeoutException after 8000ms → url: https://example.com/api.php/provide/vod?ac=list&amp;pg=1</div></div>
+        </div>
+        <div class="mrow" style="border-left-color:var(--warning)">
+          <div><div class="meta">21:04:12.117 <b style="color:var(--warning)">W · sniffer</b></div>
+            <div class="full">嗅探超时，回退直链播放（12s）</div></div>
+        </div>
+        <div class="mrow" style="border-left-color:var(--primary)">
+          <div><div class="meta">21:04:11.482 <b style="color:var(--primary)">I · player</b></div>
+            <div class="full">session kernel=exo ready</div></div>
+        </div>
+        <div class="mrow" style="border-left-color:var(--gold)">
+          <div><div class="meta">21:04:11.233 <b style="color:var(--gold)">A · audit</b></div>
+            <div class="full">pref.set 播放内核 {kernel: mpv}</div></div>
+        </div>
+        <div class="mrow" style="border-left-color:var(--text-3)">
+          <div><div class="meta">21:04:10.011 <b>V · http</b></div>
+            <div class="full">GET /api/js/DS音乐/proxy?do=qjs 200 (18ms)</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="lscrim"></div>
+    <div class="lsheet" style="max-height:none;height:auto">
+      <div style="padding:18px 20px 14px;text-align:center">
+        <span data-xic="tune" data-sz="30" style="color:var(--primary);display:inline-grid"></span>
+        <div style="font-size:15px;font-weight:600;margin-top:10px">切换到专业模式？</div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:6px;line-height:1.6">专业模式为完整日志窗（筛选区 + 状态栏 + 缩放把手），窗口形态会改变；可随时再切回精简模式。</div>
+        <div style="display:flex;gap:12px;margin-top:16px">
+          <span style="flex:1;height:40px;border:1px solid var(--border);border-radius:10px;display:grid;place-items:center;font-size:13px">取消</span>
+          <span style="flex:1;height:40px;background:var(--primary);color:var(--primary-ink);border-radius:10px;display:grid;place-items:center;font-size:13px;font-weight:600">切换专业模式</span>
+        </div>
+      </div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">精简模式：全宽贴边 × 屏高 60% 大面板，顶栏搜索 + 多行完整日志；精简 → 专业需二次确认（防误触）</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     7 · ⋮ 菜单（形态 / 不透明度 / 字号 / 缓冲 / 操作）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div></div>
+    <div class="win" style="left:12px;right:12px;bottom:40px;height:50%">
+      <div class="tb"><span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span><span class="tt">日志</span><span class="cnt">·812</span><span class="sp"></span>
+        <span class="iconb pri" data-ic="refresh" data-sz="14"></span><span class="iconb" data-ic="more" data-sz="14"></span><span class="iconb" data-ic="close" data-sz="14"></span></div>
+      <div class="llist" style="opacity:.4">
+        <div class="lrow we e"><span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span><span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span><span class="msg">接口 /vod 请求失败</span></div>
+        <div class="lrow"><span class="tm">21:04:11.482</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">player</span><span class="msg">session kernel=exo ready</span></div>
+      </div>
+    </div>
+    <div class="lscrim"></div>
+    <div class="lsheet">
+      <div class="lmi"><span data-ic="grid" data-sz="18" style="color:var(--primary)"></span>切换精简模式（顶栏搜索 + 纯日志）</div>
+      <div class="lsect">形态</div>
+      <div class="lrt">迷你条（贴底）<span class="grow"></span></div>
+      <div class="lrt on">半屏<span class="grow"></span><span class="ck" data-ic="check" data-sz="16"></span></div>
+      <div class="lrt">大窗<span class="grow"></span></div>
+      <div class="lrt">全屏<span class="grow"></span></div>
+      <div class="lsect">不透明度（仅容器背景）</div>
+      <div class="lrt">70%<span class="grow"></span></div>
+      <div class="lrt on">85%<span class="grow"></span><span class="ck" data-ic="check" data-sz="16"></span></div>
+      <div class="lrt">100%<span class="grow"></span></div>
+      <div class="lsect">字号</div>
+      <div class="lrt">小<span class="grow"></span></div>
+      <div class="lrt on">中<span class="sub">10 / 11.5 / 13</span><span class="grow"></span><span class="ck" data-ic="check" data-sz="16"></span></div>
+      <div class="lrt">大<span class="grow"></span></div>
+      <div class="lsect">缓冲档位</div>
+      <div class="lrt">500 条<span class="grow"></span></div>
+      <div class="lrt">1000 条<span class="grow"></span></div>
+      <div class="lrt on">3000 条<span class="grow"></span><span class="ck" data-ic="check" data-sz="16"></span></div>
+      <div class="lrt">10000 条<span class="grow"></span></div>
+      <div class="lsect">操作</div>
+      <div class="lmi"><span data-ic="info" data-sz="18"></span>只看错误以上<span class="grow"></span></div>
+      <div class="lmi"><span data-ic="trash" data-sz="18"></span>清空日志</div>
+      <div class="lmi red"><span data-ic="close" data-sz="18"></span>关闭悬浮日志</div>
+      <div style="height:8px"></div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">⋮ 菜单（窗口内唯一的形态/外观入口）· 选中项主题色 + 对勾</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     8 · 悬浮球长按快捷菜单
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div><div class="blk w70"></div></div>
+    <div class="ball" style="right:0;top:38%"><span style="display:block;opacity:.85"><span class="c" data-xic="terminal" data-sz="20"></span></span><span class="bg2">12</span></div>
+    <div class="lscrim"></div>
+    <div class="lsheet" style="max-height:none;height:auto">
+      <div style="height:8px"></div>
+      <div class="lmi"><span data-ic="pip" data-sz="20"></span>常驻小窗（迷你条贴底）</div>
+      <div class="lmi"><span data-ic="pause" data-sz="20"></span>暂停采集</div>
+      <div class="lmi"><span data-ic="trash" data-sz="20"></span>清空日志</div>
+      <div class="lmi"><span data-ic="close" data-sz="20"></span>关闭悬浮日志</div>
+      <div style="height:8px"></div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">悬浮球长按 = 快捷菜单（单击 = 开窗；拖动 = 移动并吸边）</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     9 · 行长按菜单
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="win" style="left:12px;right:12px;bottom:180px;height:44%">
+      <div class="tb"><span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span><span class="tt">日志</span><span class="cnt">·812</span><span class="sp"></span>
+        <span class="iconb pri" data-ic="refresh" data-sz="14"></span><span class="iconb" data-ic="more" data-sz="14"></span><span class="iconb" data-ic="close" data-sz="14"></span></div>
+      <div class="llist">
+        <div class="lrow we e" style="background:var(--bg-hover)"><span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span><span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span><span class="msg">接口 /vod 请求失败：SocketTimeoutException</span></div>
+        <div class="lrow we"><span class="tm">21:04:12.117</span><span class="bar" style="background:var(--warning)"></span><span class="lv" style="color:var(--warning)">W</span><span class="tg">sniffer</span><span class="msg">嗅探超时，回退直链播放（12s）</span></div>
+        <div class="lrow"><span class="tm">21:04:11.482</span><span class="bar" style="background:var(--primary)"></span><span class="lv" style="color:var(--primary)">I</span><span class="tg">player</span><span class="msg">session kernel=exo ready</span></div>
+      </div>
+    </div>
+    <div class="lscrim"></div>
+    <div class="lsheet" style="max-height:none;height:auto">
+      <div style="height:8px"></div>
+      <div class="lmi"><span data-xic="copy" data-sz="18"></span>复制本行</div>
+      <div class="lmi"><span data-xic="copy" data-sz="18"></span>复制详情</div>
+      <div class="lmi"><span data-ic="link" data-sz="18"></span>只看本次操作</div>
+      <div class="lmi"><span data-ic="label" data-sz="18"></span>只看该 tag（t4）</div>
+      <div style="height:8px"></div>
+    </div>
+    <div class="cap" style="bottom:8px">行长按菜单：<b>「复制详情」仅该行有 detail 时出现，「只看本次操作」仅该行有 traceId 时出现</b>；复制类动作会先收窗，避免 toast 被窗口盖住</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     10 · tag 筛选面板
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="win" style="left:12px;right:12px;top:120px;height:40%">
+      <div class="tb"><span class="iconb" data-ic="drag" data-sz="14" style="padding:0"></span><span class="tt">日志</span><span class="cnt">·812</span><span class="sp"></span>
+        <span class="iconb pri" data-ic="refresh" data-sz="14"></span><span class="iconb" data-ic="more" data-sz="14"></span><span class="iconb" data-ic="close" data-sz="14"></span></div>
+      <div class="fbar">
+        <span class="lvchip">V</span><span class="lvchip">D</span>
+        <span class="lvchip on" style="background:var(--primary)">I</span><span class="lvchip on" style="background:var(--warning)">W</span>
+        <span class="lvchip on" style="background:var(--danger)">E</span><span class="lvchip on" style="background:var(--gold)">A</span>
+        <span class="tagsel">t4 <span data-ic="chev_down" data-sz="14"></span></span>
+        <span class="fsearch">搜索日志…</span>
+      </div>
+      <div class="llist">
+        <div class="lrow we e"><span class="tm">21:04:13.902</span><span class="bar" style="background:var(--danger)"></span><span class="lv" style="color:var(--danger)">E</span><span class="tg">t4</span><span class="msg">接口 /vod 请求失败</span></div>
+      </div>
+    </div>
+    <div class="lscrim"></div>
+    <div class="lsheet">
+      <div style="padding:10px 16px 0"><span style="display:flex;height:34px;border:1px solid var(--border);border-radius:var(--r-2);align-items:center;padding:0 10px;font-size:12px;color:var(--text-3)"><span data-ic="search" data-sz="15"></span>&nbsp;搜索 tag…</span></div>
+      <div class="lrt">全部<span class="grow"></span></div>
+      <div class="lrt on">t4<span class="sub">126 条</span><span class="grow"></span><span class="ck" data-ic="check" data-sz="16"></span></div>
+      <div class="lrt">http<span class="sub">418 条</span><span class="grow"></span></div>
+      <div class="lrt">player<span class="sub">96 条</span><span class="grow"></span></div>
+      <div class="lrt">sniffer<span class="sub">41 条</span><span class="grow"></span></div>
+      <div class="lrt">plugins<span class="sub">22 条</span><span class="grow"></span></div>
+      <div class="lrt">audit<span class="sub">12 条</span><span class="grow"></span></div>
+      <div style="height:10px"></div>
+    </div>
+    <div class="cap" style="bottom:8px">tag 面板按出现次数倒序；每项副标题为该 tag 条数</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     11 · 导出面板
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="bgpage" style="padding-top:64px"><div class="blk hero"></div><div class="blk"></div></div>
+    <div class="ball" style="right:0;top:44%"><span style="display:block;opacity:.85"><span class="c" data-xic="terminal" data-sz="20"></span></span><span class="bg2 err">8</span></div>
+    <div class="lscrim"></div>
+    <div class="lsheet" style="max-height:none;height:auto">
+      <div style="height:8px"></div>
+      <div class="lmi"><span data-xic="copy" data-sz="18"></span>复制到剪贴板</div>
+      <div class="lmi"><span data-ic="download" data-sz="18"></span>保存为 .txt</div>
+      <div class="lmi"><span data-xic="share" data-sz="18"></span>系统分享</div>
+      <div style="height:8px"></div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">导出面板（状态栏「导出」按钮、精简模式右上角分享、UiActions <code>log.export</code> 三处同一面板）；导出内容为筛选后全文，含 detail</div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>17 · 悬浮日志窗（新增屏）</h1>
+  <p class="t2">这一屏此前<b>完全没有原型</b>。它是 docs/infra/LOGGER-DESIGN.md §4 的实现界面：一个挂在 <code>main._builder</code> 之上的常驻悬浮件（悬浮球 ⇄ 日志窗），用于「一边操作一边扫日志」。所有形态、数值、条件都按 <code>lib/pages/log/</code> 的代码重画。</p>
+
+  <h2>悬浮球（<code>_LogFab</code>）</h2>
+  <ul>
+    <li>44×44 主色圆 + <code>terminal</code> 图标（20，白）+ 外扩 2px 热区（命中 ≥48）。</li>
+    <li><b>未读角标</b>：右上 -2/-2，圆形 min 16px，内容 = warn+error 计数；<b>&gt;99 显示 99+</b>；<b>有 error 用红（danger），否则橙（warning）</b>；清除时机 = 开窗（<code>clearUnread</code>）。</li>
+    <li><b>透明度三段</b>：常态 <b>0.85</b> → 静置 <b>3s</b> 后 <b>0.35</b> → 拖动中 <b>1.0</b>（同时 scale 1.06、阴影加大）。任何点按都重置静置计时。</li>
+    <li><b>拖动吸附</b>：松手时距左/右边缘 &lt; 40px → 180ms easeOutCubic 贴边（边距 8 + 半径）；位置按屏幕比例持久化；旋转/分屏按比例重映射并夹回。</li>
+    <li>视频全屏（沉浸遮蔽位）→ <b>整个球隐藏</b>；窗口若当时展开，退出全屏后自动恢复。</li>
+  </ul>
+
+  <h2>窗口四档与三把手</h2>
+  <ul>
+    <li>档位：<b>迷你条 132 高</b>（贴底）· <b>半屏 50%</b>（<b>默认档</b>）· <b>大窗 62%</b> · <b>全屏</b>（顶留状态栏 + 底留手势条）；四档左右都留 <b>12</b> 边距（全宽贴边会压住窗口右缘按钮，用户实测否掉过）。</li>
+    <li>自由拖/缩后进 <code>custom</code> 档；<b>mini/full 之外</b>的档位会被记为「可恢复形态」，迷你条单击标题栏 / 上滑即回上一档，全屏退出同理。</li>
+    <li><b>三处缩放把手</b>（各 24×24 热区 + 20×20 内框）：右下 = 宽+高、左下 = 左向宽+高、底边中点 = 仅高；窗口最小 260×96。</li>
+    <li><b>折叠手势</b>：贴底状态下向下拖 &gt; 40px（纵向为主）→ 折成迷你条；迷你条向上拖 &gt; 40px → 恢复。拖完<b>不自动贴边</b>（只夹回可视区），这是用户拍板的行为。</li>
+  </ul>
+
+  <h2>窗内四段（<code>log_window.dart</code> + widgets/）</h2>
+  <ul>
+    <li><b>标题栏</b>（32 高）：⠿ 拖动把手 + 「日志」+ <b>·总数</b> +（紧凑态：6 个级别圆点 + 🔍）+ 跟随按钮（跟随=主题色 sync / 暂停=sync_disabled）+ ⋮ + ✕。<b>✕ = 收起窗口（采集继续、按钮保留）</b>，⋮「关闭悬浮日志」才是彻底关（按钮与窗口一并消失）。</li>
+    <li><b>过滤条</b>（40 高）：<b>级别多选 chips V D I W E A</b>（选中 = 该级别语义色实底；<b>默认只开 I W E A</b>，V/D 是噪声；不允许全灭）+ tag 下拉（显示当前 tag 或「全部」，宽 64 截断）+ 搜索框「搜索日志…」（300ms 防抖，命中黄色 25% 高亮）。</li>
+    <li><b>列表</b>：行 = 时间（<code>HH:mm:ss.mmm</code>，tabular）+ <b>3px 级别色条</b> + 级别字母 + tag（固定 72 宽）+ 消息单行省略 + 展开箭头（有 detail 或消息 &gt;100 字符才出现）；<b>warn/error 整行左侧还有一条贯穿色条</b>；展开区 = 完整消息 + detail（等宽，max 220 高可滚）。</li>
+    <li><b>状态栏</b>（22 高）：<code>显示 N · 缓冲 N/容量 · 丢弃 N · 已暂停采集</code>（丢弃与暂停按条件出现）+ <b>金色「跟踪中」chip</b>（可点清除）+ 导出。窗口高 &lt;140 时整条隐藏。</li>
+    <li><b>「↓ N 条新日志」胶囊</b>：暂停跟随时浮在列表底部，点击回底并恢复跟随。</li>
+  </ul>
+
+  <h2>四个二级弹层 + 长按菜单</h2>
+  <ul>
+    <li><b>⋮ 菜单</b>：专业/精简切换 · 形态四档 · 不透明度 70/85/100% · 字号 小/中/大 · 缓冲 500/1000/3000/10000 · 只看错误以上 · 清空日志 · 关闭悬浮日志（红）。</li>
+    <li><b>悬浮球长按</b>：常驻小窗（迷你条贴底）· 暂停采集/恢复采集 · 清空日志 · 关闭悬浮日志。</li>
+    <li><b>行长按</b>：复制本行 · 复制详情（条件）· 只看本次操作（条件）· 只看该 tag（xxx）。</li>
+    <li><b>tag 面板</b>：搜索 tag + 「全部」+ 各 tag（副标题「N 条」）；<b>导出面板</b>：复制到剪贴板 / 保存为 .txt / 系统分享。</li>
+    <li>所有弹层都渲染在<b>宿主 Stack 顶层</b>（不是 SmartDialog）——SmartDialog 层在日志窗之下会被窗口盖住，这是真机实锤后的定案；弹层 toggle（再点即收）不叠加。</li>
+  </ul>
+
+  <h2>代码侧</h2>
+  <ul>
+    <li><code>lib/pages/log/log_overlay_host.dart</code> — 悬浮球 / 宿主 Stack / 六个弹层 / UiActions <code>logger</code> 注册 / 全屏联动 / 返回键逐层收起</li>
+    <li><code>lib/pages/log/log_window.dart</code> — 窗口几何 · 手势 · 三把手 · 专业/精简两形态</li>
+    <li><code>lib/pages/log/log_window_controller.dart</code> — 档位 rect（12/132/50%/62%/full）· 筛选（级别 AND tag AND 搜索 AND trace）· 外观档持久化 · 旋转重映射</li>
+    <li><code>lib/pages/log/widgets/</code> — <code>log_title_bar.dart</code> · <code>log_filter_bar.dart</code> · <code>log_list.dart</code> · <code>log_status_bar.dart</code></li>
+    <li>设计依据：<code>docs/infra/LOGGER-DESIGN.md</code> §4（§4.3.1 几何 / §4.3.2 筛选 / §4.3.3 列表 / §4.3.4 状态栏 / §4.6 手势）</li>
+  </ul>
+
+  <h2>仍待实施 / 需注意</h2>
+  <ul>
+    <li><b>级别色是零新增色令牌映射</b>：V/D = text3、I = primary、W = warning、E = danger、A = <b>gold</b>；画新件时不要另造颜色。</li>
+    <li>列表内 textScaler 被夹到 [1.0, 1.2]（等宽密排，防用户 1.3+ 系统字体撑破行高）；窗口外壳跟随用户设置——这是「外壳/内容」双标的刻意设计。</li>
+    <li>搜索框必须 <code>enableInteractiveSelection:false</code> 且 <code>contextMenuBuilder</code> 保持 null（窗口挂在 builder 层，无 root Overlay 祖先，长按选择菜单会炸）——原型上表现为普通输入框，落地时不可改成可选中的文本框。</li>
+    <li>切换专业/精简的二次确认只在 <b>精简 → 专业</b> 方向出现（收敛方向直接切）。</li>
+    <li>关于页入口与之配套：<a href="07-settings.html">07 设置</a> 关于 tab 的「悬浮日志」开关 = <code>LogSettings.enabled</code>；本窗关闭后开关同步为关。</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* 本页补充图标（proto.js 图标集之外） */
+const XI = {
+  terminal: 'M4.6 5.4h14.8v13.2H4.6zM7.6 10.4l2.4 2.2-2.4 2.2M12.4 15.2h4',
+  tune: 'M4.6 7.4h8M16.6 7.4h2.8M4.6 12h2.8M11.4 12h8M4.6 16.6h8M16.6 16.6h2.8M14.6 5.2v4.4M9.4 9.8v4.4M14.6 14.4v4.4',
+  copy: 'M9 9V5.4h9.6V15H15M5.4 9h9.6v9.6H5.4z',
+  share: 'M12 15.4V4.6M8.4 8.2 12 4.6l3.6 3.6M6 12v7.4h12V12',
+  chev_up: 'M6.4 14.4 12 8.8l5.6 5.6'
+};
+function xsvg(n, s) {
+  const d = XI[n]; if (!d) return '';
+  return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block">' +
+    d.split('M').filter(Boolean).map(p => '<path d="M' + p + '"/>').join('') + '</svg>';
+}
+document.querySelectorAll('[data-xic]').forEach(el => {
+  const s = el.dataset.sz ? +el.dataset.sz : 20;
+  const sp = document.createElement('span');
+  sp.className = el.className || 'ic';
+  sp.style.cssText = 'display:grid;place-items:center;width:' + s + 'px;height:' + s + 'px';
+  for (const k of Object.keys(el.dataset)) if (k !== 'xic' && k !== 'sz') sp.dataset[k] = el.dataset[k];
+  if (el.getAttribute('title')) sp.setAttribute('title', el.getAttribute('title'));
+  sp.innerHTML = xsvg(el.dataset.xic, s);
+  el.replaceWith(sp);
+});
+/* 级别 chips 多选（默认 I W E A 选中；点击切换） */
+document.querySelectorAll('.lvchip, .lvdot').forEach(c => c.addEventListener('click', () => {
+  const on = c.classList.toggle('on');
+  const c2 = { I: 'var(--primary)', W: 'var(--warning)', E: 'var(--danger)', A: 'var(--gold)' };
+  c.style.background = on ? (c2[c.textContent.trim()] || 'var(--text-3)') : '';
+  c.style.color = on ? '#fff' : '';
+  c.style.borderColor = on ? 'transparent' : 'var(--text-3)';
+}));
+</script>
+</body>
+</html>

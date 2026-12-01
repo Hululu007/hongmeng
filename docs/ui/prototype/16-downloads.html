@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 16 · 下载管理</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* 下载管理：1:1 对齐 lib/pages/downloads/downloads_page.dart
+     （卡片 = 封面 52×70 + 书名 + 「X / Y 章 · 状态」+ 4px 进度条 + 速度·ETA
+       + 右侧竖排操作（暂停/继续 · 重试失败章 · 删除）+ 导出 TXT
+       + 下方「查看/收起章节状态」折叠的逐章列表） */
+  .dlwrap { padding:12px; }
+  /* 任务卡；状态稿里的说明卡 .infocard 复用同一外观但独立类名
+     （否则 .tcard 选择器会把状态稿的卡片也当成下载任务） */
+  .tcard, .infocard { padding:10px; border-radius:var(--r-2); background:var(--bg-surface);
+           border:1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+  .tcard + .tcard, .infocard + .infocard { margin-top:8px; }
+  .tcard .top { display:flex; gap:12px; }
+  .tcard .cv { width:52px; height:70px; flex:0 0 52px; border-radius:8px; overflow:hidden; background:var(--bg-hover); }
+  .tcard .mid { flex:1; min-width:0; }
+  .tcard .nm { font-size:14px; font-weight:600; color:var(--text-1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tcard .st { font-size:12px; color:var(--text-2); margin-top:4px; }
+  .tcard .bar { height:4px; border-radius:3px; background:var(--bg-hover); margin-top:8px; overflow:hidden; }
+  .tcard .bar i { display:block; height:100%; background:var(--primary); }
+  .tcard .sp { font-size:11px; color:var(--text-3); margin-top:4px; font-variant-numeric:tabular-nums; }
+  /* 右侧竖排操作 + 导出钮：Row 默认 crossAxisAlignment.center，整体垂直居中 */
+  .tcard .acts { display:flex; flex-direction:column; align-items:center; justify-content:center; align-self:center; }
+  .tcard .acts .ic-btn { width:32px; height:32px; }
+  .tcard .exp { align-self:center; }
+  /* 「查看 / 收起章节状态」折叠行 */
+  .tl { display:flex; align-items:center; justify-content:center; gap:4px; padding-top:6px;
+        font-size:12px; color:var(--text-2); cursor:pointer; }
+  .tl .rot { transform:rotate(180deg); }
+  .cl { height:220px; overflow-y:auto; scrollbar-width:none; margin-top:4px; }
+  .cl::-webkit-scrollbar { display:none; }
+  .clrow { display:flex; align-items:center; height:32px; font-size:12px; }
+  .clrow .no { width:44px; flex:0 0 44px; font-size:11px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+  .clrow .nm { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .clrow .sc { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
+  .clrow .sc.done { color:var(--primary); }
+  .clrow .sc.fail { color:var(--danger); }
+  .clrow .sc.skip { color:var(--text-3); }
+  .clrow .sc.wait { color:var(--text-2); }
+  .dhint { padding:0 var(--space-4) var(--space-2); font-size:11px; color:var(--text-3); line-height:1.7; }
+  .empty-center { display:flex; align-items:center; justify-content:center; flex:1; font-size:13px; color:var(--text-2); }
+  .toast { position:absolute; left:50%; bottom:96px; transform:translateX(-50%); z-index:60;
+           background:var(--text-1); color:var(--bg-app); font-size:12px; padding:7px 14px;
+           border-radius:var(--r-full); box-shadow:0 8px 20px rgba(0,0,0,.2); white-space:nowrap; }
+  .scap2 { display:flex; align-items:center; gap:8px; padding:9px 12px; font-size:11.5px; color:var(--text-3);
+           background:var(--bg-surface); border-bottom:1px solid var(--border); }
+  .scap2 b { color:var(--text-1); font-size:12.5px; }
+  .scap2 code { font-family:ui-monospace, Consolas, monospace; font-size:10.5px; }
+</style>
+</head>
+<body>
+
+<!-- ================================================================
+     A · 下载管理（任务列表 + 逐章展开 + 删除确认）
+     ================================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back" title="返回书架"></div>
+      <div class="title">下载管理</div>
+      <div class="spacer"></div>
+    </div>
+    <div class="dhint">push 路由（<code>Routes.downloads</code>，书架 AppBar「下载管理」进入）；列表按 <code>shelfTime</code> 倒序；进度分母 = <b>参与下载的章数</b>（<code>status != excluded</code>，排除「未选」）。</div>
+
+    <div class="scroll">
+      <div class="dlwrap">
+
+        <!-- ① 下载中（展开逐章状态） -->
+        <div class="tcard">
+          <div class="top">
+            <span class="cv" style="background:linear-gradient(150deg,#3f6ea6,#111f2e)"></span>
+            <div class="mid">
+              <div class="nm">剑来</div>
+              <div class="st">88 / 1400 章 · 下载中</div>
+              <div class="bar"><i style="width:6%"></i></div>
+              <div class="sp">1.2 MB/s · 预计剩余 3 小时 12 分</div>
+            </div>
+            <div class="acts">
+              <div class="ic-btn" title="暂停"><span data-ic="pause" data-sz="20"></span></div>
+              <div class="ic-btn" title="删除"><span data-ic="trash" data-sz="20" style="color:var(--danger)"></span></div>
+            </div>
+            <div class="ic-btn exp" title="导出 TXT"><span data-ic="send" data-sz="20"></span></div>
+          </div>
+          <div class="tl" data-toggle-cl><span class="lb">收起章节状态</span><span class="arw rot"><i data-ic="chev_down" data-sz="16"></i></span></div>
+          <div class="cl" data-cl>
+            <div class="clrow"><span class="no">1</span><span class="nm">第一章 · 骊珠洞天</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">2</span><span class="nm">第二章 · 泥瓶巷</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">3</span><span class="nm">第三章 · 老槐树</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">4</span><span class="nm">第四章 · 少年郎</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">5</span><span class="nm">第五章 · 铁匠铺</span><span class="sc failed fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+            <div class="clrow"><span class="no">6</span><span class="nm">第六章 · 山水邸报</span><span class="sc skip">未选</span></div>
+            <div class="clrow"><span class="no">7</span><span class="nm">第七章 · 拳法</span><span class="sc wait">待下</span></div>
+            <div class="clrow"><span class="no">8</span><span class="nm">第八章 · 剑胚</span><span class="sc wait">待下</span></div>
+            <div class="clrow"><span class="no">9</span><span class="nm">第九章 · 下山</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+            <div class="clrow"><span class="no">10</span><span class="nm">第十章 · 大隋高氏</span><span class="sc wait">待下</span></div>
+          </div>
+        </div>
+
+        <!-- ② 已暂停 -->
+        <div class="tcard">
+          <div class="top">
+            <span class="cv" style="background:linear-gradient(150deg,#8a68b0,#281a3a)"></span>
+            <div class="mid">
+              <div class="nm">诡秘之主</div>
+              <div class="st">402 / 1400 章 · 已暂停</div>
+              <div class="bar"><i style="width:29%"></i></div>
+            </div>
+            <div class="acts">
+              <div class="ic-btn" title="继续"><span data-ic="play" data-sz="20"></span></div>
+              <div class="ic-btn" title="删除"><span data-ic="trash" data-sz="20" style="color:var(--danger)"></span></div>
+            </div>
+            <div class="ic-btn exp" title="导出 TXT"><span data-ic="send" data-sz="20"></span></div>
+          </div>
+          <div class="tl" data-toggle-cl><span class="lb">查看章节状态</span><span class="arw"><i data-ic="chev_down" data-sz="16"></i></span></div>
+          <div class="cl hidden" data-cl>
+            <div class="clrow"><span class="no">401</span><span class="nm">第四百零一章 · 灰雾之上</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">402</span><span class="nm">第四百零二章 · 塔罗会</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">403</span><span class="nm">第四百零三章 · 占卜家</span><span class="sc wait">待下</span></div>
+          </div>
+        </div>
+
+        <!-- ③ 部分失败（有失败章，出「重试失败章」） -->
+        <div class="tcard">
+          <div class="top">
+            <span class="cv" style="background:linear-gradient(150deg,#4f9d7c,#102c20)"></span>
+            <div class="mid">
+              <div class="nm">赘婿</div>
+              <div class="st">1200 / 1203 章 · 部分失败（失败 3）</div>
+              <div class="bar"><i style="width:99.7%"></i></div>
+            </div>
+            <div class="acts">
+              <div class="ic-btn" title="重试失败章"><span data-ic="refresh" data-sz="20"></span></div>
+              <div class="ic-btn" title="删除"><span data-ic="trash" data-sz="20" style="color:var(--danger)"></span></div>
+            </div>
+            <div class="ic-btn exp" title="导出 TXT"><span data-ic="send" data-sz="20"></span></div>
+          </div>
+          <div class="tl" data-toggle-cl><span class="lb">查看章节状态</span><span class="arw"><i data-ic="chev_down" data-sz="16"></i></span></div>
+          <div class="cl hidden" data-cl>
+            <div class="clrow"><span class="no">1200</span><span class="nm">第一千二百章 · 江宁</span><span class="sc done"><span data-ic="check" data-sz="14"></span>已下</span></div>
+            <div class="clrow"><span class="no">1201</span><span class="nm">第一千二百零一章 · 密议</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+            <div class="clrow"><span class="no">1202</span><span class="nm">第一千二百零二章 · 兵临</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+            <div class="clrow"><span class="no">1203</span><span class="nm">第一千二百零三章 · 落子</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+          </div>
+        </div>
+
+        <!-- ④ 失败（整本失败） -->
+        <div class="tcard">
+          <div class="top">
+            <span class="cv" style="background:linear-gradient(150deg,#9c4f63,#2c1018)"></span>
+            <div class="mid">
+              <div class="nm">大奉打更人</div>
+              <div class="st">0 / 42 章 · 失败（失败 42）</div>
+              <div class="bar"><i style="width:0%"></i></div>
+            </div>
+            <div class="acts">
+              <div class="ic-btn" title="重试失败章"><span data-ic="refresh" data-sz="20"></span></div>
+              <div class="ic-btn" title="删除"><span data-ic="trash" data-sz="20" style="color:var(--danger)"></span></div>
+            </div>
+          </div>
+          <div class="tl" data-toggle-cl><span class="lb">查看章节状态</span><span class="arw"><i data-ic="chev_down" data-sz="16"></i></span></div>
+          <div class="cl hidden" data-cl>
+            <div class="clrow"><span class="no">1</span><span class="nm">第一章 · 打更人</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+            <div class="clrow"><span class="no">2</span><span class="nm">第二章 · 许七安</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+            <div class="clrow"><span class="no">3</span><span class="nm">第三章 · 魏渊</span><span class="sc fail"><span data-ic="error" data-sz="14"></span>失败</span></div>
+          </div>
+        </div>
+
+        <!-- ⑤ 已完成（无暂停/重试钮） -->
+        <div class="tcard">
+          <div class="top">
+            <span class="cv" style="background:linear-gradient(150deg,#b58f3f,#382708)"></span>
+            <div class="mid">
+              <div class="nm">晚明</div>
+              <div class="st">42 / 42 章 · 已完成</div>
+              <div class="bar"><i style="width:100%"></i></div>
+            </div>
+            <div class="acts">
+              <div class="ic-btn" title="删除"><span data-ic="trash" data-sz="20" style="color:var(--danger)"></span></div>
+            </div>
+            <div class="ic-btn exp" title="导出 TXT"><span data-ic="send" data-sz="20"></span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="toast hidden" id="dlToast">已重新入队 3 个失败章</div>
+
+    <!-- 删除确认（AlertDialog：删除这本书？） -->
+    <div class="dialog-mask hidden" id="dlg-del">
+      <div class="dialog">
+        <div class="dt">删除这本书？</div>
+        <div class="dd">将删除《剑来》的下载记录与已下载正文</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" id="delYes">删除</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     B · 下载管理 · 空态
+     ================================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back" title="返回书架"></div>
+      <div class="title">下载管理</div>
+      <div class="spacer"></div>
+    </div>
+    <div class="dhint">空态：<code>tasks.isEmpty</code> —— 纯文字居中，<b>无图标、无按钮</b>（代码用的是 <code>Center(Text(...))</code>，不是 <code>EmptyState</code> 组件）。</div>
+    <div class="screen" style="justify-content:center">
+      <div class="empty-center">暂无下载任务</div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     C · 状态与门控（非独立屏）
+     ================================================================ -->
+<div class="phone">
+  <div class="screen">
+    <div class="scap2"><b>下载管理 · 状态与门控</b><code>非独立屏</code></div>
+    <div class="scroll" style="padding:12px">
+      <div class="infocard">
+        <div class="st" style="margin:0"><b style="color:var(--text-1)">五种状态文案</b>（<code>_statusLabel</code>）</div>
+        <div class="st">下载中 <code>downloading</code></div>
+        <div class="st">已暂停 <code>paused</code></div>
+        <div class="st">已完成 <code>done</code></div>
+        <div class="st">部分失败 <code>partial</code></div>
+        <div class="st">失败 <code>failed</code>　+ 失败数 &gt; 0 时拼「（失败 N）」</div>
+      </div>
+      <div class="infocard">
+        <div class="st" style="margin:0"><b style="color:var(--text-1)">按钮门控（按条件渲染）</b></div>
+        <div class="st">暂停/继续：仅 <code>downloading | paused</code>（图标随状态切 <code>pause_circle_outline</code> / <code>play_circle_outline</code>）</div>
+        <div class="st">重试失败章：仅 <code>failedCount &gt; 0</code>；点击 toast「已重新入队 N 个失败章」</div>
+        <div class="st">导出 TXT：仅 <code>doneCount &gt; 0</code>（走 <code>TxtExporter.export</code>）</div>
+        <div class="st">删除：恒显（红），二次确认后 <code>service.remove(key)</code> + toast「已删除」</div>
+        <div class="st">查看/收起章节状态：仅 <code>chapterStatus</code> 非空时渲染</div>
+      </div>
+      <div class="infocard">
+        <div class="st" style="margin:0"><b style="color:var(--text-1)">逐章状态四态</b>（<code>ChapterStatus</code>）</div>
+        <div class="st">已下 = <code>done</code>（勾 + 主色）· 失败 = <code>failed</code>（! + 危险色）</div>
+        <div class="st">未选 = <code>excluded</code>（灰字「未选」，<b>不计入进度分母</b>）· 待下 = <code>pending</code></div>
+      </div>
+      <div class="infocard">
+        <div class="st" style="margin:0"><b style="color:var(--text-1)">速度 / ETA</b>（<code>speedLabel</code> / <code>etaLabel</code>）</div>
+        <div class="st">仅 <code>downloading</code> 且速度样本足够时渲染；文案「1.2 MB/s」或「1.2 MB/s · 预计剩余 3 小时 12 分」</div>
+        <div class="st">尚未攒够样本 → 该行整行不渲染（<code>SizedBox.shrink</code>）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>16 · 下载管理</h1>
+  <p class="t2">本页按 <code>lib/pages/downloads/downloads_page.dart</code> 逐条画出（对应 <a href="UI-POLISH-PROTOTYPE-AUDIT.md">核对表</a> §二·附「09 阅读器 / 书架 / 下载」最后一行：<b>下载管理页整页缺失</b>）。入口：书架 AppBar 第 5 项「下载管理」（<code>Get.toNamed(Routes.downloads)</code>）。</p>
+
+  <h2>这一屏画了什么</h2>
+  <ul>
+    <li><b>AppBar</b>：标题「下载管理」+ 自动返回键（push 路由）；无 actions、无 FAB。</li>
+    <li><b>任务卡</b>：封面 <b>52×70</b>（圆角 8；无封面时占位图标 <code>menu_book_outlined</code>）+ 书名（14 / w600，单行省略）+ 状态行「<b>X / Y 章 · 状态</b>（失败 N）」+ <b>4px 进度条</b>（主色，底 <code>bgHover</code>）+ 速度 · ETA 行。</li>
+    <li><b>进度分母</b>：参与下载的章数（<code>chapterStatus != excluded</code>），不是总章数——「未选」的章节不计入。</li>
+    <li><b>右侧竖排操作</b>：暂停 / 继续（<code>pause_circle_outline</code> / <code>play_circle_outline</code>）、重试失败章（<code>refresh</code>）、删除（<code>delete_outline</code>，<b>危险色</b>）；<b>卡片最右再一枚导出 TXT</b>（<code>ios_share</code>）。</li>
+    <li><b>删除确认</b>：<code>AlertDialog</code>「删除这本书？」+「将删除《名》的下载记录与已下载正文」+ 取消 / 删除。</li>
+    <li><b>逐章状态</b>：折叠行「查看章节状态 ⇄ 收起章节状态」（<code>keyboard_arrow_up/down</code>），展开 = <b>220px 高</b> <code>ListView.builder</code>，行高 32：序号 44 宽（11px 次要色）+ 章名（12px）+ 状态（已下 ✓ 主色 / 失败 ! 危险色 / 未选 灰 / 待下 次要色）。章名只读一次（<code>loadChapterNames</code>），缺失显示「（章名缺失）」。</li>
+    <li><b>空态</b>：<code>Center(Text('暂无下载任务', 13))</code>——纯文字居中，<b>无图标无按钮</b>。</li>
+    <li><b>排序</b>：按 <code>shelfTime</code> 倒序（最近入队的在最上）。</li>
+  </ul>
+
+  <h2>仍待实施 / 未画出的（代码里也没有）</h2>
+  <ul>
+    <li><b>无「全部暂停 / 全部继续 / 全部删除」批量操作</b>——页面无批量入口（建议项，需另开工单）。</li>
+    <li><b>无并发数 / 限速设置</b>——在设置页与 service 层，不在本页。</li>
+    <li><b>漫画下载</b>不在本期范围（<code>sourceKind == 'comic'</code> 恒为在线条目，不产生下载任务）。</li>
+    <li>卡片的<b>进度条</b>是线性不确定态？不——是有值进度（<code>LinearProgressIndicator(value: progress)</code>），本页按有值画。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li>点「查看 / 收起章节状态」→ 逐章列表展开 / 收起（箭头翻转，第 1 张卡默认展开）。</li>
+    <li>点右上「暂停 / 继续」→ 图标与状态文案互换（本原型只切图标态）。</li>
+    <li>点「重试失败章」→ toast「已重新入队 3 个失败章」。</li>
+    <li>点「删除」→ 二次确认弹层；点「删除」→ 卡片移除 + toast「已删除」。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/downloads/downloads_page.dart</code>（<code>_TaskCard</code> / <code>_ChapterStatusList</code> / <code>_statusChip</code>）</li>
+    <li><code>lib/services/novel_download_service.dart</code>——<code>NovelShelfItem</code>（<code>status</code> / <code>chapterStatus</code> / <code>doneCount</code> / <code>failedCount</code> / <code>pendingCount</code>）· <code>ChapterStatus</code>（pending/done/failed/excluded）· <code>pause</code> / <code>resume</code> / <code>retryFailed</code> / <code>remove</code> / <code>speedLabel</code> / <code>etaLabel</code> / <code>loadChapterNames</code></li>
+    <li><code>lib/services/txt_export.dart</code>（<code>TxtExporter.export</code> — 导出 TXT）· <code>lib/router/app_pages.dart</code>（<code>Routes.downloads</code>）</li>
+    <li>书架与阅读器见 <a href="09-reader.html">09-reader.html</a></li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+(function () {
+  const toast = document.getElementById('dlToast');
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toast.classList.add('hidden'), 2200);
+  }
+  // 查看 / 收起章节状态（箭头翻转：展开 = 朝上）
+  document.querySelectorAll('[data-toggle-cl]').forEach(t => {
+    t.onclick = () => {
+      const box = t.parentElement.querySelector('[data-cl]');
+      const open = !box.classList.contains('hidden');
+      box.classList.toggle('hidden', open);
+      t.querySelector('.lb').textContent = open ? '查看章节状态' : '收起章节状态';
+      t.querySelector('.arw').classList.toggle('rot', !open);
+    };
+  });
+  // 暂停 / 继续 图标互换（下载中 ⇄ 已暂停）
+  document.querySelectorAll('.tcard .acts .ic-btn[title="暂停"], .tcard .acts .ic-btn[title="继续"]').forEach(b => {
+    b.onclick = () => {
+      const pausing = b.title === '暂停';
+      b.title = pausing ? '继续' : '暂停';
+      b.innerHTML = window.DS.icon(pausing ? 'play' : 'pause', 20);
+      const st = b.closest('.tcard').querySelector('.st');
+      st.textContent = st.textContent.replace(pausing ? '下载中' : '已暂停', pausing ? '已暂停' : '下载中');
+      showToast(pausing ? '已暂停下载' : '已继续下载');
+    };
+  });
+  // 重试失败章
+  document.querySelectorAll('.tcard .acts .ic-btn[title="重试失败章"]').forEach(b => {
+    b.onclick = () => showToast('已重新入队 3 个失败章');
+  });
+  // 删除 → 二次确认 → 移除卡片
+  const delDlg = document.getElementById('dlg-del');
+  document.querySelectorAll('.tcard .acts .ic-btn[title="删除"]').forEach(b => {
+    b.onclick = () => {
+      delDlg.dataset.card = Array.prototype.indexOf.call(document.querySelectorAll('.tcard'), b.closest('.tcard'));
+      delDlg.classList.remove('hidden');
+    };
+  });
+  document.getElementById('delYes').onclick = () => {
+    delDlg.classList.add('hidden');
+    const card = document.querySelectorAll('.tcard')[+delDlg.dataset.card];
+    if (card) card.remove();
+    showToast('已删除');
+  };
+  // 导出 TXT
+  document.querySelectorAll('.ic-btn.exp').forEach(b => {
+    b.onclick = () => showToast('已导出 TXT：剑来.txt');
+  });
+})();
+</script>
+</body>
+</html>

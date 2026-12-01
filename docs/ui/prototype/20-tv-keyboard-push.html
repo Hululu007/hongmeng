@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 20 · TV 键盘与手机推送</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     TV 键盘与手机推送原型（第 20 屏组）
+     框体 960×540 = TV 逻辑视口（1080p @density 2.0 的实际 dp 视口），
+     1:1 设计稿：框内 1px = 真机 1dp。
+     规则来源：TV-KEYBOARD-PUSH-DESIGN.md（FongMi/TV 范式移植：
+     左置全键盘 + 右侧历史/热词词区；取代原型 19 · 05 搜索屏的
+     「拼音九宫格右置」方案——汉字 T9 引擎不可行，已口径反转）。
+     ============================================================ */
+  body { align-items: flex-start; }
+  .wrap { width: 100%; max-width: 1400px; }
+
+  .hero {
+    padding: 34px 32px; border-radius: 26px; color: #fff; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #2b2b31 0%, #3a2a3e 58%, #7a1c0a 100%);
+    box-shadow: 0 22px 54px rgba(22, 22, 26, .26);
+  }
+  .hero::after { content: ''; position: absolute; width: 400px; height: 400px; border-radius: 50%;
+    right: -110px; top: -170px; background: radial-gradient(circle, rgba(255, 81, 47, .34), transparent 68%); }
+  .hero .eyebrow { font-size: 12px; letter-spacing: .32em; text-transform: uppercase; opacity: .82; }
+  .hero h1 { font-size: 38px; margin: 10px 0 10px; letter-spacing: -.03em; line-height: 1.08; }
+  .hero p { max-width: 780px; margin: 0; font-size: 14px; line-height: 1.8; opacity: .9; }
+  .hero .meta { display: flex; gap: 9px; margin-top: 20px; flex-wrap: wrap; }
+  .hero .meta span { font-size: 12px; padding: 5px 13px; border-radius: 999px; background: rgba(255, 255, 255, .15); }
+
+  .rules { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 22px; }
+  .rule { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 16px; padding: 16px 18px; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
+  .rule h4 { margin: 0 0 8px; font-size: 12.5px; letter-spacing: .06em; color: var(--primary); font-weight: 700; }
+  .rule ul { margin: 0; padding-left: 17px; }
+  .rule li { margin: 5px 0; }
+  .rule b { color: var(--text-1); }
+  .rule code, .notes code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    background: rgba(22, 22, 26, .06); padding: 1px 5px; border-radius: 5px; }
+  [data-theme='night'] .rule code, [data-theme='night'] .notes code { background: rgba(255, 255, 255, .1); }
+
+  /* ---------- TV 外框（同 19 号）：960×540 ---------- */
+  .stage { display: flex; gap: 22px; align-items: flex-start; margin-top: 26px; }
+  .tv { width: 960px; height: 540px; flex: 0 0 960px; position: relative; overflow: hidden;
+    display: flex; background: var(--bg-app); color: var(--text-1); border-radius: 12px;
+    box-shadow: 0 22px 50px rgba(22, 22, 26, .28), 0 0 0 8px #17171b, 0 0 0 9px #35353c; }
+  .stage .notes { width: 340px; flex: 0 0 340px; max-height: 540px; }
+  .notes .no { font-size: 11px; letter-spacing: .18em; color: var(--primary); font-weight: 700; }
+  .notes h1 { font-size: 22px; margin: 6px 0 10px; letter-spacing: -.01em; }
+  .notes h2 { font-size: 12.5px; margin: 14px 0 6px; color: var(--primary); letter-spacing: .06em; }
+  .notes ul { margin: 0; padding-left: 17px; font-size: 12.5px; line-height: 1.78; color: var(--text-2); }
+  .notes li { margin: 4px 0; }
+  .notes b { color: var(--text-1); }
+
+  /* ---------- 左侧 Rail（同 19 号） ---------- */
+  .rail { flex: 0 0 76px; background: var(--bg-surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; padding: 10px 0; }
+  .ritem { width: 64px; height: 54px; border-radius: 12px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; color: var(--text-2); position: relative; font-size: 10px; }
+  .ritem.on { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+  .ritem.on::before { content: ''; position: absolute; left: -7px; top: 14px; bottom: 14px;
+    width: 3px; border-radius: 2px; background: var(--primary); }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tbar { height: 54px; flex: 0 0 54px; display: flex; align-items: center; gap: 10px; padding: 0 24px; }
+  .grow { flex: 1; }
+  .srcpill { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px;
+    border: 1px solid var(--primary); background: var(--primary-soft); color: var(--primary); font-size: 12.5px; font-weight: 600; }
+  .tstat { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 搜索 · 键盘态：左键盘右词区 ---------- */
+  .sbody { flex: 1; min-height: 0; display: flex; gap: 18px; padding: 2px 24px 20px; }
+  .kcol { flex: 0 0 336px; display: flex; flex-direction: column; gap: 10px; }
+  .inputrow { display: flex; align-items: center; gap: 8px; height: 44px; flex: 0 0 44px; border-radius: 999px;
+    background: var(--bg-surface); border: 1px solid var(--border); padding: 0 14px; }
+  .inputrow .kw { font-size: 16px; font-weight: 700; }
+  .inputrow .cur { width: 1.5px; height: 20px; background: var(--primary); animation: blink 1s steps(1) infinite; }
+  .inputrow .ph { font-size: 13.5px; color: var(--text-3); font-weight: 400; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .kbcard { flex: 1; min-height: 0; background: var(--bg-surface); border: var(--card-border);
+    box-shadow: var(--shadow-card); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; }
+  .keys7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; flex: 1; }
+  .key { min-height: 40px; border-radius: 9px; display: grid; place-items: center; font-size: 14px; font-weight: 600;
+    color: var(--text-1); background: var(--bg-app); border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums; position: relative; }
+  .key.fn { color: var(--text-2); font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 3px; }
+  .key.space { grid-column: span 6; color: var(--text-3); font-size: 11.5px; font-weight: 500; }
+  .key.go { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+
+  /* 焦点态（同 19 号口径）：2px 描边 + 5dp 光晕 + scale 1.06 */
+  .focus { position: relative; z-index: 4; }
+  .focus::after { content: ''; position: absolute; inset: -7px; border: 2px solid var(--primary);
+    border-radius: 15px; box-shadow: 0 0 0 5px var(--primary-soft); pointer-events: none; }
+  .focus.round::after { inset: -7px; border-radius: 999px; }
+  .focus.scale { transform: scale(1.06); }
+  .fbadge { position: absolute; top: -17px; left: -5px; z-index: 6; background: var(--primary); color: var(--primary-ink);
+    font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; }
+
+  /* 右侧词区 */
+  .wcol { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
+  .wsec .wh { display: flex; align-items: center; gap: 8px; height: 24px; margin-bottom: 8px; }
+  .wsec .wbar { width: 5px; height: 18px; border-radius: 3px; background: var(--primary); }
+  .wsec .wt { font-size: 15px; font-weight: 800; }
+  .wsec .wact { margin-left: auto; font-size: 12px; color: var(--text-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-1); font-size: 13px; position: relative; }
+  .chip .rank { font-size: 11px; font-weight: 800; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .chip .rank.hot { color: var(--primary); }
+
+  /* ---------- 搜索 · 结果态：键盘收起 ---------- */
+  .grid5 { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px 12px; padding: 2px 2px 0; }
+  .vcard { display: flex; flex-direction: column; min-width: 0; }
+  .vc { position: relative; aspect-ratio: .72; border-radius: 12px; overflow: hidden; }
+  .vname { margin-top: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vbadge { position: absolute; top: 6px; right: 6px; background: rgba(22, 22, 26, .8); color: #fff;
+    font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 999px; }
+  .ph1 { background: linear-gradient(150deg, #cfbca2, #8d7a62); }
+  .ph2 { background: linear-gradient(150deg, #aebbc9, #6d7d90); }
+  .ph3 { background: linear-gradient(150deg, #d8ab9c, #9d6b5d); }
+  .ph4 { background: linear-gradient(150deg, #b9c5b0, #7c8a73); }
+  .ph5 { background: linear-gradient(150deg, #cbb3c9, #8b7392); }
+  .ph6 { background: linear-gradient(150deg, #dbcea6, #a2905f); }
+  .ph::after { content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(112deg, rgba(255, 255, 255, .07) 0 2px, transparent 2px 9px); }
+  .vcard.focus .vc { transform: scale(1.06); box-shadow: 0 14px 30px rgba(22, 22, 26, .26); }
+  .editkw { display: flex; align-items: center; gap: 8px; height: 40px; flex: 0 0 40px; border-radius: 999px;
+    background: var(--bg-surface); border: 1px solid var(--border); padding: 0 14px; font-size: 14px; }
+
+  /* ---------- 推送引导页 ---------- */
+  .pushbody { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .qrtile { width: 220px; height: 220px; border-radius: 18px; background: #fff; display: grid; place-items: center;
+    color: #17171b; position: relative; }
+  .qrtile::before { content: ''; position: absolute; inset: 14px;
+    background:
+      repeating-linear-gradient(0deg, #17171b 0 10px, #fff 10px 20px) 0 0 / 30% 30% no-repeat,
+      repeating-linear-gradient(90deg, #17171b 0 10px, #fff 10px 20px) 100% 0 / 30% 30% no-repeat,
+      repeating-linear-gradient(0deg, #17171b 0 10px, #fff 10px 20px) 0 100% / 30% 30% no-repeat,
+      repeating-conic-gradient(#17171b 0 25%, #fff 0 50%) 100% 100% / 30% 30%;
+    opacity: .92; }
+  .qrtile .qrmid { position: relative; z-index: 1; font-size: 34px; font-weight: 900; color: var(--primary); }
+  .pushaddr { font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+  .pushaddr .dim { color: var(--text-3); font-weight: 500; font-size: 12.5px; margin-left: 8px; }
+  .pushtip { font-size: 12.5px; color: var(--text-2); line-height: 1.8; text-align: center; max-width: 560px; }
+  .tbtn { height: 40px; padding: 0 18px; border-radius: 999px; display: inline-flex; align-items: center; gap: 7px;
+    font-size: 13.5px; font-weight: 700; background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-1); }
+  .tbtn.solid { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+
+  /* ---------- 手机 Web 面板（示意） ---------- */
+  /* class 名避开 proto.js 的 .phone 背景演示钩子 */
+  .mobb { width: 300px; height: 600px; flex: 0 0 300px; border-radius: 34px; background: var(--bg-app);
+    border: 10px solid #17171b; box-shadow: 0 22px 50px rgba(22, 22, 26, .28); overflow: hidden;
+    display: flex; flex-direction: column; color: var(--text-1); position: relative; }
+  .ph-status { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
+    font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .ph-head { padding: 8px 16px 10px; }
+  .ph-head .t { font-size: 17px; font-weight: 800; }
+  .ph-head .s { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+  .ph-tabs { display: flex; gap: 6px; padding: 0 12px 10px; }
+  .ph-tabs span { flex: 1; height: 32px; border-radius: 999px; display: grid; place-items: center;
+    font-size: 12.5px; background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-2); }
+  .ph-tabs span.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .ph-body { flex: 1; padding: 2px 14px 0; display: flex; flex-direction: column; gap: 10px; }
+  .ph-field { height: 42px; border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 12px; font-size: 13px; color: var(--text-3); }
+  .ph-btn { height: 42px; border-radius: 12px; background: var(--primary); color: var(--primary-ink);
+    display: grid; place-items: center; font-size: 13.5px; font-weight: 700; }
+  .ph-note { font-size: 11px; color: var(--text-3); line-height: 1.7; }
+  .ph-bar { height: 20px; display: flex; justify-content: center; padding-top: 6px; }
+  .ph-bar i { width: 90px; height: 4px; border-radius: 2px; background: var(--text-3); opacity: .5; }
+
+  .arrownote { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--primary); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="hero">
+    <div class="eyebrow">DsPlayer · TV Keyboard &amp; Push Prototype</div>
+    <h1>TV 键盘与手机推送输入原型</h1>
+    <p>TV 形态的文字输入解法（FongMi/TV 范式移植）：搜索页左置 <strong>7 列全键盘</strong>、右侧历史/热搜词区，遥控器全程 D-pad 可达；中文输入主力 = <strong>点选历史/热词</strong> 与 <strong>手机网页推送</strong>（手机浏览器打开 TV 二维码地址 → 打字搜片 / 推链接直接播 / 填接口配置）。<em>取代原型 19 · 05 搜索屏的「拼音九宫格」方案</em>。</p>
+    <div class="meta">
+      <span>4 屏 · 键盘 + 推送</span>
+      <span>960×540dp（1080p @density 2.0）</span>
+      <span>FongMi 范式 · 协议同名 /action</span>
+      <span>焦点态同 19 号口径</span>
+      <span>设计文档 TV-KEYBOARD-PUSH-DESIGN.md</span>
+    </div>
+  </section>
+
+  <div class="rules">
+    <div class="rule">
+      <h4>键盘规则（5 条）</h4>
+      <ul>
+        <li><b>7 列网格</b>：功能行 7 键（推送 / ← / → / ⌫ / 搜索 / 清空 / IME）+ 字符区 <code>A–Z 0–9</code> + 空格长键；键帽 40dp。</li>
+        <li><b>键帽全走 DsFocusable</b>：方向遍历交给 SDK 几何策略（网格天然支持），OK 激活；边界方向键吃掉防焦点逃出键盘。</li>
+        <li><b>功能行 ↑ 回输入框</b>；TV 形态下输入框 OK = 跳键盘首键，<b>不弹系统 IME</b>；「IME」键是显式唤起系统输入法的回退通道。</li>
+        <li><b>⌫ 支持连删</b>：遥控器按住 OK 的 KeyRepeat 持续删除（替代 FongMi 的触摸长按清空）。</li>
+        <li><b>搜索后键盘收起</b>：结果满屏最大化；BACK / 点输入行唤回键盘。竖屏形态完全不变（tap 弹系统 IME 照旧）。</li>
+      </ul>
+    </div>
+    <div class="rule">
+      <h4>推送规则（5 条）</h4>
+      <ul>
+        <li><b>协议与 FongMi 同名同参</b>：<code>/action?do=search|push|setting</code>，GET/POST 均收，CORS 全开——第三方遥控网页零成本兼容。</li>
+        <li><b>挂在本地网关</b>（9978 起顺延，主 isolate）：事件直达 UI 层，零跨 isolate 通道。</li>
+        <li><b>推词 = 拉起搜索页自动搜索</b>；推 URL = 提取真实链接后 push 伪站直链<strong>立即播放</strong>；推设定 = 接口添加表单预填。</li>
+        <li><b>引导页 = 二维码 + 地址 + 推剪贴板</b>；入口：键盘「推送」键 + 我的页宫格。</li>
+        <li><b>局域网信任模型</b>（FongMi 同款，无鉴权）；配对码 PIN 列待议。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= 屏 A：搜索 · 键盘态 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <div class="rail">
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem on"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </div>
+      <div class="main">
+        <div class="tbar">
+          <span class="tstat">搜索影视、剧集…中文可点右侧热词或用手机推送输入</span>
+          <span class="grow"></span>
+          <span class="srcpill"><i class="ic" data-ic="link" data-sz="15"></i><b>3Q影视</b><i class="ic" data-ic="chev_down" data-sz="13"></i></span>
+          <span class="tstat">已连 6 源</span>
+        </div>
+        <div class="sbody">
+          <div class="kcol">
+            <div class="inputrow">
+              <i class="ic" data-ic="search" data-sz="17" style="color:var(--text-3)"></i>
+              <span class="kw">qing yu nian</span><span class="cur"></span>
+              <span class="grow"></span>
+              <span class="ph">拼音/英文直搜</span>
+            </div>
+            <div class="kbcard" id="kbcard"></div>
+          </div>
+          <div class="wcol">
+            <div class="wsec">
+              <div class="wh"><span class="wbar"></span><span class="wt">搜索历史</span><span class="wact">清空</span></div>
+              <div class="chips">
+                <span class="chip focus round"><span class="fbadge">焦点</span>庆余年 第二季</span>
+                <span class="chip">狂飙</span>
+                <span class="chip">三体</span>
+                <span class="chip">漫长的季节</span>
+                <span class="chip">CCTV4</span>
+              </div>
+            </div>
+            <div class="wsec">
+              <div class="wh"><span class="wbar"></span><span class="wt">热搜</span><span class="wact">标签云 · 布局可切</span></div>
+              <div class="chips">
+                <span class="chip"><span class="rank hot">1</span>孤舟</span>
+                <span class="chip"><span class="rank hot">2</span>凡人修仙传</span>
+                <span class="chip"><span class="rank hot">3</span>扫毒风暴</span>
+                <span class="chip"><span class="rank">4</span>生万物</span>
+                <span class="chip"><span class="rank">5</span>南京照相馆</span>
+                <span class="chip"><span class="rank">6</span>长安的荔枝</span>
+                <span class="chip"><span class="rank">7</span>书卷一梦</span>
+                <span class="chip"><span class="rank">8</span>以法之名</span>
+                <span class="chip"><span class="rank">9</span>淬火年代</span>
+                <span class="chip"><span class="rank">10</span>折腰</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="no">A · 搜索键盘态（进入页默认）</div>
+      <h1>左全键盘 + 右词区</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>左列 336dp：输入行（关键词+光标+提示）+ 键盘卡（7 列，功能行 7 键 + 字符区）。</li>
+        <li>右列弹性：搜索历史（可清空）+ 热搜榜——<b>词区与键盘同级参与焦点遍历</b>，点选即搜。</li>
+        <li>顶栏保留源快切与连接状态；Rail 焦点在「搜索」项。</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>进页焦点落输入框；OK = 跳键盘首键（不弹 IME）。</li>
+        <li>键盘「推送」键 = 打开屏 C 引导页；「IME」键 = 显式唤系统输入法（回退通道）。</li>
+        <li>示例焦点在 <b>历史 chip</b>：<code>←←↓</code> 从键盘底行直接跨区就近落位（几何遍历）。</li>
+        <li>tv34（isTv=false）用自动化 <code>tvkb 1</code> 强制本形态验收。</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li>组件：<code>lib/pages/common/tv_keyboard.dart</code>（新）</li>
+        <li>宿主：<code>lib/pages/search/search_page.dart</code> 横屏分叉</li>
+        <li>焦点：<code>DsFocusable(onDirection:)</code> 边界拦截</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= 屏 B：搜索 · 结果态 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <div class="rail">
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem on"><i class="ic" data-ic="search" data-sz="22"></i><span>搜索</span></div>
+        <div class="ritem"><i class="ic" data-ic="heart" data-sz="22"></i><span>收藏</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="playlist" data-sz="22"></i><span>音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </div>
+      <div class="main">
+        <div class="tbar">
+          <div class="editkw" style="flex:1;max-width:460px">
+            <i class="ic" data-ic="search" data-sz="16" style="color:var(--primary)"></i>
+            <b>庆余年</b>
+            <span class="grow"></span>
+            <span class="arrownote">OK 改关键词 / BACK 唤回键盘</span>
+          </div>
+          <span class="grow"></span>
+          <span class="tstat">6 源 · 24 条结果 · 1.8s</span>
+        </div>
+        <div class="sbody" style="display:block">
+          <div class="grid5" id="resgrid"></div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="no">B · 搜索结果态（发起搜索后）</div>
+      <h1>键盘收起 · 结果满屏</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>键盘区收起，结果网格（复用现有七档布局，图示 5 列档）占满内容区。</li>
+        <li>顶部输入行常驻：显示关键词 + 「OK 改关键词 / BACK 唤回键盘」提示。</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>搜索完成焦点落<b>第一张结果卡</b>（进入页面焦点在首个可交互项的既定口径）。</li>
+        <li>BACK 语义：有结果且键盘收起 → 唤回键盘；再次 BACK → 返回上级（不直接退 app）。</li>
+        <li>多源并行搜索进行中：顶部统计实时刷新（复用现有聚合搜索行为，不跳独立页）。</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li>键盘显隐状态机：search_page 横屏分支 <code>keyboardVisible</code></li>
+        <li>结果区：现有结果网格与布局档原样复用</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= 屏 C：推送引导页 ================= -->
+  <section class="stage">
+    <div class="tv" style="display:block">
+      <div class="tbar">
+        <span class="srcpill"><i class="ic" data-ic="tv" data-sz="15"></i><b>手机推送</b></span>
+        <span class="grow"></span>
+        <span class="tstat">BACK 返回</span>
+      </div>
+      <div class="pushbody">
+        <div class="qrtile"><span class="qrmid">DS</span></div>
+        <div class="pushaddr">http://192.0.2.20:9978/push<span class="dim">手机浏览器扫码或输入此地址</span></div>
+        <div class="pushtip">手机打开后可以：<b>打字搜索</b>（中文关键词直达电视）· <b>推链接</b>（视频网址直接在本机播放）· <b>填接口</b>（远程预填影视接口配置）</div>
+        <div style="display:flex;gap:10px">
+          <span class="tbtn solid focus round"><span class="fbadge">焦点</span><i class="ic" data-ic="link" data-sz="15"></i>推剪贴板链接</span>
+          <span class="tbtn"><i class="ic" data-ic="refresh" data-sz="15"></i>刷新地址</span>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="no">C · 推送引导页（全屏路由）</div>
+      <h1>二维码 + 地址 + 剪贴板</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>居中二维码 220dp（内容 <code>http://&lt;LAN-IP&gt;:&lt;port&gt;/push</code>）+ 地址文本 + 三行能力说明。</li>
+        <li>动作行：推剪贴板链接（读本机剪贴板提 URL 电视）/ 刷新地址。</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>入口两处：键盘「推送」键、「我的」页宫格「手机推送」。</li>
+        <li>进页焦点落「推剪贴板」按钮；BACK 返回来源页。</li>
+        <li>地址取网关既有 LAN IP 解析；端口 = 网关顺延结果。</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li>新路由 <code>Routes.push</code>；二维码 <code>qr_flutter</code>（已在依赖）</li>
+        <li>服务：网关 <code>/push</code> 页面路由 + <code>/action</code> API</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= 屏 D：手机 Web 面板 ================= -->
+  <section class="stage">
+    <div class="mobb">
+      <div class="ph-status"><span>9:41</span><span>●●●●● 5G</span></div>
+      <div class="ph-head">
+        <div class="t">DsPlayer 遥控</div>
+        <div class="s">已连接 192.0.2.20:9978 · 电视端「DsPlayer」</div>
+      </div>
+      <div class="ph-tabs"><span class="on">搜索</span><span>推送</span><span>设定</span></div>
+      <div class="ph-body">
+        <div class="ph-field">输入影视关键词，如「庆余年」</div>
+        <div class="ph-btn">在电视上搜索</div>
+        <div class="ph-note">· 电视端会立即拉起搜索页并自动搜索<br>· 最近推送：庆余年（刚刚）· 狂飙（昨天）</div>
+        <div style="height:6px"></div>
+        <div class="ph-field">粘贴视频链接 http(s)://… / 磁力…</div>
+        <div class="ph-btn">推送到电视播放</div>
+        <div class="ph-note">· 直链 / m3u8 / 网页链接均可，电视端自动嗅探解析<br>· 「设定」页可远程预填影视接口名称与地址</div>
+      </div>
+      <div class="ph-bar"><i></i></div>
+    </div>
+    <div class="notes">
+      <div class="no">D · 手机 Web 面板（/push）</div>
+      <h1>三个 tab，零依赖单页</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>静态单页 <code>assets/web/push/index.html</code>（内联 CSS/JS，&lt;30KB），网关伺服；<code>?tab=N</code> 直达。</li>
+        <li>① 搜索：关键词 → <code>POST /action do=search</code>；② 推送：链接 → <code>do=push</code>；③ 设定：名称+接口地址 → <code>do=setting</code>。</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>协议与 FongMi 同名同参，第三方网页可直推（CORS 全开）。</li>
+        <li>弹幕发送 / 播放遥控 / 本地文件等 tab 不做（待议，协议位已留）。</li>
+        <li>中文输入由手机完成——这是 TV 上打中文的主力路径。</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>lib/services/gateway/push_router.dart</code> + <code>push_inbox.dart</code>（新）</li>
+        <li>资产注册：pubspec assets <code>assets/web/push/</code></li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+<script src="proto.js"></script>
+<script>
+/* ---------- 键盘：功能行 7 键 + 字符区 A-Z 0-9 + 空格长键 ---------- */
+const FN = [
+  ['send', '推送'], ['back', '←'], ['chev_right', '→'], ['⌫', '退格'], ['search', '搜索'], ['close', '清空'], ['key', 'IME'],
+];
+let html = FN.map(([ic, label], i) => {
+  const cls = 'key fn' + (ic === '⌫' ? ' focus' : '') + (ic === 'search' ? ' go' : '');
+  const inner = ic.match(/^[a-z_]+$/) ? '<i class="ic" data-ic="' + ic + '" data-sz="16"></i>' : ic;
+  const badge = ic === '⌫' ? '<span class="fbadge">焦点</span>' : '';
+  return '<div class="' + cls + '" title="' + label + '">' + inner + badge + '</div>';
+}).join('');
+html += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345678'.split('').map(ch =>
+  '<div class="key">' + ch + '</div>').join('');
+html += '<div class="key">9</div><div class="key space">空格</div>';
+document.getElementById('kbcard').innerHTML = '<div class="keys7">' + html + '</div>';
+
+/* ---------- 结果态：10 张结果卡，焦点在第一张 ---------- */
+const RES = [
+  ['庆余年 第二季', '更新至 36', 'ph1'], ['庆余年 第一季', '全 46 集', 'ph2'], ['庆余年原著', '小说 · 全本', 'ph5'],
+  ['庆余年 特别篇', '全 6 集', 'ph3'], ['庆余年 花絮', '合集', 'ph4'], ['赘婿', '相关推荐', 'ph6'],
+  ['雪中悍刀行', '相关推荐', 'ph2'], ['琅琊榜', '相关推荐', 'ph4'], ['大明王朝 1566', '相关推荐', 'ph5'],
+  ['庆余年 OST', '音乐 · 32 首', 'ph6'],
+];
+document.getElementById('resgrid').innerHTML = RES.map(([n, s, c], i) =>
+  '<div class="vcard' + (i === 0 ? ' focus"' : '"') + '>' + (i === 0 ? '<span class="fbadge">焦点</span>' : '') +
+  '<div class="vc ph ' + c + '"><span class="vbadge">' + s + '</span></div><div class="vname">' + n + '</div></div>').join('');
+</script>
+</body>
+</html>

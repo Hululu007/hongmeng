@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN" data-page-node-id="IpfpN37Hmq1evEPCN1zudZ">
+<head data-page-node-id="fEHtAcdDMXmT7YEN176EM8">
+<meta charset="UTF-8" data-page-node-id="EBZibSwjUBRTDXaPVxXPJa">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="Ai5E9EHtT7dXC3vomJRS3b">
+<title>DsPlayer 悬浮日志 · Flutter M3 组件还原稿</title>
+<style>
+  :root {
+    --page-bg: #EDEEF1;
+    --ink: #1F2329;
+    --ink-dim: #646A73;
+    --blue: #1677ff;
+    --card-border: #E2E5EA;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: Roboto, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    background: var(--page-bg); color: var(--ink); padding: 40px 32px 80px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 500; margin-bottom: 8px; letter-spacing: .1px; }
+  .sub { font-size: 13px; color: var(--ink-dim); margin-bottom: 8px; line-height: 1.85; }
+  .sub b { color: var(--blue); font-weight: 500; }
+  .sub code { background: #E3E5E9; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; font-family: ui-monospace, monospace; }
+  h2 { font-size: 16px; font-weight: 500; margin: 46px 0 6px; padding-top: 8px; }
+  .h2-sub { font-size: 12.5px; color: var(--ink-dim); margin-bottom: 18px; line-height: 1.8; }
+  .h2-sub code { background: #E3E5E9; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; font-family: ui-monospace, monospace; }
+  .row { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-card { background: #fff; border: 1px solid var(--card-border); border-radius: 14px; padding: 18px; }
+  .cap { margin-top: 12px; font-size: 12px; color: var(--ink-dim); line-height: 1.75; max-width: 360px; }
+  .cap b { color: var(--ink); font-weight: 500; }
+  .cap code { background: #EEF0F3; padding: 1px 5px; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; }
+
+  /* ============================================================
+     M3 令牌 —— 全部取自 lib/utils/app_colors.dart（双轨）
+     ============================================================ */
+  .m3 {
+    /* 日场（AppColors._*L） */
+    --bg-app: #F7F6F3;      --bg-surface: #FFFFFF;   --bg-hover: #EFEDEA;
+    --border: #E5E3DE;      --text1: #16161A;        --text2: #5C5F66;   --text3: #9B9EA6;
+    --primary: #E23E2B;     --on-primary: #FFFFFF;
+    --primary-container: #FFDAD4;  --on-primary-container: #410001;
+    --secondary-container: #F3DED9; --on-secondary-container: #241A18;
+    --surface-container: #F2F0ED;  --surface-container-high: #ECEAE7;
+    --outline: #797B81;     --outline-variant: #E5E3DE;
+    --error: #EF4444;       --warning: #F59E0B;      --gold: #C9A227;    --success: #22C55E;
+    --state-hover: rgba(22,22,26,.08);   --state-press: rgba(22,22,26,.12);
+    --elev1: 0 1px 2px rgba(0,0,0,.07), 0 1px 3px rgba(0,0,0,.06);
+    --elev2: 0 2px 6px rgba(0,0,0,.09), 0 1px 3px rgba(0,0,0,.06);
+    --elev3: 0 4px 8px rgba(0,0,0,.10), 0 2px 4px rgba(0,0,0,.06);
+    --elev6: 0 8px 18px rgba(0,0,0,.13), 0 4px 8px rgba(0,0,0,.07);
+    --scrim: rgba(0,0,0,.32);
+  }
+  .m3.dark {
+    /* 夜场（AppColors._*D）；primary 经 resolvePrimary() 实算 = #E06A5C */
+    --bg-app: #151417;      --bg-surface: #1E1E23;   --bg-hover: #26262C;
+    --border: #2E2E35;      --text1: #ECEAE6;        --text2: #A8ABB3;   --text3: #6B6E76;
+    --primary: #E06A5C;     --on-primary: #3A0B04;
+    --primary-container: #7A2418;  --on-primary-container: #FFDAD4;
+    --secondary-container: #3B2C29; --on-secondary-container: #F1DEDA;
+    --surface-container: #232329;  --surface-container-high: #2B2B32;
+    --outline: #8B8D95;     --outline-variant: #2E2E35;
+    --error: #F87171;       --warning: #FBBF24;      --gold: #E0BC4E;    --success: #4ADE80;
+    --state-hover: rgba(236,234,230,.08); --state-press: rgba(236,234,230,.12);
+    --elev1: 0 1px 2px rgba(0,0,0,.4);
+    --elev2: 0 2px 6px rgba(0,0,0,.45);
+    --elev3: 0 4px 10px rgba(0,0,0,.5);
+    --elev6: 0 8px 20px rgba(0,0,0,.55);
+    --scrim: rgba(0,0,0,.5);
+  }
+
+  /* ============================================================
+     设备外框 —— Android 逻辑尺寸 360×800
+     ============================================================ */
+  .device {
+    position: relative; width: 360px; height: 800px; flex: 0 0 360px;
+    border-radius: 26px; overflow: hidden; background: var(--bg-app);
+    box-shadow: 0 12px 40px rgba(20,24,32,.18), 0 0 0 1px rgba(20,24,32,.06);
+    user-select: none; display: flex; flex-direction: column;
+  }
+  .device.small { width: 320px; height: 711px; flex: 0 0 320px; }
+
+  /* 系统状态栏（Android 14 · 时间左 / 图标右） */
+  .sysbar { height: 24px; flex: 0 0 24px; display: flex; align-items: center;
+    justify-content: space-between; padding: 0 16px; font-size: 11px; color: var(--text1); }
+  .sysbar .sicons { display: flex; align-items: center; gap: 4px; }
+  .sysbar .sicons i { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--text2); opacity: .75; }
+  .sysbar .sicons i.bat { width: 15px; height: 8px; border-radius: 2px; }
+
+  /* ---- AppBar（项目 theme_utils：elevation 0 / titleSpacing 0 / title 16sp）---- */
+  .appbar { height: 64px; flex: 0 0 64px; display: flex; align-items: center;
+    background: var(--bg-surface); padding-right: 4px; }
+  .appbar .ab-title { font-size: 16px; font-weight: 500; color: var(--text1); margin-left: 4px; letter-spacing: .15px; }
+
+  /* ---- M3 IconButton：40×40 热区 / 圆角 20 / 图标 24 ---- */
+  .iconbtn { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 20px; border: none; background: transparent;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; color: var(--text2); }
+  .iconbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .iconbtn:hover { background: var(--state-hover); }
+  .iconbtn:active { background: var(--state-press); }
+  .iconbtn.sm { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 18px; }
+  .iconbtn.sm svg { width: 20px; height: 20px; }
+
+  /* ---- ListTile：单行 56 / 两行 72 / 左右 16 ---- */
+  .listtile { display: flex; align-items: center; gap: 16px; padding: 0 16px; min-height: 56px;
+    background: var(--bg-surface); position: relative; }
+  .listtile.two { min-height: 72px; }
+  .listtile .lt-main { flex: 1; min-width: 0; }
+  .listtile .lt-title { font-size: 16px; color: var(--text1); letter-spacing: .15px; line-height: 1.4; }
+  .listtile .lt-sub { font-size: 14px; color: var(--text2); margin-top: 2px; line-height: 1.35; }
+  .listtile .lt-trail { font-size: 14px; color: var(--text2); white-space: nowrap; }
+  .listtile .chev { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: var(--text2); stroke-width: 1.8; }
+  .listtile .lt-icon { width: 24px; height: 24px; flex: 0 0 24px; display: flex; align-items: center; justify-content: center; color: var(--text2); }
+  .listtile .lt-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+
+  /* ---- M3 Switch：轨道 52×32 / thumb 选中 24 带 ✓、未选 16 ---- */
+  .m3switch { width: 52px; height: 32px; flex: 0 0 52px; border-radius: 16px; position: relative;
+    background: var(--surface-container-high); border: 2px solid var(--outline); cursor: pointer; transition: all .18s ease; }
+  .m3switch .thumb { position: absolute; top: 50%; left: 4px; transform: translateY(-50%);
+    width: 16px; height: 16px; border-radius: 50%; background: var(--outline); transition: all .18s ease;
+    display: flex; align-items: center; justify-content: center; }
+  .m3switch .thumb svg { width: 14px; height: 14px; fill: none; stroke: var(--on-primary); stroke-width: 2.4; opacity: 0; }
+  .m3switch.on { background: var(--primary); border-color: var(--primary); }
+  .m3switch.on .thumb { left: 22px; width: 24px; height: 24px; background: var(--on-primary); }
+  .m3switch.on .thumb svg { opacity: 1; }
+  .m3switch.locked { opacity: .38; }
+
+  /* ---- 分组标题（M3 labelLarge，主色）---- */
+  .group-label { font-size: 14px; font-weight: 500; color: var(--primary); padding: 18px 16px 6px;
+    background: var(--bg-surface); letter-spacing: .1px; }
+
+  /* ---- M3 FilterChip：高 32 / 圆角 8 / label 14 ---- */
+  .fchip { height: 32px; border-radius: 8px; border: 1px solid var(--outline-variant); background: transparent;
+    color: var(--text2); font-size: 14px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px;
+    cursor: pointer; font-family: inherit; letter-spacing: .1px; }
+  .fchip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .fchip.on { background: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; }
+  .fchip.compact { width: 30px; height: 30px; padding: 0; justify-content: center; font-size: 12px;
+    font-weight: 700; font-family: ui-monospace, monospace; border-radius: 8px; }
+
+  /* ---- M3 FilledButton / TextButton：高 40 / 圆角 20 ---- */
+  .btn-filled { height: 40px; border-radius: 20px; border: none; background: var(--primary); color: var(--on-primary);
+    font-size: 14px; font-weight: 500; padding: 0 24px; cursor: pointer; font-family: inherit; letter-spacing: .1px; }
+  .btn-text { height: 40px; border-radius: 20px; border: none; background: transparent; color: var(--primary);
+    font-size: 14px; font-weight: 500; padding: 0 12px; cursor: pointer; font-family: inherit; letter-spacing: .1px; }
+  .btn-text:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+  .btn-outline { height: 40px; border-radius: 20px; border: 1px solid var(--outline); background: transparent;
+    color: var(--text1); font-size: 14px; font-weight: 500; padding: 0 24px; cursor: pointer; font-family: inherit; }
+
+  /* ---- M3 FloatingActionButton：56×56 / 圆角 16 / elevation 6 ---- */
+  .m3fab { position: absolute; width: 56px; height: 56px; border-radius: 16px; background: var(--primary-container);
+    color: var(--on-primary-container); box-shadow: var(--elev3); display: flex; align-items: center;
+    justify-content: center; cursor: pointer; z-index: 30; }
+  .m3fab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+  .m3fab.small { width: 40px; height: 40px; border-radius: 12px; }
+  .m3fab.small svg { width: 20px; height: 20px; }
+
+  /* ---- M3 Badge ---- */
+  .m3badge { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px;
+    background: var(--error); color: #fff; font-size: 11px; font-weight: 500; display: flex;
+    align-items: center; justify-content: center; padding: 0 4px; box-shadow: 0 0 0 2px var(--bg-app); }
+
+  /* ============================================================
+     悬浮日志窗（自定义组件，内部由 M3 组件构成）
+     ============================================================ */
+  .logwin { position: absolute; z-index: 40; display: flex; flex-direction: column;
+    background: color-mix(in srgb, var(--bg-surface) var(--win-a, 100%), transparent);
+    border-radius: 12px; box-shadow: var(--elev6); overflow: hidden;
+    border: 1px solid var(--border); }
+  .logwin .lw-head { height: 44px; flex: 0 0 44px; display: flex; align-items: center; gap: 2px;
+    padding: 0 4px 0 10px; background: color-mix(in srgb, var(--bg-hover) var(--win-a, 100%), transparent); }
+  .logwin .lw-grip { width: 14px; height: 14px; flex: 0 0 14px; color: var(--text3); display: flex; align-items: center; }
+  .logwin .lw-grip svg { width: 14px; height: 14px; fill: currentColor; }
+  .logwin .lw-title { font-size: 14px; font-weight: 500; color: var(--text1); margin-left: 4px; letter-spacing: .1px; }
+  .logwin .lw-count { font-size: 11px; color: var(--text3); background: var(--surface-container);
+    border-radius: 8px; padding: 1px 7px; margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .logwin .lw-sp { flex: 1; }
+  .logwin .lw-lv { display: none; font-size: 10px; color: var(--text3); font-family: ui-monospace, monospace;
+    letter-spacing: .6px; margin-left: 4px; }
+  .logwin.dense .lw-lv { display: inline; }
+  .logwin.dense .lw-count { display: none; }
+
+  /* 筛选行（dense 时折进标题栏变浮层） */
+  .lw-filter { display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+    border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+  .logwin.dense .lw-filter { position: absolute; left: 6px; right: 6px; top: 44px; z-index: 9;
+    display: none; flex-wrap: wrap; background: var(--surface-container-high);
+    border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--elev3); padding: 8px; }
+  .logwin.dense.filter-open .lw-filter { display: flex; }
+  .logwin.dense .lw-filter .chiprow { width: 100%; }
+
+  /* M3 填充式 TextField（搜索） */
+  .m3field { flex: 1; min-width: 40px; height: 32px; display: flex; align-items: center; gap: 6px;
+    padding: 0 10px; background: var(--surface-container); border-radius: 8px;
+    border-bottom: 1px solid var(--outline); }
+  .m3field svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: var(--text2); stroke-width: 2; }
+  .m3field input { flex: 1; min-width: 0; border: none; background: transparent; outline: none;
+    font-size: 13px; color: var(--text1); font-family: inherit; }
+  .m3field input::placeholder { color: var(--text3); }
+  /* DropdownButton */
+  .m3dd { height: 32px; flex: 0 0 auto; max-width: 88px; display: flex; align-items: center; gap: 4px;
+    padding: 0 8px; background: var(--surface-container); border-radius: 8px; font-size: 12px; color: var(--text2); }
+  .m3dd svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: var(--text2); stroke-width: 2; }
+
+  /* 列表 */
+  .lw-list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 0; }
+  .lw-list::-webkit-scrollbar { width: 5px; }
+  .lw-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .lwrow { display: flex; align-items: flex-start; gap: 6px; padding: 3px 8px 3px 0;
+    font-family: ui-monospace, "Roboto Mono", Consolas, monospace; font-size: 11px; line-height: 1.5;
+    border-left: 3px solid transparent; }
+  .lwrow .tm { flex: 0 0 62px; padding-left: 8px; color: var(--text3); font-variant-numeric: tabular-nums; }
+  .lwrow .lv { flex: 0 0 11px; font-weight: 700; text-align: center; }
+  .lwrow .tg { flex: 0 0 70px; color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .lwrow .ms { flex: 1; min-width: 0; color: var(--text1); word-break: break-all; }
+  .lwrow.lv-V .lv, .lwrow.lv-D .lv { color: var(--text3); }
+  .lwrow.lv-I { border-left-color: var(--primary); } .lwrow.lv-I .lv { color: var(--primary); }
+  .lwrow.lv-W { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 7%, transparent); }
+  .lwrow.lv-W .lv { color: var(--warning); }
+  .lwrow.lv-E { border-left-color: var(--error); background: color-mix(in srgb, var(--error) 8%, transparent); }
+  .lwrow.lv-E .lv { color: var(--error); }
+  .lwrow.lv-A { border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+  .lwrow.lv-A .lv { color: var(--gold); }
+  .lwrow .exp { flex: 0 0 12px; display: flex; align-items: center; justify-content: center; padding-top: 2px; }
+  .lwrow .exp svg { width: 11px; height: 11px; fill: none; stroke: var(--text3); stroke-width: 2.2; }
+  .lwdetail { margin: 3px 0 4px; padding: 6px 8px; border-radius: 6px; background: var(--surface-container);
+    font-size: 10.5px; color: var(--text2); white-space: pre; overflow-x: auto; line-height: 1.65; }
+
+  /* 底部状态栏（Text + TextButton） */
+  .lw-foot { height: 34px; flex: 0 0 34px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px;
+    background: color-mix(in srgb, var(--bg-hover) var(--win-a, 100%), transparent); border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--text3); font-variant-numeric: tabular-nums; }
+  .logwin.mini .lw-foot { display: none; }
+  .lw-foot .sp { flex: 1; }
+  .lw-foot .btn-text { height: 26px; font-size: 12px; padding: 0 10px; }
+
+  /* 三处缩放把手（自定义） */
+  .rz { position: absolute; z-index: 6; }
+  .rz.rb { right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; }
+  .rz.rb::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px;
+    border-right: 2px solid var(--text3); border-bottom: 2px solid var(--text3); opacity: .6; }
+  .rz.lb { left: 0; bottom: 0; width: 20px; height: 20px; cursor: nesw-resize; }
+  .rz.lb::after { content: ""; position: absolute; left: 4px; bottom: 4px; width: 7px; height: 7px;
+    border-left: 2px solid var(--text3); border-bottom: 2px solid var(--text3); opacity: .6; }
+  .rz.bm { left: 50%; bottom: 0; transform: translateX(-50%); width: 30px; height: 13px; cursor: ns-resize; }
+  .rz.bm::after { content: ""; position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%);
+    width: 18px; height: 3px; border-radius: 2px; background: var(--text3); opacity: .35; }
+
+  /* ============================================================
+     M3 弹层组件
+     ============================================================ */
+  .popup { position: absolute; min-width: 200px; padding: 8px 0; border-radius: 4px;
+    background: var(--surface-container-high); box-shadow: var(--elev3); z-index: 50; }
+  .popup .pmi { height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px;
+    font-size: 14px; color: var(--text1); cursor: pointer; }
+  .popup .pmi:hover { background: var(--state-hover); }
+  .popup .pmi svg { width: 20px; height: 20px; fill: none; stroke: var(--text2); stroke-width: 1.8; }
+  .popup .pmi .k { margin-left: auto; font-size: 12px; color: var(--text3); font-family: ui-monospace, monospace; }
+  .popup .pdiv { height: 1px; background: var(--outline-variant); margin: 8px 0; }
+
+  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 60; display: flex;
+    align-items: center; justify-content: center; }
+  /* M3 AlertDialog：圆角 28 / minWidth 280 maxWidth 420（项目 dialogTheme） */
+  .dialog { width: 312px; border-radius: 28px; background: var(--surface-container-high);
+    box-shadow: var(--elev6); padding: 24px; }
+  .dialog .d-title { font-size: 18px; color: var(--text1); font-weight: 400; letter-spacing: .1px; }
+  .dialog .d-body { font-size: 14px; color: var(--text2); margin-top: 16px; line-height: 1.6; }
+  .dialog .d-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+
+  /* M3 SnackBar（项目 snackBarTheme：bg secondaryContainer / elevation 20 / 圆角 4） */
+  .snackbar { position: absolute; left: 16px; right: 16px; bottom: 16px; min-height: 48px;
+    border-radius: 4px; background: var(--secondary-container); color: var(--on-secondary-container);
+    box-shadow: var(--elev3); display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+    font-size: 14px; z-index: 55; }
+
+  /* 涟漪 / 状态层演示 */
+  .ripple { position: relative; overflow: hidden; }
+  .ripple::after { content: ""; position: absolute; left: 50%; top: 50%; width: 88px; height: 88px;
+    margin: -44px 0 0 -44px; border-radius: 50%; background: var(--state-press); }
+
+  /* 组件名标注 */
+  .cmp { position: absolute; z-index: 70; font-size: 9.5px; font-family: ui-monospace, monospace;
+    background: var(--blue); color: #fff; border-radius: 4px; padding: 1px 5px; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(22,119,255,.35); pointer-events: none; }
+  .cmp.gray { background: #6B7280; box-shadow: 0 2px 6px rgba(107,114,128,.3); }
+
+  /* 规格表 */
+  table.spec { border-collapse: collapse; width: 100%; font-size: 12.5px; background: #fff; }
+  table.spec th, table.spec td { border: 1px solid var(--card-border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  table.spec th { background: #FAFBFC; font-weight: 500; }
+  table.spec td code { background: #EEF0F3; padding: 1px 5px; border-radius: 4px;
+    font-size: 11.5px; font-family: ui-monospace, monospace; }
+  table.spec td.c { text-align: center; font-variant-numeric: tabular-nums; }
+  .panel { background: #fff; border: 1px solid var(--card-border); border-radius: 14px; padding: 18px 20px;
+    font-size: 12.5px; color: var(--ink-dim); line-height: 1.85; }
+  .panel h3 { font-size: 13px; color: var(--ink); font-weight: 500; margin-bottom: 8px; }
+  .panel h3:not(:first-child) { margin-top: 16px; }
+  .panel ul { padding-left: 16px; }
+  .panel code { background: #EEF0F3; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; font-family: ui-monospace, monospace; }
+  .btnbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .btnbar button { height: 32px; border-radius: 16px; border: 1px solid var(--card-border); background: #fff;
+    color: var(--ink-dim); font-size: 12px; padding: 0 14px; cursor: pointer; font-family: inherit; }
+  .btnbar button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+</style>
+</head>
+<body data-page-node-id="gEMmcMTLnmn0pHOUqiYF8g">
+<div class="wrap" data-page-node-id="5TLltBrHcqUBSGoYnStPE1">
+  <h1 data-page-node-id="7FiIQVTxPpjOjbsNwqdHNi">DsPlayer 悬浮日志 · Flutter M3 组件还原稿</h1>
+  <p class="sub" data-page-node-id="XLvPjaNmZWFRKPQZVtpo0r">
+    按 <b data-page-node-id="CRFyHYPpetqKYnEx3ht4K7">Flutter Material 3 组件真实规格</b>绘制：尺寸取 Android 逻辑像素（<code data-page-node-id="rCMO2ZQSkNQS5aCtXRL2RC">360×800</code>），
+    几何与层级对齐项目 <code data-page-node-id="V6gnA8V4Q4qhMFuGCeGxCs">theme_utils.dart</code>（<code data-page-node-id="K5BGfCpRAHFIyGFZ8RmlbD">useMaterial3: true</code> / AppBar 标题 16sp / Card elevation 1 无影 /
+    Dialog 圆角 28 限宽 280–420 / BottomSheet 顶圆角 18 / Switch thumb 用 <code data-page-node-id="0GY6FSBYvjEX79mhkEnY2Y">Icons.done</code>）。
+  </p>
+  <p class="sub" data-page-node-id="ingvfkUp1xMEW14FX32DeE">
+    颜色全部取自 <b data-page-node-id="Op2lmlfCWqix2ebjfrtaI3">AppColors 双轨令牌</b>（<code data-page-node-id="DbSd5fOByYS92JGEST7HZq">lib/utils/app_colors.dart</code>），零新增色。
+    夜场主色 <code data-page-node-id="7vVrBVwwFOHOmZda6EUyb4">#E06A5C</code> 由 <code data-page-node-id="Xmto8iun1uiHqePLr039sf">resolvePrimary()</code> 实算得出（S×0.9、L 拉到 ≥0.62），非手调。
+    每个组件旁标注对应的 Flutter 组件名。
+  </p>
+  <p class="sub" style="color:#9AA0A6;" data-page-node-id="S8YdAReNk7ayWOA8gSqmZ9">
+    配套交互原型见 <code data-page-node-id="mX7a9iZ790LU2uI96a6WrW">docs/infra/logger-mockup.html</code>（可拖动/筛选/搜索）；本页专注「渲染成什么样」。
+  </p>
+
+  <!-- ============================================================
+       ① 设置页
+       ============================================================ -->
+  <h2 data-page-node-id="3iT0B1t0Enye7ly0MB7VM7">① 设置页 · 诊断分组（Scaffold + AppBar + ListView）</h2>
+  <p class="h2-sub" data-page-node-id="wO7OKfFfUo7UM6ta45khIY">
+    左日场 / 右夜场，同一份组件树。整页由 <code data-page-node-id="YCHetDF6JYAW22pc4mp8xJ">ListView</code> 承载 <code data-page-node-id="vaaGBADVxyWQTnYFXILId8">ListTile</code>，
+    开关用 M3 <code data-page-node-id="sOyjR2xvsOUhT8uwhD3uTy">Switch</code>（52×32，选中 thumb 24 带 ✓）。点开关可实际切换。
+  </p>
+  <div class="row" data-page-node-id="IBiGk4wzA1N1SwSotFSO0L">
+    <div class="frame-card" data-page-node-id="7q2YU5cFCrdFfIgOPlTYYB">
+      <div class="device m3" id="setLight" data-page-node-id="m3z6EhfAqWVzpUFrQsUsuM">
+        <div class="sysbar" data-page-node-id="6PoUH5M1NBwXQaYODDAMJE"><span data-page-node-id="YkIQtMovMMY978FtTrJWLl">10:28</span><span class="sicons" data-page-node-id="gtRCBJmNFbqvSs9kjOAgBH"><i data-page-node-id="aSFusy5pCdEUk1lBKYS83X"></i><i data-page-node-id="lJQgrY4ArSAV3v2hY48Gq3"></i><i class="bat" data-page-node-id="8YBLop5rFhAAfLjpELgYpt"></i></span></div>
+        <div class="appbar" data-page-node-id="tVPFVABQ9CBRIqIF1wNd98">
+          <button class="iconbtn" data-page-node-id="48bgEEqBBQMWIM0E3NJesW"><svg viewBox="0 0 24 24" data-page-node-id="P0tDXdlGnLgXKb29MNJcvP"><path d="M19 12H5" data-page-node-id="yzHZWjwuHAcyucu4epMq9n"/><path d="M12 19l-7-7 7-7" data-page-node-id="ZBqAjwk1P2Lmz1xpLxt3wV"/></svg></button>
+          <span class="ab-title" data-page-node-id="qRucTFKEXJRbzIUAsP5CR8">关于</span>
+        </div>
+
+        <div style="text-align:center;padding:18px 16px 22px;background:var(--bg-surface);" data-page-node-id="4ElPcqY9AhqqGBkVGBf1Zz">
+          <div style="width:66px;height:66px;border-radius:16px;margin:0 auto 12px;background:var(--primary);
+                      display:flex;align-items:center;justify-content:center;box-shadow:var(--elev2);" data-page-node-id="teLT8ZxllwHqk79eNyr2l5">
+            <svg viewBox="0 0 24 24" style="width:32px;height:32px;fill:#fff;" data-page-node-id="T0D2JxaOzLJY8hHipZTfC6"><path d="M8 5v14l11-7z" data-page-node-id="3NHyYrQF40dthSFq7KEiMQ"/></svg>
+          </div>
+          <div style="font-size:20px;color:var(--text1);letter-spacing:.15px;" data-page-node-id="cXaFPRDjJE3wwvty3FKaXP">DsPlayer</div>
+          <div style="font-size:14px;color:var(--text2);margin-top:4px;" data-page-node-id="P34sXiS14N1kkY1iARaEG7">v0.1.0 (build 1)</div>
+          <div style="font-size:13px;color:var(--text3);margin-top:8px;line-height:1.6;" data-page-node-id="GEudfwoJpeUSD3Oq1akoUA">
+            跨平台 drpyS (T4) 影视聚合播放器壳子<br data-page-node-id="tK1NIQWvtlaTlUprmgxlX4">Flutter 3.47.2 · GetX · media_kit · Hive
+          </div>
+        </div>
+
+        <div class="group-label" data-page-node-id="Nq5I2pwWqq8Xutqoe8iqQn">诊断</div>
+
+        <div class="listtile two" data-page-node-id="CLgrOqIYQyiAno1ssyWD5P">
+          <div class="lt-main" data-page-node-id="cOuLIhx0xr7PFwok0E8ikU">
+            <div class="lt-title" data-page-node-id="FHkcyZuBpg17p7Pm1BfZop">悬浮日志</div>
+            <div class="lt-sub" data-page-node-id="APKmqoO5eQTNiOOsaUBfkq">开启后显示可拖动的悬浮日志按钮</div>
+          </div>
+          <div class="m3switch on" data-switch data-page-node-id="uzyRYMR5JCfFMIjrU61bTg">
+            <span class="thumb" data-page-node-id="tI4V5CHJVZpcORREbpZ2rT"><svg viewBox="0 0 24 24" data-page-node-id="Fc3xgk5U8Gqfp6C8Ir0qnJ"><path d="M20 6L9 17l-5-5" data-page-node-id="njtomBsWXFGNB9sFDBGi1z"/></svg></span>
+          </div>
+        </div>
+
+        <div class="listtile" data-page-node-id="YgTcaQGRxVp7JbVRL8R9vl">
+          <div class="lt-main" data-page-node-id="7SwUOVeiqRUaFgzIJXc4G2"><div class="lt-title" data-page-node-id="h9xgCHv5LIW3QvBuYs1nhZ">日志级别</div></div>
+          <div class="lt-trail" data-page-node-id="aSb7yNWQLFZpsVD7uPhsC6">常规 · 3000 条</div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="p6WMAYH9IFRkySD5MytYmF"><path d="M9 6l6 6-6 6" data-page-node-id="MlucnATxxhi4SpzYQqSRys"/></svg>
+        </div>
+
+        <div class="listtile two" data-page-node-id="vXtGu51B0QI5lZMz0jShGS">
+          <div class="lt-main" data-page-node-id="XnuwrN323N8werkMNlbuBs">
+            <div class="lt-title" data-page-node-id="SS9Nls8lvxHzBlo9xlPp3r">审计记录</div>
+            <div class="lt-sub" data-page-node-id="r4ujMWojIdv0hV6CPPmL0v">记录操作流水 · 长按版本号解锁</div>
+          </div>
+          <div class="m3switch locked" data-page-node-id="cuwQb9TKaktIhJpFUbHrEt"><span class="thumb" data-page-node-id="tmXI5M7J4J1NrJtM8TYo2c"><svg viewBox="0 0 24 24" data-page-node-id="82lcfDHSIdtDVwiEyAgDzn"><path d="M20 6L9 17l-5-5" data-page-node-id="kaDAO96bDoZsSFPke3wTX6"/></svg></span></div>
+        </div>
+
+        <div class="listtile" data-page-node-id="KXC1dASW91JcoVLHcNtTqh">
+          <div class="lt-main" data-page-node-id="3LaOHCbtKx3uVORaT2d0DD"><div class="lt-title" data-page-node-id="HcOKGGVLYa7DFUC91aKBaS">导出日志</div></div>
+          <div class="lt-trail" data-page-node-id="M8ZyDAF2DkLJiGgdxDQHR9">含环境快照</div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="ZBCe70BAXLmURv9Ez6Peqx"><path d="M9 6l6 6-6 6" data-page-node-id="21w7250826TixnSQLg3Yqo"/></svg>
+        </div>
+
+        <div class="group-label" data-page-node-id="FNXhhGTk9i8r9RKSfnd00c">关于</div>
+        <div class="listtile" data-page-node-id="MKpKtWOX3lqxEC5OD2AYtS">
+          <div class="lt-icon" data-page-node-id="FoVwlXsXkTEGK48il2RUqH"><svg viewBox="0 0 24 24" data-page-node-id="8NIomvLFz6LtdmcZBuq3Fm"><path d="M21 12a9 9 0 11-6.2-8.6" data-page-node-id="w9vUaDmjTu0eEEWBgFpFhB"/><path d="M21 3v6h-6" data-page-node-id="LR3gErPSQ0Iw3H16SQkVPy"/></svg></div>
+          <div class="lt-main" data-page-node-id="6nPtojSVhHWMoLK6iVNrWZ"><div class="lt-title" data-page-node-id="HFLU2nkqDw5k5vsH2PEQsJ">检查更新</div></div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="A8VAKGkgSqBR5tZ7i2hMes"><path d="M9 6l6 6-6 6" data-page-node-id="10ixyFfMwFbUGFkNnZvIBz"/></svg>
+        </div>
+        <div class="listtile" data-page-node-id="JwFovpMPRfx1otqVoJGBd8">
+          <div class="lt-icon" data-page-node-id="3MbhGIvVmVcculgGyjNCeL"><svg viewBox="0 0 24 24" data-page-node-id="uTOHUxwQ9ueOHZ0VGXiCb0"><path d="M4 19.5A2.5 2.5 0 016.5 17H20" data-page-node-id="ey6RhlGDzmDOF11UXo48mT"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" data-page-node-id="HbAX1uONB4tKdwozzR3OJN"/></svg></div>
+          <div class="lt-main" data-page-node-id="vknDMHPLelAM9Q5XOW9dBq"><div class="lt-title" data-page-node-id="P2hPQk1V8owPvOsAPhen9L">开源许可</div></div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="Sxjjk2cqZIdNIxCSWzjgEa"><path d="M9 6l6 6-6 6" data-page-node-id="fgm9avqRVxLDVYToECv3bk"/></svg>
+        </div>
+
+        <!-- 组件标注 -->
+        <span class="cmp" style="left:8px;top:26px;" data-page-node-id="pVcQGAbp8WLiMLJDNYtT6H">AppBar</span>
+        <span class="cmp" style="right:8px;top:326px;" data-page-node-id="cG4isWYuNhDg5CuzvzLEo5">Switch</span>
+        <span class="cmp gray" style="left:8px;top:390px;" data-page-node-id="tPhrERHjCrThkuOySwTqZH">ListTile · 单行 56</span>
+        <span class="cmp gray" style="left:8px;top:446px;" data-page-node-id="vkmplqz1Oqo7DEtzrclvXB">ListTile · 两行 72</span>
+      </div>
+      <div class="cap" data-page-node-id="vrX9tZLpMGsoBJTcPPq7aa"><b data-page-node-id="XGfL0bknTTm3DZQq5FZnYt">日场</b>：<code data-page-node-id="Ig0b1lpwwqb1MytEVbF5Is">--bg-app #F7F6F3</code> / <code data-page-node-id="khQbOtJpl0qDTUl0x8mIun">--bg-surface #FFFFFF</code>，卡片无影靠描边分层。</div>
+    </div>
+
+    <div class="frame-card" data-page-node-id="gIfRH2ofPSTjsXSBEUDsj7">
+      <div class="device m3 dark" id="setDark" data-page-node-id="7kLfrXdz0p9bqGzClxjiOK">
+        <div class="sysbar" data-page-node-id="4qfqO3FLWLLVQxHpAoJmju"><span data-page-node-id="pjnp9av2b6DSVgri9RGdmY">10:28</span><span class="sicons" data-page-node-id="ODnN9rtVb0bhZHSqSRMJX6"><i data-page-node-id="03EZSzNzcdnzZLB3k2Y6D0"></i><i data-page-node-id="0Whyr5zx5rKkiO9oRyyoQt"></i><i class="bat" data-page-node-id="IQSLCLIZZKxxSEOaWPBGxY"></i></span></div>
+        <div class="appbar" data-page-node-id="gufyK6Eg7j3HtjVH0DpgBZ">
+          <button class="iconbtn" data-page-node-id="DkTGBUupJngmvKfDY1iotu"><svg viewBox="0 0 24 24" data-page-node-id="0MUF1z8S2mFFYcJwcRVmla"><path d="M19 12H5" data-page-node-id="1cbJGlQF3QnqNob3bNVZmG"/><path d="M12 19l-7-7 7-7" data-page-node-id="0LSoS0xFuFWcMhKrIGle6B"/></svg></button>
+          <span class="ab-title" data-page-node-id="JU0j3kB8hx9KVwfvUZcLdv">关于</span>
+        </div>
+        <div style="text-align:center;padding:18px 16px 22px;background:var(--bg-surface);" data-page-node-id="oVYhITTFYjPQ4t816Co4EE">
+          <div style="width:66px;height:66px;border-radius:16px;margin:0 auto 12px;background:var(--primary);
+                      display:flex;align-items:center;justify-content:center;" data-page-node-id="AdyqJH5OORDUmbW3g9ONCG">
+            <svg viewBox="0 0 24 24" style="width:32px;height:32px;fill:var(--on-primary);" data-page-node-id="UmFjIcj7aXtvYHef4ABwKR"><path d="M8 5v14l11-7z" data-page-node-id="NIyj4iCLjTWbV5Cez8YDV4"/></svg>
+          </div>
+          <div style="font-size:20px;color:var(--text1);letter-spacing:.15px;" data-page-node-id="mLuxCM8IZ5D9V37pQFhRTb">DsPlayer</div>
+          <div style="font-size:14px;color:var(--text2);margin-top:4px;" data-page-node-id="zw0DGZWa69jBDwsCWv4dST">v0.1.0 (build 1)</div>
+          <div style="font-size:13px;color:var(--text3);margin-top:8px;line-height:1.6;" data-page-node-id="eoRXx87BgxyUoxI5M4Doji">
+            跨平台 drpyS (T4) 影视聚合播放器壳子<br data-page-node-id="O0l6IQruS9O2qm8pKy0zDT">Flutter 3.47.2 · GetX · media_kit · Hive
+          </div>
+        </div>
+        <div class="group-label" data-page-node-id="MibRjhLWl4c6Tay0CfqFVy">诊断</div>
+        <div class="listtile two" data-page-node-id="OALG3cbdMlcpXdMCiYY7M7">
+          <div class="lt-main" data-page-node-id="EOqPYlAuC4U2153XIHyN8l">
+            <div class="lt-title" data-page-node-id="WCcrO698zv210oXAdWBvVM">悬浮日志</div>
+            <div class="lt-sub" data-page-node-id="qFjw1MiGnvxrMM5rgswisX">开启后显示可拖动的悬浮日志按钮</div>
+          </div>
+          <div class="m3switch on" data-switch data-page-node-id="4EW6mNgpmowxinO5LbFwpf"><span class="thumb" data-page-node-id="I78FHdMMfVAMWHuZy4vRns"><svg viewBox="0 0 24 24" data-page-node-id="SWCV67cLtNgYKoZ0rDHfvg"><path d="M20 6L9 17l-5-5" data-page-node-id="H3ZHYgJ8TyrcDAsgH82SXp"/></svg></span></div>
+        </div>
+        <div class="listtile" data-page-node-id="FUlFyutZv1UDhxZ5UXOr8n">
+          <div class="lt-main" data-page-node-id="A2bSD7qwhAFXv77bTHACnF"><div class="lt-title" data-page-node-id="UAlXd0GYP35Hiox4gUFdeX">日志级别</div></div>
+          <div class="lt-trail" data-page-node-id="YKqB9vMSRyPAEYNhBgw6df">常规 · 3000 条</div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="MCwZxJmk5ENTGEvPAHyxA8"><path d="M9 6l6 6-6 6" data-page-node-id="0fGwNkVlhiNlLH7npne6Ao"/></svg>
+        </div>
+        <div class="listtile two" data-page-node-id="gDnwF4oDj9GC9c7WwGkBOD">
+          <div class="lt-main" data-page-node-id="HLh8mOAOGSHnkZFFc0Hbje">
+            <div class="lt-title" data-page-node-id="hqYGTMcFfP65FmgfvSVeBj">审计记录</div>
+            <div class="lt-sub" data-page-node-id="PmhAvA2eK9p60FLWhibD7q">记录操作流水 · 长按版本号解锁</div>
+          </div>
+          <div class="m3switch locked" data-page-node-id="pxb0OeJHGaeX0ZgJZRCdTv"><span class="thumb" data-page-node-id="0Rd4XEAxck0TKK9Qdn7U47"><svg viewBox="0 0 24 24" data-page-node-id="0CkdEbmMthSYvS7CwitQXd"><path d="M20 6L9 17l-5-5" data-page-node-id="TpkUeFWHTPlYEZoXVXrWVN"/></svg></span></div>
+        </div>
+        <div class="listtile" data-page-node-id="p6WEh1gwUOvgK9z0EQn3xF">
+          <div class="lt-main" data-page-node-id="YUbLMKBBCaUx2Hx33hRRP1"><div class="lt-title" data-page-node-id="pHBxfAurRtTWoeclsGhgm0">导出日志</div></div>
+          <div class="lt-trail" data-page-node-id="9mIzuyIGvgjTfzX5D31h0T">含环境快照</div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="x6T7iHwJwEfUpMlSgQ2oXU"><path d="M9 6l6 6-6 6" data-page-node-id="3J2892haw2SRM6vElIeVg5"/></svg>
+        </div>
+        <div class="group-label" data-page-node-id="HCMQOLIr9XFOrvfVcyL9VW">关于</div>
+        <div class="listtile" data-page-node-id="aEilfFu1UZpr0nEPKwafHY">
+          <div class="lt-icon" data-page-node-id="zV0DdWvc0QOBerEd3dGGAb"><svg viewBox="0 0 24 24" data-page-node-id="qt4IZ0XO91G6KULbJAZodR"><path d="M21 12a9 9 0 11-6.2-8.6" data-page-node-id="Zt1pk8n8y8eSkx4D7UlsSQ"/><path d="M21 3v6h-6" data-page-node-id="d5zapo1ulGTsTHDiBTLXAy"/></svg></div>
+          <div class="lt-main" data-page-node-id="zJEuY3igApDMvvOzXZO8cD"><div class="lt-title" data-page-node-id="eFfseyMfEacs6muhdesIkv">检查更新</div></div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="J9NGRsh3pHUtojyAWSIw8Q"><path d="M9 6l6 6-6 6" data-page-node-id="CCDG03b7V6EFWF0w5f2umV"/></svg>
+        </div>
+        <div class="listtile" data-page-node-id="GPOMvaKxbxmEags8WiNEig">
+          <div class="lt-icon" data-page-node-id="5ETl2Zrz6UcidwMFX22xNW"><svg viewBox="0 0 24 24" data-page-node-id="sxPzhHeWqIN4e2OVDnQYYB"><path d="M4 19.5A2.5 2.5 0 016.5 17H20" data-page-node-id="jEdhIXF0M11CiiDHZWYrld"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" data-page-node-id="HOgTanCM8AY1uUVceMKcRo"/></svg></div>
+          <div class="lt-main" data-page-node-id="89Pc5jcRRwxiBDm8pqemYD"><div class="lt-title" data-page-node-id="6mqSyQ2LW1cg5LZJGPCFhI">开源许可</div></div>
+          <svg class="chev" viewBox="0 0 24 24" data-page-node-id="RdHOPvUyf37s1j9ipoHzyi"><path d="M9 6l6 6-6 6" data-page-node-id="HYJEG6alHEy6OR7ZypKIVH"/></svg>
+        </div>
+        <span class="cmp" style="right:8px;top:326px;" data-page-node-id="o2cddxUtenyCN0by28ReI9">Switch</span>
+        <span class="cmp gray" style="left:8px;top:26px;" data-page-node-id="SwDFblxA7D3c3OSCb9MEGO">AppBar</span>
+      </div>
+      <div class="cap" data-page-node-id="ywybPx8HxoLDZT4ciLZPRn"><b data-page-node-id="LMhQjo8yXGjwfiz3Cd2G4A">夜场</b>：<code data-page-node-id="Op1vVnTC1B1So34B3X1JEC">--bg-app #151417</code>（带暖近黑）/ <code data-page-node-id="DDE8Ds491PoLxtgwAfrc1v">--bg-surface #1E1E23</code>，
+      主色 <code data-page-node-id="MXYRow56Z4QizpkDO9S4ND">#E06A5C</code>，卡片改描边表达层级。</div>
+    </div>
+
+    <div class="frame-card" style="flex:1 1 300px;" data-page-node-id="o43kvqC8ATPL7CwTLJhgZk">
+      <div class="panel" data-page-node-id="oZJrANQACqRnVWJEVz2Cl1">
+        <h3 data-page-node-id="qSQBJzlAOBuPi4gfoOSeWO">组件映射（设置页）</h3>
+        <ul data-page-node-id="YuHTBLSG788zKVtYhKJf16">
+          <li data-page-node-id="mm2ibAjUUBDOeBgk8p7U4M"><code data-page-node-id="F5Z7w1zq1OaNUihAl7gBLS">Scaffold</code> + <code data-page-node-id="Caj26FZCbR4t0LFDgT2imh">AppBar</code>（elevation 0，标题 16sp，leading <code data-page-node-id="4t7n62KcQjOVRzHvUlV2xi">IconButton</code>）</li>
+          <li data-page-node-id="Ev3A3iVEBkMn6ISqJo4aIk"><code data-page-node-id="2EEJd45VzGemrEDQhwsLR5">ListView</code> 承载 <code data-page-node-id="rW3Nrl3DoegIDzIraTgTGQ">ListTile</code>：单行 <b data-page-node-id="TDcmoijauHb6md4CKZJLFR">56</b> / 两行 <b data-page-node-id="wUEE8wM5weXZ65CmAZ1cbh">72</b>，左右内边距 16</li>
+          <li data-page-node-id="PPZ2hpmr3Ur6y72eAPjAii"><code data-page-node-id="dcDTc0A7dfITaFavTHe9FZ">Switch</code>：轨道 <b data-page-node-id="9Hr2vXE52BhDxDBrYv98B2">52×32</b>，thumb 选中 <b data-page-node-id="BW8Crug9VdFFX4eg4WwtGi">24</b>（内嵌 <code data-page-node-id="xRRtfFBcw2YgEHTnfEcKw9">Icons.done</code>）、未选 16</li>
+          <li data-page-node-id="zaaJHx0bTIp2b30RsgAj4n"><code data-page-node-id="JyvIxxv06TWuA9CNlfKDfZ">Divider</code> 用 1px 描边替代（项目卡片语言：日场无影、夜场描边）</li>
+          <li data-page-node-id="wQ7HLOn1gDBrqVzmPUsfF9">「审计记录」未解锁时 <code data-page-node-id="mLXtrZMoHVf8MShB5i0Lh9">Switch</code> 走 <code data-page-node-id="xvGbG7MbccdqBwTAyfLdVa">onChanged: null</code> 的禁用态（38% 透明）</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       ② 悬浮按钮
+       ============================================================ -->
+  <h2 data-page-node-id="MlQRwx4mjE4uuvvmDCBzA1">② 悬浮按钮（FloatingActionButton + Badge）</h2>
+  <p class="h2-sub" data-page-node-id="KY2eV1G4vUjxIu0yLE6Ssj">
+    M3 FAB 规格 <b data-page-node-id="9I4c2yWAO5waa5ywIpf4Ct">56×56 / 圆角 16 / elevation 6</b>，底色用 <code data-page-node-id="GTawa2IhgQuIWNACkEB7yT">primaryContainer</code>（M3 默认 FAB 配色）。
+    角标为 M3 <code data-page-node-id="q88AVou0F6lEpPIrmtzrli">Badge</code>，外圈 2px 与页面同色断开。三态：常态 / 拖动态 / 错误角标。
+  </p>
+  <div class="row" data-page-node-id="5xk4XolVnJ4PLNjhFUcnM1">
+    <div class="frame-card" data-page-node-id="DePa2ZpR0EJuIyRCDC07Qe">
+      <div class="device m3" data-page-node-id="MwsKMXoX9dwfflmbe1neK0">
+        <div class="sysbar" data-page-node-id="fXpu3Z4txHF6Ew8nISx5BP"><span data-page-node-id="auafdxGXAw68WkL4KKQBri">10:28</span><span class="sicons" data-page-node-id="FQSclYYQiUoOvO8ZpACquw"><i data-page-node-id="4amDgn0PLZ9fX8jsXBALeP"></i><i data-page-node-id="OUNWZ8HHRePu0tbza4DQlb"></i><i class="bat" data-page-node-id="TJQPhPOAtSPfxQ6GDE41ng"></i></span></div>
+        <div class="appbar" data-page-node-id="V9M1Zidccu9bNXA5vBtwSG"><span class="ab-title" style="margin-left:16px;" data-page-node-id="Ai0mjfykaBSL0rtSSNn8oz">点播</span></div>
+        <div style="display:flex;gap:6px;padding:0 16px 12px;background:var(--bg-surface);" data-page-node-id="KJWE35qaJI1xv7RFoaT5Oc">
+          <span class="fchip on" data-page-node-id="PUJhJ6OBwGrVRmCpMeb49u">推荐</span><span class="fchip" data-page-node-id="94pALGphg2RyS4QDzzvtF6">电影</span><span class="fchip" data-page-node-id="gjXcKfBw7adddtrDERwDat">剧集</span><span class="fchip" data-page-node-id="Fmqequ9XlIYW1qNBdIQFxB">动漫</span>
+        </div>
+        <div style="flex:1;padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;background:var(--bg-app);" data-page-node-id="29eMnHuerOdUIbHX3EChDz">
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="PcByGdzmF7G9oPtEy5meGD"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="lCl1IIr50O8eV0POiviA6e"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="WhbCoQ22o9lWeerYREILcR"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="Q40qNcfWldLYGGBKTATko7"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="uGozGOwKNU6xA24M9Fp3oh"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="RxbwR5849lAqhSBFg5OHJO"></div>
+        </div>
+        <!-- 常态 FAB -->
+        <div class="m3fab" id="fabA" style="right:16px;bottom:88px;" data-page-node-id="xXtwzizboVsKbpRXQYXtVz">
+          <svg viewBox="0 0 24 24" data-page-node-id="ZH2ohfGBmXcsnNWcsCccVV"><path d="M4 17l6-6-6-6" data-page-node-id="Jd2DSFnezKJ8pNzKBBElWO"/><path d="M12 19h8" data-page-node-id="lKJ4Di6BeXZh6KFxjab9mx"/></svg>
+          <span class="m3badge" data-page-node-id="tfm7dCqNwTOeW4wYKu6k44">3</span>
+        </div>
+        <span class="cmp" style="right:16px;bottom:152px;" data-page-node-id="RBqx86wFR09dbbhbo5bykf">FloatingActionButton</span>
+        <span class="cmp gray" style="right:16px;bottom:196px;" data-page-node-id="Lf4wgdANA1hGw7BARGCKsk">Badge</span>
+      </div>
+      <div class="cap" data-page-node-id="TzoiUUNEYDMWLRkNIC5GW3">常态：<b data-page-node-id="zzVibIQt1QdGb66OGdCRfy">56×56</b>，圆角 16，<code data-page-node-id="7ptJ3fX9er5OAg3KLjC8Jr">primaryContainer</code> 底 + <code data-page-node-id="Csy0W3yoo0ID00p6KKqtVp">onPrimaryContainer</code> 图标；角标显示未读 W+E。</div>
+    </div>
+
+    <div class="frame-card" style="flex:1 1 340px;" data-page-node-id="sGNX5EkbcD1BeBAZtUHSgG">
+      <div class="panel" data-page-node-id="JQWlgarCh2fWDCwQkOEhdL">
+        <h3 data-page-node-id="cT5HOtVmpcBl1hPQAnjP3Q">按钮三态</h3>
+        <div style="display:flex;gap:22px;align-items:flex-start;margin:6px 0 14px;" data-page-node-id="NMrG5QurmgUo47b1UjZ53W">
+          <div style="text-align:center;" data-page-node-id="ydupcxmxWDuw3ZKhHQYqwc">
+            <div class="m3" style="position:relative;width:56px;height:56px;" data-page-node-id="k5g1P8jDnx5LjiFDRk31rG">
+              <div class="m3fab" style="position:relative;right:auto;bottom:auto;" data-page-node-id="bTo51QBmb4SlZ9tZvWFMPu">
+                <svg viewBox="0 0 24 24" data-page-node-id="LSO9q6ZLGtuHedVAw2puB0"><path d="M4 17l6-6-6-6" data-page-node-id="9THKj6nKRu6hHyCIvJBb7T"/><path d="M12 19h8" data-page-node-id="8oN3HHvU89JOk7cEI0JmEY"/></svg>
+              </div>
+            </div>
+            <div style="font-size:11px;color:#646A73;margin-top:8px;" data-page-node-id="AXif20W0Be7B4HMENPcRrG">常态 100%</div>
+          </div>
+          <div style="text-align:center;" data-page-node-id="6dluV8nO3BI4b8Ea94XB0U">
+            <div class="m3" style="position:relative;width:60px;height:60px;" data-page-node-id="0a5Qvo7IajrMCB9zBAIfTV">
+              <div class="m3fab" style="position:relative;right:auto;bottom:auto;transform:scale(1.06);box-shadow:0 8px 22px rgba(226,62,43,.35);" data-page-node-id="Pe0EsO7oZYtU6QOdgqY2ik">
+                <svg viewBox="0 0 24 24" data-page-node-id="oNYNo7XKBayfs1gYCaEPDp"><path d="M4 17l6-6-6-6" data-page-node-id="BUm9BZk2Q8VxbLycLh0mKz"/><path d="M12 19h8" data-page-node-id="cox9FJKc0KOGp7AavAe0p7"/></svg>
+              </div>
+            </div>
+            <div style="font-size:11px;color:#646A73;margin-top:8px;" data-page-node-id="BL79BzIL7KOBzkaB2E9CaS">拖动中 1.06</div>
+          </div>
+          <div style="text-align:center;" data-page-node-id="btpDLQAPcVw4SBdCowHknJ">
+            <div class="m3" style="position:relative;width:56px;height:56px;" data-page-node-id="yIi9Ml8I6nJGH5uuHfZiUj">
+              <div class="m3fab small" style="position:relative;right:auto;bottom:auto;margin:8px;" data-page-node-id="ICPj1geTRGPxbPNZoMWgqG">
+                <svg viewBox="0 0 24 24" data-page-node-id="UkuYLJxwu7LyNJr1OjRC3V"><path d="M4 17l6-6-6-6" data-page-node-id="CPf8KaSLXvi6taWOKyjQAH"/><path d="M12 19h8" data-page-node-id="FD4H7PhdqdOvXH5t620Npa"/></svg>
+              </div>
+            </div>
+            <div style="font-size:11px;color:#646A73;margin-top:8px;" data-page-node-id="y09fnyXbKRrIEOB5WDE8FA">全屏 40 · 25%</div>
+          </div>
+        </div>
+        <h3 data-page-node-id="q9GKTLiqHdHlS4krsI5mdv">为什么是 FAB 尺寸而不是小圆钮</h3>
+        <ul data-page-node-id="s4qME2j7SSbjnba9yB2RUP">
+          <li data-page-node-id="SP6Ppma4y8DvFUDOUFpnYv">56×56 满足 <b data-page-node-id="8QS2jjxH3VyEGq9WlwOiHh">≥48 触摸热区</b>，单手盲操不误触；</li>
+          <li data-page-node-id="uX9rNwz4BhXrbASDXJdkp5">圆角 16 与日志窗圆角 12、卡片圆角 10 同族，视觉不突兀；</li>
+          <li data-page-node-id="bdrFBHdwQPtUBySExBuY1R">拖动中 <code data-page-node-id="YdU1qvmQ8srGrECKo9ZEcT">scale 1.06</code> + 阴影加深，给出「抓住了」的反馈；</li>
+          <li data-page-node-id="hbzVssITw61psaUQcP1Mza">静置 3s 降至 35% 透明、沉浸式全屏降至 25% 并缩到 40（<code data-page-node-id="gkFNzatw4H87tpKEWgjx71">small</code> 变体）。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       ③ 日志窗三档形态
+       ============================================================ -->
+  <h2 data-page-node-id="vMMzmNXsgChUwR0emai9Dq">③ 悬浮日志窗 · 三档形态（自定义 Surface，内部由 M3 组件构成）</h2>
+  <p class="h2-sub" data-page-node-id="2VHu7TZSejKyGMIkcQUSw0">
+    窗体外壳是自定义组件（<code data-page-node-id="J7W0Vpju9fmTtrZfTGz3fw">Surface</code> 圆角 12 + elevation 6），内部全部是 M3 组件：
+    <code data-page-node-id="SQAgSik2nrSFvU6WxaYE8n">IconButton</code> 40×40 作标题栏按钮、<code data-page-node-id="AQjHohTzly5H1Sly5kOScy">FilterChip</code> 作级别筛选、填充式 <code data-page-node-id="UTJAE8Icy6UZOouPq08RxN">TextField</code> 作搜索、
+    <code data-page-node-id="r5JKasa0jSxw3iJfLuNqHS">DropdownButton</code> 作 tag 选择、<code data-page-node-id="RV6bihvIsZ8t94aY2EBJBt">TextButton</code> 作导出。矮窗时筛选行自动折进标题栏。
+  </p>
+  <div class="row" id="formsRow" data-page-node-id="kZEhGuqgAX7bYnFLETnUy0">
+    <!-- 迷你条 -->
+    <div class="frame-card" data-page-node-id="HwiXPoisIM99WIYsh0SaOK">
+      <div class="device m3" id="devMini" data-page-node-id="Svv97yL2UhufqNSKY6WRTi">
+        <div class="sysbar" data-page-node-id="NGrHkozpSOxmhM52gvbAPV"><span data-page-node-id="VaXqQy70JzDiNkGDYEeNOB">10:28</span><span class="sicons" data-page-node-id="gVirZaisZY3eaEikxUZxar"><i data-page-node-id="P82bCLWGOSAp2Uu8kEGDSu"></i><i data-page-node-id="sveMlRZTGq34LDjOgVX7jm"></i><i class="bat" data-page-node-id="GvSVGP9ST87hROFyoYaMTB"></i></span></div>
+        <div class="appbar" data-page-node-id="AftihVB2tecTF9TjLG1r58"><span class="ab-title" style="margin-left:16px;" data-page-node-id="kL9EiguExcHrlG5WFlhey4">点播</span></div>
+        <div style="flex:1;padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;background:var(--bg-app);" data-page-node-id="DKehPghK4JQu4AnQmxr2Uk">
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="Z21w7tYfAz28zfHezh1PsB"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="vuHy6sZvuIrdW75iBqJvla"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="CQbdYHmynJfzGVi0vwFfM4"></div>
+        </div>
+        <div class="logwin mini dense" style="left:8px;right:8px;bottom:8px;height:132px;" id="winMini" data-page-node-id="ltODhE9JktGsipvNq3Zy5C">
+          <div class="lw-head" data-page-node-id="m2qKnlTrM67bcHUI5vl7Zb">
+            <span class="lw-grip" data-page-node-id="NAss7joxksaieKuOwsNcYs"><svg viewBox="0 0 24 24" data-page-node-id="yAi2BTknGgLrEYocTukHqr"><circle cx="9" cy="6" r="1.7" data-page-node-id="o2QQMNZGV7QikXMuh6gin7"/><circle cx="15" cy="6" r="1.7" data-page-node-id="kRut6EqkfgtQ6HR8w3AKRP"/><circle cx="9" cy="12" r="1.7" data-page-node-id="qBQ4Ny0goDVR4TlEJMAHDF"/><circle cx="15" cy="12" r="1.7" data-page-node-id="yNPMBvsLoswG9gfyhdW9rZ"/><circle cx="9" cy="18" r="1.7" data-page-node-id="ztLm6tUIKEFlmAQv4GBvPE"/><circle cx="15" cy="18" r="1.7" data-page-node-id="oxLqHCYt5OVGbzgA5cJubi"/></svg></span>
+            <span class="lw-title" data-page-node-id="LuWHPB0ijA2datCB8a0Ftn">日志</span>
+            <span class="lw-lv" data-page-node-id="PDQUHnZUqR0xCvLy1UGLKR">IWEA</span>
+            <span class="lw-sp" data-page-node-id="lPTjPtyFoIHz74i1hiYXWa"></span>
+            <button class="iconbtn sm" title="筛选" data-filter data-page-node-id="WpMTdLQmi4Zb1vByG8yy1l"><svg viewBox="0 0 24 24" data-page-node-id="fnF8u8lvBNaw2HaevyBq3b"><path d="M3 5h18" data-page-node-id="32WrOg4uxYaqd5REbD66x7"/><path d="M6 12h12" data-page-node-id="oWLRIupHYf8cF7Vz23oqgT"/><path d="M10 19h4" data-page-node-id="C0wPoDeP1s4nrrQgRBFRAY"/></svg></button>
+            <button class="iconbtn sm" title="跟随" data-page-node-id="vErd1iXESFNjE0Dk6rFWio"><svg viewBox="0 0 24 24" data-page-node-id="j5ybCSCrWE71FWVrwJ2U20"><path d="M12 5v9" data-page-node-id="xoyrFCBAQtjd8q435Qdtzz"/><path d="M8 11l4 4 4-4" data-page-node-id="UhbMGQpKdP0QxOBponU82B"/><path d="M5 20h14" data-page-node-id="0BJdksNf0AMc56rIEZu8GT"/></svg></button>
+            <button class="iconbtn sm" title="更多" data-page-node-id="yFg3RLaBtsTEMSTb8EaJZb"><svg viewBox="0 0 24 24" data-page-node-id="AbR9OiM8seU74G5OMKGY3b"><circle cx="12" cy="5" r="1.5" data-page-node-id="FJ3SNdKgB1hNDO7C5x9SCn"/><circle cx="12" cy="12" r="1.5" data-page-node-id="29zyZAxsIruBqrqvEEQCaH"/><circle cx="12" cy="19" r="1.5" data-page-node-id="xEI0EmFm7qFYlPDGBrOOhb"/></svg></button>
+            <button class="iconbtn sm" title="收起" data-page-node-id="TPXeGRqibMX9lVQeFz5j3g"><svg viewBox="0 0 24 24" data-page-node-id="ilsd2y09KglBX4EnHrhJbJ"><path d="M6 6l12 12" data-page-node-id="apS5Q9gpHBS1Qy4ApefgYS"/><path d="M18 6L6 18" data-page-node-id="USt8hzlULsExWZTIWh7Cbo"/></svg></button>
+          </div>
+          <div class="lw-filter" data-page-node-id="WOcNABHvloHlWtdrdqqWXe">
+            <div class="chiprow" style="display:flex;gap:4px;" data-page-node-id="KIBfEyRIlsXv1TlvburZaG">
+              <button class="fchip compact" data-lv="V" data-page-node-id="eruhUDyBipdooA4ulWT69E">V</button>
+              <button class="fchip compact" data-lv="D" data-page-node-id="MoFTNu6AVZlnpMnjLoXPub">D</button>
+              <button class="fchip compact on" data-lv="I" data-page-node-id="lwczdeYdE217OTHXanDO6U">I</button>
+              <button class="fchip compact on" data-lv="W" data-page-node-id="jUC9Dosq9hbpzujqHgOTTC">W</button>
+              <button class="fchip compact on" data-lv="E" data-page-node-id="KLgAhUO69rBEt76WPFRcnN">E</button>
+              <button class="fchip compact on" data-lv="A" data-page-node-id="EIjpDHRxOKozWomZqvHB0h">A</button>
+            </div>
+          </div>
+          <div class="lw-list" data-rows="3" data-page-node-id="VbsASm1ZMp9PP7Jee8i9Rv"></div>
+          <div class="lw-foot" data-page-node-id="55I7JNX8JNGbEVzKM3zzZz">
+            <span data-page-node-id="3lVZXsKEyi5kaeeGqSLnBN">共 1284 条 · 显示 96 条</span><span class="sp" data-page-node-id="ATyuuWweemc7xUJolz8eqt"></span>
+            <button class="btn-text" data-page-node-id="RtyFKwm0D3su0UwETCUfFO">导出</button>
+          </div>
+          <span class="rz rb" data-page-node-id="tf5RYrSPpL1rKW9KeAiTmL"></span><span class="rz bm" data-page-node-id="W8KIrFxW4cIjNkuqCX7i7f"></span>
+        </div>
+        <span class="cmp" style="left:8px;bottom:150px;" data-page-node-id="jeCROzwwyCtGMZdHrJbBAf">Surface 圆角 12</span>
+        <span class="cmp gray" style="right:8px;top:60px;" data-page-node-id="EccdF8J3VEo2gEe9nyVyKt">占屏高 1/6</span>
+      </div>
+      <div class="cap" data-page-node-id="T7wuyJqHxtzn9Ax2Glqryo"><b data-page-node-id="RUvu1rJSdVAk5fOl7Dl4jQ">迷你条</b> <code data-page-node-id="BEUtle3buVE6E4Lem0MSjh">344×132</code>：标题栏 44 + 3 行日志，<b data-page-node-id="ElZantkTUAbdxvYmtd8bMA">页面 5/6 可视</b>。筛选行折进标题栏，状态栏隐藏。</div>
+    </div>
+
+    <!-- 半屏 -->
+    <div class="frame-card" data-page-node-id="mf27aCHMUdlqSgIOBngrec">
+      <div class="device m3" id="devHalf" data-page-node-id="vmwSPj83gaExe9TG5XRTRg">
+        <div class="sysbar" data-page-node-id="MDNOjf5JsMs4dCreQUmCl4"><span data-page-node-id="v8BFTzZtfxjpKF498MUKwF">10:28</span><span class="sicons" data-page-node-id="RxJKQRtTxib3NGBLsn7crU"><i data-page-node-id="LSlYZ2DDHlzoNSbRdCS1uW"></i><i data-page-node-id="i4yhhVhRsVi1SxvRboRueQ"></i><i class="bat" data-page-node-id="lMaoO3nMAFMnsasx48vbl9"></i></span></div>
+        <div class="appbar" data-page-node-id="1AFcp6KyMm68Ewf6nkVTJh"><span class="ab-title" style="margin-left:16px;" data-page-node-id="i70UGVJOMfItv8sNwQYCgL">点播</span></div>
+        <div style="flex:1;padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;background:var(--bg-app);" data-page-node-id="AbSW0Y0NalQQynAG7kgM6H">
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="uIBz05GOh5LFmF8s28SZHy"></div>
+          <div style="height:96px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="IQHAwIqgOrehkHX0SGFQcG"></div>
+        </div>
+        <div class="logwin" style="left:8px;right:8px;bottom:16px;height:360px;" data-page-node-id="hUFddJS4B0dwRkyCUdIaYq">
+          <div class="lw-head" data-page-node-id="E5Mzs8VrAJAEdLroCHlfu1">
+            <span class="lw-grip" data-page-node-id="Wh1Okl2hvK2akrlqG6bxTH"><svg viewBox="0 0 24 24" data-page-node-id="QAQmRsBDPAooKLkKuUjbrn"><circle cx="9" cy="6" r="1.7" data-page-node-id="n5LvUaHDLeux9KuOFrsQsn"/><circle cx="15" cy="6" r="1.7" data-page-node-id="7UMSnGPKXR3EyhVcOgTV5B"/><circle cx="9" cy="12" r="1.7" data-page-node-id="OEDp5F1mCI2NZOmEp14xwA"/><circle cx="15" cy="12" r="1.7" data-page-node-id="TZRMmHkr8nezEWYW6W2vWs"/><circle cx="9" cy="18" r="1.7" data-page-node-id="VfC20XongKh7FN5tp1ESEX"/><circle cx="15" cy="18" r="1.7" data-page-node-id="uketAJxsM6ESYbIr683dWV"/></svg></span>
+            <span class="lw-title" data-page-node-id="0JHH4mmBacDATgygUAyihW">日志</span>
+            <span class="lw-count" data-page-node-id="pJ53L4lEjgh6LW8Fgwsd9v">96</span>
+            <span class="lw-lv" data-page-node-id="xA08JHQP1014Vo5REdQajI">IWEA</span>
+            <span class="lw-sp" data-page-node-id="mLTrv0ImSwUOVDF4HEy2Ud"></span>
+            <button class="iconbtn sm" data-page-node-id="xQfrUWRZ73z8HrDY43dNVX"><svg viewBox="0 0 24 24" data-page-node-id="oV8rRCB3D8fk44UPAKRaQ0"><path d="M12 5v9" data-page-node-id="gUKcsVjQr7IFGSUUU4z8X7"/><path d="M8 11l4 4 4-4" data-page-node-id="JWjXxFV04WBvcRj8kyE917"/><path d="M5 20h14" data-page-node-id="S5bHDFhMOrPKFDsDmo0Ep1"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="rHzfowHHQAp7HoxDzCRw6j"><svg viewBox="0 0 24 24" data-page-node-id="5Bhwb4tXnVgllrpOdCLQgo"><path d="M9 5v14" data-page-node-id="WAzT2h7O63lkVuquIDvh95"/><path d="M15 5v14" data-page-node-id="4eNwys6ZCUEjP8kmNIqfPV"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="rzUfkQfk309wY1jfV7EXuT"><svg viewBox="0 0 24 24" data-page-node-id="4WEALjHw21fJ9n94O0n50y"><circle cx="12" cy="5" r="1.5" data-page-node-id="CZ2pThjASKslkovkK7O4pb"/><circle cx="12" cy="12" r="1.5" data-page-node-id="zS5leLZ7SoNMJKwg1msrKE"/><circle cx="12" cy="19" r="1.5" data-page-node-id="gEqi9dLxFN3YxOKLWShkep"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="SrmPewVozoaqF3LHr4Oi3C"><svg viewBox="0 0 24 24" data-page-node-id="BrumLxyInnywkhgbRSyG2t"><path d="M6 6l12 12" data-page-node-id="BtWaVNfXAKcTR3eIqJqArQ"/><path d="M18 6L6 18" data-page-node-id="lMAoHAOzbv5cQgvsjBMqZj"/></svg></button>
+          </div>
+          <div class="lw-filter" data-page-node-id="0rkWLdegeY33u92O1EIKm8">
+            <div style="display:flex;gap:4px;" data-page-node-id="Sd4HzjCxqZDMhISFT2jXSB">
+              <button class="fchip compact" data-lv="V" data-page-node-id="RstyHF3punda2LYU5cugV6">V</button>
+              <button class="fchip compact" data-lv="D" data-page-node-id="2PVha8Cu8ZMfOJ2cfRSE4k">D</button>
+              <button class="fchip compact on" data-lv="I" data-page-node-id="Zju3z857tnhStFe0bJnsPg">I</button>
+              <button class="fchip compact on" data-lv="W" data-page-node-id="CNbSDlDKhMb4hutUwRxFeQ">W</button>
+              <button class="fchip compact on" data-lv="E" data-page-node-id="8ZBqp4evf6zB7TLf5AjFU4">E</button>
+              <button class="fchip compact on" data-lv="A" data-page-node-id="OLkYmBGuZfS4PtdWksEQVL">A</button>
+            </div>
+            <div class="m3dd" data-page-node-id="dASpr8smTKq4He7LKHrnhj"><span data-page-node-id="650okJ7hnvEWgE94BPcO8B">全部 tag</span><svg viewBox="0 0 24 24" data-page-node-id="jww5GdFWV3sJvikZEDd5O9"><path d="M6 9l6 6 6-6" data-page-node-id="SlB0RfuIC8utc4MbRUP6vq"/></svg></div>
+            <div class="m3field" data-page-node-id="JNm5DkOtv2AbKM5nwtQmuH">
+              <svg viewBox="0 0 24 24" data-page-node-id="R88HnKZ45j9fjG6jIhQMyj"><circle cx="11" cy="11" r="7" data-page-node-id="KrNV2wVxABjuaG2SLAp5K8"/><path d="M16.5 16.5L21 21" data-page-node-id="MCNzEsvhQDLED7mZzL5Owc"/></svg>
+              <input placeholder="搜索日志…" data-page-node-id="VsLPTJU66FuknBNMrZA0UN">
+            </div>
+          </div>
+          <div class="lw-list" data-rows="11" data-page-node-id="XtQIfbOYpMOhaPSDYxcXC6"></div>
+          <div class="lw-foot" data-page-node-id="iAVMvuSOClSVpGk30BjnqI">
+            <span data-page-node-id="SGZNGgId3qheEvmg1iDcjF">共 1,284 条 · 显示 96 条 · 缓冲 1284/3000</span><span class="sp" data-page-node-id="lSGwgwYIgAB5qdH5bLCYWW"></span>
+            <button class="btn-text" data-page-node-id="h6tXI1MHoPTtwtCoykdmRI">导出</button>
+          </div>
+          <span class="rz rb" data-page-node-id="wtoA8NUDAKAB0xamXsItdG"></span><span class="rz lb" data-page-node-id="mtAmd5bsHx4sPfCHFMPQnK"></span><span class="rz bm" data-page-node-id="Lhq6eHPZsztFtziGLAWTZT"></span>
+        </div>
+        <span class="cmp" style="right:14px;bottom:384px;" data-page-node-id="G6PkGdC9XZeXILrisYeEb4">FilterChip</span>
+        <span class="cmp gray" style="left:14px;bottom:384px;" data-page-node-id="MglMFGwoOC6D8D5LWSZ5Xd">TextField</span>
+      </div>
+      <div class="cap" data-page-node-id="sTS0xnN9nPREKjCBv0QSWr"><b data-page-node-id="VX7KE1ogdCQHdDmraaZf4d">半屏</b> <code data-page-node-id="kw2x7f5BTHTGxzpFa2yQUA">344×360</code>（屏高 ×0.45）：筛选行展开，三处缩放把手可见（右下 / 左下 / 底边中点）。</div>
+    </div>
+
+    <!-- 大窗 -->
+    <div class="frame-card" data-page-node-id="3kCwti16ySVGyywDXYsAzU">
+      <div class="device m3" id="devLarge" data-page-node-id="n3Wf8PT2lCjRe1PGrGin58">
+        <div class="sysbar" data-page-node-id="jM6RBzWgrpuYgYbu9mBdxT"><span data-page-node-id="CxnEdKNHfGErDH1msIBIBZ">10:28</span><span class="sicons" data-page-node-id="mTFxyjp1POhxVpDhA7SFiX"><i data-page-node-id="dWovPhMSp6U3zXIz0b4lxf"></i><i data-page-node-id="eeCREOFTZCgEWYfIp1dUAk"></i><i class="bat" data-page-node-id="k3HCoRqLJ7LcjChyi77Bt0"></i></span></div>
+        <div class="logwin" style="left:12px;right:12px;top:32px;bottom:16px;" data-page-node-id="AIn30yuPGQmClTGbzYCXGd">
+          <div class="lw-head" data-page-node-id="AxImJuB582Qf6a8APQDfXQ">
+            <span class="lw-grip" data-page-node-id="H3rMFez2FD5TKeRgGZnvrM"><svg viewBox="0 0 24 24" data-page-node-id="8RtlC0r7FDpTXLB4tM4iZg"><circle cx="9" cy="6" r="1.7" data-page-node-id="rT3ZxLEH6sO3CAwuWV02fz"/><circle cx="15" cy="6" r="1.7" data-page-node-id="eQ1VEKgPWEhWbnxo2CtvKb"/><circle cx="9" cy="12" r="1.7" data-page-node-id="sW8U7IsAyFCGyPZpHtuNNZ"/><circle cx="15" cy="12" r="1.7" data-page-node-id="HWaRiODQ2h4jCPDDAWhMQ9"/><circle cx="9" cy="18" r="1.7" data-page-node-id="UzwvmAUSEqByXCQUoppj53"/><circle cx="15" cy="18" r="1.7" data-page-node-id="a0HWuX1D7m0IWMz1ARpAcv"/></svg></span>
+            <span class="lw-title" data-page-node-id="fELCFugjv2GB2DxN7GJR21">日志</span>
+            <span class="lw-count" data-page-node-id="M8BZ6YOmXqZIszKSJadEX4">96</span>
+            <span class="lw-sp" data-page-node-id="1Bqex0xAG3Ej8RkeoimmiI"></span>
+            <button class="iconbtn sm" data-page-node-id="bc2Amq3WatUpVcjHdWD5Bf"><svg viewBox="0 0 24 24" data-page-node-id="ng6vwCmxjeNQLGg2GknHct"><path d="M12 5v9" data-page-node-id="HSmXklTvwXjWHnOaMHwIrj"/><path d="M8 11l4 4 4-4" data-page-node-id="VZ4TurjFQGVbayMUgJBOxK"/><path d="M5 20h14" data-page-node-id="ePL96pnUk1wXNZJp4cB3D8"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="YNIEETiJ3Gyuyw85Vk1799"><svg viewBox="0 0 24 24" data-page-node-id="x2MiHuBpintdOmypHGblw7"><path d="M9 5v14" data-page-node-id="fX5YHFHBZdZHxRiwKtFWJC"/><path d="M15 5v14" data-page-node-id="8gm0YHO6Y64vnpeaiHui5H"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="iVQqEHfRusHWhRismRejSA"><svg viewBox="0 0 24 24" data-page-node-id="icrvwnVrwhYfkFheJxTnuQ"><circle cx="12" cy="5" r="1.5" data-page-node-id="3G8FHDY87zCC0tWqA8wZCS"/><circle cx="12" cy="12" r="1.5" data-page-node-id="lZmnskO8E8c7QBhnyLxd5q"/><circle cx="12" cy="19" r="1.5" data-page-node-id="E25At54Cp2DhVne5VpjfQ0"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="uhxHhmzyV6wOcW5jB9vrjm"><svg viewBox="0 0 24 24" data-page-node-id="uQBPYiOFHjuiWsWsvv2mZv"><path d="M6 6l12 12" data-page-node-id="7Ebl6RV8QeDZ8YueUU3kRS"/><path d="M18 6L6 18" data-page-node-id="HRv5YOZgcp3zVJRs1VUILq"/></svg></button>
+          </div>
+          <div class="lw-filter" data-page-node-id="zDqoDOdyiRsmwSHQJkx2i8">
+            <div style="display:flex;gap:4px;" data-page-node-id="n3fusDwdJsRPwB2yfopaqR">
+              <button class="fchip compact" data-lv="V" data-page-node-id="unKDxYF77YpihhXRF4DqTC">V</button>
+              <button class="fchip compact" data-lv="D" data-page-node-id="ES7k5wAqG5Ysdv2qxUniGE">D</button>
+              <button class="fchip compact on" data-lv="I" data-page-node-id="x5uL262KMXphBbABCFanbE">I</button>
+              <button class="fchip compact on" data-lv="W" data-page-node-id="Fdu3eY1RzwsF4VDuKnA1j5">W</button>
+              <button class="fchip compact on" data-lv="E" data-page-node-id="qqHecLD7ZKcEGWJ8UM0NB2">E</button>
+              <button class="fchip compact on" data-lv="A" data-page-node-id="LJCEEagVGbMW1Hfdv33MVD">A</button>
+            </div>
+            <div class="m3dd" data-page-node-id="MuSkpTW2P1E9o41Z0CwO7x"><span data-page-node-id="Y1QULPC9WD7wzqy3FnINqJ">全部 tag</span><svg viewBox="0 0 24 24" data-page-node-id="epiNgvgYdBu9SVSQBvSoU3"><path d="M6 9l6 6 6-6" data-page-node-id="kL6OMpR930X7CEveh3AH6H"/></svg></div>
+            <div class="m3field" data-page-node-id="0EO8zNeId2beSJLDFREKJ9">
+              <svg viewBox="0 0 24 24" data-page-node-id="Rlt7KZijmkNTAP85EbhGW1"><circle cx="11" cy="11" r="7" data-page-node-id="myEwDmEwtbYplcNTD4iEli"/><path d="M16.5 16.5L21 21" data-page-node-id="Z0d33yCHPZVi2Nd2gbdoRn"/></svg>
+              <input placeholder="搜索日志…" data-page-node-id="4HzV9DgmBFWaclOfjoRG6F">
+            </div>
+          </div>
+          <div class="lw-list" data-rows="26" data-page-node-id="XZvfCgDFemHRAMzwUrgaJr"></div>
+          <div class="lw-foot" data-page-node-id="hRv3Rj5p72ClEnQb7gToEa">
+            <span data-page-node-id="M3GqH1F0kjXCBDSW8EXUnZ">共 1,284 条 · 显示 96 条 · 缓冲 1284/3000 · 丢弃 12</span><span class="sp" data-page-node-id="tHDoPkeTrp9GlEDARvUSPQ"></span>
+            <button class="btn-text" data-page-node-id="WAmP1TsPGmKVEI6BqFLAhd">导出</button>
+          </div>
+          <span class="rz rb" data-page-node-id="pMcgw9KxJeijPFNEOIqTB4"></span><span class="rz lb" data-page-node-id="prVDgmUz710ZzCsUvMx9la"></span><span class="rz bm" data-page-node-id="JRNAKYjcJ43ZA74bhIrFeC"></span>
+        </div>
+        <span class="cmp" style="left:12px;top:10px;" data-page-node-id="MDNFz2kYLHcVTVIrglfLHr">大窗 344×618 · 全屏排查用</span>
+      </div>
+      <div class="cap" data-page-node-id="3cDlyKyAq0FL8jxzE7KbFr"><b data-page-node-id="cQapTjQfIz6Nf29lqKRJ33">大窗</b>（默认，屏高 ×0.62）：26 行可见。<b data-page-node-id="PflVfkBRznxvCMF3TTgkzi">错误行可展开堆栈</b>（第 3 行为例），长按复制 / 只看本次操作。</div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       ④ 弹层组件
+       ============================================================ -->
+  <h2 data-page-node-id="KJkZjJFEM4EgkeAhr9Epqa">④ 弹层组件（PopupMenuButton / AlertDialog / SnackBar）</h2>
+  <p class="h2-sub" data-page-node-id="oaHnjAFt5R9XPLGlG43CVW">
+    三处交互都复用项目既有的 M3 弹层规格，不新造：<code data-page-node-id="73f5lGGNuAGqoWQJfayxM3">PopupMenuButton</code> 圆角 4 / item 高 48，
+    <code data-page-node-id="Y99vWssXPgkeyFu80CYyHU">AlertDialog</code> 圆角 28 且限宽 280–420（<code data-page-node-id="a57g1gXdlf6YEKvGKLPIo8">theme_utils.dart</code> dialogTheme），
+    <code data-page-node-id="pbFztDLDOlPjVZU8urv1o6">SnackBar</code> 底 <code data-page-node-id="IFiI8VemOV0E5xlAJTJfg2">secondaryContainer</code> / elevation 20。
+  </p>
+  <div class="row" data-page-node-id="Igv6uUhY44NLDl05onXec3">
+    <div class="frame-card" data-page-node-id="c5RrGOcuCalsrW8an5ElqZ">
+      <div class="device m3" data-page-node-id="I6ytCgGWPg8i1G6WIiAwDh">
+        <div class="sysbar" data-page-node-id="1EovQTVwlirkBSmqpQYlG8"><span data-page-node-id="YqBB1BIg7kQQIHvTwzCo0C">10:28</span><span class="sicons" data-page-node-id="6GZw3WPaepux0vR3o4FL7E"><i data-page-node-id="tP0AURewWs3yUhYi9Sy1DF"></i><i data-page-node-id="01Df4lGdNy9vF8zhkhHjqJ"></i><i class="bat" data-page-node-id="iebnz22fcDgZLMEILPfcTG"></i></span></div>
+        <div class="appbar" data-page-node-id="jrNWjCWNR8MhjHCg0ICGFs"><span class="ab-title" style="margin-left:16px;" data-page-node-id="obi7rNsRSpD0BCshSCeHPS">点播</span></div>
+        <div style="flex:1;background:var(--bg-app);padding:12px 16px;" data-page-node-id="MrjxgKa4I93oBvUA00QilY">
+          <div style="height:110px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="dVwgum7Ed0NRFYoExXu4IY"></div>
+        </div>
+        <div class="logwin" style="left:8px;right:8px;bottom:16px;height:300px;" data-page-node-id="DdSfEyim0hRWOb0FTDNvlQ">
+          <div class="lw-head" data-page-node-id="Jay9gvQjdOqQF84iqJRVsO">
+            <span class="lw-grip" data-page-node-id="qgzFPHLUyDVtYHURv9Qcj6"><svg viewBox="0 0 24 24" data-page-node-id="i5vOz4cBXSHKVtWPvuwlp1"><circle cx="9" cy="6" r="1.7" data-page-node-id="bnEE5kRWB7nNQoX4fvrIR7"/><circle cx="15" cy="6" r="1.7" data-page-node-id="se3ovR8GEqDSsECyBKn72g"/><circle cx="9" cy="12" r="1.7" data-page-node-id="NgiloJKTsH9l7rEwJVPoxS"/><circle cx="15" cy="12" r="1.7" data-page-node-id="4B7KSaczUA0A427IVMHIWj"/><circle cx="9" cy="18" r="1.7" data-page-node-id="i7z7b2pyFz5zxV3BAQEYHs"/><circle cx="15" cy="18" r="1.7" data-page-node-id="GDSAYy2UJtQKKTPBoQv1sk"/></svg></span>
+            <span class="lw-title" data-page-node-id="Y8ZgLD2pe7rfwMM3sqW5KY">日志</span><span class="lw-count" data-page-node-id="XCLXRa81kCbGUcFdXGgcMy">96</span>
+            <span class="lw-sp" data-page-node-id="1jx4r8A51OBSWr7WVLpUze"></span>
+            <button class="iconbtn sm" data-page-node-id="0SjssHyGWndl16vh7NJOoS"><svg viewBox="0 0 24 24" data-page-node-id="MODidIpyRYaZc3zDJBp8I5"><path d="M12 5v9" data-page-node-id="9OYDA8YxnF59vYjmx4Imkl"/><path d="M8 11l4 4 4-4" data-page-node-id="z7XZPXVi5da0fRVhF51SXG"/><path d="M5 20h14" data-page-node-id="EhEEWVzqY6QCtoEo3GsI8H"/></svg></button>
+            <button class="iconbtn sm ripple" title="更多" data-page-node-id="7VBMAbPEtibg5HmGefXGCj"><svg viewBox="0 0 24 24" data-page-node-id="VYE7vxw5DYhIkGZfeOfNUw"><circle cx="12" cy="5" r="1.5" data-page-node-id="bjDMW4QJ5AQRyo2xC5O0G3"/><circle cx="12" cy="12" r="1.5" data-page-node-id="J6XQcdIpt831nHXNeF8CiN"/><circle cx="12" cy="19" r="1.5" data-page-node-id="vgRExEuFPNLnohFrY4DR4N"/></svg></button>
+            <button class="iconbtn sm" data-page-node-id="AVGW0Zq0FwWf3UmySpqkRF"><svg viewBox="0 0 24 24" data-page-node-id="t4hrvTAUIirKcilTmKtfxl"><path d="M6 6l12 12" data-page-node-id="42bmtl583Qv28aqx2abC0F"/><path d="M18 6L6 18" data-page-node-id="RBkqadc0jVebaKC6VjqbF1"/></svg></button>
+          </div>
+          <div class="lw-list" data-rows="9" data-page-node-id="BJYxBgtRLPP1ItjEBoLzV7"></div>
+          <div class="lw-foot" data-page-node-id="rDm6M9iaDEVxQX1hfKTyeH"><span data-page-node-id="hVkGkJuPNMMcUKKdxVI11k">共 1,284 条 · 显示 96 条</span><span class="sp" data-page-node-id="r24vlzRAbLcHM8s8N2HVI6"></span><button class="btn-text" data-page-node-id="9tFJWAHJlbmGkxPrwHyqUk">导出</button></div>
+        </div>
+        <!-- M3 PopupMenu -->
+        <div class="popup" style="right:14px;bottom:238px;" data-page-node-id="QJPtNZtiJkHUulQXJpaa2C">
+          <div class="pmi" data-page-node-id="pnjZNZ5iRWGHCr6xTFh7Ht"><svg viewBox="0 0 24 24" data-page-node-id="LyzRhHSDLZEZaAl12UcXG7"><rect x="3" y="4" width="18" height="16" rx="2" data-page-node-id="NCLbg4VXjSc2vegVy9rNb8"/><path d="M3 9h18" data-page-node-id="ZMriikROIDcuomItYcC3wj"/></svg>形态<span class="k" data-page-node-id="C2xLKpDIvEmMTkiSAAqNCN">大窗</span></div>
+          <div class="pmi" data-page-node-id="voHNWO2PZFKXRELoSvDBTe"><svg viewBox="0 0 24 24" data-page-node-id="DZO9bJ7f6GVXvyREwZ9iNW"><circle cx="12" cy="12" r="9" data-page-node-id="euCRYn2F38pE8kCZXBRYhh"/><path d="M12 3a9 9 0 000 18z" data-page-node-id="OEVF2L8f6SJiAYZw2Epvl2"/></svg>不透明度<span class="k" data-page-node-id="jHqYELuWzGYpKGs5qlNMmR">100%</span></div>
+          <div class="pdiv" data-page-node-id="z3JrpLnosXVqhsHKN9oWIN"></div>
+          <div class="pmi" data-page-node-id="5JFOG64JGSU8wqg0LM5FXf"><svg viewBox="0 0 24 24" data-page-node-id="uGYdyja5HNbuRRgTk7nZa5"><path d="M12 4l9 16H3z" data-page-node-id="luunyiGeHnikHFk8juhbWU"/><path d="M12 10v4" data-page-node-id="Ws8mK1o9wiWAIe0pia1WI8"/><path d="M12 17h.01" data-page-node-id="BG83m4liQDqUO9eTULjh2y"/></svg>只看错误以上</div>
+          <div class="pmi" data-page-node-id="BaqcHV673z2d2kfA0bZAKC"><svg viewBox="0 0 24 24" data-page-node-id="oyES8RI3VL6krAdR74vvdA"><path d="M4 7h16" data-page-node-id="PEzvxixqEj1fctJED9ZXJr"/><path d="M9 7V4h6v3" data-page-node-id="s6PYcSDgBWgRTtspyGbDEC"/><path d="M6 7l1 13h10l1-13" data-page-node-id="7vduYNTdhRzMExpxOBcsYW"/></svg>清空日志</div>
+        </div>
+        <span class="cmp" style="right:14px;bottom:452px;" data-page-node-id="ODja9Vg9Hq1H4BR6FgOQ8y">PopupMenuButton</span>
+      </div>
+      <div class="cap" data-page-node-id="VZhVKXH6fJeTlBMDasISSc"><b data-page-node-id="u7vTTA90YiEuaBNHzhR2HY">⋮ 菜单</b>：M3 <code data-page-node-id="XbYAL9Uk0FWasvjWe8ELK4">PopupMenu</code>，圆角 4、item 高 48、分隔线上下留白 8。<br data-page-node-id="y6Ra6zBmlQj8WkU68LFHYY">图标按钮上有<b data-page-node-id="HeRZ2IulfV2Iwh4MoJGxWi">涟漪</b>（状态层 12%）。</div>
+    </div>
+
+    <div class="frame-card" data-page-node-id="XiC1wcJKUckSdl1ttlocVi">
+      <div class="device m3" data-page-node-id="BYqdODBt5UFGjj9W8ynGiO">
+        <div class="sysbar" data-page-node-id="wg4LdccO426cdaQw9bW5Up"><span data-page-node-id="ncdfELWq9zHPhmwB4xCnvH">10:28</span><span class="sicons" data-page-node-id="U4pbqnQJX6ajk2dO9gcNXW"><i data-page-node-id="QtKDCtGLhzwqPvbCnYCCKJ"></i><i data-page-node-id="rWhxwnSM9RU9JxlP8mqvv6"></i><i class="bat" data-page-node-id="f3A1CnB1rw9vlDmJbQboXS"></i></span></div>
+        <div class="appbar" data-page-node-id="neRNg37rFygi3fYgn7xN4k"><span class="ab-title" style="margin-left:16px;" data-page-node-id="wzDJRDSrUCtG02OUCpajQ8">点播</span></div>
+        <div style="flex:1;background:var(--bg-app);" data-page-node-id="uAZbq2HbTBZG1GMjJE9f9Y"></div>
+        <!-- AlertDialog + scrim -->
+        <div class="scrim" data-page-node-id="IwOV9KTMaHzVN8lEs5eNtZ">
+          <div class="dialog" data-page-node-id="gkeDq7HBkRHL2liwwmQdxf">
+            <div class="d-title" data-page-node-id="ymQN1oDzE2DejV420IHvQZ">导出日志</div>
+            <div class="d-body" data-page-node-id="BxHQGs9ArZsYdFvLLI7edF">
+              # DsPlayer 日志导出<br data-page-node-id="TLpSIVlqKcIWrc09xo2wee">
+              版本: v0.1.0 · arm64-v8a · 内核: mpv<br data-page-node-id="qQiHrC21WhjMfEHMD3RvZX">
+              构建类型: release-obfuscated<br data-page-node-id="1oHb6J9DM7SG3qp4rGV33w">
+              --- 日志（1284 条，已按当前筛选：显示 96 条）---
+            </div>
+            <div class="d-actions" data-page-node-id="LAUlACebrPNlyKORAedYkK">
+              <button class="btn-text" data-page-node-id="kt9qZ0FrpQU2jANGsNNqnb">取消</button>
+              <button class="btn-text" data-page-node-id="jvLI6Di3DXRm2lKwHjKe2C">复制</button>
+              <button class="btn-filled" style="padding:0 18px;" data-page-node-id="fCw3rs01Vuzs1J4rddJDXU">保存</button>
+            </div>
+          </div>
+        </div>
+        <span class="cmp" style="left:50%;transform:translateX(-50%);top:266px;" data-page-node-id="OoHfvGmEKZmVJGyCXm9AxP">AlertDialog 圆角 28</span>
+      </div>
+      <div class="cap" data-page-node-id="VTgywDpKAGb5gOwPzdsA6R"><b data-page-node-id="DzUxQef3u8xUblPLESXB4l">导出预览</b>：<code data-page-node-id="HLWjQcaSH59s1uYDjditkW">AlertDialog</code> 限宽 312（项目 dialogTheme 280–420），
+      按钮组用 <code data-page-node-id="PVkJHw1492mijHcV29KpTn">TextButton</code> ×2 + <code data-page-node-id="wffXzAPJ6wyLRxCsvm3lMt">FilledButton</code> 收尾。</div>
+    </div>
+
+    <div class="frame-card" data-page-node-id="Nh1MtFL7W8yByD9IKPCNQW">
+      <div class="device m3" data-page-node-id="g8gxdFlj7EqPE2KNsweTn7">
+        <div class="sysbar" data-page-node-id="ZDpJZGBQucShREaSagOqaH"><span data-page-node-id="EoqZHlaWPMLeWDFOAIK4h4">10:28</span><span class="sicons" data-page-node-id="uFZYj58ef2ZmVI3pJubr1p"><i data-page-node-id="DMLF9JUOz6ELEaoTxMvBr6"></i><i data-page-node-id="D5WQ68QlBugFrgKzbHR1FG"></i><i class="bat" data-page-node-id="6PRdeWwYAvr0Aw8zFjURd8"></i></span></div>
+        <div class="appbar" data-page-node-id="kTNpbnYxWSu9bE0VHbVs9G"><span class="ab-title" style="margin-left:16px;" data-page-node-id="U02QtiXH8asHu78YH9WpLd">点播</span></div>
+        <div style="flex:1;background:var(--bg-app);padding:12px 16px;" data-page-node-id="3nwn1Cbjn1PdGkW0ao8XA4">
+          <div style="height:110px;border-radius:10px;background:var(--bg-hover);margin-bottom:10px;" data-page-node-id="tg403SDQw1EJJwbuOGoPj8"></div>
+          <div style="height:110px;border-radius:10px;background:var(--bg-hover);" data-page-node-id="cjPVBtVFGgyGnq2EWGC0WG"></div>
+        </div>
+        <!-- SnackBar -->
+        <div class="snackbar" data-page-node-id="O1DWlgHZD170J3p9qN5dUO">
+          <span style="flex:1;" data-page-node-id="UIBttENFUuIcdNXXpU2i9g">已复制 96 条日志到剪贴板</span>
+          <button class="btn-text" style="color:var(--primary);padding:0 8px;" data-page-node-id="C3iWC6JjGXChnWbxwxMfY5">撤销</button>
+        </div>
+        <span class="cmp" style="left:16px;bottom:80px;" data-page-node-id="hMCp0k1AlhJbS66PoYiO7n">SnackBar</span>
+      </div>
+      <div class="cap" data-page-node-id="3v8JX6VvPkNQjlXTjmPwdx"><b data-page-node-id="3kDomFACYHzjCMz0A8fvqX">反馈提示</b>：<code data-page-node-id="q6QDKdokHULORV6OFBkRi9">SnackBar</code> 底 <code data-page-node-id="IF7tTSH7ZKa1Mb2VPHujEJ">secondaryContainer</code>、圆角 4、elevation 20，
+      与项目 <code data-page-node-id="OloDHpfnpgyrRTdWWIQ0AG">snackBarTheme</code> 一致（不走 <code data-page-node-id="zy0vMUIfe3J31RtfRvgInP">Get.snackbar</code>，fork 无此 API）。</div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       ⑤ 规格对照表
+       ============================================================ -->
+  <h2 data-page-node-id="3Blbemcd2WKusBewGHttxJ">⑤ Flutter 组件规格对照表（实现时照抄）</h2>
+  <p class="h2-sub" data-page-node-id="ycYyYsTHedLuAKV2fkmGAZ">左列是组件名，中列是原型中使用的几何值（Android 逻辑像素），右列是对应项目落点或 Flutter 默认。</p>
+  <table class="spec" data-page-node-id="QK2D2e1hk78HiNURjga8RH">
+    <tr data-page-node-id="EXzeQmkWCyPviBSvWgAGNG">
+      <th style="width:210px;" data-page-node-id="yZRfPyfUk9n0rPEAfqCnLj">Flutter 组件</th>
+      <th style="width:130px;" data-page-node-id="eI3LfCYTUHqtsIeYnbY8FO">关键几何</th>
+      <th data-page-node-id="AQES83hJn6FjAT0gtQFFKC">颜色角色 / 说明</th>
+    </tr>
+    <tr data-page-node-id="A7EDWe9Rw9Qbh8nzs1xpI7"><td data-page-node-id="WmdLUPBoG3d8HU2DPKoB4L"><code data-page-node-id="1u2XZdQAs6M4CROXv8dmMR">Scaffold</code></td><td class="c" data-page-node-id="KA3KFlXev0oHzYiyl0H8o7">—</td><td data-page-node-id="9Ul2IR7RDJI90ukXAmGLRb"><code data-page-node-id="WtSBm8UEcBivNbOqALBPJC">scaffoldBackgroundColor</code> = <code data-page-node-id="42EXIMkRaYaSHlOAVOkwKb">AppColors.bgApp</code>（背景图启用时透明，透出全局背景层）</td></tr>
+    <tr data-page-node-id="dBWXfUwZsKyybW3dUcPxUk"><td data-page-node-id="7aFywYkBzhdnFlaVB7Ndmd"><code data-page-node-id="9WEr4h5ZL4BXvRQobOHysT">AppBar</code></td><td class="c" data-page-node-id="aLfcWTNJmLYqSlmNeNyM4B">高 64</td><td data-page-node-id="iIW3yCODsf29FnefjDi2af">elevation 0 / <code data-page-node-id="qjhdLCNUIDVYstCoC3wH2S">scrolledUnderElevation</code> 0 / 标题 16sp / <code data-page-node-id="L7HONhx0BaYP9WENObOuE7">titleSpacing</code> 0 / 左对齐</td></tr>
+    <tr data-page-node-id="0egEhx0FjvApJFGcFklV00"><td data-page-node-id="wa1X4HyQqfrPpAoSbgu5cA"><code data-page-node-id="b1D2tFeJKcsEqYQwaEyTjr">ListTile</code></td><td class="c" data-page-node-id="8rsJfCGF78BpM35tgBFTM1">56 / 72</td><td data-page-node-id="0IJCSChy9ypKkaurxhVYU0">单行 56、两行 72；左右 16；title 16sp、subtitle 14sp</td></tr>
+    <tr data-page-node-id="nVXJAf1IgRvswVDr0eGjiA"><td data-page-node-id="ThSW47GmSIZGbm2PD1uezo"><code data-page-node-id="vZrZ5iAruc9AVwTSSFCxXw">Switch</code></td><td class="c" data-page-node-id="hzyWdO9Wp0rShAsMNyNfqg">52 × 32</td><td data-page-node-id="v7BGhguWlEXIoS93Ec18sp">轨道 <code data-page-node-id="ODqUMF98W3c9sByoz6IB1i">primary</code>（选中）/ <code data-page-node-id="VA8ZYcygNHD8VDJC9dVGDR">surfaceContainerHighest</code> + <code data-page-node-id="97KYPLnCEWPyjD70wke80x">outline</code>（未选）；thumb 24 内嵌 <code data-page-node-id="DQX4E6AX4QxXVV26im2gp4">Icons.done</code>、未选 16；<code data-page-node-id="UEqvG2vXRrWlZgGeoKzOXC">padding: 0</code> + <code data-page-node-id="orzDp9nrbEbDIjzlLjZl3e">shrinkWrap</code></td></tr>
+    <tr data-page-node-id="oLatMat95cguCqooCsDiYr"><td data-page-node-id="KHMN4BmDLjlNSOPpji6Y6Z"><code data-page-node-id="cEJtUGaoCmSDQWDy8mWDOB">IconButton</code></td><td class="c" data-page-node-id="CI51yjreNmVNFmgWhc3HhK">40 × 40</td><td data-page-node-id="EXxyZL4GjEEvEo128p9s3x">圆角 20（全圆）；图标 22–24；状态层 hover 8% / press 12%；标题栏用 <code data-page-node-id="EmYWras6Ql6BoT6efAKOKf">small</code> 变体 36</td></tr>
+    <tr data-page-node-id="Rtsu3KbQFRBwaurtMSzgQI"><td data-page-node-id="Rx2uuYBWapK7xsqaMQku04"><code data-page-node-id="P2YAD3CmRcx5Ud1T8ja8VC">FilterChip</code></td><td class="c" data-page-node-id="4zX1fcbADRaUsAQOPPs4BC">高 32</td><td data-page-node-id="CdMj5OvYX03EE7HKC6lnnt">圆角 8；选中 <code data-page-node-id="shF3kSmdAMWqAhG5B1iCaC">secondaryContainer</code> + <code data-page-node-id="5jbAvgK5NH5vLAl4FPPrXd">onSecondaryContainer</code>；级别筛选用 <code data-page-node-id="1CUOSRXacI50ekJifhRbYu">compact</code> 30×30</td></tr>
+    <tr data-page-node-id="9KZ1ovz57BDirijNBSNlmr"><td data-page-node-id="bq8qE4J7TXSMFSul7ZVRGM"><code data-page-node-id="MWBzp7QMZPGBgA3qnJTkgM">TextField</code>（填充式）</td><td class="c" data-page-node-id="dGld4vaoLXnlZeISKvPTEA">高 32</td><td data-page-node-id="D97EC9ad305DUz2r7mH7wv">底 <code data-page-node-id="xFQ5FMJzGcNCQArkPSgsoB">surfaceContainer</code>、圆角 8、下边框 <code data-page-node-id="YEuWYJodAnEAAiQQUKuBdA">outline</code>；前缀 <code data-page-node-id="1xcRj6dPPnbrOiw2hk0iIY">search</code> 图标 16</td></tr>
+    <tr data-page-node-id="Y9eqdm7u4cjJZenxtzRxmt"><td data-page-node-id="e5hhUkpplM6JjMpENb3ZVe"><code data-page-node-id="lAGv7lrQ9uCz5EmMfGHTvS">DropdownButton</code></td><td class="c" data-page-node-id="curCY2XfxlM5lg4uJ1taA3">高 32</td><td data-page-node-id="rC931ihn4JJ9SuHNscsboG">底 <code data-page-node-id="XDHn07NSSIHlxQGOUlfx2c">surfaceContainer</code>、圆角 8、label 12sp、尾随 <code data-page-node-id="JAUwtaQPFxVvFVdEiWd3gK">arrow_drop_down</code> 14</td></tr>
+    <tr data-page-node-id="7SDVAPiU26IFrSPq5oABbu"><td data-page-node-id="cPuHPsTMyAeqVkLLdT0xZL"><code data-page-node-id="2HWBKzXCSEyVIfMeRzbgTI">FilledButton</code></td><td class="c" data-page-node-id="r1B5OREyjk9DeakUJBhFNX">高 40</td><td data-page-node-id="RX8qTo0FRkYm9ayAfewcwx">圆角 20；底 <code data-page-node-id="AAyCDGfV9oGaniep9TsbsS">primary</code>、前景 <code data-page-node-id="BBZmSGauGlkwaYkMBhhuR0">onPrimary</code>；水平 padding 24</td></tr>
+    <tr data-page-node-id="2PVOhWlvCO04TbdmwHPgEC"><td data-page-node-id="r24FyCOvPSSmeCKVbJ6AoX"><code data-page-node-id="CY5UjtyHCfsBJTuwQ5cQRH">TextButton</code></td><td class="c" data-page-node-id="8vFpuC9szBBRVDHIm5zhiQ">高 40</td><td data-page-node-id="eEMkO8KYtFBKBLzKIxfy2d">圆角 20；前景 <code data-page-node-id="cInezeZXbxaDX1Ox9zlGJm">primary</code>；水平 padding 12（状态栏内用 26 高变体）</td></tr>
+    <tr data-page-node-id="nQlBNsHLVCSVugykaSajN7"><td data-page-node-id="YsZWR6VqR1ToBZ4qPIJH0T"><code data-page-node-id="E5Ts04rUJN3AUQeMjEk068">FloatingActionButton</code></td><td class="c" data-page-node-id="8E5xumIcgT5X6GBm90ayOX">56 × 56</td><td data-page-node-id="T9bHwEPqOhSo5dL9L4xQzA">圆角 16；底 <code data-page-node-id="cFPEsIRKtnfNfo0Th4hwhN">primaryContainer</code>、前景 <code data-page-node-id="S3y398J85vU94UPjk4FwcB">onPrimaryContainer</code>；elevation 6；全屏用 <code data-page-node-id="UrvBeXdrIj6p2uEeWv8Rii">small</code> 40×40 圆角 12</td></tr>
+    <tr data-page-node-id="w3AEjjGQLJZNtC46YfZFku"><td data-page-node-id="TliD9pTJWFaQYcSoBRbmRW"><code data-page-node-id="Gi2uQOWJdbaD5LcNV9EEYr">Badge</code></td><td class="c" data-page-node-id="mtSYMxU5UuPUB6al7vm780">16 高</td><td data-page-node-id="VMKHzeQ9L0obQJCKrBGle7">底 <code data-page-node-id="BLlKlCCcCBeQifDRwCFuv3">error</code>、字 11sp；外圈 2px 与页面同色做断开</td></tr>
+    <tr data-page-node-id="n93GTXlwYf37sN12f10u83"><td data-page-node-id="dqJqTIt1QvXaK9YEFoukZ0"><code data-page-node-id="MWAK6FcXfAwDnhDSeZ6TVy">Card</code></td><td class="c" data-page-node-id="uhMJaRen4msjHyixzyyeqZ">圆角 10</td><td data-page-node-id="SIjnaZQP4a0MbLJJswMMjQ">项目 <code data-page-node-id="A4FlKR37aKGFxP968bd2my">cardTheme</code>：elevation 1、<code data-page-node-id="3LbQaEzGb4n2KWRfhdExsu">shadowColor</code> 透明、margin 0；夜场改描边</td></tr>
+    <tr data-page-node-id="MMg5DxTmTrEQUwQu5vA4a6"><td data-page-node-id="Atq1o4pA0KgIxFHey7zJsc"><code data-page-node-id="Wm9ooJlIvxayEw6HDgTj3x">PopupMenuButton</code></td><td class="c" data-page-node-id="Q1JHXIQFN4fKRT1oJaQgrY">item 48</td><td data-page-node-id="nG8bUBQgs5sA4AmB6Zo0NF">圆角 4；底 <code data-page-node-id="NAXIQfxhBRB0kGE6Q7F4AC">surfaceContainerHigh</code>；elevation 8；分隔线上下留白 8</td></tr>
+    <tr data-page-node-id="YnWLJwZyMQIXkiM3lgPfqX"><td data-page-node-id="ddrs2Fxv3YYNsY8jw9Y2jN"><code data-page-node-id="nyIzVjRfr9y61Hr7nqVDFF">AlertDialog</code></td><td class="c" data-page-node-id="w9wiI86fBeaCA8dJFmszCu">312 宽</td><td data-page-node-id="MsI8uDsuJlE8wCez8vDsvH">圆角 28；底 <code data-page-node-id="VG7z6yHkoeNFXd2w9KCOBp">surfaceContainerHigh</code>；限宽 280–420；标题 18sp</td></tr>
+    <tr data-page-node-id="sL7ODrkPomy2GrVmE2E8zj"><td data-page-node-id="LFRTrimn29EWCUPR6j6UFg"><code data-page-node-id="dZbXaz1GKDBYySuh0bCc4s">SnackBar</code></td><td class="c" data-page-node-id="I8P5oPQYgBnD5XS2EZHrAI">48 高</td><td data-page-node-id="IOopJQ4clzJIawtFTdmMh6">圆角 4；底 <code data-page-node-id="axwqSvcCN1MdSCyFsQm0uP">secondaryContainer</code>、字 <code data-page-node-id="BSpe9XZlM1zxHNoGjYwnUT">onSecondaryContainer</code>；elevation 20</td></tr>
+    <tr data-page-node-id="k9uEEnUYi1U9SYaaeAGMt2"><td data-page-node-id="CXOFAHYZa2lvwce0ic8WI6"><code data-page-node-id="Nbx1YBfmBik0y9XsA7MNuy">BottomSheet</code></td><td class="c" data-page-node-id="HKrcYnKy2Q5NrKBogUkYvo">顶圆角 18</td><td data-page-node-id="RNX9WAGZFmhGsu2bG5oCUn">项目 <code data-page-node-id="iDTZIiyFlRWgqEcPLjsC3K">bottomSheetTheme</code>：底 <code data-page-node-id="QElBEuestrknA7fQ6FIqIA">surface</code>、<code data-page-node-id="9gE6AAO5TTzyoHASgae3yR">Style.bottomSheetRadius</code></td></tr>
+    <tr data-page-node-id="vkIMB0xTnAUzWouK9fK6jz"><td data-page-node-id="OSlNqr6bmxURwUkhMxjIAi"><code data-page-node-id="XF78Q2awGXW6BWW0UMwYyg">Divider</code></td><td class="c" data-page-node-id="vVJcJsS581J7j97kF2YaGt">1px</td><td data-page-node-id="hd2FSlc7zDZxmNz0jPYejS"><code data-page-node-id="IO2pqyrVfEbnqtVlFo471h">outlineVariant</code>；列表内左右内缩 16</td></tr>
+    <tr data-page-node-id="rtV5YlCPxgG20AkUVUNXyh"><td data-page-node-id="wuayOyKPhbZ0TrP3NeUi8G">日志窗外壳<br data-page-node-id="g0sDUXn01Xqmjq6QvJ8kR1"><span style="font-size:11px;color:#646A73;" data-page-node-id="H46dImCChiI0ebItMgqz6J">（自定义）</span></td><td class="c" data-page-node-id="PSxgSFEMW3baPmztJE67ts">圆角 12</td><td data-page-node-id="972TNfr0qdDiKebDH99PNU"><code data-page-node-id="4NYJkYtHSiM7yC0O2ozjPj">Surface</code> + elevation 6 + 1px <code data-page-node-id="3kxu557JQpSkbCXwDGirRP">border</code>；不透明度仅降容器背景 alpha，文字保持 100%</td></tr>
+    <tr data-page-node-id="ee8Rq2G177qFJY5BfkUlHe"><td data-page-node-id="Oj1fiOZ7hU6HrluiFBCXRU">日志行<br data-page-node-id="UkVGUKSlbrI4schQw9tmaq"><span style="font-size:11px;color:#646A73;" data-page-node-id="nk86Ws9pRE8BWIW9lHv39N">（自定义）</span></td><td class="c" data-page-node-id="bFN6KzhoBjG4ODqFhRtoZH">11sp / 1.5</td><td data-page-node-id="IfAFxyrXgQOABxar0xKFDY">等宽字体；级别色条 3px：I→<code data-page-node-id="yzAp41OKtULmbYxSoFvWYJ">primary</code> W→<code data-page-node-id="WrLBqu2bXD4WjK63PdkS9G">warning</code> E→<code data-page-node-id="H3NoyW0EW4pNi2OrF7g2b6">error</code> A→<code data-page-node-id="eUCOzjyuPpJTLBUt7DetKZ">gold</code> V/D→<code data-page-node-id="cDQclT5QP67h2HCVFfUGfS">text3</code></td></tr>
+  </table>
+
+  <div class="row" style="margin-top:26px;" data-page-node-id="UGglbVL46uw2hezGpsXRZC">
+    <div class="panel" style="flex:1 1 420px;" data-page-node-id="bffQg6IpcjmpLopEoCi6rr">
+      <h3 data-page-node-id="lP0fFclpjqKKFBeI6Hdq35">与 M3 默认值的三处刻意偏离</h3>
+      <ul data-page-node-id="KPRu4ZJzzCQXKzc4qjXkmx">
+        <li data-page-node-id="SeJPUUJnTNZlRh6ceyLNtw"><b data-page-node-id="4CCHqLPQjSveRLI1dr7Cgu">AppBar 标题 16sp</b>（M3 默认 22sp）——项目 <code data-page-node-id="AotptsMgO0tcchBpYuZ2z1">theme_utils.dart</code> 显式设定，中文 22sp 在小屏过重；</li>
+        <li data-page-node-id="KxO5AGDdavrHA7ZHLqwrU2"><b data-page-node-id="kXhbYoxX5RZmxFPVwRWQxi">Card elevation 1 且阴影透明</b>（M3 默认带 tint 阴影）——项目改用描边分层，避免朱红主题下阴影发脏；</li>
+        <li data-page-node-id="16MtGSA36x5dD6Q0Pvmocz"><b data-page-node-id="LGpMHIXG659udtSl2MGbhv">Dialog 标题 18sp</b>（M3 默认 24sp）——同 AppBar 理由，且导出预览是信息密集场景。</li>
+      </ul>
+      <h3 data-page-node-id="eQFwTAb8F9EFsiYfN5QHbx">为什么日志行不用 M3 组件</h3>
+      <ul data-page-node-id="Dfrgx8e1uXyuqb9FiH7D0H">
+        <li data-page-node-id="eABIdeHrTSU8AAH1ayOGm6">M3 <code data-page-node-id="wUVTFOCyOpZd8oH2DHr1cx">ListTile</code> 最小高度 56，日志要 22–28 的密排，用 <code data-page-node-id="bFKrCAGUDd0unD2aNro64L">ListTile</code> 会浪费 2 倍垂直空间；</li>
+        <li data-page-node-id="x0gnYsfvRkQM3yYYBhvlUV">日志需要等宽字体对齐时间 / tag 列，M3 字体标尺不提供等宽角色；</li>
+        <li data-page-node-id="r2kvovOL8GQHll47D5ZYfO">级别色条是「语义前置」的表达（扫一眼就知道级别），M3 组件无对应形态。</li>
+      </ul>
+    </div>
+    <div class="panel" style="flex:1 1 380px;" data-page-node-id="EhWCrxu0CA1Laerpl1eq93">
+      <h3 data-page-node-id="xH3NAADkUPLDHRkaWZnHfn">M3 状态层（state layer）实现要点</h3>
+      <ul data-page-node-id="bURG9T4vJCnhcG6jPrnlZk">
+        <li data-page-node-id="I7Fwt60K7YsaEsy9svDb2H">所有可点区域必须叠状态层：hover <b data-page-node-id="D7Y0cPTrAxEURZwss2zpxY">8%</b> / focus 10% / pressed <b data-page-node-id="7RQPGuZk05tFUboooW6AS1">12%</b>，色用 <code data-page-node-id="4oE4Zlw8gn7T8vqexmZ3LO">onSurface</code>；</li>
+        <li data-page-node-id="H9twtHFa39eI0WLhBTYhGM">Flutter 侧由 <code data-page-node-id="jSP76NmGJR2hT69uHnDLRs">InkWell</code> / <code data-page-node-id="BtHho7hnmHeYtAS8C6qlwV">Material</code> 自动提供涟漪，<b data-page-node-id="ZX7uVoJJWvZksnAgVODc1i">不要手写</b> <code data-page-node-id="n9I4s2H7DXjrZhjArwlIig">Container</code> 点击；</li>
+        <li data-page-node-id="5R8aLcReO4sSqHEE8VHpu6">日志窗是 <code data-page-node-id="RlcTThXD02za8sjO7K8XjE">Stack</code> 悬浮层，涟漪要用 <code data-page-node-id="kMlVUoGTYaUIhWDeazAuRw">Material(color: transparent)</code> 包一层，否则 <code data-page-node-id="a6XdcVwVWrlIeW62MqoxXF">InkWell</code> 无宿主会报错。</li>
+      </ul>
+      <h3 data-page-node-id="C9naKVjCAiAgiytN8BU1rs">尺寸来源</h3>
+      <ul data-page-node-id="QOXbOLh8vGdPxP8zn5bLaD">
+        <li data-page-node-id="rjWqLdmLHstvxGglD7jzVK">几何值取自 <code data-page-node-id="6Qz51jf9ffBK2EfFZLvg1D">theme_utils.dart</code>、<code data-page-node-id="MbBeYVN23DnX3inMRCMtAF">Style</code>（<code data-page-node-id="hPyFxqB16eHN9bL7pepS3E">common/style.dart</code>）与 Material 3 规范；</li>
+        <li data-page-node-id="6Q5lJaH8wfDsLqt3CyTqmG">设备框 <code data-page-node-id="D2Bk6GumMnh8CSDhcWMnUM">360×800</code> = Android 常见逻辑尺寸（1080×2400 @3x）；</li>
+        <li data-page-node-id="MJ2OOnatAou8mwCJfCGLC0">颜色取自 <code data-page-node-id="oEWO9D11OGL82bcJZDwWsK">app_colors.dart</code> 双轨令牌，夜场主色由 <code data-page-node-id="codCRsRTcouPE4J72P5XHA">resolvePrimary()</code> 实算。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:26px;" data-page-node-id="MY1ce3u38Fzv1ZUCFyKDxt">
+    <h3 data-page-node-id="m0htBnthrEKudR4PKPVl6z">本页与原型的边界</h3>
+    <ul data-page-node-id="oIAGO5bITUfJtC1C0SbLWM">
+      <li data-page-node-id="RJiq7dEtJdfnEJgbCveCtq">本页是<b data-page-node-id="pzQ0ciYgGTWfER8U7k9N1e">视觉还原稿</b>：表达「渲染成什么样」，几何与配色可直接照抄进 Dart；</li>
+      <li data-page-node-id="MycFfRh2BAgDezDJrRib4z">可交互原型是 <code data-page-node-id="7k1MYJLtztFR6A1HXAG1Gm">docs/infra/logger-mockup.html</code>：表达「怎么操作」，含真实拖动、吸附、折叠、筛选、搜索、压测；</li>
+      <li data-page-node-id="baLhcNhQ8gPCoYk5W6wztF">两者尺寸口径一致（<code data-page-node-id="VREV9pJxP8YyvqmwjCXM8u">260×96</code> 下限 / 迷你条 <code data-page-node-id="ZgLguffRbH84EeBsp1A1nm">132</code> / 大窗 <code data-page-node-id="7zxpXWNDnzOQsASUD4Ddld">屏高×0.62</code>），冲突时以 <code data-page-node-id="TMcrFKPx6pE5EB7rsSoZhq">docs/infra/LOGGER-DESIGN.md</code> 为准。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function () {
+  /* ---------- 开关交互 ---------- */
+  document.querySelectorAll("[data-switch]").forEach(function (sw) {
+    sw.addEventListener("click", function () { this.classList.toggle("on"); });
+  });
+  document.querySelectorAll(".fchip").forEach(function (c) {
+    if (c.hasAttribute("data-lv")) c.addEventListener("click", function () { this.classList.toggle("on"); });
+  });
+
+  /* 迷你条：筛选行折进标题栏，点筛选按钮弹出浮层 */
+  document.querySelectorAll("[data-filter]").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var w = b.closest(".logwin");
+      if (w) w.classList.toggle("filter-open");
+    });
+  });
+
+  /* ---------- 日志行填充（等宽密排） ---------- */
+  var LOGS = [
+    ["I", "Sniffer", "嗅探候选 3 条 · 命中 2"],
+    ["D", "T4Client", "心跳 ac=list · 24ms"],
+    ["W", "DanmakuService", "弹幕分片延迟 820ms"],
+    ["E", "T4Client", "请求失败: connect timeout (3000ms)"],
+    ["A", "site.switch", "切换点播源 → 备用聚合源"],
+    ["I", "ExoKernel", "缓冲 2.6s · 码率 3.1Mbps"],
+    ["D", "ImageCache", "预取封面 4 张"],
+    ["V", "UiActions", "idle tick"],
+    ["I", "PlayResolver", "解析完成 · 线路「高清线路1」"],
+    ["A", "pref.set", "日志级别 → 常规(3000)"],
+    ["D", "PyPlugin", "spider 调用 detail · 128ms"],
+    ["W", "LocalGateway", "MCP 重连 1 次"],
+    ["I", "DanmakuService", "弹幕轨道 2 就绪"],
+    ["A", "play.start", "开始播放 → 山海秘境 EP01"],
+    ["D", "T4Client", "分类 ac=category · 96 条"],
+    ["I", "Sniffer", "嗅探候选 1 条 · 命中 1"],
+    ["V", "UiActions", "resize 375×812"],
+    ["W", "ImageCache", "磁盘缓存命中率 62%"],
+    ["D", "ExoKernel", "seek → 00:12:30"],
+    ["A", "site.restore", "site box 为空 → 从 JSON 备份还原"],
+    ["I", "T4Client", "详情 ac=detail · 24 集"],
+    ["D", "DanmakuService", "分片拉取 120 条"],
+    ["E", "PlayResolver", "线路「备用1」解析超时，回落线路 2"],
+    ["I", "LocalGateway", "MCP ping 2ms"],
+    ["V", "UiActions", "idle tick"],
+    ["D", "PyPlugin", "spider 初始化 · qjs 引擎"]
+  ];
+  var DETAIL = {
+    "E": "T4Client._request (t4_client.dart:184)\nT4Client.detail (t4_client.dart:96)\nDetailController.load (detail_controller.dart:212)",
+    "W": "延迟分布 p50=120ms p95=780ms p99=820ms\n触发阈值 500ms，已降级为本地分片",
+    "A": "traceId: 7f3a9c21\n耗时 412ms · 结果 OK"
+  };
+  var seq = 0;
+  function fmt(i) {
+    var t = 10 * 3600 + 28 * 60 + 31 + i;
+    var h = Math.floor(t / 3600) % 24, m = Math.floor(t / 60) % 60, s = t % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s + "." + (100 + i * 7) % 1000;
+  }
+  document.querySelectorAll(".lw-list").forEach(function (list) {
+    var n = parseInt(list.dataset.rows || "10", 10);
+    var html = "";
+    for (var i = 0; i < n; i++) {
+      var r = LOGS[i % LOGS.length];
+      var open = (i === 3);                    // 第 4 行演示展开态
+      html += '<div class="lwrow lv-' + r[0] + '">'
+        + '<span class="tm">' + fmt(i) + '</span>'
+        + '<span class="lv">' + r[0] + '</span>'
+        + '<span class="tg">' + r[1] + '</span>'
+        + '<span class="ms">' + r[2]
+        + (open && DETAIL[r[0]] ? '<div class="lwdetail">' + DETAIL[r[0]].replace(/</g, "&lt;") + '</div>' : '')
+        + '</span>'
+        + '<span class="exp">' + (DETAIL[r[0]] ? '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' : '') + '</span>'
+        + '</div>';
+      seq++;
+    }
+    list.innerHTML = html;
+  });
+
+  /* ---------- 主题联动（点任一设备框的 AppBar 空白区可切日/夜） ---------- */
+  document.querySelectorAll(".device.m3").forEach(function (d) {
+    d.querySelector(".appbar").addEventListener("dblclick", function () {
+      d.classList.toggle("dark");
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 安装器唯一权限：发起包安装（API 26+ 运行时还需用户在设置里对授「安装未知应用」） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 「卸载本安装器」跳系统卸载确认页（ACTION_DELETE）：缺此权限严格 ROM
+         静默不弹页（本体「固化并卸载」同款实锤，CLAUDE.md 已知坑） -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <application
+        android:label="DsPlayer 插件整合包"
+        android:theme="@style/AppTheme"
+        android:icon="@android:mipmap/sym_def_app_icon">
+        <!-- 安装器必须有桌面入口（与「插件无桌面图标」约定不同：它是安装器，不是插件） -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

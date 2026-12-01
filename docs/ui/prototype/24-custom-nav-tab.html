@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-02 -->
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 24 · 自定义底部导航标签页（特化点播 tab）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { display: flex; gap: 36px; padding: 32px; flex-wrap: wrap; align-items: flex-start; }
+
+  .cap { font-size: 13px; font-weight: 700; margin: 0 0 10px 2px; color: var(--text-1); }
+  .cap small { font-weight: 400; color: var(--text-3); margin-left: 8px; }
+  .note { font-size: 11px; color: var(--text-3); margin: 8px 2px 0; line-height: 1.7; max-width: 390px; }
+  .note b { color: var(--primary); font-weight: 600; }
+
+  /* ============ 手机壳 ============ */
+  .phone {
+    position: relative; overflow: hidden; background: var(--bg-app);
+    border-radius: 22px; border: 1px solid var(--border); box-shadow: var(--shadow-card);
+    width: 390px; height: 700px; flex: 0 0 auto;
+  }
+  .pls {
+    width: 640px; height: 330px; border-radius: 22px;
+  }
+  .statusbar { height: 28px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; font-size: 11px; color: var(--text-2); flex: 0 0 auto;
+    position: relative; z-index: 2; }  /* 弹层背景（bgblur）之上保持可读 */
+
+  .ic { width: 20px; height: 20px; flex: none; }
+
+  /* ============ 屏① 设置外观 ============ */
+  .settings { position: absolute; inset: 28px 0 0; padding: 14px 14px 0; overflow: hidden; }
+  .set-head { font-size: 17px; font-weight: 700; margin: 4px 2px 4px; }
+  .group { font-size: 11px; font-weight: 700; color: var(--text-3); letter-spacing: .5px; margin: 14px 2px 8px; }
+  .card { background: var(--bg-surface); border: var(--card-border); border-radius: var(--r-3); overflow: hidden; box-shadow: var(--shadow-card); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row .ic { color: var(--text-2); }
+  .row .tx { flex: 1; }
+  .row .t1 { font-size: 12.5px; font-weight: 600; }
+  .row .t2 { font-size: 10.5px; color: var(--text-3); margin-top: 2px; }
+  .row .val { font-size: 11px; color: var(--text-3); }
+  .row.entry { cursor: pointer; border-left: 3px solid var(--primary); }
+  .row.entry .val b { color: var(--primary); font-weight: 700; }
+  .row.entry .ic.chev { color: var(--text-3); width: 16px; height: 16px; }
+
+  .switch { width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border);
+    position: relative; flex: none; transition: background var(--norm); }
+  .switch.on { background: var(--primary); }
+  .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff; transition: left var(--norm); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .switch.on::after { left: 16px; }
+
+  /* ============ 屏② 管理页 ============ */
+  .pagecol { position: absolute; inset: 28px 0 0; display: flex; flex-direction: column; }
+  .appbar { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+    border-bottom: 1px solid var(--border); flex: none; }
+  .appbar .tt { font-size: 14.5px; font-weight: 700; }
+  .appbar .sp { flex: 1; }
+  .hint-bar { margin: 10px 12px 0; padding: 9px 11px; border-radius: var(--r-2);
+    background: var(--primary-soft); font-size: 10.5px; color: var(--text-2); line-height: 1.65; }
+  .hint-bar b { color: var(--primary); font-weight: 600; }
+  .tabcard { margin: 8px 12px 0; padding: 11px 12px; background: var(--bg-surface);
+    border: var(--card-border); border-radius: var(--r-3); box-shadow: var(--shadow-card); }
+  .tabcard .top { display: flex; align-items: center; gap: 10px; }
+  .tabicon { width: 38px; height: 38px; border-radius: 11px; background: var(--primary-soft);
+    display: grid; place-items: center; font-size: 19px; flex: none; }
+  .tabcard .nm { font-size: 13.5px; font-weight: 700; }
+  .tabcard .cond { font-size: 10.5px; color: var(--text-3); margin-top: 2px; }
+  .tabcard .cond b { color: var(--text-2); font-weight: 600; }
+  .tabcard .ops { display: flex; align-items: center; gap: 4px; margin-top: 9px; padding-top: 9px;
+    border-top: 1px dashed var(--border); }
+  .opbtn { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-2);
+    padding: 5px 9px; border-radius: var(--r-1); cursor: pointer; }
+  .opbtn:hover { background: var(--bg-hover); }
+  .opbtn.danger { color: var(--danger); }
+  .opbtn.dis { opacity: .35; pointer-events: none; }
+  .opbtn .ic { width: 14px; height: 14px; }
+  .addbtn { margin: 12px 12px; height: 42px; border-radius: var(--r-3); border: 1.5px dashed var(--primary);
+    color: var(--primary); font-size: 12.5px; font-weight: 600; display: flex; align-items: center;
+    justify-content: center; gap: 6px; cursor: pointer; background: var(--bg-surface); }
+  .addbtn .cnt { font-size: 10px; color: var(--text-3); font-weight: 400; }
+
+  /* ============ 屏③ 编辑弹层 ============ */
+  .bgblur { position: absolute; inset: 0; backdrop-filter: blur(3px);
+    background: linear-gradient(180deg, var(--bg-app), var(--bg-hover)); }
+  .sheet3 { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%;
+    background: var(--bg-surface); border-radius: var(--r-4) var(--r-4) 0 0;
+    border-top: 1px solid var(--border); box-shadow: 0 -12px 40px rgba(0,0,0,.14);
+    display: flex; flex-direction: column; padding: 8px 14px 12px; overflow: hidden; }
+  .drag { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 8px; flex: none; }
+  .sheet3 .st { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+  .sheet3 .scroll { overflow-y: auto; }
+  .flabel { font-size: 11px; font-weight: 700; color: var(--text-3); margin: 12px 2px 7px; letter-spacing: .5px; }
+  .input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border);
+    border-radius: var(--r-2); padding: 9px 12px; background: var(--bg-app); }
+  .input input { flex: 1; border: none; outline: none; background: none; color: var(--text-1); font-size: 13px; min-width: 0; }
+  .iconrow { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .iconpick { flex: none; width: 40px; height: 40px; border-radius: var(--r-2); border: 1px solid var(--border);
+    display: grid; place-items: center; font-size: 18px; cursor: pointer; color: var(--text-2); }
+  .iconpick.on { border-color: var(--primary); background: var(--primary-soft); }
+  .emoji-input { flex: none; width: 74px; text-align: center; font-size: 13px; color: var(--text-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11px; padding: 5px 11px; border-radius: var(--r-full); border: 1px solid var(--border);
+    color: var(--text-2); cursor: pointer; background: var(--bg-surface); display: flex; align-items: center; gap: 5px; }
+  .chip .n { font-size: 9.5px; color: var(--text-3); }
+  .chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .chip.on .n { color: var(--primary); }
+  .site-row-link { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border);
+    border-radius: var(--r-2); padding: 10px 12px; cursor: pointer; }
+  .site-row-link .t1 { font-size: 12.5px; flex: 1; }
+  .site-row-link .val { font-size: 11px; color: var(--text-3); }
+  .hitbar { margin-top: 12px; padding: 9px 11px; border-radius: var(--r-2); background: var(--primary-soft);
+    font-size: 11px; color: var(--text-2); line-height: 1.65; display: flex; gap: 8px; }
+  .hitbar .ic { width: 16px; height: 16px; color: var(--primary); margin-top: 2px; }
+  .hitbar b { color: var(--primary); font-weight: 700; }
+  .save { margin-top: 12px; height: 44px; border-radius: var(--r-3); background: var(--primary);
+    color: var(--primary-ink); font-size: 14px; font-weight: 700; display: flex; align-items: center;
+    justify-content: center; cursor: pointer; flex: none; }
+
+  /* ============ 屏④ 特化 tab 生效 ============ */
+  .vodwrap { position: absolute; inset: 28px 0 64px; display: flex; flex-direction: column; }
+  .vodhead { display: flex; align-items: center; gap: 6px; padding: 8px 12px; }
+  .vodhead .sitename { display: flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 700; }
+  .vodhead .sitename .emo { font-size: 17px; }
+  .vodhead .sitename .ic { width: 15px; height: 15px; color: var(--text-3); }
+  .vodhead .sp { flex: 1; }
+  .hbtn { width: 32px; height: 32px; border-radius: var(--r-1); display: grid; place-items: center;
+    color: var(--text-2); cursor: pointer; }
+  .hbtn:hover { background: var(--bg-hover); }
+  .catrow { display: flex; gap: 7px; padding: 4px 12px 8px; overflow: hidden; }
+  .cat { flex: none; font-size: 11.5px; padding: 5px 12px; border-radius: var(--r-full); cursor: pointer;
+    color: var(--text-2); border: 1px solid var(--border); background: var(--bg-surface); }
+  .cat.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
+  .wall { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 2px 12px;
+    align-content: start; overflow: hidden; }
+  .bcover { border-radius: var(--r-2); aspect-ratio: 3/4.1; padding: 8px; display: flex;
+    flex-direction: column; font-size: 10px; color: #fff; position: relative; overflow: hidden; }
+  .bcover .bn { font-size: 11.5px; font-weight: 700; line-height: 1.4; }
+  .bcover .ba { margin-top: auto; opacity: .8; font-size: 9.5px; }
+  .bcover .rm { position: absolute; top: 6px; right: 6px; font-size: 8.5px; background: rgba(0,0,0,.32);
+    padding: 2px 6px; border-radius: 6px; }
+
+  /* 底栏（同 22-agent-tab 范式） */
+  .navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 64px;
+    background: color-mix(in srgb, var(--nav-bg) 78%, transparent); backdrop-filter: blur(var(--blur-bg));
+    border-top: 1px solid var(--border); display: flex; }
+  .nitem { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; cursor: pointer; color: var(--text-2); min-width: 0; }
+  .nitem .pill { width: 44px; height: 27px; border-radius: var(--r-full); display: grid; place-items: center;
+    transition: background var(--norm); font-size: 14px; }
+  .nitem .pill .ic { width: 18px; height: 18px; }
+  .nitem.on { color: var(--primary); }
+  .nitem.on .pill { background: var(--primary-soft); }
+  .nitem .lb { font-size: 9.5px; line-height: 1; white-space: nowrap; }
+  .nitem.custom.on .lb { font-weight: 700; }
+
+  /* ============ 屏⑤ 换源弹层 ============ */
+  .sheet5 { position: absolute; left: 0; right: 0; bottom: 0; height: 74%;
+    background: color-mix(in srgb, var(--bg-surface) 96%, transparent); backdrop-filter: blur(14px);
+    border-radius: var(--r-4) var(--r-4) 0 0; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; padding: 8px 14px 10px; }
+  .s5head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .s5head .tt { font-size: 14.5px; font-weight: 700; }
+  .scopebadge { font-size: 10px; color: var(--primary); background: var(--primary-soft);
+    border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+    padding: 3px 9px; border-radius: var(--r-full); font-weight: 600; }
+  .s5head .cnt { margin-left: auto; font-size: 10.5px; color: var(--text-3); }
+  .s5head .cnt b { color: var(--primary); }
+  .searchbox { display: flex; align-items: center; gap: 8px; background: var(--bg-app);
+    border: 1px solid var(--border); border-radius: var(--r-2); padding: 8px 11px; }
+  .searchbox .ic { width: 15px; height: 15px; color: var(--text-3); }
+  .searchbox span { font-size: 12px; color: var(--text-3); }
+  .tagrow { display: flex; gap: 6px; margin: 9px 0; overflow: hidden; }
+  .tag { flex: none; font-size: 10.5px; padding: 4px 11px; border-radius: var(--r-full);
+    border: 1px solid var(--border); color: var(--text-2); background: var(--bg-surface); }
+  .tag.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+  .slist { flex: 1; overflow: hidden; }
+  .srow { display: flex; align-items: center; gap: 10px; padding: 8px 8px; border-radius: var(--r-2); }
+  .srow + .srow { border-top: 1px solid var(--border); }
+  .srow .avatar { width: 32px; height: 32px; border-radius: 9px; color: #fff; font-size: 12.5px;
+    font-weight: 700; display: grid; place-items: center; flex: none; }
+  .srow .sname { font-size: 13px; flex: 1; }
+  .srow .cat-tag { font-size: 9.5px; color: var(--text-3); border: 1px solid var(--border);
+    padding: 1.5px 7px; border-radius: 6px; flex: none; }
+  .srow .cur { font-size: 9.5px; color: var(--primary); background: var(--primary-soft);
+    padding: 2px 8px; border-radius: 6px; flex: none; }
+  .s5foot { margin-top: 8px; padding: 8px 10px; border-radius: var(--r-2); background: var(--primary-soft);
+    font-size: 10.5px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+  .s5foot .ic { width: 14px; height: 14px; color: var(--primary); }
+  .s5foot b { color: var(--primary); }
+
+  /* ============ 屏⑥ 收藏过滤态 ============ */
+  .favbar { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 46px;
+    border-bottom: 1px solid var(--border); flex: none; }
+  .favbar .tt { font-size: 14.5px; font-weight: 700; }
+  .favbar .sp { flex: 1; }
+  .filterbar { margin: 10px 12px 0; padding: 8px 11px; border-radius: var(--r-2);
+    background: var(--primary-soft); display: flex; align-items: center; gap: 7px;
+    font-size: 11px; color: var(--text-2); }
+  .filterbar .emo { font-size: 14px; }
+  .filterbar b { color: var(--primary); font-weight: 600; }
+  .filterbar .seeall { margin-left: auto; font-size: 10.5px; color: var(--primary); font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; }
+  .filterbar .seeall .ic { width: 13px; height: 13px; }
+  .favwall { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px 12px;
+    align-content: start; overflow: hidden; }
+
+  /* ============ 屏⑦ 横屏 Rail ============ */
+  .railshell { position: absolute; inset: 28px 0 0; display: flex; }
+  .rail { width: 62px; flex: none; border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    align-items: center; padding: 8px 0; gap: 2px;
+    background: color-mix(in srgb, var(--nav-bg) 60%, transparent); }
+  .ritem { width: 50px; padding: 5px 0 4px; border-radius: var(--r-2); display: flex; flex-direction: column;
+    align-items: center; gap: 2px; color: var(--text-2); cursor: pointer; font-size: 13px; }
+  .ritem .ic { width: 17px; height: 17px; }
+  .ritem .lb { font-size: 8px; line-height: 1.2; }
+  .ritem.on { color: var(--primary); background: var(--primary-soft); }
+  .railbody { flex: 1; padding: 12px; overflow: hidden; }
+  .railbody .rb-t { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .railbody .rb-hint { font-size: 10.5px; color: var(--text-3); line-height: 1.7; }
+  .railbody .rb-hint b { color: var(--primary); }
+  .minicards { display: flex; gap: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<!-- ================= 屏① 外观 · 底部导航分组 ================= -->
+<div>
+  <p class="cap">屏① 外观 · 底部导航分组<small>仅追加一行入口，4 开关零改动</small></p>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="settings">
+      <div class="set-head">外观</div>
+      <div class="group">主题</div>
+      <div class="card">
+        <div class="row"><i class="ic" data-ic="palette"></i><div class="tx"><div class="t1">主题模式</div></div><span class="val">跟随系统</span><i class="ic chev" data-ic="chev_right"></i></div>
+        <div class="row"><i class="ic" data-ic="brush"></i><div class="tx"><div class="t1">主题配色</div></div><span class="val">落日焰火</span><i class="ic chev" data-ic="chev_right"></i></div>
+      </div>
+      <div class="group">底部导航</div>
+      <div class="card">
+        <div class="row"><div class="tx"><div class="t1">底部导航常驻首页</div><div class="t2">关闭时隐藏首页按钮，其余 tab 依次前移</div></div><div class="switch on"></div></div>
+        <div class="row"><div class="tx"><div class="t1">底部导航常驻搜索</div><div class="t2">关闭时从点播区右上角进入搜索</div></div><div class="switch"></div></div>
+        <div class="row"><div class="tx"><div class="t1">底部导航常驻书架</div><div class="t2">书柜统一入口（下载 / 本地导入 / 在线收藏）</div></div><div class="switch on"></div></div>
+        <div class="row"><div class="tx"><div class="t1">底部导航常驻 AI 助手</div><div class="t2">对话与 AgentRuntime 遥控常驻入口</div></div><div class="switch"></div></div>
+        <div class="row entry">
+          <i class="ic" data-ic="grid"></i>
+          <div class="tx"><div class="t1">自定义标签页</div><div class="t2">点播页镜像 · 按源类别或指定源收窄</div></div>
+          <span class="val"><b>2 个</b></span><i class="ic chev" data-ic="chev_right"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">入口行是<b>分组内追加一行</b>（左侧 primary 竖条仅为原型示意新增位置）；四个开关行<b>零改动</b>，真实形态为 dense SwitchListTile（标题 + 副标题 + 开关，无前导图标）。本屏开关态是示意：搜索 / AI 已关——为 2 个自定义 tab 腾位，启用自定义 tab 时守门 <b>navCount ≤ 7</b>（超过则提示先关闭不常用项），与 AGENT-TAB §五 既定 7 项挤压预案同水位。</p>
+</div>
+
+<!-- ================= 屏② 管理页 ================= -->
+<div>
+  <p class="cap">屏② 自定义标签页 · 管理<small>上移/下移排序 · 停用保留配置</small></p>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="pagecol">
+      <div class="appbar"><i class="ic" data-ic="back"></i><span class="tt">自定义标签页</span><span class="sp"></span></div>
+      <div class="hint-bar">每个标签页是一个<b>独立的点播页</b>：仅在设定的源范围内换源，点开的<b>收藏 / 历史自动按范围过滤</b>。与「点播」tab 互不影响、各自记忆当前源。</div>
+      <div class="tabcard">
+        <div class="top">
+          <div class="tabicon">📖</div>
+          <div style="flex:1">
+            <div class="nm">小说</div>
+            <div class="cond">类别：<b>小说</b> · 命中 12 个源</div>
+          </div>
+          <div class="switch on"></div>
+        </div>
+        <div class="ops">
+          <div class="opbtn dis"><i class="ic" data-ic="chev_down" style="transform:rotate(180deg)"></i>上移</div>
+          <div class="opbtn"><i class="ic" data-ic="chev_down"></i>下移</div>
+          <div class="opbtn"><i class="ic" data-ic="edit"></i>编辑</div>
+          <div class="opbtn danger" style="margin-left:auto"><i class="ic" data-ic="trash"></i>删除</div>
+        </div>
+      </div>
+      <div class="tabcard">
+        <div class="top">
+          <div class="tabicon">🎵</div>
+          <div style="flex:1">
+            <div class="nm">音乐</div>
+            <div class="cond">类别：<b>音乐、听书</b> · 命中 5 个源</div>
+          </div>
+          <div class="switch on"></div>
+        </div>
+        <div class="ops">
+          <div class="opbtn"><i class="ic" data-ic="chev_down" style="transform:rotate(180deg)"></i>上移</div>
+          <div class="opbtn dis"><i class="ic" data-ic="chev_down"></i>下移</div>
+          <div class="opbtn"><i class="ic" data-ic="edit"></i>编辑</div>
+          <div class="opbtn danger" style="margin-left:auto"><i class="ic" data-ic="trash"></i>删除</div>
+        </div>
+      </div>
+      <div class="addbtn"><i class="ic" data-ic="add"></i>添加标签页<span class="cnt">（2 / 3）</span></div>
+    </div>
+  </div>
+  <p class="note">条件摘要行由<b>单点函数</b>生成（勿散拼）；删除弹确认（白名单配置成本高防误删）；上限 3 个 + 启用时校验 <b>navCount ≤ 7</b>。</p>
+</div>
+
+<!-- ================= 屏③ 编辑弹层 ================= -->
+<div>
+  <p class="cap">屏③ 编辑弹层<small>名称 / 图标 / 过滤条件 / 实时命中预览</small></p>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="bgblur"></div>
+    <div class="sheet3">
+      <div class="drag"></div>
+      <div class="st">新建标签页</div>
+      <div class="scroll">
+        <div class="flabel">名称</div>
+        <div class="input"><input value="小说" ><span style="font-size:10px;color:var(--text-3)">建议 ≤ 4 字</span></div>
+        <div class="flabel">图标</div>
+        <div class="iconrow">
+          <div class="iconpick on">📖</div>
+          <div class="iconpick">🎵</div>
+          <div class="iconpick">🎧</div>
+          <div class="iconpick">🖼</div>
+          <div class="iconpick">🎬</div>
+          <div class="iconpick">📺</div>
+          <div class="iconpick">⭐</div>
+          <div class="iconpick">❤️</div>
+          <div class="input emoji-input"><input placeholder="emoji" style="text-align:center"></div>
+        </div>
+        <div class="flabel">源类别（多选 · 按源配置动态生成）</div>
+        <div class="chips">
+          <div class="chip">影视<span class="n">24</span></div>
+          <div class="chip on">小说<span class="n">12</span></div>
+          <div class="chip">漫画<span class="n">8</span></div>
+          <div class="chip">动漫<span class="n">6</span></div>
+          <div class="chip">音乐<span class="n">4</span></div>
+          <div class="chip">短剧<span class="n">3</span></div>
+          <div class="chip">图片<span class="n">2</span></div>
+          <div class="chip">听书<span class="n">1</span></div>
+        </div>
+        <div class="flabel">指定源（可选，与类别取交集）</div>
+        <div class="site-row-link">
+          <i class="ic" data-ic="funnel" style="width:15px;height:15px;color:var(--text-3)"></i>
+          <span class="t1">从源列表勾选</span>
+          <span class="val">不限（按类别）</span>
+          <i class="ic" data-ic="chev_right" style="width:15px;height:15px;color:var(--text-3)"></i>
+        </div>
+        <div class="hitbar">
+          <i class="ic" data-ic="check"></i>
+          <div>当前条件命中 <b>12 个源</b>：落霞书阁、海棠文舍、知轩藏书 等<br>
+          <span style="font-size:10px;color:var(--text-3)">命中为 0 时无法保存；不设任何条件则行为同「点播」</span></div>
+        </div>
+        <div class="save">保存</div>
+      </div>
+    </div>
+  </div>
+  <p class="note">类别 chips 的选项与计数<b>全部源归一化动态生成</b>（drpyS 新类别值自动浮出，框架不穷举）；默认图标随首个选中类别自动预选；emoji 优先渲染、预设图标兜底。</p>
+</div>
+
+<!-- ================= 屏④ 特化 tab 生效 ================= -->
+<div>
+  <p class="cap">屏④ 特化 tab 生效<small>底栏新增「小说」· 内容 = 点播页原样</small></p>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="vodwrap">
+      <div class="vodhead">
+        <div class="sitename"><span class="emo">📖</span>落霞书阁<i class="ic" data-ic="chev_down"></i></div>
+        <span class="sp"></span>
+        <div class="hbtn"><i class="ic" data-ic="heart"></i></div>
+        <div class="hbtn"><i class="ic" data-ic="history"></i></div>
+      </div>
+      <div class="catrow">
+        <div class="cat on">全部</div><div class="cat">玄幻</div><div class="cat">都市</div><div class="cat">科幻</div><div class="cat">历史</div><div class="cat">完结</div>
+      </div>
+      <div class="wall">
+        <div class="bcover" style="background:linear-gradient(155deg,#7c3aed,#4c1d95)"><div class="rm">连载</div><div class="bn">诡秘之主</div><div class="ba">爱潜水的乌贼</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#0ea5e9,#1e3a8a)"><div class="rm">完结</div><div class="bn">大奉打更人</div><div class="ba">卖报小郎君</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#f97316,#9a3412)"><div class="bn">庆余年</div><div class="ba">猫腻</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#10b981,#065f46)"><div class="rm">连载</div><div class="bn">夜的命名术</div><div class="ba">会说话的肘子</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#ef4444,#7f1d1d)"><div class="bn">雪中悍刀行</div><div class="ba">烽火戏诸侯</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#64748b,#1e293b)"><div class="rm">完结</div><div class="bn">赘婿</div><div class="ba">愤怒的香蕉</div></div>
+      </div>
+    </div>
+    <div class="navbar">
+      <div class="nitem"><div class="pill"><i class="ic" data-ic="home"></i></div><span class="lb">首页</span></div>
+      <div class="nitem"><div class="pill"><i class="ic" data-ic="movie"></i></div><span class="lb">点播</span></div>
+      <div class="nitem"><div class="pill"><i class="ic" data-ic="live"></i></div><span class="lb">电视</span></div>
+      <div class="nitem custom on"><div class="pill">📖</div><span class="lb">小说</span></div>
+      <div class="nitem custom"><div class="pill">🎵</div><span class="lb">音乐</span></div>
+      <div class="nitem"><div class="pill"><i class="ic" data-ic="book"></i></div><span class="lb">书架</span></div>
+      <div class="nitem"><div class="pill"><i class="ic" data-ic="person"></i></div><span class="lb">我的</span></div>
+    </div>
+  </div>
+  <p class="note">内容区 <b>100% 复用 VodPage</b>（参数化注入 scope，不新建页面）；「小说」tab 的当前源<b>独立记忆</b>，切到「点播」互不污染；顶栏收藏/历史按钮跳转时携带源范围参数。</p>
+</div>
+
+<!-- ================= 屏⑤ 换源弹层 · 过滤态 ================= -->
+<div>
+  <p class="cap">屏⑤ 换源弹层 · 过滤态<small>filter 参数叠加在现有 tag/关键词过滤之前</small></p>
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="bgblur"></div>
+    <div class="sheet5">
+      <div class="drag"></div>
+      <div class="s5head">
+        <span class="tt">选择片源</span>
+        <span class="scopebadge">📖 小说</span>
+        <span class="cnt"><b>12</b> / 全部 60</span>
+      </div>
+      <div class="searchbox"><i class="ic" data-ic="search"></i><span>搜索源名…</span></div>
+      <div class="tagrow">
+        <div class="tag on">全部</div><div class="tag">ds</div><div class="tag">dr2</div><div class="tag">书源</div><div class="tag">cat</div>
+      </div>
+      <div class="slist">
+        <div class="srow"><div class="avatar" style="background:linear-gradient(150deg,#7c3aed,#4c1d95)">落</div><span class="sname">落霞书阁</span><span class="cat-tag">小说</span><span class="cur">当前使用</span></div>
+        <div class="srow"><div class="avatar" style="background:linear-gradient(150deg,#0ea5e9,#1e3a8a)">海</div><span class="sname">海棠文舍</span><span class="cat-tag">小说</span></div>
+        <div class="srow"><div class="avatar" style="background:linear-gradient(150deg,#f97316,#9a3412)">知</div><span class="sname">知轩藏书</span><span class="cat-tag">小说</span></div>
+        <div class="srow"><div class="avatar" style="background:linear-gradient(150deg,#10b981,#065f46)">笔</div><span class="sname">笔趣阁镜像</span><span class="cat-tag">小说</span></div>
+        <div class="srow"><div class="avatar" style="background:linear-gradient(150deg,#ef4444,#7f1d1d)">书</div><span class="sname">书包网</span><span class="cat-tag">小说</span></div>
+      </div>
+      <div class="s5foot"><i class="ic" data-ic="funnel"></i><span>已按标签页「<b>小说</b>」过滤 · 可在 设置 → 外观 → 自定义标签页 调整</span></div>
+    </div>
+  </div>
+  <p class="note">弹层骨架/搜索/tag/布局切换<b>全部现有实现</b>，仅新增 <b>filter 谓词参数</b>与标题范围徽标；选源写 tab 作用域（applyCurrent:false，首页同款姿势），不动全局当前源。</p>
+</div>
+
+<!-- ================= 屏⑥ 收藏 · 过滤态 ================= -->
+<div>
+  <p class="cap">屏⑥ 收藏 · 过滤态<small>沿用现有页面 + 源范围参数</small></p>
+  <div class="phone" style="height:620px">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="pagecol">
+      <div class="favbar"><i class="ic" data-ic="back"></i><span class="tt">收藏</span><span class="sp"></span>
+        <i class="ic" data-ic="grid" style="color:var(--text-2)"></i></div>
+      <div class="filterbar">
+        <span class="emo">📖</span>
+        <span>已按「<b>小说</b>」过滤 · <b>12</b> 个源</span>
+        <span class="seeall">查看全部<i class="ic" data-ic="chev_right"></i></span>
+      </div>
+      <div class="favwall">
+        <div class="bcover" style="background:linear-gradient(155deg,#7c3aed,#4c1d95)"><div class="bn">诡秘之主</div><div class="ba">落霞书阁</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#0ea5e9,#1e3a8a)"><div class="bn">大奉打更人</div><div class="ba">海棠文舍</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#f97316,#9a3412)"><div class="bn">庆余年</div><div class="ba">知轩藏书</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#10b981,#065f46)"><div class="bn">夜的命名术</div><div class="ba">落霞书阁</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#ef4444,#7f1d1d)"><div class="bn">雪中悍刀行</div><div class="ba">笔趣阁镜像</div></div>
+        <div class="bcover" style="background:linear-gradient(155deg,#64748b,#1e293b)"><div class="bn">赘婿</div><div class="ba">落霞书阁</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">历史页同款；history box 含阅读进度（readerPage/readerScrollRatio 实锤），小说 tab 的历史天然带<b>阅读进度</b>；「查看全部」一键跳无参全量页；小说在线收藏本在书架体系，过滤为空属预期（空态文案引导）。</p>
+</div>
+
+<!-- ================= 屏⑦ 横屏 Rail ================= -->
+<div>
+  <p class="cap">屏⑦ 横屏 Rail<small>三端同列表 · 位置固定（电视后）</small></p>
+  <div class="phone pls">
+    <div class="statusbar"><span>9:41</span><span>DS</span></div>
+    <div class="railshell">
+      <div class="rail">
+        <div class="ritem"><i class="ic" data-ic="home"></i><span class="lb">首页</span></div>
+        <div class="ritem"><i class="ic" data-ic="movie"></i><span class="lb">点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live"></i><span class="lb">电视</span></div>
+        <div class="ritem on"><span>📖</span><span class="lb">小说</span></div>
+        <div class="ritem"><span>🎵</span><span class="lb">音乐</span></div>
+        <div class="ritem"><i class="ic" data-ic="book"></i><span class="lb">书架</span></div>
+        <div class="ritem"><i class="ic" data-ic="person"></i><span class="lb">我的</span></div>
+      </div>
+      <div class="railbody">
+        <div class="rb-t">📖 落霞书阁</div>
+        <div class="rb-hint">手机横屏 TV 式 Rail / 桌面 NavigationRail / TV 盒子 Rail <b>三处消费同一 id 列表</b>，自定义项三端一致插入（固定在「电视」后）。</div>
+        <div class="minicards">
+          <div class="bcover" style="width:74px;background:linear-gradient(155deg,#7c3aed,#4c1d95)"><div class="bn">诡秘之主</div></div>
+          <div class="bcover" style="width:74px;background:linear-gradient(155deg,#0ea5e9,#1e3a8a)"><div class="bn">大奉打更人</div></div>
+          <div class="bcover" style="width:74px;background:linear-gradient(155deg,#f97316,#9a3412)"><div class="bn">庆余年</div></div>
+          <div class="bcover" style="width:74px;background:linear-gradient(155deg,#10b981,#065f46)"><div class="bn">夜的命名术</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">与屏④同为 7 项守门态（本示意中搜索 / AI 已关）；三形态（手机横屏 TV 式 Rail / 桌面 NavigationRail / TV 盒子 Rail）<b>消费同一 id 列表</b>，自定义项三端一致。挖孔避让、compactRail 收紧等既有适配<b>自动受益</b>，零额外处理；Rail 高亮按 <b>nav.custom.&lt;tabId&gt;</b> 前缀通配反解，无需逐 tab 分支。</p>
+</div>
+
+<script src="proto.js"></script>
+</body>
+</html>

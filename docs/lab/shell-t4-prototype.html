@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>壳转 T4 · 交互原型 — 配套 SHELL-TO-T4-DESIGN.md</title>
+<style>
+/* ============ 壳子「放映手册」令牌（对齐 web-source-prototype 口径） ============ */
+:root{
+  --paper:#FAF7F2; --paper-2:#F1EBE2; --ink:#2B2620; --ink-2:#6E655A; --line:#E4DCCF;
+  --accent:#FF512F; --accent-soft:rgba(255,81,47,.10); --accent-line:rgba(255,81,47,.35);
+  --ok:#2E9E6B; --ok-soft:rgba(46,158,107,.10); --warn:#C98A12; --gray:#B7AEA1;
+  --radius:14px; --radius-s:9px;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+  --sans:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --shadow:0 10px 30px rgba(43,38,32,.10);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--paper); color:var(--ink); font-family:var(--sans); font-size:14px; line-height:1.65; min-height:100vh}
+::selection{background:var(--accent-soft)}
+
+/* ============ 顶栏 ============ */
+.top{
+  position:sticky; top:0; z-index:50;
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:12px 22px; padding-top:calc(12px + env(safe-area-inset-top,0px));
+  background:rgba(250,247,242,.88); backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex; align-items:baseline; gap:10px}
+.brand h1{font-size:19px; font-weight:800; margin:0}
+.brand h1 b{color:var(--accent)}
+.brand .tag{font-size:11px; font-weight:700; color:var(--accent); border:1px solid var(--accent-line); border-radius:99px; padding:1px 9px; background:var(--accent-soft); white-space:nowrap}
+.top .sub{color:var(--ink-2); font-size:12px}
+.top .spacer{flex:1}
+.viewsw{display:flex; gap:2px; background:var(--paper-2); border:1px solid var(--line); border-radius:99px; padding:3px; flex-wrap:wrap}
+.viewsw button{border:0; background:none; font:inherit; font-size:12px; font-weight:700; color:var(--ink-2); padding:5px 13px; border-radius:99px; cursor:pointer; transition:.18s}
+.viewsw button.on{background:var(--accent); color:#fff; box-shadow:0 2px 8px rgba(255,81,47,.35)}
+
+/* ============ 布局 ============ */
+.wrap{max-width:1010px; margin:0 auto; padding:26px 22px 90px}
+.views{display:none}
+.views.on{display:block}
+.viewcap{font-size:12.5px; color:var(--ink-2); margin:0 0 14px; border-left:3px solid var(--accent-line); padding-left:10px}
+.viewcap code{font-family:var(--mono); font-size:11.5px; background:var(--paper-2); padding:1px 6px; border-radius:5px}
+
+/* 手机壳 */
+.phonecol{display:flex; justify-content:center}
+.phone{
+  width:390px; max-width:100%;
+  background:#fff; border:1px solid var(--line); border-radius:26px; overflow:hidden;
+  box-shadow:var(--shadow); position:relative;
+}
+.phone .appbar{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line); background:#fff}
+.phone .appbar .back{font-size:18px; color:var(--ink-2); cursor:pointer; user-select:none}
+.phone .appbar h2{font-size:16.5px; font-weight:800; margin:0; flex:1}
+.phone .body{padding:12px 12px 18px; background:var(--paper); max-height:660px; overflow-y:auto}
+.phone .body::-webkit-scrollbar{width:0}
+
+/* 卡片 */
+.card{background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; margin-bottom:10px}
+.cardtitle{display:flex; align-items:center; gap:8px; font-size:14.5px; font-weight:700}
+.cardtitle .ic{font-size:16px}
+.cardtitle .badge{font-size:10px; font-weight:700; color:var(--accent); background:var(--accent-soft); border-radius:6px; padding:1px 7px}
+.cardtitle .badge.new{color:var(--ok); background:var(--ok-soft)}
+.cardtitle .badge.p2{color:var(--ink-2); background:var(--paper-2)}
+.cardtitle .spacer{flex:1}
+.desc{font-size:11px; color:var(--ink-2); margin-top:3px}
+
+.banner{background:var(--accent-soft); border:1px solid var(--accent-line); border-radius:var(--radius); padding:9px 15px; font-size:12px; color:var(--ink); margin-bottom:10px}
+
+/* 按钮 */
+.btn{display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border:1px solid var(--accent); background:var(--accent); color:#fff;
+  font:inherit; font-size:12.5px; font-weight:700; border-radius:10px;
+  padding:9px 14px; cursor:pointer; transition:.18s}
+.btn:hover{filter:brightness(1.06)}
+.btn.tonal{background:var(--accent-soft); color:var(--accent); border-color:transparent}
+.btn.block{width:100%}
+.btn.sm{padding:6px 10px; font-size:11.5px; border-radius:8px}
+.btn.ghost{background:#fff; color:var(--ink-2); border:1px solid var(--line)}
+
+/* 地址卡 */
+.addr{display:flex; align-items:center; gap:8px; background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-s); padding:8px 10px; margin-top:8px}
+.addr .txt{flex:1; font-family:var(--mono); font-size:11.5px; word-break:break-all; line-height:1.5}
+.addr .cp{border:1px solid var(--line); background:#fff; border-radius:7px; font-size:12px; padding:4px 8px; cursor:pointer; color:var(--ink-2); white-space:nowrap}
+.addr .cp:hover{border-color:var(--accent-line); color:var(--accent)}
+.addrlbl{font-size:10.5px; font-weight:700; color:var(--ink-2); margin-top:10px; display:flex; gap:6px; align-items:center}
+.addrlbl .pill{font-size:9.5px; border-radius:5px; padding:0 6px; background:var(--ok-soft); color:var(--ok); font-weight:700}
+.gwstatus{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--ink-2); margin-top:10px}
+.dot{width:7px; height:7px; border-radius:99px; background:var(--ok); box-shadow:0 0 0 3px var(--ok-soft)}
+.addrbtns{display:flex; gap:8px; margin-top:12px}
+.addrbtns .btn{flex:1}
+
+/* 源选择入口卡（配置页） */
+.entryrow{display:flex; align-items:center; gap:10px; padding:11px 2px 4px; cursor:pointer; border-radius:8px}
+.entryrow:hover .etitle{color:var(--accent)}
+.entryrow .etitle{font-size:13.5px; font-weight:700; transition:.15s}
+.entryrow .ecount{font-size:11px; color:var(--ink-2)}
+.entryrow .ecount b{color:var(--accent)}
+.entryrow .arrow{margin-left:auto; color:var(--ink-2); font-size:16px}
+.selpills{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.selpill{display:inline-flex; align-items:center; gap:5px; background:var(--accent-soft); color:var(--accent); border-radius:99px; padding:2px 4px 2px 10px; font-size:11px; font-weight:600}
+.selpill .x{display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:99px; background:rgba(255,81,47,.16); cursor:pointer; font-size:10px}
+.selpill .x:hover{background:var(--accent); color:#fff}
+.selmore{font-size:11px; color:var(--ink-2); align-self:center}
+
+/* ============ 选择器弹层（视图3） ============ */
+.dim{position:absolute; inset:0; background:rgba(43,38,32,.30); z-index:5}
+.sheet{
+  position:absolute; left:0; right:0; bottom:0; z-index:6;
+  background:#fff; border-radius:22px 22px 0 0; border:1px solid var(--line); border-bottom:0;
+  display:flex; flex-direction:column; height:86%;
+  box-shadow:0 -12px 40px rgba(43,38,32,.22);
+}
+.grab{width:38px; height:4px; border-radius:99px; background:var(--line); margin:8px auto 2px}
+.sheethead{display:flex; align-items:baseline; gap:8px; padding:6px 16px 8px}
+.sheethead h3{font-size:15px; font-weight:800; margin:0}
+.sheethead .cnt{margin-left:auto; font-size:11px; color:var(--ink-2)}
+.sheethead .cnt b{color:var(--accent)}
+.sheetfilters{padding:0 16px}
+.search{display:flex; align-items:center; gap:8px; background:var(--paper); border:1px solid var(--line); border-radius:99px; padding:7px 13px}
+.search input{border:0; outline:0; background:none; font:inherit; font-size:12.5px; flex:1; color:var(--ink)}
+.search .sic{color:var(--ink-2); font-size:13px}
+.chipsrow{display:flex; gap:6px; overflow-x:auto; padding:8px 0 2px; scrollbar-width:none}
+.chipsrow::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line); background:#fff; color:var(--ink-2); border-radius:99px; padding:3px 11px; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; transition:.15s}
+.chip:hover{border-color:var(--accent-line)}
+.chip.on{background:var(--accent); border-color:var(--accent); color:#fff}
+.chip .n{opacity:.65; font-weight:600; margin-left:3px; font-size:10px}
+.batchrow{display:flex; align-items:center; gap:6px; padding:8px 16px 6px}
+.batchrow .bl{font-size:10.5px; color:var(--ink-2); margin-right:auto}
+.batchrow .bl b{color:var(--accent)}
+.bbtn{border:1px solid var(--line); background:#fff; border-radius:8px; font-size:11px; font-weight:700; color:var(--ink-2); padding:4px 10px; cursor:pointer; transition:.15s}
+.bbtn:hover{border-color:var(--accent-line); color:var(--accent)}
+.bbtn.warn{color:var(--warn)}
+.srclist{flex:1; overflow-y:auto; padding:2px 16px 10px; border-top:1px dashed var(--line)}
+.srclist::-webkit-scrollbar{width:0}
+.srcrow{display:flex; align-items:center; gap:10px; padding:8px 4px; border-bottom:1px dashed var(--line)}
+.srcrow:last-child{border-bottom:0}
+.srcrow.dis{opacity:.42}
+.ck{width:19px; height:19px; border-radius:6px; border:2px solid var(--line); flex:none; display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff; transition:.15s; cursor:pointer}
+.srcrow.sel .ck{background:var(--accent); border-color:var(--accent)}
+.srcrow.dis .ck{border-style:dashed; cursor:not-allowed}
+.favicon{width:26px; height:26px; border-radius:8px; flex:none; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; color:#fff}
+.srcrow .sname{flex:1; font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.srcrow .sname .fhint{font-size:10px; color:var(--warn); font-weight:400}
+.tagchip{font-size:9.5px; font-weight:800; border-radius:5px; padding:1px 6px; white-space:nowrap}
+.tg-t4{background:rgba(63,120,240,.10); color:#3F78F0}
+.tg-js{background:rgba(240,160,63,.12); color:#D98614}
+.tg-dr3{background:rgba(160,90,220,.10); color:#9A5ADC}
+.tg-py{background:rgba(46,158,107,.10); color:#2E9E6B}
+.tg-cms{background:rgba(110,101,90,.10); color:#6E655A}
+.tg-web{background:rgba(110,101,90,.08); color:var(--gray)}
+.tg-lock{background:var(--paper-2); color:var(--gray); font-weight:400}
+.sheetfoot{padding:8px 16px calc(10px + env(safe-area-inset-bottom,0)); border-top:1px solid var(--line)}
+.sheetfoot .btn{width:100%}
+.emptyhint{text-align:center; color:var(--ink-2); font-size:12px; padding:30px 0}
+
+/* 底部统计条 */
+.statbar{position:sticky; bottom:0; background:rgba(255,255,255,.94); backdrop-filter:blur(10px); border-top:1px solid var(--line); padding:10px 16px; display:flex; align-items:center; gap:10px}
+.statbar .cnt{font-size:12px; color:var(--ink-2)}
+.statbar .cnt b{color:var(--accent); font-size:15px}
+.statbar .spacer{flex:1}
+
+/* JSON 预览 */
+.jsonbox{background:#2B2620; border-radius:var(--radius); padding:16px 18px; overflow:auto; font-family:var(--mono); font-size:12px; line-height:1.7; color:#E8E1D6}
+.jk{color:#8AB8F0} .js2{color:#98C379} .jn{color:#D19A66} .jc{color:#7d756a; font-style:italic}
+.consumer{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-top:12px}
+.consumer .c{background:#fff; border:1px solid var(--line); border-radius:var(--radius-s); padding:10px 14px}
+.consumer .c b{font-size:12.5px}
+.consumer .c p{font-size:11px; color:var(--ink-2); margin:4px 0 0}
+.flowline{font-family:var(--mono); font-size:11.5px; color:var(--ink-2); background:var(--paper-2); border-radius:var(--radius-s); padding:10px 14px; margin:0 0 12px; overflow-x:auto; white-space:nowrap}
+.flowline b{color:var(--accent)}
+
+#toast{position:fixed; left:50%; bottom:36px; transform:translateX(-50%) translateY(20px); background:#2B2620; color:#fff; font-size:12.5px; border-radius:99px; padding:8px 20px; opacity:0; transition:.25s; pointer-events:none; z-index:99}
+#toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+.foot{margin-top:26px; text-align:center; font-size:11px; color:var(--ink-2)}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">
+    <h1>壳转 <b>T4</b> 服务</h1>
+    <span class="tag">实验室 · 交互原型</span>
+  </div>
+  <span class="sub">配套 docs/lab/SHELL-TO-T4-DESIGN.md · 2026-10-14</span>
+  <div class="spacer"></div>
+  <div class="viewsw" id="viewsw">
+    <button class="on" data-v="v1">① 实验室入口</button>
+    <button data-v="v2">② 配置页</button>
+    <button data-v="v3">③ 选源弹层</button>
+    <button data-v="v4">④ t4.json 预览</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ============ 视图 1：实验室入口 ============ -->
+  <div class="views on" id="v1">
+    <p class="viewcap">实验室页（现有）——「壳转 T4」卡由 <code>设计中</code> 占位改为真入口；下方嗅探/编程调试/沙盒为现有卡示意上下文。</p>
+    <div class="phonecol"><div class="phone">
+      <div class="appbar"><span class="back">‹</span><h2>实验室</h2><span class="menu">⋯</span></div>
+      <div class="body">
+        <div class="banner">孵化中的实验功能：形态可能调整或移除，有问题欢迎反馈</div>
+
+        <div class="card">
+          <div class="cardtitle"><span class="ic">🔭</span>嗅探测试</div>
+          <div class="desc">输入任意网页地址，跑完整嗅探链提取视频直链，可直接推送播放</div>
+          <div style="height:8px"></div>
+          <button class="btn tonal block" onclick="toast('示意：现有嗅探卡')">开始嗅探</button>
+        </div>
+
+        <div class="card" style="border-color:var(--accent-line); background:linear-gradient(180deg,rgba(255,81,47,.04),#fff 55%)">
+          <div class="cardtitle"><span class="ic">🛰️</span>壳转 T4 服务<span class="badge new">NEW</span><span class="spacer"></span><span class="badge" id="labBadge">已选 12 源</span></div>
+          <div class="desc">把壳子内的站点源打包成标准 T4 配置接口，其他设备 / 壳子（TVBox / FongMi / 另一台 DsPlayer）填一个地址即可直接用——引擎在本机执行，对端零适配</div>
+          <div style="height:10px"></div>
+          <button class="btn block" onclick="go('v2')">进入配置</button>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle"><span class="ic">🖥️</span>编程调试</div>
+          <div class="desc">js / php / py 运行沙盒（自「我的」页迁入实验室）</div>
+          <div style="height:10px"></div>
+          <button class="btn tonal block" onclick="toast('示意：现有编程调试卡')">进入编程调试</button>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle"><span class="ic">🐋</span>Linux 沙盒<span class="badge">新</span></div>
+          <div class="desc">免 root 在手机上装一套完整 Linux（PRoot），自由安装 node/python/ffmpeg 等并注册为常驻服务</div>
+          <div style="height:10px"></div>
+          <button class="btn tonal block" onclick="toast('示意：现有沙盒卡')">进入 Linux 沙盒</button>
+        </div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ============ 视图 2：配置页 ============ -->
+  <div class="views" id="v2">
+    <p class="viewcap">配置页 <code>lib/pages/lab/shell_t4_page.dart</code>——源选择不内嵌长列表（999+ 源场景），改为入口卡 + 已选 chips 微调；批量选择进弹层（视图③）。</p>
+    <div class="phonecol"><div class="phone">
+      <div class="appbar"><span class="back" onclick="go('v1')">‹</span><h2>壳转 T4</h2><span class="menu">⋯</span></div>
+      <div class="body">
+
+        <div class="banner">选中源将打包为标准 T4 接口，<b>局域网内</b>任何支持 TVBox 配置的壳子都能订阅使用</div>
+
+        <!-- 地址卡 -->
+        <div class="card">
+          <div class="cardtitle"><span class="ic">📡</span>订阅地址<span class="spacer"></span><span class="badge p2">二维码 P2</span></div>
+          <div class="addrlbl">局域网地址 · 给其他设备用<span class="pill">推荐</span></div>
+          <div class="addr">
+            <div class="txt">http://192.0.2.16:9978/t4.json</div>
+            <button class="cp" onclick="toast('已复制局域网地址')">复制</button>
+          </div>
+          <div class="addrlbl">本机地址 · 排障用</div>
+          <div class="addr">
+            <div class="txt">http://127.0.0.1:9978/t4.json</div>
+            <button class="cp" onclick="toast('已复制本机地址')">复制</button>
+          </div>
+          <div class="gwstatus"><span class="dot"></span>网关运行中 · 端口 9978 · 开关<span style="font-weight:700;color:var(--ok)"> 已开启</span></div>
+          <div class="addrbtns">
+            <button class="btn tonal" onclick="toast('已生成局域网视角预览（示意）')">预览 t4.json</button>
+          </div>
+        </div>
+
+        <!-- 源选择入口卡 -->
+        <div class="card">
+          <div class="entryrow" onclick="go('v3')">
+            <span class="etitle">🗂️ 参与转换的源</span>
+            <span class="ecount">已选 <b id="entrySel">12</b> / 共 396 源</span>
+            <span class="arrow">›</span>
+          </div>
+          <div class="desc">搜索 / 按引擎与标签批量勾选；web 源以局域网地址直出（仅 DsPlayer 端可用）</div>
+          <div class="selpills" id="entryPills"></div>
+        </div>
+      </div>
+
+      <div class="statbar">
+        <div class="cnt">已选 <b id="statCnt">12</b> 源 · 地址实时生效</div>
+        <div class="spacer"></div>
+        <button class="btn sm" onclick="go('v4')">预览 t4.json</button>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ============ 视图 3：源选择器弹层 ============ -->
+  <div class="views" id="v3">
+    <p class="viewcap">选源弹层 <code>showShellT4SitePicker</code>——换源弹层的筛选体系（搜索 + 标签 chips + 计数）× 自定义标签页多选语义（全选/反选作用于<b>当前过滤集</b>，勾选集独立于视图）；列表 <code>ListView.builder</code> 惰性构建。可实际点选体验。</p>
+    <div class="phonecol"><div class="phone" style="background:var(--paper)">
+      <div class="appbar"><span class="back" onclick="go('v2')">‹</span><h2>壳转 T4</h2><span class="menu">⋯</span></div>
+      <div style="position:relative; height:660px">
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="sheethead">
+            <h3>选择参与转换的源</h3>
+            <span class="cnt">共 <span id="pickTotal">0</span> 源 · 匹配 <b id="pickMatch">0</b></span>
+          </div>
+          <div class="sheetfilters">
+            <div class="search"><span class="sic">🔍</span><input id="q" placeholder="搜索源名称 / key…" oninput="renderList()"></div>
+            <div class="chipsrow" id="engChips"></div>
+            <div class="chipsrow" id="tagChips"></div>
+          </div>
+          <div class="batchrow">
+            <span class="bl">批量 · 作用域 = 当前过滤结果 <b id="batchN">0</b> 项</span>
+            <button class="bbtn" onclick="batchAll()">全选可见</button>
+            <button class="bbtn" onclick="batchInvert()">反选</button>
+            <button class="bbtn warn" onclick="batchClear()">清空</button>
+          </div>
+          <div class="srclist" id="srcList"></div>
+          <div class="sheetfoot">
+            <button class="btn" onclick="confirmPick()">确定（已选 <span id="pickSel">0</span> 个）</button>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ============ 视图 4：t4.json 预览 ============ -->
+  <div class="views" id="v4">
+    <p class="viewcap"><code>GET /t4.json</code> 响应预览——每次请求按选中集现算；api 以请求 Host 为基址（谁访问就指向谁可达的地址）。</p>
+    <div class="flowline">
+对端壳子 ──① 导入 <b>http://192.0.2.16:9978/t4.json</b>──► 网关生成 sites[]（api 指回 /t4/&lt;key&gt;）
+      &nbsp;──② 标准 T4 协议请求──► <b>/t4/&lt;key&gt;</b> 翻译端点 ──► T4Client ──► qjs / drpy3 / py / cms / t4 引擎
+      &nbsp;──③ play url 的 <b>127.0.0.1 前缀重写为请求 Host</b>──► 对端拉流可达
+    </div>
+    <div class="jsonbox"><pre style="margin:0">{
+  <span class="jk">"spider"</span>: <span class="js2">""</span>,
+  <span class="jk">"sites"</span>: [
+    {
+      <span class="jk">"key"</span>: <span class="js2">"damiti"</span>,            <span class="jc">// 原样复用 siteKey，消费端收藏稳定</span>
+      <span class="jk">"name"</span>: <span class="js2">"大米天堂"</span>,
+      <span class="jk">"type"</span>: <span class="jn">4</span>,                  <span class="jc">// 统一 T4（引擎差异由本机网关吸收）</span>
+      <span class="jk">"api"</span>: <span class="js2">"http://192.0.2.16:9978/t4/damiti"</span>,
+      <span class="jk">"searchable"</span>: <span class="jn">1</span>, <span class="jk">"quickSearch"</span>: <span class="jn">0</span>, <span class="jk">"filterable"</span>: <span class="jn">1</span>,
+      <span class="jk">"ext"</span>: <span class="js2">""</span>, <span class="jk">"icon"</span>: <span class="js2">"https://…/icon.png"</span>  <span class="jc">// 仅 http 直链透传</span>
+    },
+    {
+      <span class="jk">"key"</span>: <span class="js2">"bidi"</span>,
+      <span class="jk">"name"</span>: <span class="js2">"哔嘀影视"</span>,           <span class="jc">// qjs 引擎源——对端零适配直接用</span>
+      <span class="jk">"type"</span>: <span class="jn">4</span>,
+      <span class="jk">"api"</span>: <span class="js2">"http://192.0.2.16:9978/t4/bidi"</span>,
+      <span class="jk">"searchable"</span>: <span class="jn">1</span>, <span class="jk">"quickSearch"</span>: <span class="jn">1</span>, <span class="jk">"filterable"</span>: <span class="jn">0</span>
+    }
+    {
+      <span class="jk">"key"</span>: <span class="js2">"bendi"</span>,
+      <span class="jk">"name"</span>: <span class="js2">"本地影库"</span>,           <span class="jc">// web 源：127.0.0.1 重写为局域网地址直出，仅 DsPlayer 端识别</span>
+      <span class="jk">"type"</span>: <span class="jn">3</span>,
+      <span class="jk">"api"</span>: <span class="js2">"web://http://192.0.2.16:7888"</span>,  <span class="jc">// 原为 web://http://127.0.0.1:7888</span>
+      <span class="jk">"sourceType"</span>: <span class="js2">"web"</span>
+    },
+    <span class="jc">// …已选源逐条</span>
+  ],
+  <span class="jk">"lives"</span>: [<span class="js2">"…启用的电视源（customLiveUrl 优先，否则 profile 原文）"</span>], <span class="jk">"parses"</span>: [<span class="js2">"…生效解析池（用户手动 + profile 携带，官源 jx 播放的保障）"</span>], <span class="jk">"wallpaper"</span>: <span class="js2">""</span>  <span class="jc">// 随配置导出（2026-10-14 补充）</span>
+}</pre></div>
+
+    <div class="consumer">
+      <div class="c"><b>📺 TVBox / FongMi</b><p>设置 → 配置地址填入局域网地址，点确定——分类 / 搜索 / 详情 / 播放四链即走本机引擎（play 代理地址已重写为对端可达）。</p></div>
+      <div class="c"><b>📱 另一台 DsPlayer</b><p>源配置页新增配置 URL 填入局域网地址——整套源集合（含 qjs / dr3 / py）跨设备复刻（导入消费方恒为其他设备，本机无自导入口）。</p></div>
+      <div class="c"><b>🔒 安全水位</b><p>与 /api 源代理同水位（局域网无鉴权）；原 api 的 pwd 参数封在中转内部不下发；设置里可一键关闭端点。</p></div>
+    </div>
+  </div>
+
+  <div class="foot">DsPlayer 实验室 · 壳转 T4 交互原型 · 单文件零依赖 · 配套设计稿 docs/lab/SHELL-TO-T4-DESIGN.md</div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ---- 视图切换 ----
+const sw = document.getElementById('viewsw');
+function go(v){
+  document.querySelectorAll('.views').forEach(el => el.classList.toggle('on', el.id === v));
+  sw.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  window.scrollTo({top:0, behavior:'smooth'});
+  if (v === 'v2') renderEntry();
+}
+sw.addEventListener('click', e => { if (e.target.dataset.v) go(e.target.dataset.v); });
+
+// ---- 模拟源数据（80 条，覆盖六引擎 × 标签维度） ----
+const ENG = ['t4','t4','t4','t4','js','js','dr3','py','cms','web']; // 权重：t4 多、web 少
+const TAGS = ['[电影]','[连续剧]','[动漫]','[综艺]'];
+const NAMES = ['大米',' bree','哔嘀','虎牙','木耳','至尊','快看','樱花','欧乐','工厂','蜜柚','独播库',' Harley','可可','豆芽','海兔','看剧','皮皮','LIBVIO','NOVIPTV','Vidhub','Freeok','Incilt','宝芝林','三人行','达达龟','鸭奈飞','棒棒','红豆','幽魂','环亚','初役','杰森','鸭鸭','卧龙','纯纯','爱看','大鹏','子子','新浪','飘花','哈哈','196','巴哈','AnFuni','莫扎','蓝光','悠悠','映播','剧荒','天天','首图','影视','六度','玩偶','索尔','迷你','两个','落后','盘他','VIP','电影','酷云','魔爪','奈菲','思乐','淘剧','月色','追忆','安播','超大','驰狱','打点','低端','多啦','二米','饭圈','绯云'];
+const SRC = NAMES.map((base, i) => {
+  const eng = ENG[i % ENG.length];
+  return {
+    key: 'src' + i,
+    name: base.trim() + (i % 7 === 0 ? TAGS[i % TAGS.length] : ''),
+    eng,
+    tag: i % 7 === 0 ? TAGS[i % TAGS.length] : '',
+    folder: eng === 'dr3' && i % 5 === 0,
+    webLocal: eng === 'web' && i % 2 === 0,   // 演示 web://127.0.0.1:7888 形态（重写直出）
+    sel: [0,1,4,5,10,12,13,20,21,25,29,33].includes(i),
+  };
+});
+const ENGLBL = {t4:'T4', js:'JS', dr3:'dr3', py:'PY', cms:'CMS', web:'Web'};
+const ENGCLS = {t4:'tg-t4', js:'tg-js', dr3:'tg-dr3', py:'tg-py', cms:'tg-cms', web:'tg-web'};
+let engFilter = 'all', tagFilter = '';
+
+// ---- 过滤链：关键词 → 引擎 → 标签（AND） ----
+function visible(){
+  const kw = document.getElementById('q').value.trim().toLowerCase();
+  return SRC.filter(s =>
+    (engFilter === 'all' || s.eng === engFilter) &&
+    (!tagFilter || s.name.includes(tagFilter)) &&
+    (!kw || s.name.toLowerCase().includes(kw) || s.key.includes(kw))
+  );
+}
+
+// ---- chips 渲染 ----
+function chipRow(el, items, cur, onpick){
+  el.innerHTML = '';
+  items.forEach(([label, n, val]) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (cur === val ? ' on' : '');
+    b.innerHTML = label + (n != null ? `<span class="n">${n}</span>` : '');
+    b.onclick = () => { onpick(val); renderList(); };
+    el.appendChild(b);
+  });
+}
+function renderChips(){
+  const engs = ['t4','js','dr3','py','cms','web'];
+  chipRow(document.getElementById('engChips'),
+    [['全部', SRC.length, 'all'], ...engs.map(e => [ENGLBL[e], SRC.filter(s => s.eng === e).length, e])],
+    engFilter, v => engFilter = v);
+  const tags = [...new Set(SRC.map(s => s.tag).filter(Boolean))];
+  chipRow(document.getElementById('tagChips'),
+    [['全部标签', null, ''], ...tags.map(t => [t, SRC.filter(s => s.tag === t).length, t])],
+    tagFilter, v => tagFilter = v);
+}
+
+// ---- 列表渲染（原型演示态；真实现 = ListView.builder 惰性） ----
+function renderList(){
+  const box = document.getElementById('srcList');
+  const vis = visible();
+  box.innerHTML = '';
+  if (!vis.length){
+    box.innerHTML = '<div class="emptyhint">没有匹配的源</div>';
+  } else vis.forEach(s => {
+    const row = document.createElement('div');
+    row.className = 'srcrow' + (s.sel ? ' sel' : '');
+    row.innerHTML = `
+      <div class="ck">${s.sel ? '✓' : ''}</div>
+      <div class="favicon" style="background:${favColor(s.key)}">${s.name[0].toUpperCase()}</div>
+      <div class="sname">${s.name}${s.folder ? '<span class="fhint"> ⚠folder</span>' : ''}${s.webLocal ? '<span class="fhint"> web://127.0.0.1:7888</span>' : ''}</div>
+      <span class="tagchip ${ENGCLS[s.eng]}">${ENGLBL[s.eng]}</span>
+      ${s.eng === 'web' ? '<span class="tagchip tg-lock">仅DsPlayer端</span>' : ''}`;
+    row.onclick = () => { s.sel = !s.sel; renderList(); };
+    box.appendChild(row);
+  });
+  // 计数联动：标题匹配数 / 批量作用域 / 已选数
+  document.getElementById('pickTotal').textContent = SRC.length;
+  document.getElementById('pickMatch').textContent = vis.length;
+  document.getElementById('batchN').textContent = vis.length;
+  document.getElementById('pickSel').textContent = SRC.filter(s => s.sel).length;
+  renderChips();
+}
+function favColor(k){ const h = [...k].reduce((a,c) => a + c.charCodeAt(0), 0) % 360; return `hsl(${h},55%,58%)`; }
+
+// ---- 批量三动作（作用域 = 当前过滤集） ----
+function batchAll(){ visible().forEach(s => s.sel = true); renderList(); }
+function batchInvert(){ visible().forEach(s => s.sel = !s.sel); renderList(); }
+function batchClear(){ SRC.forEach(s => s.sel = false); renderList(); }
+function confirmPick(){ toast('已保存选择（已选 ' + SRC.filter(s => s.sel).length + ' 个）· t4.json 实时生效'); go('v2'); }
+
+// ---- 配置页入口卡：已选 chips 流（点 × 移除） ----
+function renderEntry(){
+  const sel = SRC.filter(s => s.sel);
+  const box = document.getElementById('entryPills');
+  box.innerHTML = '';
+  sel.slice(0, 8).forEach(s => {
+    const p = document.createElement('span');
+    p.className = 'selpill';
+    p.innerHTML = `${s.name}<span class="x" title="移除">×</span>`;
+    p.querySelector('.x').onclick = e => { e.stopPropagation(); s.sel = false; renderEntry(); };
+    box.appendChild(p);
+  });
+  if (sel.length > 8){
+    const m = document.createElement('span');
+    m.className = 'selmore';
+    m.textContent = '等 ' + sel.length + ' 个';
+    box.appendChild(m);
+  }
+  if (!sel.length) box.innerHTML = '<span class="selmore">尚未选择——点上方进入批量选源</span>';
+  const n = sel.length;
+  ['entrySel','statCnt'].forEach(id => document.getElementById(id).textContent = n);
+  document.getElementById('labBadge').textContent = '已选 ' + n + ' 源';
+}
+
+// ---- toast ----
+let tt;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(tt);
+  tt = setTimeout(() => el.classList.remove('on'), 1600);
+}
+renderList();
+renderEntry();
+</script>
+</body>
+</html>

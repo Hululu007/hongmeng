@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN" data-page-node-id="amd77cS8Pic8AW3OzWNH5x">
+<head data-page-node-id="Ys00FFLwQWwVacZzDz6zkB">
+<meta charset="UTF-8" data-page-node-id="hjbscGmCfcEvNHMxUH3UBh">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="UnHW6eBpAiLw8H8c2YNOl2">
+<title>DsPlayer 音乐播放器 · 交互原型（放映手册 · 日场亮色）</title>
+<style>
+  :root{
+    /* 「放映手册」日场令牌（AppColors 日场轨） */
+    --bg:#F7F6F3; --surface:#FFFFFF; --surface2:#EFEDEA; --border:#E5E3DE;
+    --t1:#16161A; --t2:#5C5F66; --t3:#9B9EA6;
+    --primary:#E23E2B; --primary-deep:#C93322; --gold:#C9A227; --green:#22C55E; --warn:#F59E0B;
+    --shadow:0 8px 24px rgba(22,22,26,.08);
+    --shadow-lg:0 18px 44px rgba(22,22,26,.14);
+    --cover-a:#E8AFC4; --cover-b:#A9C3E8; --cover-c:#F2D49B;
+    --vinyl:#20201F; --vinyl2:#2A2A28;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{background:linear-gradient(180deg,#FBFAF8,var(--bg));color:var(--t1);min-height:100vh;padding:28px 20px 60px;}
+  h1{font-size:22px;font-weight:700;letter-spacing:1px;}
+  .sub{color:var(--t3);font-size:12.5px;margin-top:6px;}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 26px;}
+  .tab{padding:8px 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);
+       color:var(--t2);font-size:13px;cursor:pointer;transition:.18s;user-select:none;box-shadow:var(--shadow);}
+  .tab:hover{border-color:var(--t3);}
+  .tab.on{background:linear-gradient(135deg,var(--primary),var(--primary-deep));color:#fff;border-color:transparent;font-weight:600;}
+  .stage{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start;}
+  .screen{display:none;}
+  .screen.on{display:block;animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  /* ===== 手机框 ===== */
+  .phone{width:340px;height:700px;border-radius:38px;border:1px solid #E3E1DC;background:var(--bg);
+         box-shadow:var(--shadow-lg), inset 0 0 0 3px #FFFFFF;overflow:hidden;position:relative;flex:none;}
+  .phone .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:24px;
+                border-radius:12px;background:#16161A;z-index:60;}
+  .statusbar{height:44px;display:flex;justify-content:space-between;align-items:center;
+             padding:14px 22px 0;font-size:11px;color:var(--t2);}
+  .note{max-width:330px;font-size:12.5px;line-height:1.8;color:var(--t2);
+        background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);}
+  .note b{color:var(--t1);}
+  .note .k{color:var(--primary);font-weight:600;}
+  /* ===== 通用组件 ===== */
+  .coverart{background:
+     radial-gradient(circle at 30% 25%, rgba(255,255,255,.55), transparent 42%),
+     linear-gradient(135deg,var(--cover-a),var(--cover-b) 60%,var(--cover-c));}
+  .disc{border-radius:50%;position:relative;overflow:hidden;}
+  .disc .grooves{position:absolute;inset:0;border-radius:50%;
+     background:repeating-radial-gradient(circle,var(--vinyl) 0 3px,var(--vinyl2) 3px 5px);}
+  .disc .art{position:absolute;border-radius:50%;overflow:hidden;
+     box-shadow:inset 0 0 0 2px rgba(0,0,0,.18);}
+  .disc .hole{position:absolute;background:var(--bg);border-radius:50%;border:2px solid #D8D6D0;}
+  .spin{animation:spin 8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .spin.paused{animation-play-state:paused;}
+  .eq{display:flex;align-items:flex-end;gap:2px;height:14px;}
+  .eq i{width:3px;background:var(--primary);border-radius:1px;animation:eq 0.9s ease-in-out infinite;}
+  .eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.45s}.eq i:nth-child(4){animation-delay:.1s}
+  @keyframes eq{0%,100%{height:4px}50%{height:14px}}
+  body.paused .eq i{animation-play-state:paused;height:4px;}
+  .heart{color:var(--gold);}
+  .badge{font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid var(--border);color:var(--t3);background:var(--surface);}
+  .badge.audio{color:#15803D;border-color:rgba(34,197,94,.45);background:#F0FDF4;}
+  .btn-round{width:64px;height:64px;border-radius:50%;border:none;cursor:pointer;
+     background:linear-gradient(135deg,var(--primary),var(--primary-deep));color:#fff;font-size:26px;
+     box-shadow:0 10px 24px rgba(226,62,43,.35);display:flex;align-items:center;justify-content:center;}
+  .icobtn{background:none;border:none;color:var(--t2);font-size:20px;cursor:pointer;padding:6px;border-radius:10px;}
+  .icobtn:hover{background:var(--surface2);}
+  .icobtn.gold{color:var(--gold);}
+  .icobtn.primary{color:var(--primary);}
+  /* ===== 屏2 播放页（日场：纸白 + 封面粉彩虚化垫底） ===== */
+  .blurbg{position:absolute;inset:0;
+     background:linear-gradient(180deg,rgba(247,246,243,.42),rgba(247,246,243,.86) 55%,var(--bg));}
+  .blurbg::before{content:"";position:absolute;inset:-60px;
+     background:radial-gradient(circle at 50% 24%, rgba(232,175,196,.55), transparent 55%),
+                radial-gradient(circle at 72% 58%, rgba(169,195,232,.5), transparent 55%),
+                radial-gradient(circle at 26% 66%, rgba(242,212,155,.4), transparent 55%);
+     filter:blur(46px);}
+  .playerpage{position:absolute;inset:0;display:flex;flex-direction:column;z-index:5;}
+  .pp-top{display:flex;justify-content:space-between;align-items:center;padding:8px 20px;color:var(--t2);font-size:13px;}
+  .pp-top .icobtn{background:rgba(255,255,255,.7);box-shadow:var(--shadow);}
+  .pp-discwrap{flex:1;display:flex;align-items:center;justify-content:center;position:relative;}
+  .needle{position:absolute;top:26px;right:74px;width:86px;height:120px;z-index:9;
+     transform-origin:14px 14px;transform:rotate(-24deg);transition:transform .5s;
+     pointer-events:none;filter:drop-shadow(0 4px 8px rgba(22,22,26,.18));}
+  .needle.paused{transform:rotate(-46deg);}
+  .needle .arm{width:5px;height:104px;background:linear-gradient(180deg,#D9D7D2,#A8A6A0);border-radius:3px;margin-left:12px;}
+  .needle .pivot{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFFFFF,#C4C2BC);border:2px solid #B0AEA8;}
+  .bigdisc{width:236px;height:236px;background:var(--vinyl);box-shadow:0 22px 54px rgba(22,22,26,.28);}
+  .bigdisc .grooves{background:repeating-radial-gradient(circle,#1B1B1A 0 4px,var(--vinyl2) 4px 7px);}
+  .bigdisc .art{inset:52px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25), 0 0 0 4px rgba(255,255,255,.85);}
+  .bigdisc .hole{width:24px;height:24px;left:106px;top:106px;background:var(--surface);border-color:#DDD8CE;}
+  .pp-meta{text-align:center;padding:0 26px;}
+  .pp-meta .title{font-size:19px;font-weight:700;}
+  .pp-meta .artist{font-size:12.5px;color:var(--t2);margin-top:6px;}
+  .pp-actions{display:flex;justify-content:center;gap:14px;margin:14px 0 6px;}
+  .pp-actions .pchip{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--t2);
+     background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px 13px;
+     cursor:pointer;box-shadow:var(--shadow);}
+  .pp-prog{padding:10px 30px 0;}
+  .pbar{height:4px;border-radius:2px;background:var(--surface2);position:relative;overflow:visible;cursor:pointer;}
+  .pfill{position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:2px;
+     background:linear-gradient(90deg,var(--primary-deep),var(--primary));}
+  .pfill::after{content:"";position:absolute;right:-6px;top:50%;transform:translateY(-50%);
+     width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--primary);
+     box-shadow:0 0 8px rgba(226,62,43,.45);}
+  .ptime{display:flex;justify-content:space-between;font-size:10.5px;color:var(--t3);margin-top:7px;}
+  .pp-controls{display:flex;justify-content:center;align-items:center;gap:26px;padding:14px 0 26px;}
+  /* ===== 屏1 详情页+悬浮球+迷你条 ===== */
+  .detail-mock{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;}
+  .detail-hero{height:150px;position:relative;}
+  .detail-hero .art{position:absolute;left:20px;bottom:-26px;width:96px;height:128px;border-radius:10px;
+     box-shadow:var(--shadow-lg);overflow:hidden;border:3px solid #fff;}
+  .detail-body{padding:40px 20px 0;flex:1;}
+  .chiprow{display:flex;gap:8px;margin-top:10px;}
+  .chip{font-size:10.5px;color:var(--t2);border:1px solid var(--border);padding:3px 9px;border-radius:999px;background:var(--surface);}
+  .ep-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;}
+  .ep{height:34px;border-radius:8px;background:var(--surface);border:1px solid var(--border);
+      display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--t2);
+      cursor:pointer;box-shadow:var(--shadow);}
+  .ep.playing{color:#fff;background:linear-gradient(135deg,var(--primary),var(--primary-deep));border-color:transparent;font-weight:600;}
+  .routehint{margin-top:16px;display:flex;align-items:center;gap:10px;background:var(--surface);
+     border:1px dashed var(--border);border-radius:12px;padding:11px 14px;}
+  .routehint .t{font-size:12.5px;font-weight:600;color:var(--t1);}
+  .routehint .d{font-size:10.5px;color:var(--t3);margin-top:2px;line-height:1.6;}
+  /* 迷你条（日场：纯白卡片柔影，无描边堆叠） */
+  .minibar{position:absolute;left:12px;right:12px;bottom:52px;z-index:20;background:var(--surface);
+     border-radius:14px;display:flex;align-items:center;gap:10px;
+     padding:8px 12px;box-shadow:var(--shadow-lg);}
+  .minibar .mdisc{width:38px;height:38px;flex:none;}
+  .minibar .mdisc .art{inset:8px;}
+  .minibar .mdisc .hole{width:6px;height:6px;left:16px;top:16px;border-width:1px;background:var(--surface);}
+  .minibar .mt{flex:1;min-width:0;}
+  .minibar .mt .a{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .minibar .mt .b{font-size:10px;color:var(--t3);margin-top:2px;}
+  .minibar .mprog{position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--surface2);border-radius:1px;overflow:hidden;}
+  .minibar .mprog i{display:block;height:100%;width:38%;background:var(--primary);}
+  /* 悬浮球（日场：柔影 + 暗金描边高光） */
+  .ball{position:absolute;right:6px;bottom:200px;width:56px;height:56px;z-index:30;cursor:grab;
+        touch-action:none;user-select:none;}
+  .ball .bdisc{width:56px;height:56px;box-shadow:var(--shadow-lg), 0 0 0 2px rgba(201,162,39,.5);}
+  .ball .bdisc .art{inset:11px;}
+  .ball .bdisc .hole{width:8px;height:8px;left:24px;top:24px;border-width:1px;background:var(--surface);}
+  .ball.dim{opacity:.45;}
+  .ball-hint{position:absolute;right:10px;bottom:150px;z-index:29;font-size:9.5px;color:var(--t2);
+     background:rgba(255,255,255,.92);padding:3px 8px;border-radius:6px;border:1px solid var(--border);box-shadow:var(--shadow);}
+  .navbar{position:absolute;left:0;right:0;bottom:0;height:52px;background:rgba(255,255,255,.95);
+     border-top:1px solid var(--border);display:flex;z-index:25;backdrop-filter:blur(6px);}
+  .navbar div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+      font-size:9.5px;color:var(--t3);}
+  .navbar div.on{color:var(--primary);font-weight:600;}
+  .navbar span{font-size:17px;}
+  /* ===== 屏3 播放列表 ===== */
+  .queuesheet{position:absolute;left:0;right:0;bottom:0;z-index:40;background:var(--surface);
+     border-radius:20px 20px 0 0;padding:14px 16px 18px;
+     box-shadow:0 -14px 44px rgba(22,22,26,.16);}
+  .qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .qhead .l{font-size:14px;font-weight:700;}
+  .qhead .r{font-size:11px;color:var(--t2);display:flex;gap:12px;align-items:center;}
+  .qmode{font-size:11px;color:var(--primary);border:1px solid rgba(226,62,43,.45);padding:3px 9px;border-radius:999px;cursor:pointer;background:#FEF2F0;}
+  .qlist{max-height:330px;overflow:auto;}
+  .qitem{display:flex;align-items:center;gap:11px;padding:9px 6px;border-radius:10px;cursor:pointer;}
+  .qitem:hover{background:var(--surface2);}
+  .qitem .idx{width:22px;text-align:center;font-size:11px;color:var(--t3);flex:none;}
+  .qitem .qi{flex:1;min-width:0;}
+  .qitem .qi .a{font-size:12.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .qitem .qi .b{font-size:10px;color:var(--t3);margin-top:2px;}
+  .qitem.cur{background:#FEF2F0;}
+  .qitem.cur .qi .a{color:var(--primary);font-weight:600;}
+  .qitem.cur .idx{color:var(--primary);}
+  .qitem.dead{opacity:.38;}
+  .qitem .len{font-size:10px;color:var(--t3);}
+  .grabber{width:38px;height:4px;border-radius:2px;background:var(--border);margin:0 auto 12px;}
+  /* ===== 屏4 我的音乐 ===== */
+  .libpage{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;}
+  .libhead{padding:12px 20px 6px;display:flex;justify-content:space-between;align-items:center;}
+  .libhead .t{font-size:17px;font-weight:700;}
+  .libstats{padding:0 20px;font-size:10.5px;color:var(--t3);margin-top:4px;}
+  .liblist{flex:1;overflow:auto;padding:10px 12px;}
+  .track{display:flex;gap:11px;align-items:center;padding:9px 8px;border-radius:12px;cursor:pointer;
+     background:var(--surface);box-shadow:var(--shadow);margin-bottom:8px;border:1px solid transparent;}
+  .track:hover{background:var(--surface2);}
+  .track.dead{border:1px dashed rgba(245,158,11,.6);background:#FFFBEB;}
+  .track .cov{width:44px;height:44px;border-radius:9px;flex:none;position:relative;overflow:hidden;box-shadow:var(--shadow);}
+  .track .cov .ext{position:absolute;right:3px;bottom:3px;font-size:8px;background:rgba(255,255,255,.92);
+     color:#15803D;padding:1px 4px;border-radius:4px;font-weight:600;}
+  .track .ti{flex:1;min-width:0;}
+  .track .ti .a{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .track .ti .b{font-size:10.5px;color:var(--t3);margin-top:3px;display:flex;gap:6px;align-items:center;}
+  .srctag{font-size:9px;color:var(--t2);background:var(--surface2);padding:1px 6px;border-radius:5px;}
+  .libplayall{margin:6px 20px 10px;display:flex;gap:10px;}
+  .libplayall .b1{flex:1;height:38px;border-radius:999px;border:none;cursor:pointer;color:#fff;font-size:13px;font-weight:600;
+     background:linear-gradient(135deg,var(--primary),var(--primary-deep));box-shadow:0 8px 20px rgba(226,62,43,.3);}
+  .libplayall .b2{height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--border);
+     background:var(--surface);color:var(--t2);font-size:12px;cursor:pointer;box-shadow:var(--shadow);}
+  /* ===== 屏6 设置-播放器开关 ===== */
+  .setpage{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;overflow:auto;}
+  .sethead{padding:12px 20px 8px;font-size:17px;font-weight:700;}
+  .setgroup{background:var(--surface);border-radius:14px;box-shadow:var(--shadow);margin:0 14px 14px;overflow:hidden;}
+  .setgroup .gt{font-size:11px;color:var(--t3);padding:10px 14px 4px;font-weight:600;}
+  .srow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--border);}
+  .srow:first-of-type{border-top:none;}
+  .srow .si{font-size:17px;width:22px;text-align:center;flex:none;}
+  .srow .st{flex:1;min-width:0;}
+  .srow .st .a{font-size:13px;font-weight:600;}
+  .srow .st .b{font-size:10.5px;color:var(--t3);margin-top:2px;line-height:1.5;}
+  .srow .val{font-size:11px;color:var(--t3);}
+  .sw{width:40px;height:24px;border-radius:12px;background:#D6D3CC;position:relative;cursor:pointer;
+      transition:.2s;flex:none;border:none;outline:none;}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+      background:#fff;box-shadow:0 1px 4px rgba(22,22,26,.3);transition:.2s;}
+  .sw.on{background:var(--primary);}
+  .sw.on::after{left:18px;}
+  .sethint{margin:4px 14px 14px;font-size:10.5px;color:var(--t3);line-height:1.7;
+     background:var(--surface2);border-radius:10px;padding:9px 12px;}
+  /* ===== 屏5 通知栏/锁屏（亮色系统界面） ===== */
+  .sysmock{position:absolute;inset:0;z-index:4;background:linear-gradient(180deg,#CFE4F7 0%,#9FC6E8 45%,#7FB0DC 100%);}
+  .shade{position:absolute;top:0;left:0;right:0;background:rgba(243,244,246,.96);backdrop-filter:blur(6px);
+     padding:16px 14px 12px;border-radius:0 0 18px 18px;box-shadow:0 10px 26px rgba(22,22,26,.14);}
+  .shade .hh{font-size:11px;color:var(--t2);display:flex;justify-content:space-between;margin-bottom:10px;}
+  .noticard{background:#FFFFFF;border-radius:16px;padding:12px;display:flex;gap:11px;align-items:center;
+     box-shadow:0 4px 14px rgba(22,22,26,.12);}
+  .noticard .nc{width:52px;height:52px;border-radius:8px;flex:none;overflow:hidden;box-shadow:var(--shadow);}
+  .noticard .nt{flex:1;min-width:0;}
+  .noticard .nt .a{font-size:12.5px;color:var(--t1);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .noticard .nt .b{font-size:10.5px;color:var(--t2);margin-top:2px;}
+  .nprog{height:3px;border-radius:2px;background:var(--surface2);margin-top:8px;overflow:hidden;}
+  .nprog i{display:block;height:100%;width:38%;background:var(--primary);}
+  .nctl{display:flex;gap:20px;justify-content:center;margin-top:9px;color:var(--t1);font-size:16px;}
+  .locktime{position:absolute;top:120px;left:0;right:0;text-align:center;color:#FFFFFF;
+     text-shadow:0 2px 12px rgba(22,44,80,.45);}
+  .locktime .hm{font-size:58px;font-weight:200;letter-spacing:2px;}
+  .locktime .dt{font-size:13px;color:#F2F7FD;margin-top:4px;}
+  .lockcard{position:absolute;left:14px;right:14px;bottom:96px;background:rgba(255,255,255,.88);
+     border-radius:18px;padding:14px;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.9);
+     display:flex;flex-direction:column;gap:10px;box-shadow:0 14px 34px rgba(22,44,80,.22);}
+  .lockrow{display:flex;gap:12px;align-items:center;}
+  .lockrow .lc{width:58px;height:58px;border-radius:10px;overflow:hidden;flex:none;
+     box-shadow:var(--shadow);}
+  .lockrow .lt{flex:1;min-width:0;}
+  .lockrow .lt .a{color:var(--t1);font-size:13.5px;font-weight:600;}
+  .lockrow .lt .b{color:var(--t2);font-size:11px;margin-top:3px;}
+  .lockctl{display:flex;justify-content:space-between;align-items:center;padding:0 26px;color:var(--t1);font-size:20px;}
+  .lockctl .big{font-size:30px;}
+  .lockhint{position:absolute;bottom:40px;left:0;right:0;text-align:center;font-size:10px;color:#FFFFFF;opacity:.85;
+     text-shadow:0 1px 8px rgba(22,44,80,.5);}
+  /* 图例 */
+  .legend{display:flex;gap:16px;margin-top:30px;flex-wrap:wrap;
+     background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 16px;box-shadow:var(--shadow);width:fit-content;}
+  .legend div{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t2);}
+  .dot{width:10px;height:10px;border-radius:3px;}
+</style>
+</head>
+<body class="paused" data-page-node-id="DyDA9PAjVW1D09HlR2ACyS">
+
+<h1 data-page-node-id="hhBOxlWBncOo8l2eOUkF25">DsPlayer 音乐播放器 · 交互原型</h1>
+<div class="sub" data-page-node-id="uYYCV4ImVLj9LtTnPSTXrY">「放映手册」日场（亮色）令牌 · 纸白底 #F7F6F3 / 纯白卡片柔影 / 主色朱红 #E23E2B / 收藏暗金 #C9A227 —— 点按钮体验旋转唱片 / 悬浮球拖动 / 切歌联动</div>
+
+<div class="tabs" data-page-node-id="qhvMfDESC4GgkBgFQz0EKx">
+  <div class="tab on" data-s="s1" data-page-node-id="HbbZhQ9V2SvGJH905u6iOB">① 详情页 · 悬浮球/迷你条</div>
+  <div class="tab" data-s="s2" data-page-node-id="ICexFcpx2Urts1B8rVVKmI">② 全屏播放页 · 旋转唱片</div>
+  <div class="tab" data-s="s3" data-page-node-id="X6C9PpFahEPToA34UgzTpQ">③ 播放列表 · 循环/选歌</div>
+  <div class="tab" data-s="s4" data-page-node-id="9xPyP59o4azBNVJ5ysizQP">④ 我的音乐 · 收藏</div>
+  <div class="tab" data-s="s5" data-page-node-id="iIUYv7vmOr4PA7IX2L2XWp">⑤ 通知栏 / 锁屏组件</div>
+  <div class="tab" data-s="s6" data-page-node-id="EtcLVNVsR5FoiN8hLgFl56">⑥ 设置 · 播放器开关</div>
+</div>
+
+<div class="stage" data-page-node-id="hSTomkTcC1BwyzqmbOGva4">
+
+<!-- ========== 屏1 ========== -->
+<div class="screen on" id="s1" data-page-node-id="KXTIDjV6UpADt0PZCHzo0G">
+  <div class="phone" data-page-node-id="V8RBvmi9mltN4oMJ5qrDOo">
+    <div class="notch" data-page-node-id="dsOSAyLCEqyLtzaAUwz6l1"></div>
+    <div class="statusbar" data-page-node-id="gkpE8najn7knWADkgJoEgF"><span data-page-node-id="PNke9u8eVeTEM2qHMaQHb5">21:14</span><span data-page-node-id="K7x9ue724C1NxGaaVASkFA">▂▄▆ 🔋</span></div>
+    <div class="detail-mock" data-page-node-id="O57KDaMAOFSseppwFRhhpg">
+      <div class="detail-hero coverart" data-page-node-id="E8XTnAAB0WEDDUMSJSX5G1"></div>
+      <div class="detail-body" data-page-node-id="C5xlietEM0FOnMxCVW8n9n">
+        <div class="detail-hero" style="height:0" data-page-node-id="OFCyvGzaxGNOacwLBH0i5T"><div class="art coverart" data-page-node-id="vd9FordOpT23cKxOa5JD7q"></div></div>
+        <div style="font-size:18px;font-weight:700;margin-top:6px" data-page-node-id="Sls5f54WiNlCSLidWxQFtW">经典儿歌精选合集</div>
+        <div class="chiprow" data-page-node-id="HBIqzKRi47vwkBdOk83yL8">
+          <span class="chip" data-page-node-id="sAskkjmsCW0xjiUoxTPxfW">音乐·儿歌源</span><span class="chip" data-page-node-id="ew63JqF3gHeDhmAGbRRTjH">全 36 集</span>
+        </div>
+        <div class="routehint" data-page-node-id="Jk85hfeabIBL4lFbRhIghN">
+          <span style="font-size:18px" data-page-node-id="g5IsRPTwENZqPGH6A5FNro">🔀</span>
+          <div style="flex:1" data-page-node-id="4TSAdUFBclFECl1FQh3wjf">
+            <div class="t" data-page-node-id="oqhoXcwHGnae9PQsyRAUSF">开关开：点选集 → 直接进音乐播放器</div>
+            <div class="d" data-page-node-id="2lGu0pnCs4pq77duTp5mxh">详情页<b style="color:var(--t2)" data-page-node-id="pEosqFP1jlsHX7LCRknHTL">零新增按钮</b>——是否用音乐播放器由
+              <b style="color:var(--primary)" data-page-node-id="UAbirCK6adq98mbXKWK54S">设置 → 播放器「音乐播放器」开关</b>决定（默认关=照旧 Exo/MPV）</div>
+          </div>
+        </div>
+        <div class="ep-grid" id="epgrid" data-page-node-id="KWRUj0WxA1tnTaOy1vNKgf"></div>
+      </div>
+    </div>
+    <div class="minibar" data-page-node-id="K5AAc7CJg0GVd28jUeyCrb">
+      <div class="mdisc disc spin coverart" data-page-node-id="nFPTuGD0IxeaWvHO3DZFHf"><div class="grooves" data-page-node-id="mokRO6rjvPS8EQRarr0XwS"></div><div class="art" data-page-node-id="a5H5VSppaBHEPMVpeVzj8D"></div><div class="hole" data-page-node-id="PGaPmgZ8t6S0JLxlutzKpb"></div></div>
+      <div class="mt" data-page-node-id="gJuYTG4ykVxMqwElTTX8jR"><div class="a" id="miniT" data-page-node-id="cF9JRmHEiKDkbAaTks9hWu">第 04 集 · 两只老虎</div><div class="b" data-page-node-id="ZWQaAFV4jMHMBH7EL1MHQ7">经典儿歌精选合集 · 儿歌源</div></div>
+      <button class="icobtn primary" onclick="togglePlay()" id="miniPP" data-page-node-id="iu8BPlbu87wGFobj7KTu2x">▶</button>
+      <button class="icobtn" onclick="nextSong()" data-page-node-id="TIUHhFbAs5GzX4xxzXlLkR">⏭</button>
+      <div class="mprog" data-page-node-id="KGPZWj8rAfaY3LwSOoJk8B"><i id="miniFill" data-page-node-id="iGNDvnnToRJvAU92kKmIzX"></i></div>
+    </div>
+    <div class="ball" id="ball" data-page-node-id="XtgAfT8dImeshdt5EAEqr5">
+      <div class="bdisc disc spin coverart" data-page-node-id="wYuJwncWU7MTqkFFyXnw6s"><div class="grooves" data-page-node-id="fRgR0KfAuO7wFDZDCr4ZlH"></div><div class="art" data-page-node-id="9Yku5CsJ9rXhnekGJisz15"></div><div class="hole" data-page-node-id="kk1AfbzdKYg6yVfYBbfgHo"></div></div>
+    </div>
+    <div class="ball-hint" data-page-node-id="xf9GqQDY0wPIp2R5lq9vVa">播放中旋转 · 拖我吸边 · 未播降透明</div>
+    <div class="navbar" data-page-node-id="pP9GlHI7QawB7GpH7sT2UR">
+      <div class="on" data-page-node-id="dbE2hFQ6RuMMcyHCpq0HCi"><span data-page-node-id="nVBWqHer4v6f7yyZS6wi6g">🏠</span>首页</div><div data-page-node-id="lR8C05MoG1e4Kl3MQXFNUV"><span data-page-node-id="FHdsEm3MvBfnFfY7D6OFRy">🔍</span>搜索</div>
+      <div data-page-node-id="NGTbGWDpnbYojlzmyf94qG"><span data-page-node-id="plrgPB0npH8mFMHo7LPLg8">📚</span>书架</div><div data-page-node-id="DWi0cMfjQHlWHd0BDmGu3C"><span data-page-node-id="qJMjVV6owAVF7dLyyOuAVH">♥</span>收藏</div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:16px" data-page-node-id="9aYlVzUH9s761bKw2DORzx">
+    <b data-page-node-id="XWZdhv4tvPUD0hVyGmExcD">开关分流</b>：<span class="k" data-page-node-id="J8YAUMKGj7erqNlU8k7THB">默认关</span>——详情页选集照旧 Exo/MPV 视频内核播放，零行为变化；
+    <span class="k" data-page-node-id="WBt0SiCnFIbfHQPDCPWTeZ">开</span>——点选集起播即自动进入音乐播放器（整季懒解析入队），标准默认行为，无「音乐模式」入口。<br data-page-node-id="czVSIigvMHhmHTWK9BFc4P">
+    <b data-page-node-id="8A7g8PR0FCuvg5YYbqQWu2">悬浮球</b>：播放中 8s/圈匀速旋转，暂停减速停转；拖动吸边；视频全屏页内自动隐藏。<br data-page-node-id="vxF8jPr7Pa2rPVjxE5xxN8">
+    <b data-page-node-id="5ZkxkZECOr2Q6xHtqwkAW8">迷你条</b>：纯白卡片柔影常驻路由层底部，微缩旋转封面 + 朱红进度细线。
+  </div>
+</div>
+
+<!-- ========== 屏2 ========== -->
+<div class="screen" id="s2" data-page-node-id="tUfLOYcWOnAGJLmxrRuILC">
+  <div class="phone" data-page-node-id="F1PS5bQs8ab7RFNOeaJwZr">
+    <div class="notch" data-page-node-id="EjN4QAtb1ziUFjFXoQy9vp"></div>
+    <div class="blurbg" data-page-node-id="HGLeC0G7qdCG04kSyH7hpW"></div>
+    <div class="playerpage" data-page-node-id="s7iFEoOB2lcRzv0HKWhchH">
+      <div class="pp-top" data-page-node-id="l2p0edHnwpT2p6HPm26Nhz">
+        <button class="icobtn" onclick="go('s1')" data-page-node-id="80qYykGvmDqPns9aGuG5Tm">▼</button>
+        <div style="text-align:center" data-page-node-id="SNKxo1HIELVJ9UONEWDOyR">
+          <div style="color:var(--t1);font-size:12.5px;font-weight:600" data-page-node-id="tqnyuBEdn4il2WXK5vBM8j">经典儿歌精选合集</div>
+          <div style="font-size:10px;color:var(--t3);margin-top:2px" data-page-node-id="w2XpJzamBno55W5aTpflSf">儿歌源 · 直链 mp3</div>
+        </div>
+        <button class="icobtn gold" title="收藏到我的音乐" data-page-node-id="hCza1KKtr7vTcNGFBDX3Wb">♥</button>
+      </div>
+      <div class="pp-discwrap" data-page-node-id="mimdXD6p5iliDN6gx4g2iI">
+        <div class="needle" id="needle" data-page-node-id="EYLNgf7pIOBrsosGJaiEBq"><div class="pivot" data-page-node-id="S3iXrsjORB1XuG7MmbwRpx"></div><div class="arm" data-page-node-id="IuhYJvJy3n8tqAlmwMbvBU"></div></div>
+        <div class="bigdisc disc spin coverart" id="bigdisc" data-page-node-id="qogX49pHXBKD9heEubdlCL">
+          <div class="grooves" data-page-node-id="hjK8IBTGMrl4jHdb0NMoW8"></div><div class="art" data-page-node-id="8viwKCrqNk9XNjfycC6xYJ"></div><div class="hole" data-page-node-id="TIPdlwHmDOJC32Fya1QccD"></div>
+        </div>
+      </div>
+      <div class="pp-meta" data-page-node-id="HcjbfmNRCydaJvih0Ny1Qd">
+        <div class="title" id="ppT" data-page-node-id="xF2SyjqudBDbfT9iBdYHi6">第 04 集 · 两只老虎</div>
+        <div class="artist" data-page-node-id="SlwwakJdogmqVai4PgM7wE">经典儿歌精选合集 · 儿歌源 · 00:03:26</div>
+      </div>
+      <div class="pp-actions" data-page-node-id="gw2XfYOeDHkEfzFDLeqrht">
+        <span class="pchip" onclick="cycleMode()" title="循环模式" data-page-node-id="YnbmJcjAGGbdOQ8rQf866N">🔁 <span id="rmode" data-page-node-id="D4Wu6VdtbSS9q4yVn3CEoi">列表循环</span></span>
+        <span class="pchip" data-page-node-id="3TpLCqa5oWoZrZDGn8JlLW">🔊 音量</span>
+        <span class="pchip" data-page-node-id="i9MhLYsB4aR2nennqiO0pr">1.0x 倍速</span>
+        <span class="pchip" onclick="go('s3')" data-page-node-id="BWtSzP8oxuCTMGJgniMuV6">☰ 播放列表</span>
+      </div>
+      <div class="pp-prog" data-page-node-id="AzXIxdqNHqLknkrU5NMdS6">
+        <div class="pbar" data-page-node-id="8VwU3eh9E9kskc9Xct3ri7"><div class="pfill" id="pfill" data-page-node-id="UVWIA9tjplTRQgpjLtDbsh"></div></div>
+        <div class="ptime" data-page-node-id="4xD6xM3ksdF1Qn1hqT5eRr"><span id="tcur" data-page-node-id="GaGMc9qe2ZeXuUEvxD1L0O">01:19</span><span data-page-node-id="xklCFXJGAMa5VddqNZ9FH0">-02:07</span></div>
+      </div>
+      <div class="pp-controls" data-page-node-id="4HCHm4TIQQQX4yiMK320wy">
+        <button class="icobtn" style="font-size:26px" onclick="prevSong()" data-page-node-id="acnrAwCl9j2o2w2nzXKCZH">⏮</button>
+        <button class="btn-round" onclick="togglePlay()" id="bigPP" data-page-node-id="pRyfXT8kZkpDAA2wHngDG7">▶</button>
+        <button class="icobtn" style="font-size:26px" onclick="nextSong()" data-page-node-id="SHN3a5Uww2oVB9VtmEQxhm">⏭</button>
+      </div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:16px" data-page-node-id="p4VOfTxna5WJzjCqzA37Sw">
+    <b data-page-node-id="m0pfddKpeEMAZ7WBb9UHYq">黑胶唱片</b>：海报圆形裁切叠唱片纹理，<span class="k" data-page-node-id="AjLJYuNQ1JiFv5Jw9hNigA">播放旋转 / 暂停时唱针抬起、唱片减速停转</span>（主流手感）；
+    唱片中心孔与白圈描边对齐日场令牌。<br data-page-node-id="6sLzWam0gaclkRnbEdzB7A">
+    <b data-page-node-id="dC3p4QG7JPux7Fglq5C5Cx">背景</b>：封面<span class="k" data-page-node-id="zTTapgLaVDr4VdukPMFQnP">粉彩高斯虚化垫底</span>（亮色沉浸变体），顶部渐隐回纸白——日场/夜场走令牌双轨。<br data-page-node-id="ORO30PRlUQz0YvXwfJqLRn">
+    <b data-page-node-id="en1n1VKFSeVJ1DuOEpSehi">收藏键</b>：仅当本集解析产物为<span class="k" data-page-node-id="GfJjNdb2fzdjf9rqwxu1rl">音频直链（mp3/aac/m4a…）</span>时点亮暗金，否则置灰。
+  </div>
+</div>
+
+<!-- ========== 屏3 ========== -->
+<div class="screen" id="s3" data-page-node-id="bUllEaqAd6SUoUk3GYtZIM">
+  <div class="phone" data-page-node-id="nMsXKvt7N0Ma0eMDClvql9">
+    <div class="notch" data-page-node-id="s3NnCndEjdJStAJcgtcB3O"></div>
+    <div class="statusbar" data-page-node-id="WPaYctQNCGCeFN2m3EExUQ"><span data-page-node-id="p0lEqp4WvAAjrCK9dhbKrm">21:14</span><span data-page-node-id="ZiRV7xlW1fo8SLny3UmLUL">▂▄▆ 🔋</span></div>
+    <div class="queuesheet" data-page-node-id="FQQKd0DgXlz2HD9MCKiPjp">
+      <div class="grabber" data-page-node-id="7YifLkxDdTqFk96aJMGAHX"></div>
+      <div class="qhead" data-page-node-id="HkDFsFQzDxoHZ3UfUxLGO6">
+        <div class="l" data-page-node-id="0JMpJnsVk37iUvdYQZ24CM">当前播放 · 12/36</div>
+        <div class="r" data-page-node-id="8Ba8EjW9AjtUoOZr08Q5px"><span class="qmode" onclick="cycleMode()" id="qmode" data-page-node-id="03XPbCzRNFIcVGH0rnIady">🔁 列表循环</span><span data-page-node-id="q4oZFsPm4VVm9ELBtYiEcQ">↓ 顺序</span><span data-page-node-id="I0pUkCKjxTOplZ05ecZCE9">🗑 清空</span></div>
+      </div>
+      <div class="qlist" id="qlist" data-page-node-id="MXbzWJSOS89Xb7aHWtWXe0"></div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:16px" data-page-node-id="O4L4LfNXADwGRSeZPzuY2o">
+    <b data-page-node-id="kK12lAJF8S1kJK1cRVagpy">队列来源</b>：开关开启后从详情页点选集起播——全部选集先以<span class="k" data-page-node-id="cZLE60okMamIxBh7jXRWHX">懒解析占位轨道</span>入队，
+    播到才实解析（避免整季请求风暴）；解析出非音频直链的轨道自动<span class="k" data-page-node-id="3YhaeavamUJS6Qu5ibRWc1">置灰跳过</span>。<br data-page-node-id="bAWycOT6j9NcvWxC2f5RpZ">
+    <b data-page-node-id="zADcEvMAm6KCmJzmq7ZD2A">循环四档</b>：播完停止 / 顺序 / 列表循环 / 单曲循环（复用 PlayRepeatMode 语义）+ 随机。
+    点任意曲目跳播；锁屏/耳机切歌同步走系统媒体会话。
+  </div>
+</div>
+
+<!-- ========== 屏4 ========== -->
+<div class="screen" id="s4" data-page-node-id="nuVIXpxA3DauhHbx3xJqBk">
+  <div class="phone" data-page-node-id="Kam4h802VmMAWtdH08wBHy">
+    <div class="notch" data-page-node-id="XX4jBhOsPloiYcdcqxSuN7"></div>
+    <div class="statusbar" data-page-node-id="CV5ZHEB86gA5SgoXMp8Cco"><span data-page-node-id="iYwCxT9BMSyGbcQWCLxzuI">21:15</span><span data-page-node-id="9sRi7rIlSjqZSFDQOT67OZ">▂▄▆ 🔋</span></div>
+    <div class="libpage" data-page-node-id="wK65EB5wReEe1gDDXfDsnl">
+      <div class="libhead" data-page-node-id="BHbNykpqAFMT4lgxBW7NZQ">
+        <div class="t" data-page-node-id="nAb4AsRvQXPrjpQyHduL0U">我的音乐</div>
+        <button class="icobtn" data-page-node-id="4BaOHaofoY3YtRW0o72Xf8">🔍</button>
+      </div>
+      <div class="libstats" data-page-node-id="A1FJxVmfurHtBJB90ozxNb">共 6 首 · 全部为点播详情页播放后收藏的音频直链 · 失效 1</div>
+      <div class="libplayall" data-page-node-id="F3MSqMZ3awkeqNV7vuz8W1">
+        <button class="b1" data-page-node-id="5qCl6BmMqwJzW9XM0SB0md">▶ 播放全部</button>
+        <button class="b2" data-page-node-id="IjqzlCpAgNZG8b6eryoovX">⇄ 随机</button>
+      </div>
+      <div class="liblist" id="liblist" data-page-node-id="GaIWiYeE3DXlwhH0KpHrba"></div>
+    </div>
+    <div class="minibar" data-page-node-id="TZD2XLmCMUmrWjUJXmciGb">
+      <div class="mdisc disc spin coverart" data-page-node-id="6KvdKh8lA90tjglbHEIMcG"><div class="grooves" data-page-node-id="Rao0FjRGGQvd76Cxau1hEK"></div><div class="art" data-page-node-id="sdtRpobFgWVbXKEB2icaZR"></div><div class="hole" data-page-node-id="OFkDGEQ5HTHTjH7KogmMlm"></div></div>
+      <div class="mt" data-page-node-id="7svBLaNbx8y7nj4eN204mc"><div class="a" id="miniT2" data-page-node-id="0WC8O9UJKPeslmfzPRDdY5">第 04 集 · 两只老虎</div><div class="b" data-page-node-id="YcVOO2UmbMhJ6epLPUGVAL">经典儿歌精选合集 · 儿歌源</div></div>
+      <button class="icobtn primary" onclick="togglePlay()" data-page-node-id="Hl6MC1eVogjbCxzBVjrLmT">▶</button>
+      <button class="icobtn" onclick="nextSong()" data-page-node-id="xOIPBeAn6yXaiePvXf99Xz">⏭</button>
+      <div class="mprog" data-page-node-id="mDHnTsttrCIJonlkjFhETB"><i id="miniFill2" data-page-node-id="Cx96obep3lFEatCBlIjDle"></i></div>
+    </div>
+    <div class="navbar" data-page-node-id="EEPNX0EBXHeP27duWhxKyI">
+      <div class="on" data-page-node-id="3f2MGaED4U1wDpQTGZ8vJt"><span data-page-node-id="OHmChtoQFiZorY8GHBGBmP">🏠</span>首页</div><div data-page-node-id="thpf6YMAALDl6Z3p7sloAh"><span data-page-node-id="MBrNZunDUN2DNpae4Yne6P">🔍</span>搜索</div>
+      <div data-page-node-id="i93axG3u160AG9Paee1pyo"><span data-page-node-id="9zZYRn6I3cas2nOFzEgWMo">🎵</span>我的音乐</div><div data-page-node-id="zakvv8AQg7uxduUZ8eTBCq"><span data-page-node-id="Mu6be30LFNZsohR57nLsEo">♥</span>收藏</div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:16px" data-page-node-id="hNVZtf5sifNGnxwbI9ySpC">
+    <b data-page-node-id="77u931enrPldnWUQB0ntGZ">收藏口径</b>：只收「点播详情页播放选集后」解析出的直链，
+    <span class="k" data-page-node-id="pAxnVgpoomGZ97dwB91g6Z">type=direct 且后缀 ∈ mp3/aac/m4a/flac/wav/ogg/opus…</span>；嗅探出的 m3u8/网页一律不收。<br data-page-node-id="IFiJpWBcFSqjXVSEwGfNLn">
+    <b data-page-node-id="JiyURCVk9bDG0JjYTQJW8V">headers 随收藏保留</b>（Referer/UA）——需要防盗链的源，收藏后重播不失效。<br data-page-node-id="I4lInYjBNteGODn5gHiWp4">
+    <b data-page-node-id="EWweZeGmpJHNE22G4ioUpW">失效检测</b>：起播 404 暖黄虚线卡置灰标记（不自动删）；源名标签可回跳详情页。
+  </div>
+</div>
+
+<!-- ========== 屏6（设置开关）========== -->
+<div class="screen" id="s6" data-page-node-id="s0senddUYcYwu7AQmY7hLO">
+  <div class="phone" data-page-node-id="wWwm2dStqBdtzpBIkY6WzL">
+    <div class="notch" data-page-node-id="6H9HQeFW7nCwEvhpEFH3rL"></div>
+    <div class="statusbar" data-page-node-id="yLVOC8pDEsqglpdnJNxMFp"><span data-page-node-id="uM7SmuM3HivULeaRojb16J">21:16</span><span data-page-node-id="C9rtuWJFYHezfBY3a3KiNm">▂▄▆ 🔋</span></div>
+    <div class="setpage" data-page-node-id="veFdFlw8Dh8F1zKFcCXlth">
+      <div class="sethead" data-page-node-id="y09HnlhHcN6mcH5DpbWaCZ">设置 · 播放器</div>
+      <div class="setgroup" data-page-node-id="w2EVmFyVzInUCYV8pYKmdv">
+        <div class="gt" data-page-node-id="7gLO6qBxmAIM0zMqA9uSD0">内核与画面</div>
+        <div class="srow" data-page-node-id="wya36Z4jsiqBcHCP6qBfEq"><span class="si" data-page-node-id="LUrRC7lqbEUxOvfWS9y54x">⚙</span><div class="st" data-page-node-id="ESkrBQFMM2CgdDHuTHVRiJ"><div class="a" data-page-node-id="wGQBOX6zA0WCS5pYGnstAu">播放内核</div><div class="b" data-page-node-id="gth45fbdRIpAAphBdBs5tc">Android 默认 Exo，MPV 走插件</div></div><span class="val" data-page-node-id="8mCOFfx8zCy5TCMO2EUE1P">Exo ›</span></div>
+        <div class="srow" data-page-node-id="0HEvoz6fzyNVLG1GK0ky3T"><span class="si" data-page-node-id="Dbv79CHov1KrDMd19DNcYt">🖼</span><div class="st" data-page-node-id="CvSEkOaoWJEWfslTQjkRRA"><div class="a" data-page-node-id="CpwcwDiBkNUhI9ImRBrCaU">硬件渲染（MPV）</div></div><button class="sw" onclick="this.classList.toggle('on')" data-page-node-id="E4KSvmIP3L1OeaHyJ9TxHD"></button></div>
+        <div class="srow" data-page-node-id="eygeGO9DU0AXG49KFfFQEs"><span class="si" data-page-node-id="6qiPWgKhAo3npxqwlPAjGh">↗</span><div class="st" data-page-node-id="ULQt8P1RecCLE7pGUBd5Mk"><div class="a" data-page-node-id="SbDuSJmvcvGzrnKrPUycQ0">倍速记忆</div></div><button class="sw on" onclick="this.classList.toggle('on')" data-page-node-id="350ky6VbgtasRsxQcD9KcP"></button></div>
+      </div>
+      <div class="setgroup" data-page-node-id="jFCPZewwyW4axmNN3mgcjx">
+        <div class="gt" data-page-node-id="ZysCpPWqkikDeJHq4sw8rY">音乐播放器</div>
+        <div class="srow" data-page-node-id="nw92VC1iEXTnr5z3wtWXi0">
+          <span class="si" data-page-node-id="rTmXknUZUy1xt4nqDLzpG9">🎵</span>
+          <div class="st" data-page-node-id="B1aNAsZSuylagoywz5PCES"><div class="a" data-page-node-id="onkrZjpuaQiQWzOQ5USRYD">音乐播放器</div>
+            <div class="b" id="swDesc" data-page-node-id="DJhqXXLpGZ2d4c2xoTvFsE">关：详情页选集照旧 Exo/MPV 视频内核播放（默认）</div></div>
+          <button class="sw" id="musicSw" onclick="toggleMusicSw(this)" data-page-node-id="r1HrTIQSvTAhDaEvZQXneU"></button>
+        </div>
+        <div class="srow" data-page-node-id="ZhgaddAK3BfBl9ddBqzoJI"><span class="si" data-page-node-id="OHuIyhlzBNA6XDD9Cs5o52">💿</span><div class="st" data-page-node-id="EIB1b9YZQ1CfQAVpcEjHRL"><div class="a" data-page-node-id="9Mpx4d4PKNqEqGlarNLF9q">悬浮球</div><div class="b" data-page-node-id="pp9Q1PT1y910xcbYzvvARm">播放中旋转 · 拖动吸边</div></div><button class="sw on" onclick="this.classList.toggle('on')" data-page-node-id="PDzIhESpOgwzZFjcn5Ye7P"></button></div>
+        <div class="srow" data-page-node-id="NL9WNM3B5vFGlfVg7Svw1V"><span class="si" data-page-node-id="OHjT0JQDDpZ9AxQ9gEj9Rt">➖</span><div class="st" data-page-node-id="50nUc7hEiMmYa6ebphhVcS"><div class="a" data-page-node-id="dIhAPkkHTorncpC1VySobU">迷你条</div></div><button class="sw on" onclick="this.classList.toggle('on')" data-page-node-id="Kv9oMpqoAzNTi2pVhNWHr2"></button></div>
+        <div class="srow" data-page-node-id="4Aks4h9BaHeYijv6iMz7NC"><span class="si" data-page-node-id="v82KGX90eHjhi1R2KLD1AG">♥</span><div class="st" data-page-node-id="ItZLZGdPJEyeFs9ZXBzRnU"><div class="a" data-page-node-id="5mTVWE8R9nXVydY1vF3Gll">我的音乐管理</div><div class="b" data-page-node-id="qAfSKoPn9IikAv3uGX8B74">收藏列表 / 批量清理 / 导出</div></div><span class="val" data-page-node-id="FXHmmXluQONWYWhecFUfup">›</span></div>
+      </div>
+      <div class="sethint" id="swHint" data-page-node-id="qr9Pf7eSRxgiJVgztENWIm">
+        提示：开关即时生效于下一次起播，不打断当前播放。关闭后音乐队列继续播完退出，不回写视频行为。
+      </div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:16px" data-page-node-id="wTE4zhZG8C44ZRQ5ONpXoT">
+    <b data-page-node-id="GI88wt0IQFhcW2DjnBGlJK">唯一入口</b>：设置 → 播放器分组「<span class="k" data-page-node-id="cxyNhMiWcNZcy89Pumg0zE">音乐播放器</span>」开关（<span class="k" data-page-node-id="6MZ6MvoMD9aP3qSIOZqerg">默认关</span>）。
+    开启后，点播详情页选集起播若为音频直链/纯音频即自动进音乐播放器——<span class="k" data-page-node-id="BThpMcqxkGz9jfiZLpwfqh">标准默认行为，详情页零新增 UI</span>。<br data-page-node-id="FIUoRjrrZZIMBbDzHa8PTJ">
+    关闭时一切照旧：Exo/MPV 播放、纯音频海报盖黑屏（现状 isAudioTrack 逻辑不动）。
+  </div>
+</div>
+
+<!-- ========== 屏5 ========== -->
+<div class="screen" id="s5" data-page-node-id="gpFKgDUYBGTaq6BwBkSDoJ">
+  <div class="phone" data-page-node-id="c6VfbCw64TiblQNgxZz3lz">
+    <div class="sysmock" data-page-node-id="Ik9aPQvGQZbl9B9dC5BhwF">
+      <div class="shade" data-page-node-id="1etK6fH7RD9eO2AuQgqiSh">
+        <div class="hh" data-page-node-id="YjzAl7XOXFBMPzbLaUcfYw"><span data-page-node-id="71oWJDO67Wb33C9m1ucMPB">21:14 · DsPlayer 正在播放</span><span data-page-node-id="XcIC6qqHLjTCEYdt3TynZp">展开 ∨</span></div>
+        <div class="noticard" data-page-node-id="Nw3ZC9OHMG8yIvVzzcEJIk">
+          <div class="nc coverart" data-page-node-id="9vV5j5ZNlLCsl4ukQo1YRb"></div>
+          <div class="nt" data-page-node-id="ecSqzJw6uDFQmNsGaBmYgo">
+            <div class="a" data-page-node-id="ZoJaFNc3AlrxCAEwIexcVF">第 04 集 · 两只老虎</div>
+            <div class="b" data-page-node-id="DTKpyHtUZRrlG2CHwz5R8T">经典儿歌精选合集 · DsPlayer</div>
+            <div class="nprog" data-page-node-id="3vdtuXUknD9jJQIUuGCrCZ"><i id="nFill" data-page-node-id="sjRcWzPTLy1UceRMClncet"></i></div>
+          </div>
+          <div class="nctl" data-page-node-id="VBoC4OMR7Xg3DKClT2D3YW">
+            <span onclick="prevSong()" style="cursor:pointer" data-page-node-id="q5NpnR3EMlfHdmm12RGPOy">⏮</span>
+            <span onclick="togglePlay()" id="nPP" style="cursor:pointer;font-size:20px" data-page-node-id="DM4J778AO2qdKM1lOhgyJl">▶</span>
+            <span onclick="nextSong()" style="cursor:pointer" data-page-node-id="Mjza7Wkana1eNs2J47MBFh">⏭</span>
+            <span style="cursor:pointer" data-page-node-id="e4pHHXy0GtL25CN98KFzzG">✕</span>
+          </div>
+        </div>
+      </div>
+      <div class="locktime" data-page-node-id="vQsWoHVduw43T3GVw3zqSo"><div class="hm" data-page-node-id="ClfvNTDEWRPg0CwiiMsNHW">21:14</div><div class="dt" data-page-node-id="IP4eXrvGcQtpjqAgmSmGTC">9月12日 周六 · 晴 26°C</div></div>
+      <div class="lockcard" data-page-node-id="RVR0CAbuISBw37mI9DHadB">
+        <div class="lockrow" data-page-node-id="OLa3cA55ZUFFHZ27wqAcjY">
+          <div class="lc coverart" data-page-node-id="tD0qavMyRdc9c9HKMFjGZh"></div>
+          <div class="lt" data-page-node-id="NmOLK06lb2sRpavFnZnu95"><div class="a" data-page-node-id="YJiu3QgKmiJJJb6ziR2Q1u">第 04 集 · 两只老虎</div><div class="b" data-page-node-id="Gq9sqCqOm2eecRabt1Fto1">经典儿歌精选合集 · 儿歌源</div></div>
+          <div class="heart" style="font-size:17px" data-page-node-id="ZfrhVlh1eeqqbdztZh4d5m">♥</div>
+        </div>
+        <div class="nprog" data-page-node-id="wnwJX1XhYPt4jVJdVDfSyI"><i id="nFill2" data-page-node-id="16vEsBcHsHM5jZpjC841KQ"></i></div>
+        <div class="lockctl" data-page-node-id="FmNQJ0tKsxE0EUMGFnnDfP">
+          <span onclick="prevSong()" style="cursor:pointer" data-page-node-id="gGMBmTkDpQEVcij2Kqpbqe">⏮</span>
+          <span class="big" onclick="togglePlay()" id="lPP" style="cursor:pointer" data-page-node-id="qc8gTNk7pbwTIALbEWxBRO">▶</span>
+          <span onclick="nextSong()" style="cursor:pointer" data-page-node-id="aGDdmdNM9Nic3Z5VQRuH9U">⏭</span>
+        </div>
+      </div>
+      <div class="lockhint" data-page-node-id="cA1D583pUOCc2HFX6IVTyd">上滑解锁 · MediaSession 系统渲染（audio_service 托管，免自绘）</div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:16px" data-page-node-id="dMdEqwxAB6Rtp8EeU3GFVc">
+    <b data-page-node-id="nPnzU6ujB6emvCLQdpUyOD">通知栏</b>：Android 12 亮色 MediaStyle 大封面卡片——上一首/播放暂停/下一首/关闭 + 进度条；
+    封面用<span class="k" data-page-node-id="mhyiKFaTdFUT3xUFJblD6u">本地缓存文件 artUri</span>（系统通知不拉网络图）。<br data-page-node-id="xSthQHwhv33epQHSLHzdYm">
+    <b data-page-node-id="90azNCSc2L08jJXj96dccn">锁屏</b>：亮色壁纸 + 白玻璃锁屏媒体卡——封面/标题/拖进度/控键，
+    <span class="k" data-page-node-id="lVCECKIXDTUH0ARlxqmEp6">耳机线控、蓝牙控键、车载</span> 同链路生效。<br data-page-node-id="6eJSg9nzSCErbWMbeVCucI">
+    以上均为系统渲染，App 只发布 MediaItem + PlaybackState。
+  </div>
+</div>
+
+</div><!-- stage -->
+
+<div class="legend" data-page-node-id="TlD0bLEqhoiiZQ2ad4AHnf">
+  <div data-page-node-id="5tqmib1RrR7983hYE55OHx"><span class="dot" style="background:var(--primary)" data-page-node-id="RCz1ibuQxFgWI3iaEOlDo5"></span>朱红 #E23E2B · 播放态/当前曲目</div>
+  <div data-page-node-id="GajHg3CnofT4Yft5kj2CHG"><span class="dot" style="background:var(--gold)" data-page-node-id="4AVMvRXTk7GNwUFEvEArG9"></span>暗金 #C9A227 · 收藏</div>
+  <div data-page-node-id="nzQX0U00CmNl89wV7FSeCI"><span class="dot" style="background:var(--green)" data-page-node-id="Yp5lkXmzlXfYX1nsKMKEzx"></span>绿 #22C55E · 音频直链徽标</div>
+  <div data-page-node-id="WiomZxHtYjChNzDqJegFOu"><span class="dot" style="background:var(--bg);border:1px solid var(--border)" data-page-node-id="94PFcsW1l3T8kutO3lkMPz"></span>纸白 #F7F6F3 · bgApp</div>
+</div>
+
+<script>
+/* ---------- 全局播放状态 ---------- */
+let playing = false, progress = 38, cur = 3;
+const songs = [
+  {t:"第 01 集 · 小星星", s:"经典儿歌精选合集 · 儿歌源", ext:"mp3"},
+  {t:"第 02 集 · 拔萝卜", s:"经典儿歌精选合集 · 儿歌源", ext:"m4a"},
+  {t:"第 03 集 · 找朋友", s:"经典儿歌精选合集 · 儿歌源", ext:"aac"},
+  {t:"第 04 集 · 两只老虎", s:"经典儿歌精选合集 · 儿歌源", ext:"mp3"},
+  {t:"第 05 集 · 丑小鸭(非音频·嗅探m3u8)", s:"经典儿歌精选合集 · 儿歌源", ext:"", dead:true},
+  {t:"第 06 集 · 数鸭子", s:"经典儿歌精选合集 · 儿歌源", ext:"mp3"},
+];
+const fmt = n => n.toString().padStart(2,"0");
+
+/* ---------- 选集网格 ---------- */
+const eg = document.getElementById("epgrid");
+for(let i=1;i<=9;i++){
+  const d=document.createElement("div");
+  d.className="ep"+(i===4?" playing":"");
+  d.textContent=fmt(i);
+  eg.appendChild(d);
+}
+
+/* ---------- 播放列表 ---------- */
+function renderQueue(){
+  const q=document.getElementById("qlist"); q.innerHTML="";
+  songs.forEach((s,i)=>{
+    const d=document.createElement("div");
+    d.className="qitem"+(i===cur?" cur":"")+(s.dead?" dead":"");
+    d.innerHTML = `<div class="idx">${i===cur?'<span class="eq"><i></i><i></i><i></i><i></i></span>':(i+1)}</div>
+      <div class="qi"><div class="a">${s.t}</div><div class="b">${s.s}</div></div>
+      ${s.ext?`<span class="badge audio">.${s.ext}</span>`:""}
+      ${s.dead?'<span class="badge">跳过</span>':'<span class="len">03:2'+i+'</span>'}`;
+    d.onclick=()=>{ if(!s.dead){cur=i;refresh();} };
+    q.appendChild(d);
+  });
+}
+
+/* ---------- 我的音乐 ---------- */
+const favs=[
+  {t:"第 04 集 · 两只老虎", src:"儿歌源", ext:"mp3", dead:false, fav:true},
+  {t:"第 01 集 · 小星星", src:"儿歌源", ext:"mp3", dead:false, fav:true},
+  {t:"第 02 集 · 拔萝卜", src:"儿歌源", ext:"m4a", dead:false, fav:true},
+  {t:"第 03 集 · 找朋友", src:"儿歌源", ext:"aac", dead:false, fav:true},
+  {t:"第 06 集 · 数鸭子", src:"儿歌源", ext:"flac", dead:false, fav:true},
+  {t:"旧链 · 晚安曲(失效)", src:"童谣汇", ext:"mp3", dead:true, fav:false},
+];
+function renderLib(){
+  const q=document.getElementById("liblist"); q.innerHTML="";
+  favs.forEach(f=>{
+    const d=document.createElement("div");
+    d.className="track"+(f.dead?" dead":"");
+    d.innerHTML = `<div class="cov coverart"><span class="ext">.${f.ext}</span></div>
+      <div class="ti"><div class="a">${f.t}</div>
+      <div class="b"><span class="srctag">${f.src}</span><span>${f.dead?"⚠ 起播 404 · 已置灰":"直链可播"}</span></div></div>
+      <span class="heart" style="opacity:${f.fav?1:.22};font-size:16px">♥</span>`;
+    q.appendChild(d);
+  });
+}
+
+/* ---------- 状态刷新（联动所有屏） ---------- */
+function refresh(){
+  const s=songs[cur];
+  document.getElementById("miniT").textContent=s.t;
+  document.getElementById("miniT2").textContent=s.t;
+  document.getElementById("ppT").textContent=s.t;
+  document.getElementById("bigdisc").classList.toggle("spin",true);
+  renderQueue();
+  document.getElementById("epgrid").querySelectorAll(".ep").forEach((e,i)=>e.classList.toggle("playing",i===cur));
+}
+function togglePlay(){
+  playing=!playing;
+  document.body.classList.toggle("paused",!playing);
+  const sym=playing?"⏸":"▶";
+  document.getElementById("miniPP").textContent=sym;
+  document.getElementById("bigPP").textContent=sym;
+  document.getElementById("nPP").textContent=sym;
+  document.getElementById("lPP").textContent=sym;
+  document.querySelectorAll(".spin").forEach(e=>e.classList.toggle("paused",!playing));
+  document.getElementById("needle").classList.toggle("paused",!playing);
+}
+function nextSong(){ cur=(cur+1)%songs.length; if(songs[cur].dead)cur=(cur+1)%songs.length; refresh(); }
+function prevSong(){ cur=(cur-1+songs.length)%songs.length; if(songs[cur].dead)cur=(cur-1+songs.length)%songs.length; refresh(); }
+const modes=["🔁 列表循环","🔂 单曲循环","➡ 顺序播放","⏹ 播完停止","🔀 随机"];
+let mi=0;
+function cycleMode(){ mi=(mi+1)%modes.length;
+  document.getElementById("qmode").textContent=modes[mi];
+  document.getElementById("rmode").textContent=modes[mi].slice(2);
+}
+function go(id){ document.querySelector(".tab[data-s='"+id+"']").click(); }
+
+/* ---------- 设置开关演示 ---------- */
+function toggleMusicSw(el){
+  el.classList.toggle("on");
+  const on=el.classList.contains("on");
+  document.getElementById("swDesc").textContent = on
+    ? "开：详情页选集起播 → 自动进音乐播放器（整季懒解析入队）"
+    : "关：详情页选集照旧 Exo/MPV 视频内核播放（默认）";
+  document.getElementById("swHint").textContent = on
+    ? "已开启：下一次点选集起播时生效——音频直链/纯音频自动进音乐播放器，列表循环/锁屏切歌/收藏全生效。"
+    : "提示：开关即时生效于下一次起播，不打断当前播放。关闭后音乐队列继续播完退出，不回写视频行为。";
+}
+
+/* ---------- 进度模拟 ---------- */
+setInterval(()=>{
+  if(!playing) return;
+  progress=(progress+0.25)%100;
+  const w=progress.toFixed(1)+"%";
+  ["pfill","miniFill","miniFill2","nFill","nFill2"].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.style.width=w;
+  });
+  const total=206, cursec=Math.round(total*progress/100);
+  document.getElementById("tcur").textContent=fmt(Math.floor(cursec/60))+":"+fmt(cursec%60);
+},200);
+
+/* ---------- 悬浮球拖动吸边 ---------- */
+const ball=document.getElementById("ball");
+let drag=null;
+ball.addEventListener("pointerdown",e=>{
+  drag={sx:e.clientX,sy:e.clientY,ox:ball.offsetLeft,oy:ball.offsetTop,moved:false};
+  ball.setPointerCapture(e.pointerId);
+});
+ball.addEventListener("pointermove",e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
+  if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;
+  const p=ball.parentElement;
+  let nx=drag.ox+dx, ny=drag.oy+dy;
+  nx=Math.max(4,Math.min(p.clientWidth-60,nx));
+  ny=Math.max(40,Math.min(p.clientHeight-140,ny));
+  ball.style.left=nx+"px"; ball.style.right="auto"; ball.style.top=ny+"px"; ball.style.bottom="auto";
+});
+ball.addEventListener("pointerup",()=>{
+  if(drag&&drag.moved){
+    const p=ball.parentElement, cx=ball.offsetLeft+28;
+    ball.style.left=(cx<p.clientWidth/2?6:p.clientWidth-62)+"px";
+  }else{ togglePlay(); }  /* 单击悬浮球 = 播放/暂停 */
+  drag=null;
+});
+ball.addEventListener("pointerdown",()=>ball.classList.remove("dim"));
+
+/* ---------- Tab 切换 ---------- */
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+  document.querySelectorAll(".screen").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on");
+  document.getElementById(t.dataset.s).classList.add("on");
+}));
+
+renderQueue(); renderLib(); refresh();
+</script>
+</body>
+</html>

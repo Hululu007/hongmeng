@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 13 · 换源弹层（四布局 · 搜索 · tag 筛选）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* 演示用：把弹层直接铺在手机框内（不遮罩），四档布局并排对照 */
+  .phone .sheet.sp-sheet { position: absolute; inset: 0; max-height: none; height: auto; border-radius: 0; }
+  .demo-bg { position: absolute; inset: 0; background: var(--bg-app); }
+  .demo-bg .fake { padding: 62px var(--space-4) 0; opacity: .3; }
+  .demo-bg .fake .blk { height: 12px; border-radius: 6px; background: var(--bg-hover); margin-bottom: 10px; }
+  .demo-bg .fake .blk.p { height: 88px; background: color-mix(in srgb, var(--primary) 20%, transparent); }
+  .cap-lb {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 62px; z-index: 5;
+    font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--primary);
+    background: var(--primary-soft); padding: 3px 10px; border-radius: var(--r-full);
+  }
+</style>
+</head>
+<body>
+
+<!-- ① 列表（默认，最常用） -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="sheet sp-sheet" data-site-picker data-title="选择片源" data-apply="switch" data-layout="list"></div>
+  </div>
+</div>
+
+<!-- ② 网格 3 列 -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="sheet sp-sheet" data-site-picker data-title="选择片源" data-apply="switch" data-layout="grid"></div>
+  </div>
+</div>
+
+<!-- ③ 紧凑 4 列 + tag 筛选态 -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="sheet sp-sheet" data-site-picker data-title="选择片源" data-apply="switch" data-layout="compact" data-tag="hipy"></div>
+  </div>
+</div>
+
+<!-- ④ 纯图标 5 列 + 搜索无结果空态 -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="sheet sp-sheet" data-site-picker data-title="选择片源" data-apply="switch" data-layout="icons" data-keyword="不存在"></div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>13 · 换源弹层</h1>
+  <p class="t2">这一页是对第一版原型的**返工**：我最初把它简化成「一个列表 + 几个说明行」，把搜索框、tag 筛选、刷新、统计全丢了——<b>那是一次易用性倒退</b>。现在它按已实施的 <code>site_picker_sheet.dart</code> 1:1 还原，并抽成共享组件（<code>site-picker.js</code>），首页 / 点播 / 详情 / 搜索四个入口共用同一份。</p>
+
+  <h2>四档布局（原型里都能切）</h2>
+  <ul>
+    <li><b>列表</b>（默认）：一行一源，30px 图标 + 源名 + 「当前使用」标记——源多时靠搜索与 tag 收敛，列表最好扫。</li>
+    <li><b>网格</b> 3 列：44px 图标 + 最多两行名，适合源在 20–60 个之间。</li>
+    <li><b>紧凑</b> 4 列：34px 图标 + 单行名，60+ 个源时一屏看到更多。</li>
+    <li><b>纯图标</b> 5 列：42px 圆形图标无文字，最快视觉扫描（老用户认图标）；当前源外圈描边 + 右上角对勾。</li>
+    <li>布局切换走<b>底部面板</b>（四档带图标 + 名称 + 对勾），不再是一个按钮循环点三次才到目标档。</li>
+  </ul>
+
+  <h2>没有为了好看而砍掉的东西</h2>
+  <ul>
+    <li><b>搜索框</b>在弹层第一行，输入即过滤（试输「月亮」看统计与列表联动）。</li>
+    <li><b>tag 行（横向滚动）</b>：全部 → 动态 <code>[xx]</code>（从源名提取的<b>原文含方括号</b>，去重排序）→ 固定家族 6 个（ds / dr2 / hipy / cat / py / dr3）；tag 多时行内横滚，不换行、不挤压。</li>
+    <li><b>「全部标签」面板</b>（行尾 ⌄）：<b>独立底部面板、50% 屏高</b>，标题「全部标签」+ 数量，内容为 <b>Wrap 排布（spacing 8 / runSpacing 8）的胶囊</b>（不是细行列表）；点选即应用 → 关面板 → chips 行<b>自动滚动定位</b>到该项（对应 <code>Scrollable.ensureVisible(alignment .3)</code>）。</li>
+    <li><b>刷新按钮</b>：转圈 900ms 后给出「已刷新，新增 N 个源」的反馈——不遮罩、不锁列表，刷新期间仍可浏览与选源。</li>
+    <li><b>源数量统计</b>：标题右侧常驻「共 18 个源」，筛选后变「共 18 个源 · 匹配 6」——避免「筛没了以为源没了」。</li>
+    <li><b>当前源三处标记</b>：行底主色浅底 + 描边、「当前使用」胶囊、网格/图标档的对勾角标。</li>
+    <li><b>空态二分</b>：筛选无结果显示「没有匹配的源」；源表为空才显示「暂无片源 + 点右上角刷新试试」。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li>四个手机框都能真的用：输入搜索词、点 tag chips、点 ⌄ 开全标签面板、点 ⌄ 布局按钮换档、点刷新看反馈、点源条目选中。</li>
+    <li>第三屏预设了 <code>hipy</code> 家族筛选（统计显示「共 18 · 匹配 6」）。</li>
+    <li>第四屏预设了搜不到的关键词，演示空态文案。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/common/site_picker_sheet.dart</code>（768 行，已实施）——本页是它的 1:1 还原</li>
+    <li><code>lib/pages/common/site_layout_sheet.dart</code>——布局四档底部面板</li>
+    <li><code>docs/ui/SITE-PICKER-UPGRADE-DESIGN.md</code>——统计 / 刷新 / 布局盒子的设计依据</li>
+    <li>四个调用入口：首页「§换源入口」、点播源信息头、详情源 chip、搜索源范围</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script src="site-picker.js"></script>
+</body>
+</html>

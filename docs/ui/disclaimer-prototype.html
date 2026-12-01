@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-17 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer 免责声明 ·「我的」入口 + 阅读页 原型（亮色）</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:#eef0f3; color:#16161A;
+    display:flex; flex-direction:column; align-items:center; gap:22px; padding:28px 16px 64px;
+  }
+  h1 { font-size:19px; font-weight:600; color:#16161A; text-align:center; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:#9B9EA6; margin-top:6px; }
+
+  .row { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .cap { font-size:12.5px; color:#5C5F66; }
+  .cap b { color:#E23E2B; }
+
+  /* ===== 手机壳 ===== */
+  .phone {
+    width:360px; height:680px; max-width:96vw; border-radius:28px;
+    background:#F7F6F3; border:1px solid #E5E3DE; position:relative; overflow:hidden;
+    box-shadow:0 24px 60px rgba(22,22,26,.14);
+    display:flex; flex-direction:column;
+  }
+  .statusbar {
+    height:30px; flex:none; display:flex; align-items:center; justify-content:space-between;
+    padding:0 18px; font-size:11.5px; font-weight:600; color:#16161A;
+  }
+  .statusbar .right { display:flex; gap:5px; align-items:center; opacity:.75; }
+  .pill-nav { width:110px; height:4px; border-radius:2px; background:#D9D6D0; margin:7px auto; flex:none; }
+
+  /* ===== 屏1 · 我的页 ===== */
+  .page { flex:1; display:flex; flex-direction:column; padding:4px 12px 0; min-height:0; }
+
+  .hero {
+    border-radius:18px; padding:15px 15px 9px; color:#fff; position:relative; overflow:hidden;
+    background:linear-gradient(135deg,#E23E2B,#B92E1F);
+    box-shadow:0 10px 26px rgba(226,62,43,.30);
+  }
+  .hero .spot { position:absolute; border-radius:50%; background:rgba(255,255,255,.13); }
+  .hero .s1 { width:150px; height:150px; right:-42px; top:-48px; }
+  .hero .s2 { width:104px; height:104px; right:34px; bottom:-56px; background:rgba(255,255,255,.08); }
+  .hero-top { display:flex; gap:11px; align-items:center; position:relative; }
+  .avatar { width:46px; height:46px; border-radius:50%; border:1.5px solid rgba(255,255,255,.5);
+    display:flex; align-items:center; justify-content:center; flex:none;
+    background:rgba(255,255,255,.16); font-size:20px; }
+  .hero-name { font-size:16px; font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:7px; }
+  .ver { font-size:9.5px; font-weight:600; padding:1.5px 7px; border-radius:999px;
+    background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.35); }
+  .hero-site { font-size:10.5px; opacity:.8; margin-top:3px; display:flex; align-items:center; gap:5px; }
+  .dot { width:5px; height:5px; border-radius:50%; background:#7CFFB2; box-shadow:0 0 5px rgba(124,255,178,.7); }
+  .hero-div { height:1px; background:rgba(255,255,255,.22); margin:11px 0 3px; position:relative; }
+  .stats { display:flex; position:relative; }
+  .stat { flex:1; text-align:center; padding:5px 0; }
+  .stat b { font-size:16px; font-weight:700; display:block; }
+  .stat span { font-size:9.5px; letter-spacing:1px; opacity:.82; }
+
+  .grid { display:flex; gap:9px; margin-top:11px; }
+  .tile { flex:1; background:#fff; border:1px solid #E5E3DE; border-radius:14px;
+    display:flex; flex-direction:column; align-items:center; gap:7px; padding:11px 0 9px; }
+  .tile .ic { width:38px; height:38px; border-radius:11px; background:rgba(226,62,43,.10);
+    display:flex; align-items:center; justify-content:center; }
+  .tile .ic svg { width:18px; height:18px; stroke:#E23E2B; }
+  .tile span { font-size:10.5px; color:#5C5F66; }
+
+  .spacer { flex:1; }
+  .menu { background:#fff; border:1px solid #E5E3DE; border-radius:16px; padding:9px 0 2px; }
+  .menu-label { font-size:10px; font-weight:500; letter-spacing:2px; color:#9B9EA6; padding:2px 16px 6px; }
+  .mrow { display:flex; align-items:center; gap:11px; padding:0 16px; height:47px; border-top:1px solid #EFEDEA; }
+  .mrow:first-of-type { border-top:none; }
+  .mbox { width:29px; height:29px; border-radius:9px; background:#F1EFEA; flex:none;
+    display:flex; align-items:center; justify-content:center; }
+  .mbox svg { width:15px; height:15px; stroke:#5C5F66; }
+  .mtext { flex:1; min-width:0; }
+  .mtitle { font-size:13.5px; color:#16161A; }
+  .msub { font-size:10.5px; color:#9B9EA6; margin-top:1.5px; }
+  .mtrail { font-size:11px; color:#9B9EA6; }
+  .chev { width:14px; height:14px; stroke:#B9B6AF; flex:none; }
+  .mrow.em { height:52px; }
+  .mrow.em .mbox { background:rgba(226,62,43,.12); }
+  .mrow.em .mbox svg { stroke:#E23E2B; }
+  .mrow.em .mtitle { color:#E23E2B; font-weight:600; }
+  /* 本轮新增行：淡朱红左侧标记 + NEW 徽标 */
+  .mrow.new { background:linear-gradient(90deg,rgba(226,62,43,.055),rgba(226,62,43,0)); }
+  .mrow.new .mtitle { font-weight:600; }
+  .new-badge { font-size:9px; font-weight:700; color:#E23E2B; border:1px solid rgba(226,62,43,.4);
+    border-radius:999px; padding:1px 6px; }
+
+  .navbar { flex:none; display:flex; border-top:1px solid #E5E3DE; background:#FDFCFA; padding:6px 4px 2px; }
+  .ntab { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; color:#9B9EA6; }
+  .ntab svg { width:19px; height:19px; stroke:#9B9EA6; }
+  .ntab span { font-size:9.5px; }
+  .ntab.on { color:#E23E2B; }
+  .ntab.on svg { stroke:#E23E2B; }
+
+  /* ===== 屏2 · 免责声明阅读页 ===== */
+  .appbar { flex:none; height:48px; display:flex; align-items:center; padding:0 8px; position:relative; }
+  .back { width:36px; height:36px; display:flex; align-items:center; justify-content:center; }
+  .back svg { width:19px; height:19px; stroke:#16161A; }
+  .appbar .title { position:absolute; left:0; right:0; text-align:center; font-size:16px; font-weight:600; pointer-events:none; }
+
+  .doc { flex:1; min-height:0; overflow-y:auto; padding:6px 20px 10px; }
+  .doc::-webkit-scrollbar { width:0; }
+  .lead { text-align:center; font-size:12px; color:#9B9EA6; margin:4px 0 16px; line-height:1.6; }
+  .sec { font-size:13px; font-weight:600; color:#16161A; margin:20px 0 9px; }
+  .sec:first-of-type { margin-top:6px; }
+  .clause { font-size:13.5px; line-height:1.75; color:#5C5F66; margin-bottom:9px; text-align:justify; }
+  .tail { font-size:12.5px; color:#9B9EA6; line-height:1.7; margin:18px 0 8px; padding-top:12px; border-top:1px dashed #E5E3DE; }
+
+  .footer { flex:none; padding:10px 20px 6px; background:linear-gradient(rgba(247,246,243,0),#F7F6F3 30%); }
+  .foot-note { text-align:center; font-size:11.5px; color:#9B9EA6; margin-bottom:9px; }
+  .ack-btn {
+    display:flex; align-items:center; justify-content:center; gap:7px;
+    height:44px; border-radius:999px; border:1.5px solid #E23E2B;
+    color:#E23E2B; font-size:14.5px; font-weight:600; background:transparent;
+  }
+  .ack-btn svg { width:16px; height:16px; stroke:#E23E2B; }
+
+  /* ===== 两态对照卡 ===== */
+  .states { display:flex; gap:14px; margin-top:4px; }
+  .state-card { width:214px; background:#fff; border:1px solid #E5E3DE; border-radius:14px; padding:14px; }
+  .state-card h3 { font-size:12.5px; font-weight:600; color:#16161A; margin-bottom:4px; }
+  .state-card p { font-size:11px; color:#9B9EA6; line-height:1.6; margin-bottom:11px; }
+  .btn-mini { height:38px; border-radius:999px; display:flex; align-items:center; justify-content:center;
+    gap:6px; font-size:13px; font-weight:600; }
+  .btn-todo { border:1.5px solid #E23E2B; color:#E23E2B; background:transparent; }
+  .btn-todo svg { width:14px; height:14px; stroke:#E23E2B; }
+  .btn-done { background:#E23E2B; color:#fff; border:1.5px solid #E23E2B; opacity:.92; }
+  .btn-done svg { width:14px; height:14px; stroke:#fff; }
+</style>
+</head>
+<body>
+
+<h1>DsPlayer 免责声明 ·「我的」入口 + 阅读页原型<small>「放映手册」亮色令牌：纸白 #F7F6F3 · 影院朱红 #E23E2B ｜ 条款全文见根目录 DISCLAIMER.md ｜ 设计细节见 docs/ui/DISCLAIMER-DESIGN.md</small></h1>
+
+<div class="row">
+
+  <!-- ═══════════ 屏 1 ·「我的」页（新增入口行） ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>12:00</span><span class="right">◔ ⚡ 85</span></div>
+      <div class="page">
+        <div class="hero">
+          <div class="spot s1"></div><div class="spot s2"></div>
+          <div class="hero-top">
+            <div class="avatar">🎬</div>
+            <div>
+              <div class="hero-name">DsPlayer <span class="ver">v0.4.1</span></div>
+              <div class="hero-site"><span class="dot"></span>冰糖平台</div>
+            </div>
+          </div>
+          <div class="hero-div"></div>
+          <div class="stats">
+            <div class="stat"><b>28</b><span>收藏</span></div>
+            <div class="stat"><b>156</b><span>历史</span></div>
+            <div class="stat"><b>3</b><span>源</span></div>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div><span>观看历史</span></div>
+          <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg></div><span>离线下载</span></div>
+          <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></div><span>音乐库</span></div>
+          <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M20 12h-8m8 0a8 8 0 10-8 8m0-8h0"/><path d="M12 4v4m-6.9-.8l3 3"/></svg></div><span>插件中心</span></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="menu">
+          <div class="menu-label">更 多</div>
+          <div class="mrow">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M8 9l-4 3 4 3m8-6l4 3-4 3m-3-9l-2 12"/></svg></div>
+            <div class="mtext"><div class="mtitle">Py 源管理</div></div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="mrow">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 7h14M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m3 0l-1 13a2 2 0 01-2 2H8a2 2 0 01-2-2L5 7"/></svg></div>
+            <div class="mtext"><div class="mtitle">清理图片缓存</div></div>
+            <span class="mtrail">28.4 MB</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <!-- ★ 本设计新增行：双行（标题+副标题） -->
+          <div class="mrow new">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+            <div class="mtext">
+              <div class="mtitle">免责声明 <span class="new-badge">NEW</span></div>
+              <div class="msub">使用前请阅读完整条款</div>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="mrow em">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12a7 7 0 00.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5A7 7 0 0019 12z"/></svg></div>
+            <div class="mtext"><div class="mtitle">设置</div></div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="navbar">
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>首页</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg><span>点播</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 3l4 4 4-4"/></svg><span>电视</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg><span>搜索</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 4v16"/></svg><span>插件</span></div>
+        <div class="ntab on"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0114 0"/></svg><span>我的</span></div>
+      </div>
+      <div class="pill-nav"></div>
+    </div>
+    <div class="cap">屏 1 ·「我的」页 —「更 多」组新增 <b>免责声明</b> 行（双行副标题，位于设置行上方）</div>
+  </div>
+
+  <!-- ═══════════ 屏 2 · 免责声明阅读页 ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>12:00</span><span class="right">◔ ⚡ 85</span></div>
+      <div class="appbar">
+        <div class="back"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></div>
+        <div class="title">免责声明</div>
+      </div>
+      <div class="doc">
+        <div class="lead">请在使用本软件前仔细阅读以下全部条款<br>使用即表示您已理解并同意受其约束</div>
+
+        <div class="sec">一、定义与适用范围</div>
+        <div class="clause">1.1 "本软件"指 DsPlayer（及其各发行版本、衍生版本，下同）应用程序，包括其提供的全部功能模块、界面、文档及更新。</div>
+        <div class="clause">1.2 "用户"指下载、安装、运行或以其他方式使用本软件的任何自然人、法人或非法人组织。</div>
+        <div class="clause">1.3 本免责声明构成用户使用本软件之先决条件。用户安装、启动或继续使用本软件，即视为已阅读、理解并同意受本声明全部条款之约束。</div>
+
+        <div class="sec">二、软件性质与功能说明</div>
+        <div class="clause">2.1 本软件为跨平台影视聚合播放器工具（"壳"），本身不提供任何内容，功能包括浏览、搜索并播放用户自行配置的 drpyS (T4) 等类型站点或源返回的视听内容；对播放地址进行直链播放、网页嗅探、解析接口中转或推送播放等。</div>
+        <div class="clause">2.2 本软件不生产、不聚合、不存储、不向用户提供任何受著作权法保护的内容。本软件不内置、不预置、不推荐任何具体的内容源、资源站、接口地址或爬虫规则。</div>
+        <div class="clause">2.3 本软件提供的插件与扩展能力均为工具型或连接型功能（播放内核插件、脚本源引擎插件、AI 助手界面插件、二进制服务插件、插件中心与插件市场、本地网关等），本软件不代为提供、不托管、不保证上述源、插件、后端或第三方服务之可用性、合法性或内容合规性。</div>
+
+        <div class="sec">三、不提供内容与用户自行配置</div>
+        <div class="clause">3.1 本软件在交付时未内置任何可访问的内容目录或播放源。用户若需访问任何外部内容，须自行配置站点接口、导入源脚本或插件。</div>
+        <div class="clause">3.2 用户对自身所配置的来源及播放的全部内容负完全责任。提供方不对用户配置之来源的合法性、准确性、安全性、是否侵犯第三方知识产权承担任何责任。</div>
+        <div class="clause">3.3 用户应确保其配置之来源及对内容的使用符合其所在法域之法律法规及相关权利人之授权。</div>
+
+        <div class="sec">四、第三方服务与插件</div>
+        <div class="clause">4.1 本软件运行时所访问的外部服务均由用户的配置或操作触发，该等第三方服务由其各自运营方独立提供，与提供方无关。</div>
+        <div class="clause">4.2 提供方不对任何第三方服务之可用性、稳定性、安全性、合法性、内容合规性作出明示或默示的保证。</div>
+        <div class="clause">4.3 本软件中可能包含指向第三方资源的链接或引用，仅为便利用户而设，访问风险由用户自行承担。</div>
+
+        <div class="sec">五、知识产权与版权合规</div>
+        <div class="clause">5.1 本软件之知识产权归提供方或相应权利人所有，以开源许可证发布。</div>
+        <div class="clause">5.2 用户通过本软件访问、播放或获取之内容，其权利归各自权利人所有；用户不得利用本软件从事任何侵权或违法行为。</div>
+
+        <div class="sec">六、免责与责任限制</div>
+        <div class="clause">6.1 在法律允许的最大范围内，本软件按"现状"和"可用性"提供，提供方不作任何明示、默示或法定之保证。</div>
+        <div class="clause">6.2 除法律明确规定不得排除之责任外，提供方不对任何直接、间接、附带、后果性或惩罚性损害承担责任。</div>
+        <div class="clause">6.3 即或提供方被认定需承担责任，责任总额以用户为获得本软件实际支付之金额为上限（免费开源软件则为零）。</div>
+
+        <div class="sec">七、无担保声明</div>
+        <div class="clause">7.1 提供方不保证本软件无缺陷、无错误、无中断、无病毒或其它有害成分。</div>
+        <div class="clause">7.2 本软件数据均存于用户设备本地，用户应自行备份重要配置与数据。</div>
+
+        <div class="sec">八、用户义务与禁止行为</div>
+        <div class="clause">8.1 用户应遵守其所在国家/地区之全部适用法律、法规及监管要求。</div>
+        <div class="clause">8.2 用户不得利用本软件侵犯他人知识产权、隐私权或其它合法权益，或从事任何非法用途。</div>
+        <div class="clause">8.3 用户违规导致之索赔、处罚或责任由用户自行承担，并使提供方免受损害。</div>
+
+        <div class="sec">九、隐私与数据</div>
+        <div class="clause">9.1 本软件不内置账号体系，不含统计、分析或遥测类组件，不在用户不知情的情况下收集、上传或共享用户数据。</div>
+        <div class="clause">9.2 部分功能会因用户操作向外部发送请求（访问用户配置的源接口、AI 服务、日志导出等），风险由用户自行评估。</div>
+        <div class="clause">9.3 童锁（启动验证）等本机安全功能不免除监护人对使用行为与所访问内容之监管义务。</div>
+
+        <div class="sec">十、开源组件与许可</div>
+        <div class="clause">10.1 本软件包含以各自开源许可证发布的第三方组件（Flutter、media_kit 及源自 GPL-3.0 项目的播放器基建代码等），须遵守各组件所适用之开源许可证。</div>
+        <div class="clause">10.2 用户对本软件源码之使用、修改与再分发，须遵守本软件所标明之开源许可证及本声明之约束。</div>
+
+        <div class="sec">十一、适用法律与争议解决</div>
+        <div class="clause">11.1 本声明之订立、效力、解释、履行及争议解决均适用中华人民共和国法律。</div>
+        <div class="clause">11.2 争议应尽量友好协商解决；协商不成的，可提交至提供方主营业地有管辖权之人民法院诉讼解决。</div>
+
+        <div class="sec">十二、条款变更与可分割性</div>
+        <div class="clause">12.1 提供方有权根据需要修订本声明；修订后继续使用本软件即视为接受修订后的声明。</div>
+        <div class="clause">12.2 若任何条款被认定为无效或不可执行，不影响本声明其余条款之效力。</div>
+
+        <div class="sec">十三、联系与生效</div>
+        <div class="clause">13.1 用户对本声明有任何疑问，可通过本软件之关于页、项目发布页（Releases）或官方公布的渠道与提供方联系。</div>
+        <div class="clause">13.2 本声明自用户首次安装或使用本软件时起生效，直至用户卸载本软件且不再使用为止。</div>
+
+        <div class="tail">—— 以上为《DsPlayer 免责声明》之全部条款。请在使用本软件前仔细阅读。使用即表示您已理解并同意受其约束。</div>
+      </div>
+      <div class="footer">
+        <div class="foot-note">使用即表示您已理解并同意受其约束</div>
+        <div class="ack-btn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M4 12.5l5 5L20 6.5"/></svg>我已阅读并理解</div>
+      </div>
+      <div class="pill-nav"></div>
+    </div>
+    <div class="cap">屏 2 · 阅读页 — 正文可滚动（十三条完整），底部 <b>描边胶囊确认按钮</b>（区域可真实拖动滚动）</div>
+  </div>
+</div>
+
+<!-- ═══════════ 确认按钮两态对照 ═══════════ -->
+<div class="states">
+  <div class="state-card">
+    <h3>未确认态（默认）</h3>
+    <p>描边胶囊：主色描边 + 主色文字，可点击。点击 → 写入已读（按条款版本记录）→ toast「感谢确认」→ 返回。</p>
+    <div class="btn-mini btn-todo"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M4 12.5l5 5L20 6.5"/></svg>我已阅读并理解</div>
+  </div>
+  <div class="state-card">
+    <h3>已确认态</h3>
+    <p>主色填充 + 文案「已确认」，禁用不可点。条款版本号升版（kDisclaimerVersion+1）后回到未确认态。</p>
+    <div class="btn-mini btn-done"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M4 12.5l5 5L20 6.5"/></svg>已确认</div>
+  </div>
+</div>
+
+</body>
+</html>

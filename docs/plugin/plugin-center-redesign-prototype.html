@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="red">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-16 -->
+<title>插件中心 UI 重构 · 原型</title>
+<style>
+  /* ===== M3 亮色 · 动态主题四档（同基准） ===== */
+  :root{ --err:#B3261E; --warn:#F59E0B; --ok:#2E7D32;
+    --r:20px; --sh:0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.04); }
+  :root[data-theme="red"]{ --pri:#A63A2F; --onPri:#fff; --priC:#FFDAD4; --onPriC:#410002;
+    --surf:#F6EEEC; --card:#FDF7F6; --onSurf:#1C1A1A; --onSurfVar:#5B4745;
+    --outline:#E2D5D3; --outVar:#EFE3E1; }
+  :root[data-theme="blue"]{ --pri:#0B57CF; --onPri:#fff; --priC:#D9E2FF; --onPriC:#002159;
+    --surf:#F5F3F9; --card:#FDFCFF; --onSurf:#1A1B21; --onSurfVar:#54596B;
+    --outline:#DFE1EC; --outVar:#ECECF4; }
+  :root[data-theme="green"]{ --pri:#38693C; --onPri:#fff; --priC:#C6EFCA; --onPriC:#00210A;
+    --surf:#F5FAF1; --card:#FCFEF7; --onSurf:#1B1D18; --onSurfVar:#4A4F45;
+    --outline:#DDE4D9; --outVar:#EBF0E7; }
+  :root[data-theme="purple"]{ --pri:#6750A4; --onPri:#fff; --priC:#EADDFF; --onPriC:#22005D;
+    --surf:#FBF7FF; --card:#FEFBFF; --onSurf:#1C1B1F; --onSurfVar:#4B4554;
+    --outline:#E5DEED; --outVar:#F0EBF5; }
+  *{margin:0;padding:0;box-sizing:border-box;
+    font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:34px;
+    padding:24px 18px;background:linear-gradient(160deg,#efe9e7 0%,#f5f1ef 50%,#e9e4e2 100%);color:var(--onSurf);}
+
+  .side{max-width:400px;min-width:300px;flex:1 1 340px;padding-top:6px;}
+  .side h1{font-size:21px;line-height:1.4;margin-bottom:8px;}
+  .side h1 b{color:var(--pri);}
+  .side p.tip{font-size:13px;color:#6b5f5d;line-height:1.75;margin-bottom:12px;}
+  .try{background:#fff;border-radius:var(--r);padding:13px 15px;box-shadow:var(--sh);margin-bottom:10px;}
+  .try h3{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:7px;}
+  .try h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none;}
+  .try p{font-size:12.5px;color:#6b5f5d;line-height:1.75;}
+  .try code{background:var(--priC);color:var(--onPriC);padding:1px 6px;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;}
+  .themes{display:flex;gap:12px;align-items:center;margin-bottom:14px;background:#fff;border-radius:var(--r);
+    padding:12px 15px;box-shadow:var(--sh);}
+  .themes .tt{font-size:12.5px;color:#6b5f5d;margin-right:2px;line-height:1.5;}
+  .sw-t{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:.15s;}
+  .sw-t:hover{transform:scale(1.1);}
+  .sw-t.on{border-color:var(--onSurf);box-shadow:0 0 0 2px #fff inset;}
+  .sw-t[data-t="red"]{background:#A63A2F;} .sw-t[data-t="blue"]{background:#0B57CF;}
+  .sw-t[data-t="green"]{background:#38693C;} .sw-t[data-t="purple"]{background:#6750A4;}
+
+  .phone{width:392px;height:816px;border-radius:30px;border:8px solid #1c1f26;overflow:hidden;position:relative;flex:none;
+    display:flex;flex-direction:column;background:var(--surf);box-shadow:0 22px 56px rgba(28,20,18,.28);user-select:none;
+    transition:background .2s;}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:11.5px;color:var(--onSurf);flex:none;font-weight:500;}
+  .statusbar .rt{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:400;}
+
+  /* ===== AppBar 重构：标题「插件中心」+ 授权管理 tonal 突出 + 4 标准图标 ===== */
+  .appbar{flex:none;background:var(--surf);z-index:6;transition:background .2s;}
+  .ab-row{display:flex;align-items:center;height:52px;padding:0 8px 0 4px;gap:1px;}
+  .back{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;}
+  .back:active{background:rgba(0,0,0,.07);}
+  .ab-title{font-size:18px;font-weight:500;margin-left:2px;letter-spacing:.3px;}
+  .ab-acts{margin-left:auto;display:flex;align-items:center;gap:0;color:var(--onSurf);}
+  /* 授权管理：全页唯一 tonal 填充动作位（IconButton.filledTonal 形态） */
+  .ab-tonal{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;background:var(--priC);color:var(--onPriC);flex:none;margin-right:2px;
+    transition:background .2s,color .2s;}
+  .ab-tonal:active{filter:brightness(.94);}
+  .ab-ic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;}
+  .ab-ic:active{background:rgba(0,0,0,.07);}
+  .ab-ic svg,.ab-tonal svg{display:block;}
+  .tabs{display:flex;position:relative;height:44px;}
+  .tab{flex:1;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--onSurfVar);
+    cursor:pointer;transition:color .2s;}
+  .tab.on{color:var(--pri);font-weight:600;}
+  .ind{position:absolute;bottom:0;left:0;width:50%;height:3px;border-radius:3px 3px 0 0;background:var(--pri);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);}
+  body.svc .ind{transform:translateX(100%);}
+
+  .pages{flex:1;position:relative;overflow:hidden;touch-action:pan-y;cursor:grab;}
+  .pages:active{cursor:grabbing;}
+  .page{position:absolute;inset:0;overflow-y:auto;padding:12px 12px 90px;
+    transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s .28s;
+    background:var(--surf);visibility:hidden;}
+  #pg-plugin{transform:translateX(0);visibility:visible;transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s;}
+  #pg-service{transform:translateX(100%);}
+  body.svc #pg-plugin{transform:translateX(-100%);}
+  body.svc #pg-service{transform:translateX(0);visibility:visible;transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s;}
+
+  /* ===== 卡片（同基准） ===== */
+  .pcard{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:12px;transition:background .2s;}
+  .pc-head{display:flex;align-items:center;gap:12px;}
+  .pc-ico{width:40px;height:40px;border-radius:12px;background:var(--pri);flex:none;
+    display:flex;align-items:center;justify-content:center;color:#fff;}
+  .pc-ico.dim{background:var(--priC);color:var(--onPriC);}
+  .pc-ico svg{display:block;}
+  .pc-title{font-size:16px;font-weight:600;flex:1;letter-spacing:.2px;}
+  .sw{width:46px;height:26px;border-radius:13px;background:#E4DCDA;position:relative;cursor:pointer;
+    transition:.2s;flex:none;}
+  .sw::after{content:"";position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;
+    background:#8B807D;transition:.2s;}
+  .sw.on{background:var(--pri);}
+  .sw.on::after{left:23px;top:3px;width:20px;height:20px;background:#fff;content:"✓";
+    color:var(--pri);font-size:12px;font-weight:700;line-height:20px;text-align:center;}
+  .badge{font-size:10.5px;color:var(--onPriC);background:var(--priC);border-radius:6px;padding:2px 7px;flex:none;}
+  .pc-status{font-size:12.5px;color:var(--onSurfVar);margin-top:9px;}
+  .pc-hint{font-size:12.5px;color:var(--onSurfVar);margin-top:5px;}
+  .pc-hint.hl{color:var(--pri);}
+  .pc-hint.err{color:var(--err);}
+  .pc-desc{font-size:12.5px;color:var(--onSurfVar);line-height:1.62;margin-top:5px;}
+  .pc-desc.mono{font-family:Consolas,monospace;font-size:11px;background:rgba(0,0,0,.045);border-radius:8px;
+    padding:7px 10px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pc-desc.mono .ph{color:var(--onPriC);background:var(--priC);border-radius:3px;padding:0 3px;}
+  .pc-acts{display:flex;align-items:center;gap:0;margin-top:9px;flex-wrap:wrap;}
+  .tbtn{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--pri);
+    padding:9px 12px 9px 8px;border-radius:20px;cursor:pointer;background:none;border:none;}
+  .tbtn:active{background:rgba(0,0,0,.06);}
+  .tbtn svg{flex:none;}
+  .tbtn.warn{color:var(--warn);}
+  .tbtn.danger{color:var(--err);margin-left:auto;}
+  .tbtn[disabled]{opacity:.5;pointer-events:none;}
+
+  /* ===== 整合包横幅（tonal，与摘要条同语言） ===== */
+  .banner{display:flex;align-items:center;gap:10px;background:var(--priC);color:var(--onPriC);
+    border-radius:14px;padding:12px 14px;margin-bottom:12px;cursor:pointer;}
+  .banner:active{filter:brightness(.96);}
+  .banner .tx{flex:1;font-size:13px;line-height:1.5;}
+  .banner svg{flex:none;}
+
+  /* ===== 服务页摘要条重构：tonal 主题色 + 12dp 对齐 ===== */
+  .sum{display:flex;align-items:center;background:var(--priC);border-radius:16px;
+    padding:6px 6px 6px 16px;margin-bottom:12px;transition:background .2s;}
+  .sum .num{font-size:13px;color:var(--onPriC);}
+  .sum .num b{color:var(--pri);font-weight:700;font-size:14px;}
+  .sum .ops{margin-left:auto;display:flex;}
+  .sum .tbtn{font-size:13px;padding:8px 10px;color:var(--onPriC);}
+
+  .fab{position:absolute;right:16px;bottom:22px;width:56px;height:56px;border-radius:16px;
+    background:var(--priC);color:var(--onPriC);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 12px rgba(0,0,0,.18);cursor:pointer;z-index:5;transition:.15s;}
+  .fab:active{transform:scale(.94);}
+  .fab svg{display:block;}
+
+  .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;}
+  .empty .ico{color:var(--onSurfVar);opacity:.55;}
+  .empty b{font-size:14px;}
+  .empty p{font-size:12px;color:var(--onSurfVar);line-height:1.6;}
+  .big{border:none;cursor:pointer;background:var(--pri);color:var(--onPri);border-radius:22px;
+    padding:12px 22px;font-size:13.5px;display:inline-flex;align-items:center;gap:7px;margin-top:8px;}
+  .ghost{border:none;cursor:pointer;background:none;color:var(--pri);font-size:12.5px;
+    display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:8px 10px;border-radius:18px;}
+
+  .toast{position:absolute;left:16px;right:16px;bottom:20px;background:#322F32;color:#F5EFF0;font-size:12.5px;
+    padding:11px 16px;border-radius:8px;z-index:60;opacity:0;transform:translateY(10px);transition:.25s;
+    pointer-events:none;line-height:1.5;}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast b{color:#FFB4A8;}
+</style>
+</head>
+<body class="">
+
+<div class="phone" id="phone">
+  <div class="statusbar"><span>飞行模式 12:20</span>
+    <span class="rt">1.3 K/s <b style="font-size:11px">▂▄▆</b> ✈ <b style="font-size:11px">86</b><span style="font-size:9px">▮</span></span></div>
+
+  <!-- ===== AppBar 重构：标题「插件中心」+ 授权管理 tonal + 4 标准图标 ===== -->
+  <div class="appbar">
+    <div class="ab-row">
+      <div class="back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></div>
+      <div class="ab-title">插件中心</div>
+      <div class="ab-acts">
+        <!-- 授权管理：全页唯一 tonal 填充动作位（去文字，图标突出） -->
+        <span class="ab-tonal" data-toast="授权管理（tonal 填充突出 · tooltip 保留文字）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
+        <span class="ab-ic" data-toast="导入插件包（apk/zip）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg></span>
+        <span class="ab-ic" data-toast="重新检测插件"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></span>
+        <span class="ab-ic" data-toast="本地网关信息"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span>
+        <span class="ab-ic" data-toast="文件夹授权（SAF 手动）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      <div class="tab on" data-t="0">插件</div>
+      <div class="tab" data-t="1">服务</div>
+      <div class="ind"></div>
+    </div>
+  </div>
+
+  <div class="pages" id="pages">
+    <!-- ================= Tab 1：插件 ================= -->
+    <div class="page" id="pg-plugin">
+      <!-- 整合包横幅（tonal，与摘要条同语言） -->
+      <div class="banner" data-toast="拉起整合包安装器（tonal 语言与摘要条呼应）">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-2a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v2"/></svg>
+        <span class="tx">检测到插件整合包，点此一键安装全部插件</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+
+      <!-- MPV -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 7.5v9l7-4.5z"/></svg></span>
+          <span class="pc-title">MPV 播放内核插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.1 · mpv 内核 1.2.5</div>
+        <div class="pc-desc">提供全功能 MPV 内核：超分 shader、截图、广协议支持。停用后在「设置 → 播放器内核」选择 MPV 将回退 ExoPlayer。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="打开内核切换面板">切换内核</button>
+          <button class="tbtn danger" data-toast="卸载确认弹窗（演示）">卸载</button>
+        </div>
+      </div>
+
+      <!-- Python -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h5"/></svg></span>
+          <span class="pc-title">Python 爬虫引擎插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：已安装应用 · 插件版本 1.0.4 · Python 3.12.12</div>
+        <div class="pc-desc">提供本地 Python 爬虫源执行引擎：接口配置 type=3 的 .py 源自动进入点播源列表（首次使用自动缓存），并支持 sdcard 本地 .py 源文件。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="自启动设置">自启动设置</button>
+          <button class="tbtn" data-toast="py 源管理">py 源管理</button>
+          <button class="tbtn danger" data-toast="卸载确认弹窗（演示）">卸载</button>
+        </div>
+      </div>
+
+      <!-- QJS -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="26" height="26" viewBox="0 0 24 24"><text x="12" y="16.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="currentColor" font-family="Consolas,monospace">JS</text></svg></span>
+          <span class="pc-title">QJS 爬虫引擎插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · QuickJS 19.0.0</div>
+        <div class="pc-hint hl">本地网关已启动（端口 9978）</div>
+        <div class="pc-desc">提供本地 JS 爬虫源执行引擎（TVBox/drpy2 源）：接口配置 type=3 的 .js 源与 sdcard spider/js 本地源自动进入点播源列表。</div>
+        <div class="pc-acts">
+          <button class="tbtn danger" data-toast="卸载确认弹窗（演示）">卸载</button>
+        </div>
+      </div>
+
+      <!-- fjs -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
+          <span class="pc-title">fjs 引擎插件（drpy3 源）</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · fjs 3.3.0</div>
+        <div class="pc-desc">提供 drpy3 新源（声明式/wasm 形态）的本地执行引擎：sdcard spider/dr3 本地源自动进入点播源列表。</div>
+        <div class="pc-acts">
+          <button class="tbtn danger" data-toast="卸载确认弹窗（演示）">卸载</button>
+        </div>
+      </div>
+
+      <!-- mediaProxy -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg></span>
+          <span class="pc-title">mediaProxy 插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.1.0 · binary · arm64-v8a</div>
+        <div class="pc-hint">Go 媒体代理服务 服务已停止</div>
+        <div class="pc-desc">Go 媒体代理服务（leader-follower 流式分段引擎，秒级起播，支持 Range/拖动）。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="编辑配置 sheet">编辑配置</button>
+          <button class="tbtn" data-toast="运行日志 sheet">查看日志</button>
+          <button class="tbtn danger" data-toast="卸载确认弹窗（演示）">卸载</button>
+          <button class="tbtn" style="flex-basis:100%" data-toast="启动服务（演示）">启动服务</button>
+        </div>
+      </div>
+
+      <!-- Node.js（运行时） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="24" height="24" viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="800" fill="currentColor" font-family="Consolas,monospace">N</text></svg></span>
+          <span class="pc-title">Node.js 插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · runtime · arm64-v8a</div>
+        <div class="pc-hint hl">服务承载：2 个服务（2 运行中）</div>
+        <div class="pc-desc">Node.js 24 运行时（arm64）。本身不启动服务，作为运行时供「服务」页引用：可同时拉起多个服务实例。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="切到服务 Tab">查看服务</button>
+          <button class="tbtn danger" data-toast="卸载将列出受影响服务（演示）">卸载</button>
+        </div>
+      </div>
+
+      <!-- PHP（运行时） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="30" height="30" viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" font-family="Consolas,monospace">PHP</text></svg></span>
+          <span class="pc-title">PHP 插件</span>
+          <div class="sw on"></div>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.0.0 · runtime · arm64-v8a</div>
+        <div class="pc-hint">服务承载：2 个服务（2 运行中）</div>
+        <div class="pc-desc">PHP 8 运行时（含 libs 动态库与 sites2 源数据）。本身不启动服务，作为运行时供「服务」页引用。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="切到服务 Tab">查看服务</button>
+          <button class="tbtn danger" data-toast="卸载将列出受影响服务（演示）">卸载</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Tab 2：服务（摘要条重构主场） ================= -->
+    <div class="page" id="pg-service">
+      <!-- 摘要条：tonal 主题色 + 12dp 对齐（与卡片同 gutter） -->
+      <div class="sum">
+        <span class="num">运行中 <b>2</b> · 共 <b>3</b></span>
+        <div class="ops">
+          <button class="tbtn" data-toast="导入 dsplayer-services.json">导入</button>
+          <button class="tbtn" data-toast="导出整库 dsplayer-services.json">导出</button>
+        </div>
+      </div>
+
+      <!-- php-sites2（停止态：打开 Web 置灰） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico dim"><svg width="30" height="30" viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" font-family="Consolas,monospace">PHP</text></svg></span>
+          <span class="pc-title">php-sites2</span>
+          <span class="pc-status" style="flex:none;margin:0">:9980</span>
+          <div class="sw"></div>
+        </div>
+        <div class="pc-status">引用插件 php · HTTP 探活 :9980 · 跟随 app</div>
+        <div class="pc-hint">php-sites2 服务已停止</div>
+        <div class="pc-desc mono"><span class="ph">__plugin:php__</span>/php/php -c … -t …/sites2</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="编辑配置">编辑配置</button>
+          <button class="tbtn" data-toast="运行日志">查看日志</button>
+          <button class="tbtn" disabled data-toast="服务未启动">打开 Web</button>
+          <button class="tbtn danger" data-toast="删除确认">删除</button>
+          <button class="tbtn" style="flex-basis:100%" data-toast="启动服务（演示）">启动服务</button>
+        </div>
+      </div>
+
+      <!-- node-demo（运行态） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="24" height="24" viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="800" fill="currentColor" font-family="Consolas,monospace">JS</text></svg></span>
+          <span class="pc-title">node-demo</span>
+          <span class="badge">演示</span>
+          <span class="pc-status" style="flex:none;margin:0">:10000</span>
+          <div class="sw"></div>
+        </div>
+        <div class="pc-status">来源：一键创建 · 引用插件 nodejs · tcp 探活 :10000 · 手动启动</div>
+        <div class="pc-hint hl">node-demo 服务运行中 · 端口 10000</div>
+        <div class="pc-desc mono"><span class="ph">__plugin:nodejs__</span>/bin/node24-arm64 …/demo/index.js --port 10000</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="编辑配置">编辑配置</button>
+          <button class="tbtn" data-toast="运行日志">查看日志</button>
+          <button class="tbtn" data-toast="内置 WebView 打开 127.0.0.1:10000 探针页">打开 Web</button>
+          <button class="tbtn danger" data-toast="删除确认">删除</button>
+          <button class="tbtn warn" style="flex-basis:100%" data-toast="停止服务（演示）">停止服务</button>
+        </div>
+      </div>
+
+      <!-- php-demo（运行态） -->
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico"><svg width="30" height="30" viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" font-family="Consolas,monospace">PHP</text></svg></span>
+          <span class="pc-title">php-demo</span>
+          <span class="badge">演示</span>
+          <span class="pc-status" style="flex:none;margin:0">:10001</span>
+          <div class="sw"></div>
+        </div>
+        <div class="pc-status">来源：一键创建 · 引用插件 php · http 探活 :10001 · 手动启动</div>
+        <div class="pc-hint hl">php-demo 服务运行中 · 端口 10001</div>
+        <div class="pc-desc mono"><span class="ph">__plugin:php__</span>/php/php -S 0.0.0.0:10001 -t …/demo</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="编辑配置">编辑配置</button>
+          <button class="tbtn" data-toast="运行日志">查看日志</button>
+          <button class="tbtn" data-toast="内置 WebView 打开 127.0.0.1:10001 探针页">打开 Web</button>
+          <button class="tbtn danger" data-toast="删除确认">删除</button>
+          <button class="tbtn warn" style="flex-basis:100%" data-toast="停止服务（演示）">停止服务</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="side">
+  <h1>插件中心 <b>UI 重构</b> · 原型</h1>
+  <p class="tip">配套 <b>PLUGIN-CENTER-UI-REDESIGN.md</b>。与 services-prototype.html 同一设计语言：动态主题四档、手机壳 + TabBar 双页、SVG 内联图标。纯视觉层重构——全部交互与语义 id 不变。</p>
+
+  <div class="themes">
+    <span class="tt">动态主题<br>（摘要条/tonal 按钮跟随）</span>
+    <span class="sw-t on" data-t="red" title="影院朱红（默认）"></span>
+    <span class="sw-t" data-t="blue" title="商务蓝"></span>
+    <span class="sw-t" data-t="green" title="竹青"></span>
+    <span class="sw-t" data-t="purple" title="黛紫"></span>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>AppBar 重构（P3/P4）</h3>
+    <p>标题补全 <b>「插件中心」</b>；<b>授权管理</b>去掉文字改为全页唯一的 <b>tonal 填充圆形按钮</b>（盾形 verified_user，主题色底——「明显突出」由形态对比实现），tooltip 保留文字；导入 / 重新检测 / 本地网关 / SAF 四个标准图标等权排列（SAF 排末位）。392dp 与 360dp 屏均放下。</p></div>
+
+  <div class="try"><h3><span class="dot"></span>服务页摘要条重构（P1/P2）</h3>
+    <p>切到「服务」Tab 看：<b>宽度与卡片严格对齐</b>（同 12dp gutter）；底色改 <b>主题色 tonal（primaryContainer）</b>，数字 primary 加粗、导入/导出 onPrimaryContainer——四档主题下跟随（切上方色板验证）。与整合包横幅同语言。</p></div>
+
+  <div class="try"><h3><span class="dot"></span>对齐体系</h3>
+    <p>页面横向 gutter 统一 <b>12dp</b>：摘要条 / 卡片列表 / 整合包横幅同边距（P1 根因是摘要条 margin 为 0 全宽贴边）。卡片本体（2026-09-14 刚统一）不动。</p></div>
+
+  <div class="try"><h3><span class="dot"></span>交互不变（实施红线）</h3>
+    <p>全部 UiActions 语义 id（plugins.perm/saf/import/rescan、services.*、svc.*）原样保留——id 绑回调不绑控件，宿主控件形态变化零影响；弹层流程 / 启停 / 拖动排序 / 打开 Web 全部不变。</p></div>
+</div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+
+/* 动态主题 */
+$$('.sw-t').forEach(t=>t.addEventListener('click',()=>{
+  document.documentElement.dataset.theme=t.dataset.t;
+  $$('.sw-t').forEach(x=>x.classList.toggle('on',x===t));
+}));
+
+/* Tab 切换 + 拖拽 */
+function go(i){
+  document.body.classList.toggle('svc',i===1);
+  $$('#tabs .tab').forEach(t=>t.classList.toggle('on',+t.dataset.t===i));
+}
+$('#tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(t)go(+t.dataset.t);});
+(function(){
+  const pages=$('#pages');let sx=null;
+  pages.addEventListener('pointerdown',e=>{
+    if(e.target.closest('input,textarea,select,.sheet,.dlg,.sw,.tbtn,.fab'))return;
+    sx=e.clientX;
+  });
+  pages.addEventListener('pointerup',e=>{
+    if(sx===null)return;
+    const dx=e.clientX-sx;sx=null;
+    if(dx<-60)go(1);else if(dx>60)go(0);
+  });
+})();
+
+/* toast */
+let tT;
+function toast(html){
+  const t=$('#toast');t.innerHTML=html;t.classList.add('show');
+  clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2400);
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-toast]');
+  if(t)toast(t.dataset.toast);
+});
+
+/* Switch 演示 */
+document.addEventListener('click',e=>{
+  const sw=e.target.closest('.sw');
+  if(sw)sw.classList.toggle('on');
+});
+</script>
+</body>
+</html>

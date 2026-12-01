@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>导入确认弹窗原型 — 自动识别 + 目录单选（IMPORT-AUTO-ROUTE）</title>
+<style>
+  :root{
+    --primary:#E23E2B;       /* 影院朱红（AppColors 主色） */
+    --paper:#F7F6F2;         /* 纸白底 */
+    --card:#FFFFFF;
+    --ink:rgba(0,0,0,.87);
+    --ink2:rgba(0,0,0,.54);
+    --hair:rgba(0,0,0,.08);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Roboto","Noto Sans SC","Microsoft YaHei",sans-serif;
+    background:#20242B;
+    min-height:100vh;
+    display:flex;align-items:center;justify-content:center;
+    padding:24px;gap:32px;flex-wrap:wrap;
+  }
+  /* 左：说明面板；右：手机模拟 */
+  .panel{color:#CBD2DC;max-width:340px;font-size:13px;line-height:1.8}
+  .panel h1{font-size:16px;color:#fff;margin-bottom:10px}
+  .panel b{color:#fff}
+  .panel .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .casebar{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .casebar button{
+    background:#2E343E;border:1px solid #3D4450;color:#CBD2DC;
+    padding:6px 10px;border-radius:8px;font-size:12px;cursor:pointer;
+  }
+  .casebar button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  /* 手机框：透明 gate 后面隐约可见的桌面 */
+  .phone{
+    width:360px;height:720px;border-radius:28px;overflow:hidden;position:relative;
+    background:linear-gradient(160deg,#2B3038 0%,#23272E 60%,#1B1E24 100%);
+    box-shadow:0 24px 60px rgba(0,0,0,.5);
+  }
+  .phone .fake-home{position:absolute;inset:0;padding:56px 24px;color:#5E6672;font-size:12px}
+  .phone .fake-home .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:18px}
+  .phone .fake-home .app{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .phone .fake-home .ic{width:46px;height:46px;border-radius:12px;background:#3A414C}
+  .phone .scrim{
+    position:absolute;inset:0;background:rgba(0,0,0,.40);
+    display:flex;align-items:center;justify-content:center;
+  }
+  /* 导入确认卡片 */
+  .card{
+    width:296px;max-height:600px;overflow:auto;
+    background:var(--card);border-radius:16px;
+    padding:20px 20px 12px;
+    box-shadow:0 10px 34px rgba(0,0,0,.35);
+  }
+  .card h2{font-size:16px;font-weight:700;color:var(--ink)}
+  .fname{margin-top:12px;font-size:14px;color:var(--ink)}
+  .fname small{color:var(--ink2);font-size:12px}
+  /* 勾选框 */
+  .check{
+    display:flex;align-items:center;gap:10px;margin-top:16px;
+    padding:9px 12px;border:1px solid var(--hair);border-radius:10px;
+    background:#FAFAF8;cursor:pointer;user-select:none;
+  }
+  .box{
+    width:18px;height:18px;border-radius:4px;border:2px solid rgba(0,0,0,.38);
+    display:flex;align-items:center;justify-content:center;flex:none;
+    transition:all .15s;
+  }
+  .check.on .box{background:var(--primary);border-color:var(--primary)}
+  .check.on .box::after{content:"✓";color:#fff;font-size:12px;font-weight:700}
+  .check span{font-size:13px;color:var(--ink)}
+  /* 识别结果区（勾选时） */
+  .detect{margin-top:10px;font-size:13px;line-height:1.7}
+  .detect .k{color:var(--ink2)}
+  .detect .v{color:var(--ink);font-weight:600}
+  .detect .dir{color:var(--ink2);font-size:12px;word-break:break-all}
+  .detect .miss .v{color:#B3261E}
+  /* 单选列表（去勾时） */
+  .radiogrid{display:none;margin-top:10px}
+  .radiogrid .lbl{font-size:12px;color:var(--ink2);margin-bottom:6px}
+  .radiogrid .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .radio{
+    border:1px solid var(--hair);border-radius:9px;padding:7px 4px;
+    font-size:13px;color:var(--ink);text-align:center;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:5px;user-select:none;
+    background:#FAFAF8;
+  }
+  .radio .dot{
+    width:14px;height:14px;border-radius:50%;border:2px solid rgba(0,0,0,.3);
+    flex:none;display:flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .radio.on{border-color:var(--primary);background:#FDF1EF}
+  .radio.on .dot{border-color:var(--primary)}
+  .radio.on .dot::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--primary)}
+  /* 存储位置行（两种模式共用） */
+  .dirline{margin-top:10px;font-size:12px;color:var(--ink2);line-height:1.6}
+  .dirline b{color:var(--ink);font-weight:600;font-size:12px;word-break:break-all}
+  /* 按钮 */
+  .actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:14px}
+  .btn-cancel{
+    height:40px;padding:0 14px;border-radius:20px;border:none;background:none;
+    font-size:14px;color:var(--ink2);cursor:pointer;
+  }
+  .btn-primary{
+    height:40px;padding:0 22px;border-radius:20px;border:none;
+    background:var(--primary);color:#fff;font-size:14px;font-weight:600;cursor:pointer;
+  }
+  .hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:12px;color:#8A93A1}
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>导入确认弹窗 · 自动识别 + 目录单选</h1>
+    <div>设计稿：docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md<br>宿主：ImportGateActivity（独立任务，原生卡片）</div>
+    <div style="margin-top:12px">
+      <b>交互规格</b><br>
+      · ☑「自动识别保存位置」默认勾上，SharedPreferences 记忆（key import_gate_auto_detect）<br>
+      · 勾选时展示「识别为：xx」+ 存储位置；识别失败显示红色「未能识别」并归集 txt<br>
+      · 去勾出现 9 目录单选（dr2/dr3/js/hipy/catvod/php/json/jx/txt），存储位置行跟随选中项刷新，默认选中跟随识别结果<br>
+      · sub 深链弹窗不出现本勾选区（lang 由链接明确）
+    </div>
+    <div class="casebar">
+      <button class="on" data-case="dr3">样例 A：drpy3 源 .js</button>
+      <button data-case="miss">样例 B：识别失败 .txt</button>
+      <button data-case="py">样例 C：hipy .py</button>
+    </div>
+    <div style="margin-top:12px;color:#8A93A1">点样例按钮切换识别文案；点勾选框/目录可交互预览。</div>
+  </div>
+
+  <div class="phone">
+    <div class="fake-home">
+      <div>桌面（gate 为透明 activity，scrim 后来源可见）</div>
+      <div class="grid">
+        <div class="app"><div class="ic"></div>系统应用</div>
+        <div class="app"><div class="ic"></div>文件管理</div>
+        <div class="app"><div class="ic"></div>QQ</div>
+        <div class="app"><div class="ic"></div>MT 管理器</div>
+      </div>
+    </div>
+    <div class="scrim">
+      <div class="card">
+        <h2 id="title">检测到可用的源</h2>
+        <div class="fname" id="fname">百忙无果1.js <small>（18.3KB）</small></div>
+
+        <div class="check on" id="autoCheck">
+          <div class="box"></div>
+          <span>自动识别保存位置</span>
+        </div>
+
+        <!-- 勾选时：识别结果 -->
+        <div class="detect" id="detectArea">
+          <div>识别为：<span class="v" id="detectName">drpy3 源</span></div>
+          <div class="dir">存储位置 <span class="k" id="detectDir">sdcard/dsplayer/spider/dr3/</span></div>
+        </div>
+
+        <!-- 去勾时：目录单选 -->
+        <div class="radiogrid" id="radioArea">
+          <div class="lbl">保存到</div>
+          <div class="grid" id="radioGrid"></div>
+        </div>
+
+        <div class="dirline">存储位置<br><b id="dirLine">sdcard/dsplayer/spider/dr3/</b></div>
+
+        <div class="actions">
+          <button class="btn-cancel">取消</button>
+          <button class="btn-primary">安装</button>
+        </div>
+      </div>
+    </div>
+    <div class="hint">可交互原型 · 勾选框与目录单选可点击</div>
+  </div>
+
+<script>
+  const DIRS = {
+    dr2:    "sdcard/dsplayer/spider/dr2/",
+    dr3:    "sdcard/dsplayer/spider/dr3/",
+    js:     "sdcard/dsplayer/spider/js/",
+    hipy:   "sdcard/dsplayer/spider/hipy/",
+    catvod: "sdcard/dsplayer/spider/catvod/",
+    php:    "sdcard/dsplayer/spider/php/",
+    json:   "sdcard/dsplayer/json/",
+    jx:     "sdcard/dsplayer/jx/",
+    txt:    "sdcard/dsplayer/spider/txt/",
+  };
+  const ORDER = ["dr2","dr3","js","hipy","catvod","php","json","jx","txt"];
+  const CASES = {
+    dr3:  {file:"百忙无果1.js <small>（18.3KB）</small>", name:"drpy3 源",  lang:"dr3",  miss:false},
+    miss: {file:"说明文档.txt <small>（2.1KB）</small>",  name:"未能识别", lang:"txt",  miss:true},
+    py:   {file:"七猫[书].py <small>（56.7KB）</small>",   name:"hipy py 源", lang:"hipy", miss:false},
+  };
+
+  let auto = true;          // 勾选状态（原型演示；真机由 SharedPreferences 记忆）
+  let manual = null;        // 去勾后的手选目录 key
+  let detected = "dr3";     // 当前样例的识别结果
+  let detectedName = "drpy3 源";
+  let detectedMiss = false;
+
+  const $ = id => document.getElementById(id);
+
+  function renderGrid(){
+    const g = $("radioGrid");
+    g.innerHTML = "";
+    ORDER.forEach(k => {
+      const el = document.createElement("div");
+      el.className = "radio" + (manual === k ? " on" : "");
+      el.innerHTML = `<span class="dot"></span>${k}`;
+      el.onclick = () => { manual = k; renderGrid(); renderDir(); };
+      g.appendChild(el);
+    });
+  }
+  function renderDir(){
+    const dir = auto ? DIRS[detected] : DIRS[manual];
+    $("dirLine").textContent = dir;
+  }
+  function renderCase(){
+    const c = CASES[$(".casebar .on").dataset.case];
+    $("fname").innerHTML = c.file;
+    $("detectName").textContent = c.name + (c.miss ? "（归集 txt）" : "");
+    $("detectName").parentElement.className = c.miss ? "v miss" : "";
+    $("detectName").style.color = c.miss ? "#B3261E" : "";
+    $("detectDir").textContent = DIRS[c.lang];
+    detected = c.lang; detectedName = c.name; detectedMiss = c.miss;
+    if (!auto && !ORDER.includes(manual)) manual = detected;
+    renderGrid(); renderDir();
+  }
+
+  $("autoCheck").onclick = () => {
+    auto = !auto;
+    $("autoCheck").classList.toggle("on", auto);
+    // 勾选 ⇄ 单选 两块区域切换（弹窗内的「单选位置」）
+    $("detectArea").style.display = auto ? "block" : "none";
+    $("radioArea").style.display  = auto ? "none"  : "block";
+    if (!auto && !ORDER.includes(manual)) manual = detected; // 去勾默认选中跟随识别结果
+    renderGrid(); renderDir();
+  };
+  document.querySelectorAll(".casebar button").forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll(".casebar button").forEach(x => x.classList.remove("on"));
+      b.classList.add("on");
+      renderCase();
+    };
+  });
+
+  renderCase();
+</script>
+</body>
+</html>

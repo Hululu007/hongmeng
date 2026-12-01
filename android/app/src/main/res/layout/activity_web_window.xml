@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Web 源多开挂机窗口 v2（docs/web/WEB-WINDOW-DESIGN.md）：全屏沉浸
+     WebView + 右上浮钮（PopupMenu：刷新/复制链接/关闭）——主窗全屏页
+     同形态；系统栏由 Activity 代码侧 IMMERSIVE_STICKY 隐藏 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <WebView
+        android:id="@+id/webwin_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <ImageButton
+        android:id="@+id/webwin_fab"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="18dp"
+        android:layout_marginEnd="18dp"
+        android:src="@drawable/ic_webwin_menu"
+        android:scaleType="centerInside"
+        android:background="@drawable/bg_webwin_fab"
+        android:contentDescription="窗口菜单"
+        android:tint="#FFFFFFFF" />
+</FrameLayout>

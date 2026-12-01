@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>源管理「手动源」分离原型 — DsPlayer</title>
+<style>
+  /* ===== 放映手册令牌（对齐 AppColors 双轨） ===== */
+  :root {
+    --bg: #F7F6F3;          /* 纸白 */
+    --surface: #FFFFFF;
+    --text1: #1F1D1A;
+    --text2: #8A867E;
+    --primary: #E23E2B;     /* 影院朱红 */
+    --primary-08: rgba(226,62,43,.08);
+    --primary-15: rgba(226,62,43,.15);
+    --line: #E8E5DF;
+    --icon: #6F6B64;
+    --shadow: 0 1px 2px rgba(31,29,26,.06);
+  }
+  .dark {
+    --bg: #151417;          /* 墨夜纸 */
+    --surface: #201F23;
+    --text1: #ECEAE6;
+    --text2: #9B968E;
+    --primary: #FF6B57;     /* 夜场提亮 */
+    --primary-08: rgba(255,107,87,.12);
+    --primary-15: rgba(255,107,87,.20);
+    --line: #2C2B2F;
+    --icon: #8C8880;
+    --shadow: none;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"PingFang SC","MiSans","Microsoft YaHei",system-ui,sans-serif; }
+  body { background:#D6D2CB; display:flex; gap:26px; justify-content:center; align-items:flex-start; padding:24px; min-height:100vh; transition:background .25s; }
+  .dark body { background:#0B0A0C; }
+  .ic { width:20px; height:20px; fill:currentColor; flex-shrink:0; }
+
+  /* ===== 说明栏 ===== */
+  .notes { width:290px; color:var(--text1); position:sticky; top:24px; }
+  .notes h1 { font-size:16px; color:var(--primary); margin-bottom:4px; }
+  .notes .sub { font-size:11.5px; color:var(--text2); margin-bottom:14px; }
+  .notes .card { background:var(--surface); border-radius:12px; padding:13px 14px; margin-bottom:10px; box-shadow:var(--shadow); }
+  .notes h3 { font-size:12.5px; margin-bottom:7px; }
+  .notes li { font-size:11.5px; color:var(--text2); line-height:1.95; list-style:none; padding-left:13px; position:relative; }
+  .notes li::before { content:"·"; position:absolute; left:1px; color:var(--primary); font-weight:700; }
+  .notes b { color:var(--text1); font-weight:600; }
+  .theme-toggle { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--primary); border:1px solid var(--primary); border-radius:999px; padding:5px 14px; cursor:pointer; background:none; }
+
+  /* ===== 手机框 ===== */
+  .phone { width:392px; height:810px; background:var(--bg); border-radius:26px; overflow:hidden; display:flex; flex-direction:column; border:1px solid var(--line); box-shadow:0 14px 44px rgba(0,0,0,.3); position:relative; transition:background .25s; }
+  .statusbar { height:32px; display:flex; justify-content:space-between; align-items:center; padding:0 18px; font-size:10.5px; color:var(--text2); flex-shrink:0; }
+  .appbar { height:46px; display:flex; align-items:center; gap:14px; padding:0 14px; flex-shrink:0; }
+  .appbar .title { font-size:15.5px; font-weight:600; color:var(--text1); }
+  .tabs { display:flex; gap:4px; padding:0 10px; border-bottom:1px solid var(--line); flex-shrink:0; }
+  .tabs span { font-size:12.5px; color:var(--text2); padding:9px 9px 7px; position:relative; }
+  .tabs span.on { color:var(--primary); font-weight:600; }
+  .tabs span.on::after { content:""; position:absolute; left:9px; right:9px; bottom:0; height:2.5px; border-radius:2px; background:var(--primary); }
+  .page { flex:1; overflow-y:auto; padding:10px 12px 26px; }
+  .page::-webkit-scrollbar { width:0; }
+
+  /* 分组标题（对齐真机「▍接口配置」） */
+  .group { font-size:13px; font-weight:700; color:var(--text1); margin:15px 2px 7px; display:flex; align-items:center; gap:7px; }
+  .group::before { content:""; width:3px; height:12px; background:var(--primary); border-radius:1.5px; }
+  .group .cnt { font-size:11px; font-weight:400; color:var(--text2); }
+
+  /* ListTile 卡（对齐真机卡片） */
+  .card { background:var(--surface); border-radius:12px; box-shadow:var(--shadow); margin-bottom:7px; }
+  .tile { display:flex; align-items:center; gap:11px; padding:9px 12px; min-height:52px; }
+  .tile .main { flex:1; min-width:0; }
+  .tile .t1 { font-size:13px; color:var(--text1); display:flex; align-items:center; gap:6px; }
+  .tile .t2 { font-size:10.5px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  .drag { color:var(--line); font-family:monospace; font-size:12px; letter-spacing:-2px; }
+  .chip { font-size:9.5px; color:var(--text2); border:1px solid var(--line); border-radius:4px; padding:0 4px; font-weight:400; }
+  .radio { width:17px; height:17px; border-radius:50%; border:1.6px solid var(--icon); flex-shrink:0; cursor:pointer; }
+  .radio.on { border:4.5px solid var(--primary); }
+  .ibtn { width:32px; height:32px; border-radius:50%; border:none; background:none; color:var(--icon); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
+  .ibtn .ic { width:17px; height:17px; }
+  .ibtn:active { background:var(--primary-08); }
+  .ibtn.danger:active { color:var(--primary); }
+  .plus-ic { width:30px; height:30px; border-radius:50%; background:var(--primary-08); color:var(--primary); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+
+  /* 手动源卡 */
+  .mcard { background:var(--surface); border-radius:12px; box-shadow:var(--shadow); margin-bottom:7px; }
+  .mcard.cur { outline:1px solid var(--primary-15); }
+  .badge { font-size:9px; padding:1px 5px; border-radius:4px; background:var(--primary-08); color:var(--primary); font-weight:600; white-space:nowrap; }
+  .badge.local { background:none; border:1px solid var(--line); color:var(--text2); font-weight:400; }
+  .mact { display:flex; gap:1px; }
+  .mact .ibtn { width:38px; height:34px; border-radius:8px; }
+
+  /* 搜索框（对齐 ClearableTextField：下划线式） */
+  .search { display:flex; align-items:center; gap:9px; padding:6px 10px 4px; border-bottom:1.4px solid var(--line); margin:0 2px 10px; }
+  .search:focus-within { border-bottom-color:var(--primary); }
+  .search .ic { width:17px; height:17px; color:var(--text2); }
+  .search input { flex:1; border:none; background:none; outline:none; font-size:13px; color:var(--text1); padding:5px 0; }
+  .search input::placeholder { color:var(--text2); }
+  .search .clr { border:none; background:none; color:var(--text2); cursor:pointer; font-size:13px; display:none; padding:0 2px; }
+
+  /* 操作行（TextButton 风格，对齐真机手动添加/导出/导入） */
+  .acts { display:flex; gap:2px; flex-wrap:wrap; margin:2px 0 4px; }
+  .tbtn { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text1); background:none; border:none; padding:8px 10px; border-radius:8px; cursor:pointer; }
+  .tbtn:active { background:var(--primary-08); }
+  .tbtn .ic { width:15px; height:15px; }
+
+  .empty { text-align:center; padding:24px 0 10px; color:var(--text2); font-size:12px; display:none; }
+
+  /* ===== 弹窗（AlertDialog 风格） ===== */
+  .mask { position:absolute; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; z-index:10; border-radius:26px; }
+  .mask.show { display:flex; }
+  .dlg { width:316px; background:var(--surface); border-radius:18px; padding:18px 18px 10px; animation:pop .16s ease; }
+  @keyframes pop { from { transform:scale(.94); opacity:0; } }
+  .dlg h3 { font-size:14.5px; color:var(--text1); margin-bottom:14px; }
+  .fld { margin-bottom:13px; }
+  .fld label { display:block; font-size:10.5px; color:var(--text2); margin-bottom:2px; }
+  .fld input { width:100%; border:none; border-bottom:1.4px solid var(--line); background:none; padding:5px 1px; font-size:13px; color:var(--text1); outline:none; }
+  .fld input:focus { border-bottom-color:var(--primary); }
+  .tcards { display:flex; gap:7px; }
+  .tcard { flex:1; text-align:center; padding:7px 2px; border-radius:9px; border:1.4px solid transparent; background:var(--bg); cursor:pointer; }
+  .tcard .a { font-size:11.5px; font-weight:600; color:var(--text1); white-space:nowrap; }
+  .tcard .b { font-size:9px; color:var(--text2); margin-top:1px; }
+  .tcard.on { border-color:var(--primary); background:var(--primary-08); }
+  .tcard.on .a { color:var(--primary); }
+  .dacts { display:flex; align-items:center; margin-top:12px; margin-bottom:4px; }
+  .probe { width:34px; height:34px; border-radius:50%; border:none; background:var(--primary-08); color:var(--primary); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+  .probe .ic { width:17px; height:17px; }
+  .sp { flex:1; }
+  .dbtn { border:none; background:none; font-size:12.5px; color:var(--text2); padding:8px 11px; border-radius:8px; cursor:pointer; }
+  .dbtn.filled { background:var(--primary); color:#fff; font-weight:600; }
+  .dbtn.dangertext { color:var(--primary); font-weight:600; }
+
+  .toast { position:absolute; bottom:76px; left:50%; transform:translateX(-50%); background:rgba(40,39,42,.92); color:#ECEAE6; font-size:11.5px; border-radius:999px; padding:8px 17px; display:none; z-index:20; white-space:nowrap; }
+  .dark .toast { background:rgba(236,234,230,.94); color:#1F1D1A; }
+  .fab { position:absolute; right:16px; bottom:20px; width:42px; height:42px; border-radius:50%; background:var(--surface); box-shadow:0 3px 10px rgba(0,0,0,.25); display:flex; align-items:center; justify-content:center; color:var(--text2); }
+  .fab i { position:absolute; top:5px; right:5px; width:7px; height:7px; border-radius:50%; background:var(--primary); }
+</style>
+</head>
+<body class="dark">
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+  <symbol id="i-del" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0-2-2 2 2 0 0 0 2 2zm0 2a2 2 0 1 0 2 2 2 2 0 0 0-2-2zm0 6a2 2 0 1 0 2 2 2 2 0 0 0-2-2z"/></symbol>
+  <symbol id="i-drag" viewBox="0 0 24 24"><path d="M9 4h2v2H9zM14 4h2v2h-2zM9 8.5h2v2H9zM14 8.5h2v2h-2zM9 13h2v2H9zM14 13h2v2h-2zM9 17.5h2v2H9zM14 17.5h2v2h-2z"/></symbol>
+  <symbol id="i-tether" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><path d="M8.6 15.4a5 5 0 0 1 0-6.8"/><path d="M15.4 8.6a5 5 0 0 1 0 6.8"/><path d="M6.1 17.9a8.3 8.3 0 0 1 0-11.8"/><path d="M17.9 6.1a8.3 8.3 0 0 1 0 11.8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 1 1 5-5 5 5 0 0 1-5 5zm0-8a3 3 0 1 0 3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M12 6.5a9.8 9.8 0 0 1 8.77 5.5 9.64 9.64 0 0 1-2.41 3.12l1.42 1.42A11.8 11.8 0 0 0 23 12a11.82 11.82 0 0 0-4.7-6.31L17.29 7.1A9.86 9.86 0 0 0 12 6.5zM12 4.5V1L7.55 5.45 12 9.5V6.5a9.9 9.9 0 0 1 3.66.7l1.55-1.55A11.7 11.7 0 0 0 12 4.5zM2.71 3.16 1.29 4.58l2.36 2.36A11.8 11.8 0 0 0 1 12a11.82 11.82 0 0 0 4.7 6.31l1.05-1.43A9.86 9.86 0 0 1 3.23 12a9.77 9.77 0 0 1 2.79-3.64l2.36 2.36A4.94 4.94 0 0 0 12 17.5l.05-.01 2.35 2.35a10 10 0 0 1-2.4.66V23h-2v-2.5A11.82 11.82 0 0 1 1 12a11.77 11.77 0 0 1 1.71-4.42z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M18 16.08a2.9 2.9 0 0 0-1.96.77L8.91 12.7a3.27 3.27 0 0 0 0-1.4l7.05-4.11A2.99 2.99 0 1 0 15 5a3.27 3.27 0 0 0 .05.7L8 9.8a3 3 0 1 0 0 4.4l7.12 4.16a2.82 2.82 0 0 0-.07.64 2.92 2.92 0 1 0 2.95-2.92z"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></symbol>
+</svg>
+
+<div class="notes">
+  <h1>源管理 · 手动源分离</h1>
+  <p class="sub">SITE-MANUAL-SPLIT-DESIGN.md ｜ 原型 2026-09-18 ｜ 对齐真机源管理页视觉</p>
+  <div class="card">
+    <h3>核心变化</h3>
+    <li><b>手动源独立区块</b>：条目常驻，测活 / 编辑 / 删除就地图标钮，不再进源列表</li>
+    <li><b>类型徽标</b>：T4 / CMS XML / CMS JSON；本地源描边徽标 = 无编辑钮</li>
+    <li><b>区块搜索</b>：条目 >8 才显示（本例 10 条触发）；名称/地址实时过滤</li>
+    <li><b>编辑弹窗</b>：添加弹窗双模式，key 不变保存</li>
+    <li><b>接口源列表</b>：过滤手动源 + ListView.builder 惰性构建治卡</li>
+  </div>
+  <div class="card">
+    <h3>原型操作</h3>
+    <li>搜索框输入「cms」「360」「本地」实时过滤</li>
+    <li>点条目 radio / 行 → 切当前源；✎ → 编辑弹窗；🗑 → 删除确认</li>
+    <li>📶 → 测活 toast；底部「接口源列表 (242)」展开示意</li>
+  </div>
+  <button class="theme-toggle" onclick="document.body.classList.toggle('dark')">◐ 明暗切换</button>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>上午 11:20</span><span>HD HD · ⌁ 96</span></div>
+  <div class="appbar"><svg class="ic" style="width:19px;height:19px;color:var(--text1)"><use href="#i-back"/></svg><span class="title">设置</span></div>
+  <div class="tabs">
+    <span class="on">源管理</span><span>播放器</span><span>外观</span><span>AI</span><span>数据</span><span>关于</span>
+  </div>
+
+  <div class="page">
+    <!-- 接口配置（现状示意，保持不变） -->
+    <div class="group">接口配置</div>
+    <div class="card"><div class="tile">
+      <span class="plus-ic"><svg class="ic" style="width:17px;height:17px"><use href="#i-add"/></svg></span>
+      <div class="main"><div class="t1">添加接口</div><div class="t2">一份配置 URL 一个接口，可单选启用、整体切换</div></div>
+    </div></div>
+    <div class="card"><div class="tile">
+      <svg class="ic drag" style="width:15px;height:15px"><use href="#i-drag"/></svg>
+      <div class="main"><div class="t1">drpys.nokia.press <span class="chip">当前使用</span></div><div class="t2">242 个站点 · 上次刷新 10:52</div></div>
+      <span class="radio on"></span>
+      <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
+    </div></div>
+    <div class="card"><div class="tile">
+      <svg class="ic drag" style="width:15px;height:15px"><use href="#i-drag"/></svg>
+      <div class="main"><div class="t1">静态 ds</div><div class="t2">242 个站点 · 上次刷新 17:16</div></div>
+      <span class="radio"></span>
+      <button class="ibtn"><svg class="ic"><use href="#i-more"/></svg></button>
+    </div></div>
+
+    <!-- ===== 手动源（新设计） ===== -->
+    <div class="group">手动源 <span class="cnt">(10)</span></div>
+    <div class="search">
+      <svg class="ic"><use href="#i-search"/></svg>
+      <input id="q" placeholder="搜索手动源（名称 / 地址）">
+      <button class="clr" id="qc">✕</button>
+    </div>
+    <div id="mlist"></div>
+    <div class="empty" id="mempty">无匹配的手动源</div>
+    <div class="acts">
+      <button class="tbtn"><svg class="ic"><use href="#i-add"/></svg>手动添加</button>
+      <button class="tbtn"><svg class="ic"><use href="#i-share"/></svg>导出</button>
+      <button class="tbtn"><svg class="ic"><use href="#i-dl"/></svg>导入</button>
+    </div>
+
+    <!-- ===== 接口源列表（原源列表改名+过滤） ===== -->
+    <div class="group">接口源</div>
+    <div class="card">
+      <div class="tile" style="cursor:pointer" onclick="toggleList()">
+        <svg class="ic" id="eyeIc" style="color:var(--icon)"><use href="#i-eye"/></svg>
+        <div class="main"><div class="t1">接口源列表</div><div class="t2">仅接口配置源 · 手动源见上方区块</div></div>
+        <span style="font-size:11px;color:var(--text2)">242</span>
+      </div>
+      <div id="srcList" style="display:none">
+        <div style="max-height:200px;overflow-y:auto;border-top:1px solid var(--line)">
+          <div class="tile"><span class="radio"></span><div class="main"><div class="t1">非凡影视</div><div class="t2">https://api.ffzy5.com/api.php/provide/vod</div></div><button class="ibtn"><svg class="ic" style="width:16px;height:16px"><use href="#i-tether"/></svg></button><button class="ibtn danger"><svg class="ic" style="width:16px;height:16px"><use href="#i-close"/></svg></button></div>
+          <div class="tile"><span class="radio"></span><div class="main"><div class="t1">暴风资源</div><div class="t2">https://bfzyapi.com/api.php/provide/vod</div></div><button class="ibtn"><svg class="ic" style="width:16px;height:16px"><use href="#i-tether"/></svg></button><button class="ibtn danger"><svg class="ic" style="width:16px;height:16px"><use href="#i-close"/></svg></button></div>
+          <div class="tile"><span class="radio"></span><div class="main"><div class="t1">量子资源</div><div class="t2">https://cj.lziapi.com/api.php/provide/vod</div></div><button class="ibtn"><svg class="ic" style="width:16px;height:16px"><use href="#i-tether"/></svg></button><button class="ibtn danger"><svg class="ic" style="width:16px;height:16px"><use href="#i-close"/></svg></button></div>
+          <div class="tile" style="justify-content:center"><span style="font-size:10.5px;color:var(--text2)">↑ ListView.builder 惰性构建 · 滚动即建即收</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 编辑弹窗 -->
+  <div class="mask" id="editMask">
+    <div class="dlg">
+      <h3>编辑源</h3>
+      <div class="fld"><label>名称</label><input id="fName"></div>
+      <div class="fld"><label id="fApiLabel">CMS 接口地址（type=1）</label><input id="fApi"></div>
+      <div class="tcards" id="tcards">
+        <div class="tcard" data-v="t4"><div class="a">T4</div><div class="b">drpyS 接口</div></div>
+        <div class="tcard" data-v="cms0"><div class="a">CMS XML</div><div class="b">XML 采集</div></div>
+        <div class="tcard" data-v="cms1"><div class="a">CMS JSON</div><div class="b">JSON 采集</div></div>
+      </div>
+      <div class="dacts">
+        <button class="probe" onclick="toast('可用 · 51 个分类 · 20 条影片')"><svg class="ic"><use href="#i-tether"/></svg></button>
+        <span class="sp"></span>
+        <button class="dbtn" onclick="hide('editMask')">取消</button>
+        <button class="dbtn filled" onclick="hide('editMask');toast('已保存（key 不变，收藏/历史不断链）')">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 删除确认 -->
+  <div class="mask" id="delMask">
+    <div class="dlg">
+      <h3>删除源</h3>
+      <p style="font-size:12.5px;color:var(--text2);line-height:1.7">确定删除「<b id="delName" style="color:var(--text1)"></b>」？该源的收藏与历史不受影响，删除后需重新添加才能使用。</p>
+      <div class="dacts">
+        <span class="sp"></span>
+        <button class="dbtn" onclick="hide('delMask')">取消</button>
+        <button class="dbtn dangertext" onclick="hide('delMask');toast('已删除')">删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="fab"><svg class="ic" style="width:18px;height:18px"><use href="#i-tether"/></svg><i></i></div>
+</div>
+
+<script>
+  let curType = 'cms1';
+  const apiLabels = { t4:'T4 接口地址（完整 URL）', cms0:'CMS 接口地址（type=0）', cms1:'CMS 接口地址（type=1）' };
+
+  const sources = [
+    { name:'360采集',      api:'https://360zyzz.com/api.php/provide/vod/at/json', badge:'CMS JSON', local:false, cur:true,  type:'cms1' },
+    { name:'我的 drpyS',   api:'http://192.0.2.21:5757/config',                badge:'T4',       local:false, type:'t4'  },
+    { name:'热榜影视.py',  api:'/sdcard/dsplayer/spider/hipy/热榜影视.py',         badge:'PY·本地',  local:true,  type:'t4'  },
+    { name:'非凡影视',     api:'https://api.ffzy5.com/api.php/provide/vod',       badge:'CMS JSON', local:false, type:'cms1'},
+    { name:'量子资源站',   api:'https://cj.lziapi.com/api.php/provide/vod',       badge:'CMS XML',  local:false, type:'cms0'},
+    { name:'暴风采集',     api:'https://bfzyapi.com/api.php/provide/vod',         badge:'CMS JSON', local:false, type:'cms1'},
+    { name:'卧龙JSON',     api:'https://collect.wolongzy.cc/api.php/provide/vod', badge:'CMS JSON', local:false, type:'cms1'},
+    { name:'书海阁.py',    api:'/sdcard/dsplayer/spider/hipy/书海阁.py',           badge:'PY·本地',  local:true,  type:'t4'  },
+    { name:'测试XML站',    api:'http://test.cms.com/api.php/provide/vod',         badge:'CMS XML',  local:false, type:'cms0'},
+    { name:'朋友分享drpy', api:'http://drpy.example.com:9978/config',             badge:'T4',       local:false, type:'t4'  },
+  ];
+  const probeMsg = { 'CMS JSON':'可用 · 51 个分类 · 20 条影片', 'CMS XML':'可用 · 30 个分类 · 20 条影片', 'T4':'可用 · 12 个分类 · 20 条推荐', 'PY·本地':'测活通过' };
+
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  function render(kw = '') {
+    const k = kw.trim().toLowerCase();
+    const hit = sources.filter(s => !k || s.name.toLowerCase().includes(k) || s.api.toLowerCase().includes(k));
+    document.getElementById('mlist').innerHTML = hit.map(s => `
+      <div class="mcard${s.cur ? ' cur' : ''}">
+        <div class="tile">
+          <span class="radio${s.cur ? ' on' : ''}" onclick="pick(this,'${esc(s.name)}')"></span>
+          <div class="main" onclick="pick(this,'${esc(s.name)}')">
+            <div class="t1"><span>${esc(s.name)}</span><span class="badge${s.local ? ' local' : ''}">${s.badge}</span></div>
+            <div class="t2">${esc(s.api)}</div>
+          </div>
+          <div class="mact">
+            <button class="ibtn" title="测活" onclick="toast('${probeMsg[s.badge]}')"><svg class="ic"><use href="#i-tether"/></svg></button>
+            ${s.local ? '' : `<button class="ibtn" title="编辑" onclick="openEdit('${esc(s.name)}','${esc(s.api)}','${s.type}')"><svg class="ic"><use href="#i-edit"/></svg></button>`}
+            <button class="ibtn danger" title="删除" onclick="openDel('${esc(s.name)}')"><svg class="ic"><use href="#i-del"/></svg></button>
+          </div>
+        </div>
+      </div>`).join('');
+    document.getElementById('mempty').style.display = hit.length ? 'none' : 'block';
+  }
+  const q = document.getElementById('q');
+  q.addEventListener('input', () => {
+    document.getElementById('qc').style.display = q.value ? 'block' : 'none';
+    render(q.value);
+  });
+  document.getElementById('qc').addEventListener('click', () => { q.value=''; render(''); document.getElementById('qc').style.display='none'; });
+  render();
+
+  function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2000); }
+  function show(id) { document.getElementById(id).classList.add('show'); }
+  function hide(id) { document.getElementById(id).classList.remove('show'); }
+  function pick(el, name) {
+    document.querySelectorAll('.mcard').forEach(c => { c.classList.remove('cur'); c.querySelector('.radio')?.classList.remove('on'); });
+    const card = el.closest('.mcard');
+    card.classList.add('cur');
+    card.querySelector('.radio').classList.add('on');
+    toast('已切换到 ' + name);
+  }
+  function openEdit(name, api, type) {
+    document.getElementById('fName').value = name;
+    document.getElementById('fApi').value = api;
+    setType(type); show('editMask');
+  }
+  function setType(v) {
+    curType = v;
+    document.querySelectorAll('.tcard').forEach(c => c.classList.toggle('on', c.dataset.v === v));
+    document.getElementById('fApiLabel').textContent = apiLabels[v];
+  }
+  document.querySelectorAll('.tcard').forEach(c => c.addEventListener('click', () => setType(c.dataset.v)));
+  function openDel(name) { document.getElementById('delName').textContent = name; show('delMask'); }
+  function toggleList() {
+    const l = document.getElementById('srcList');
+    const open = l.style.display === 'none';
+    l.style.display = open ? 'block' : 'none';
+    document.getElementById('eyeIc').setAttribute('href', open ? '#i-eyeoff' : '#i-eye');
+  }
+</script>
+</body>
+</html>

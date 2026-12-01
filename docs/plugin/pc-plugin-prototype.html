@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="flame">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 状态：设计稿 ｜ 最后更新：2026-10-09 -->
+<title>PC 端插件机制 · UI 原型</title>
+<style>
+  /* ===== M3 亮色 · 默认落日焰火（索引16 #FF512F）+ 四档切换（同基准） ===== */
+  :root{ --err:#B3261E; --warn:#B26A00; --ok:#2E7D32;
+    --r:16px; --sh:0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.04); }
+  :root[data-theme="flame"]{ --pri:#FF512F; --onPri:#fff; --priC:#FFE4DC; --onPriC:#5C1A00;
+    --surf:#FFF8F6; --card:#FFFDFA; --onSurf:#211A18; --onSurfVar:#5D443E;
+    --outline:#E9DCD7; --outVar:#F3E9E5; }
+  :root[data-theme="red"]{ --pri:#A63A2F; --onPri:#fff; --priC:#FFDAD4; --onPriC:#410002;
+    --surf:#F6EEEC; --card:#FDF7F6; --onSurf:#1C1A1A; --onSurfVar:#5B4745;
+    --outline:#E2D5D3; --outVar:#EFE3E1; }
+  :root[data-theme="blue"]{ --pri:#0B57CF; --onPri:#fff; --priC:#D9E2FF; --onPriC:#002159;
+    --surf:#F5F3F9; --card:#FDFCFF; --onSurf:#1A1B21; --onSurfVar:#54596B;
+    --outline:#DFE1EC; --outVar:#ECECF4; }
+  :root[data-theme="green"]{ --pri:#38693C; --onPri:#fff; --priC:#C6EFCA; --onPriC:#00210A;
+    --surf:#F5FAF1; --card:#FCFEF7; --onSurf:#1B1D18; --onSurfVar:#4A4F45;
+    --outline:#DDE4D9; --outVar:#EBF0E7; }
+  :root[data-theme="purple"]{ --pri:#6750A4; --onPri:#fff; --priC:#EADDFF; --onPriC:#22005D;
+    --surf:#FBF7FF; --card:#FEFBFF; --onSurf:#1C1B1F; --onSurfVar:#4B4554;
+    --outline:#E5DEED; --outVar:#F0EBF5; }
+  *{margin:0;padding:0;box-sizing:border-box;
+    font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:30px;
+    padding:24px 18px;background:linear-gradient(160deg,#efe9e7 0%,#f5f1ef 50%,#e9e4e2 100%);color:var(--onSurf);}
+
+  /* ===== 左侧说明栏 ===== */
+  .side{max-width:380px;min-width:300px;flex:1 1 330px;padding-top:6px;}
+  .side h1{font-size:21px;line-height:1.4;margin-bottom:8px;}
+  .side h1 b{color:var(--pri);}
+  .side p.tip{font-size:13px;color:#6b5f5d;line-height:1.75;margin-bottom:12px;}
+  .try{background:#fff;border-radius:var(--r);padding:13px 15px;box-shadow:var(--sh);margin-bottom:10px;}
+  .try h3{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:7px;}
+  .try h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none;}
+  .try p{font-size:12.5px;color:#6b5f5d;line-height:1.75;}
+  .try code{background:var(--priC);color:var(--onPriC);padding:1px 6px;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;}
+  .try table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px;}
+  .try td{padding:4px 6px 4px 0;color:#6b5f5d;line-height:1.5;vertical-align:top;}
+  .try td:first-child{white-space:nowrap;color:var(--onSurf);font-weight:600;}
+  .themes{display:flex;gap:12px;align-items:center;margin-bottom:14px;background:#fff;border-radius:var(--r);
+    padding:12px 15px;box-shadow:var(--sh);}
+  .themes .tt{font-size:12.5px;color:#6b5f5d;margin-right:2px;line-height:1.5;}
+  .sw-t{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:.15s;}
+  .sw-t:hover{transform:scale(1.1);}
+  .sw-t.on{border-color:var(--onSurf);box-shadow:0 0 0 2px #fff inset;}
+  .sw-t[data-t="flame"]{background:#FF512F;} .sw-t[data-t="red"]{background:#A63A2F;}
+  .sw-t[data-t="blue"]{background:#0B57CF;} .sw-t[data-t="green"]{background:#38693C;}
+  .sw-t[data-t="purple"]{background:#6750A4;}
+
+  /* ===== 桌面窗口壳（横屏 Rail 形态，与现网桌面壳一致） ===== */
+  .win{width:1180px;max-width:98vw;height:780px;border-radius:12px;border:1px solid rgba(0,0,0,.14);
+    overflow:hidden;position:relative;flex:none;display:flex;flex-direction:column;background:var(--surf);
+    box-shadow:0 22px 56px rgba(28,20,18,.28);user-select:none;transition:background .2s;}
+  .titlebar{height:34px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;
+    background:var(--card);border-bottom:1px solid var(--outVar);}
+  .titlebar .tb-t{font-size:12px;color:var(--onSurfVar);flex:1;}
+  .titlebar .cap{display:flex;gap:7px;}
+  .titlebar .cap i{width:11px;height:11px;border-radius:50%;display:block;}
+  .tb-body{flex:1;display:flex;min-height:0;}
+
+  /* Rail（桌面恒横屏图标列） */
+  .rail{width:76px;flex:none;background:var(--card);border-right:1px solid var(--outVar);
+    display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:2px;}
+  .rail .logo{width:38px;height:38px;border-radius:12px;background:var(--pri);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;margin-bottom:10px;}
+  .rail-item{width:60px;padding:7px 0 5px;border-radius:14px;display:flex;flex-direction:column;align-items:center;
+    gap:3px;cursor:pointer;color:var(--onSurfVar);transition:.15s;}
+  .rail-item span{font-size:10.5px;}
+  .rail-item:hover{background:var(--outVar);}
+  .rail-item.on{color:var(--pri);font-weight:600;}
+  .rail-item.on .pill{background:var(--priC);}
+  .rail-item .pill{width:44px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;}
+
+  /* 内容区 */
+  .content{flex:1;min-width:0;display:flex;flex-direction:column;}
+  .appbar{flex:none;display:flex;align-items:center;height:52px;padding:0 10px;gap:2px;}
+  .back{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;}
+  .back:hover{background:rgba(0,0,0,.06);}
+  .ab-title{font-size:18px;font-weight:500;margin-left:2px;letter-spacing:.3px;}
+  .ab-acts{margin-left:auto;display:flex;align-items:center;gap:2px;color:var(--onSurf);}
+  .ab-ic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;}
+  .ab-ic:hover{background:rgba(0,0,0,.06);}
+  .tabs{display:flex;position:relative;height:44px;padding:0 14px;gap:6px;border-bottom:1px solid var(--outVar);flex:none;}
+  .tab{padding:0 16px;display:flex;align-items:center;font-size:14px;color:var(--onSurfVar);cursor:pointer;transition:color .2s;}
+  .tab.on{color:var(--pri);font-weight:600;}
+  .ind{position:absolute;bottom:0;left:14px;width:66px;height:3px;border-radius:3px 3px 0 0;background:var(--pri);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);}
+  .ind.d1{transform:translateX(80px);} .ind.d2{transform:translateX(160px);}
+
+  .pages{flex:1;position:relative;overflow:hidden;}
+  .page{position:absolute;inset:0;overflow-y:auto;padding:12px 16px 84px;background:var(--surf);display:none;}
+  .page.on{display:block;}
+
+  /* ===== 卡片语言（同 plugin_card 模板） ===== */
+  .pcard{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:15px 16px;margin-bottom:12px;transition:background .2s;}
+  .pc-head{display:flex;align-items:center;gap:12px;}
+  .pc-ico{width:38px;height:38px;border-radius:11px;background:var(--pri);flex:none;
+    display:flex;align-items:center;justify-content:center;color:#fff;}
+  .pc-ico.dim{background:var(--priC);color:var(--onPriC);}
+  .pc-title{font-size:15px;font-weight:600;flex:1;letter-spacing:.2px;}
+  .tag{font-size:10.5px;border-radius:6px;padding:2px 7px;flex:none;font-weight:600;}
+  .tag.tonal{color:var(--onPriC);background:var(--priC);}
+  .tag.gray{color:var(--onSurfVar);background:var(--outVar);}
+  .sw{width:44px;height:25px;border-radius:13px;background:#E4DCDA;position:relative;cursor:pointer;
+    transition:.2s;flex:none;}
+  .sw::after{content:"";position:absolute;top:4px;left:4px;width:17px;height:17px;border-radius:50%;
+    background:#8B807D;transition:.2s;}
+  .sw.on{background:var(--pri);}
+  .sw.on::after{left:22px;top:3px;width:19px;height:19px;background:#fff;content:"✓";
+    color:var(--pri);font-size:11px;font-weight:700;line-height:19px;text-align:center;}
+  .sw.dis{opacity:.4;pointer-events:none;}
+  .pc-status{font-size:12.5px;color:var(--onSurfVar);margin-top:8px;}
+  .pc-hint{font-size:12.5px;color:var(--onSurfVar);margin-top:5px;display:flex;align-items:center;gap:5px;}
+  .pc-hint.hl{color:var(--pri);}
+  .pc-hint.err{color:var(--err);}
+  .pc-hint.ok{color:var(--ok);}
+  .pc-desc{font-size:12.5px;color:var(--onSurfVar);line-height:1.62;margin-top:5px;}
+  .mono{font-family:Consolas,monospace;font-size:11px;background:rgba(0,0,0,.045);border-radius:8px;
+    padding:7px 10px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .mono .ph{color:var(--onPriC);background:var(--priC);border-radius:3px;padding:0 3px;}
+  .pc-acts{display:flex;align-items:center;gap:0;margin-top:9px;flex-wrap:wrap;}
+  .tbtn{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--pri);
+    padding:8px 12px 8px 8px;border-radius:20px;cursor:pointer;background:none;border:none;}
+  .tbtn:hover{background:rgba(0,0,0,.05);}
+  .tbtn.filled{background:var(--pri);color:var(--onPri);font-weight:600;padding:8px 16px;}
+  .tbtn.tonal{background:var(--priC);color:var(--onPriC);font-weight:600;padding:8px 14px;}
+  .tbtn.warn{color:var(--warn);}
+  .tbtn.danger{color:var(--err);margin-left:auto;}
+  .tbtn[disabled]{opacity:.45;pointer-events:none;}
+
+  /* 摘要条（服务/市场，同现网摘要条语言） */
+  .summary{background:var(--priC);border-radius:var(--r);padding:13px 16px;margin-bottom:12px;
+    display:flex;align-items:center;gap:10px;color:var(--onPriC);}
+  .summary b{color:var(--pri);font-size:16px;}
+  .summary .lbl{font-size:13px;font-weight:600;}
+  .summary .sub{font-size:12px;opacity:.85;}
+  .summary .sp{flex:1;}
+  .sbtn{font-size:12.5px;font-weight:600;color:var(--onPriC);background:rgba(255,255,255,.55);
+    border:none;border-radius:18px;padding:7px 14px;cursor:pointer;}
+  .sbtn:hover{background:rgba(255,255,255,.8);}
+
+  /* chips（市场过滤） */
+  .chips{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+  .chip{font-size:12.5px;padding:7px 14px;border-radius:9px;border:1px solid var(--outline);
+    background:var(--card);color:var(--onSurfVar);cursor:pointer;}
+  .chip.on{background:var(--priC);color:var(--onPriC);border-color:transparent;font-weight:600;}
+
+  /* 服务卡 */
+  .sc-top{display:flex;align-items:center;gap:10px;}
+  .sc-dot{width:9px;height:9px;border-radius:50%;flex:none;}
+  .sc-dot.run{background:var(--ok);box-shadow:0 0 0 3px rgba(46,125,50,.15);}
+  .sc-dot.stop{background:#BDB8B5;}
+  .sc-name{font-size:14.5px;font-weight:600;flex:1;}
+  .sc-meta{font-size:12px;color:var(--onSurfVar);margin-top:4px;margin-left:19px;}
+  .sc-meta b{color:var(--ok);font-weight:600;}
+
+  /* 市场条目卡 */
+  .m-head{display:flex;gap:12px;}
+  .m-ico{width:42px;height:42px;border-radius:12px;background:var(--priC);color:var(--onPriC);flex:none;
+    display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;}
+  .m-mid{flex:1;min-width:0;}
+  .m-title{font-size:15.5px;font-weight:600;display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+  .m-meta{font-size:12px;color:var(--onSurfVar);margin-top:3px;}
+  .m-desc{font-size:12.5px;color:var(--onSurfVar);line-height:1.55;margin-top:6px;display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .m-up{font-size:12.5px;color:var(--pri);font-weight:600;margin-top:6px;display:flex;align-items:center;gap:5px;}
+  .m-foot{display:flex;align-items:center;gap:8px;margin-top:9px;}
+  .m-type{font-size:11px;color:var(--onSurfVar);flex:1;}
+
+  /* FAB */
+  .fab{position:absolute;right:22px;bottom:22px;width:52px;height:52px;border-radius:16px;background:var(--pri);
+    color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;
+    box-shadow:0 4px 12px rgba(0,0,0,.25);transition:.15s;z-index:5;}
+  .fab:hover{filter:brightness(1.06);transform:translateY(-1px);}
+
+  svg{display:block;}
+</style>
+</head>
+<body>
+
+<div class="side">
+  <h1>PC 端插件机制 · <b>UI 原型</b></h1>
+  <p class="tip">配套 <code>docs/plugin/PC-PLUGIN-DESIGN.md</code>。桌面窗口形态（横屏 + 左 Rail）与现网桌面壳一致；插件中心三 Tab 结构与手机版同构，卡片语言复用 <code>plugin_card</code> 模板。默认主题 = 落日焰火 <code>#FF512F</code>（索引 16，当前默认）。</p>
+
+  <div class="themes">
+    <span class="tt">主题</span>
+    <div class="sw-t on" data-t="flame" onclick="setTheme(this)"></div>
+    <div class="sw-t" data-t="red" onclick="setTheme(this)"></div>
+    <div class="sw-t" data-t="blue" onclick="setTheme(this)"></div>
+    <div class="sw-t" data-t="green" onclick="setTheme(this)"></div>
+    <div class="sw-t" data-t="purple" onclick="setTheme(this)"></div>
+  </div>
+
+  <div class="try">
+    <h3><span class="dot"></span>五种 PC 插件形态</h3>
+    <table>
+      <tr><td>A 内置</td><td>quickjs_bridge.dll 随安装包（dr2/dr3/cat 共用），无市场对账</td></tr>
+      <tr><td>B 运行时包</td><td>node/php/python 官方 Windows 发行版 → binary-runtime 包（binaries.win32）</td></tr>
+      <tr><td>C 系统探测</td><td>PATH 探测 node.exe/php.exe/python.exe，服务直接引用绝对路径</td></tr>
+      <tr><td>D binary 服务</td><td>Go/编译型 exe（mediaProxy 同款；外部工具如 MediaGo 走此形态上架）</td></tr>
+      <tr><td>E 资源/数据</td><td>agent_ui / 源码包 / 电视包——既有机制 PC 原样可用</td></tr>
+    </table>
+  </div>
+
+  <div class="try">
+    <h3><span class="dot"></span>与手机版的差异点</h3>
+    <p>① 插件 Tab 渲染集不同：<b>MPV / IJK / FFmpeg / Python(Chaquopy) / fjs / 整合包</b> 为 APK 形态，PC 不渲染；QJS 卡变为「内置组件」态。② AppBar 隐藏「授权管理」「文件夹授权(SAF)」。③ 市场 apk 条目恒「仅移动端」置灰；win 运行时为<b>独立条目</b>（nodejs-win 等，单 Windows 徽标）并设 minApp 版本门（旧版本体显示「需升级」）。④ 运行时三槽位（node/php/python）<b>常驻渲染</b>——PC 对 Android「仅渲染已装卡」的唯一刻意偏离，槽位三态：插件包 / 系统探测 / 未安装。⑤ 系统探测排除 WindowsApps 商店存根。</p>
+  </div>
+
+  <div class="try">
+    <h3><span class="dot"></span>实现现状锚点</h3>
+    <p>三处硬门 <code>plugins_page.dart:714/748/761</code>；QJS 探测缺口 <code>qjs_plugin_manager.dart:101</code>（exe 同目录 dll 不在候选，且 clean build 不带 dll——需 CMake install 一行）；市场 seed 仅 Android <code>market_manager.dart:125</code>；服务预设 ELF 名硬编码 <code>services_tab.dart:669</code>。详见设计文档 §四。</p>
+  </div>
+</div>
+
+<div class="win">
+  <div class="titlebar">
+    <div class="cap"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></div>
+    <span class="tb-t">DsPlayer</span>
+  </div>
+  <div class="tb-body">
+    <!-- ===== 左 Rail ===== -->
+    <div class="rail">
+      <div class="logo">DS</div>
+      <div class="rail-item"><div class="pill"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></div><span>首页</span></div>
+      <div class="rail-item"><div class="pill"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></div><span>点播</span></div>
+      <div class="rail-item"><div class="pill"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg></div><span>电视</span></div>
+      <div class="rail-item"><div class="pill"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div><span>搜索</span></div>
+      <div class="rail-item on"><div class="pill"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4a1 1 0 0 1 1 1v2h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3V3a1 1 0 0 1 1-1z"/><path d="M9 12l2 2 4-4"/></svg></div><span>插件</span></div>
+      <div class="rail-item"><div class="pill"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg></div><span>我的</span></div>
+    </div>
+
+    <!-- ===== 内容区 ===== -->
+    <div class="content">
+      <div class="appbar">
+        <div class="back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></div>
+        <div class="ab-title">插件中心</div>
+        <div class="ab-acts">
+          <div class="ab-ic" title="端口占用清理"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 3 8.5 13.5"/><path d="M15 4 20 9"/><path d="M5 13c-1.5 1.5-1 4-3 5 2.5 1.5 6 .5 7-1.5"/><path d="m9 12 3 3"/></svg></div>
+          <div class="ab-ic" title="本地网关"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="13" width="18" height="7" rx="2"/><rect x="3" y="4" width="18" height="7" rx="2"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/><circle cx="7.5" cy="16.5" r="1" fill="currentColor"/></svg></div>
+          <div class="ab-ic" title="重新检测"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></div>
+        </div>
+      </div>
+      <div class="tabs">
+        <div class="tab on" onclick="goTab(0)">插件</div>
+        <div class="tab" onclick="goTab(1)">服务</div>
+        <div class="tab" onclick="goTab(2)">市场</div>
+        <div class="ind" id="ind"></div>
+      </div>
+
+      <div class="pages">
+        <!-- ============ Tab 1 插件 ============ -->
+        <div class="page on" id="pg0">
+
+          <div class="pcard">
+            <div class="pc-head">
+              <div class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12l4 4v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="m9 12-2 2 2 2"/><path d="m15 12 2 2-2 2"/></svg></div>
+              <div class="pc-title">QJS 爬虫引擎</div>
+              <span class="tag tonal">内置</span>
+              <div class="sw on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="pc-status">内置组件 · quickjs_bridge.dll（随应用分发）</div>
+            <div class="pc-hint ok">● 本地网关已启动（端口 9978）</div>
+            <div class="pc-desc">驱动 drpy2 / drpy3 / cat 三类 JS 源。引擎随应用发版升级，无需单独安装；如需更换 dll，可将文件放入「应用内目录 / plugins / qjs /」覆盖。</div>
+          </div>
+
+          <div class="pcard">
+            <div class="pc-head">
+              <div class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.6" fill="currentColor" stroke="none"/></svg></div>
+              <div class="pc-title">Node.js 运行时</div>
+              <div class="sw on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="pc-status">插件包 · v22.14.0 · bin/node.exe（MD5 校验通过）</div>
+            <div class="pc-hint">服务承载：1 个服务（1 运行中）</div>
+            <div class="pc-desc">drpyS / drpy-node 服务源依赖。Windows 包采用 Node.js 官方 win-x64 发行版打包。</div>
+            <div class="pc-acts">
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M5 5.5C7 3.8 9.4 3 12 3s5 .8 7 2.5"/><path d="M19 18.5C17 20.2 14.6 21 12 21s-5-.8-7-2.5"/></svg>查看服务</button>
+              <button class="tbtn danger">卸载</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="pc-head">
+              <div class="pc-ico dim"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7h6.5a3 3 0 0 1 0 6H8h7.5a3 3 0 0 1 0 6H8"/></svg></div>
+              <div class="pc-title">PHP 运行时</div>
+              <div class="sw dis"></div>
+            </div>
+            <div class="pc-status">未安装</div>
+            <div class="pc-hint hl">可安装 Windows 运行时包，或直接使用系统已安装的 PHP</div>
+            <div class="pc-desc">T4-PHP 服务源（php -S 内置服务器）与 drpy-node 的 php 源桥依赖。系统探测命中 PATH 中的 php.exe 时，服务可直接引用，无需安装插件包。</div>
+            <div class="pc-acts">
+              <button class="tbtn tonal"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>去市场安装</button>
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m14.5 8.5-5 7h5"/></svg>使用系统 PHP</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="pc-head">
+              <div class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-2 4.5c3 .8 5 3 5 6 0 2-1.5 3.8-4 4.8L14 21h-4l-1-2.7C6.5 17.3 5 15.5 5 13.5c0-3 2-5.2 5-6z"/><circle cx="10" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="14" cy="13" r="1" fill="currentColor" stroke="none"/></svg></div>
+              <div class="pc-title">Python 运行时</div>
+              <span class="tag gray">系统</span>
+              <div class="sw on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="pc-status">系统运行时 · C:\Python312\python.exe（PATH 探测）</div>
+            <div class="pc-hint">服务承载：1 个服务 · pip 依赖就绪（requests / lxml …）</div>
+            <div class="pc-desc">定位：PyT4 服务源 / drpys 服务端 py 源 / 编程调试。PC 不直接驱动 hipy 客户端源（那需要 Android 端的 Chaquopy 引擎插件）——py 源请经 drpys 服务端使用。未装插件包时自动探测系统 Python（排除商店存根）。</div>
+            <div class="pc-acts">
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10l2.5 2L8 14"/><path d="M13 15h4"/></svg>依赖管理</button>
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M5 5.5C7 3.8 9.4 3 12 3s5 .8 7 2.5"/><path d="M19 18.5C17 20.2 14.6 21 12 21s-5-.8-7-2.5"/></svg>查看服务</button>
+              <button class="tbtn danger">卸载</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="pc-head">
+              <div class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="12" rx="3"/><circle cx="12" cy="13.5" r="2.2"/><path d="M10 8V6a2 2 0 0 1 4 0v2"/><circle cx="12" cy="3.5" r="1.3"/></svg></div>
+              <div class="pc-title">AI 助手界面</div>
+              <div class="sw on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="pc-status">应用内目录 · 已安装</div>
+            <div class="pc-hint ok">● 网关静态托管中（浏览器打开 http://127.0.0.1:9978/aichat）</div>
+            <div class="pc-desc">纯 Web 资源壳插件（无原生代码），桌面天然兼容。</div>
+            <div class="pc-acts">
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>打开 AI 助手</button>
+              <button class="tbtn danger">卸载</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="pc-head">
+              <div class="pc-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21h14"/><path d="M7 21V11l5-7 5 7v10"/><path d="M12 21v-4"/></svg></div>
+              <div class="pc-title">mediaProxy</div>
+              <span class="tag gray">binary</span>
+              <div class="sw on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="pc-status" style="color:var(--ok)">服务运行中 · 端口 9979 · PID 8124</div>
+            <div class="pc-hint">PE 二进制 · v1.4.0 · mediaProxy-win64.exe</div>
+            <div class="pc-desc">媒体流代理服务插件（Go 交叉编译）。同类形态可承载外部编译型工具（如 MediaGo 等下载器，作为市场条目分发，本体零改动）。</div>
+            <div class="pc-acts">
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="10" r="1.6"/><circle cx="20" cy="14" r="1.6"/></svg>编辑配置</button>
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>查看日志</button>
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/></svg>打开 Web</button>
+              <button class="tbtn warn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>停止服务</button>
+              <button class="tbtn danger">卸载</button>
+            </div>
+          </div>
+
+          <div class="fab" title="导入插件包"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+        </div>
+
+        <!-- ============ Tab 2 服务 ============ -->
+        <div class="page" id="pg1">
+          <div class="summary">
+            <span class="lbl">运行中 <b>2</b></span><span class="sub">· 共 3 个服务</span>
+            <span class="sp"></span>
+            <button class="sbtn">导入</button>
+            <button class="sbtn">导出</button>
+          </div>
+
+          <div class="pcard">
+            <div class="sc-top">
+              <span class="sc-dot run"></span>
+              <span class="sc-name">drpys 主力源</span>
+              <span class="tag gray">自启</span>
+            </div>
+            <div class="sc-meta">运行中 · 端口 <b>5757</b> · PID 4410 · 健康检查 tcp:5757 ✓</div>
+            <div class="mono"><span class="ph">__plugin:nodejs__</span>/bin/node.exe --max-old-space-size=1536 …/drpy-node/index.js</div>
+            <div class="pc-acts">
+              <button class="tbtn warn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>停止</button>
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>日志</button>
+              <button class="tbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><circle cx="4" cy="12" r="1.6"/><circle cx="12" cy="10" r="1.6"/><circle cx="20" cy="14" r="1.6"/></svg>编辑</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="sc-top">
+              <span class="sc-dot stop"></span>
+              <span class="sc-name">T4-PHP 演示</span>
+            </div>
+            <div class="sc-meta">已停止 · 上次退出码 0</div>
+            <div class="mono"><span class="ph">__plugin:php__</span>/bin/php.exe -S 0.0.0.0:19978 -t <span class="ph">__sdcard__</span>dsplayer/server/php/t4_demo</div>
+            <div class="pc-acts">
+              <button class="tbtn" style="color:var(--ok)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>启动</button>
+              <button class="tbtn">日志</button>
+              <button class="tbtn">编辑</button>
+              <button class="tbtn danger">删除</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="sc-top">
+              <span class="sc-dot run"></span>
+              <span class="sc-name">PyT4 音乐源</span>
+              <span class="tag tonal">系统</span>
+            </div>
+            <div class="sc-meta">运行中 · 端口 <b>5758</b> · PID 5204 · 健康检查 http ✓</div>
+            <div class="mono">C:\Python312\python.exe -m t4.server --port 5758</div>
+            <div class="pc-acts">
+              <button class="tbtn warn">停止</button>
+              <button class="tbtn">日志</button>
+              <button class="tbtn">编辑</button>
+            </div>
+          </div>
+
+          <div class="fab" title="添加服务"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+        </div>
+
+        <!-- ============ Tab 3 市场 ============ -->
+        <div class="page" id="pg2">
+          <div class="summary">
+    <span class="lbl"><b>1</b> 个市场</span><span class="sub">· 14 个条目</span>
+    <span class="sp"></span>
+    <button class="sbtn">管理</button>
+  </div>
+  <div class="chips">
+    <div class="chip on">全部</div>
+    <div class="chip">可更新</div>
+            <div class="chip">已安装 3</div>
+            <div class="chip">未安装 2</div>
+            <div class="chip">环境</div>
+            <div class="chip">应用</div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h1.5M13.5 9H15M9 13h1.5M13.5 13H15M9 17h1.5M13.5 17H15"/></svg></div>
+              <div class="m-mid">
+                <div class="m-title">Node.js 运行时 <span class="tag tonal">Windows</span></div>
+                <div class="m-meta">官方 · v22.14.0 · 31.2 MB · 官方市场 · 需 App ≥ v0.9.4</div>
+                <div class="m-desc">Node.js 官方 win-x64 发行版运行时包（独立 win 条目 nodejs-win，设 minApp 版本门），drpys / drpy-node 服务源依赖。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">runtime · 环境 · #服务 #drpys</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn" disabled>已安装</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico">P</div>
+              <div class="m-mid">
+                <div class="m-title">PHP 运行时 <span class="tag tonal">Windows</span></div>
+                <div class="m-meta">官方 · v8.4.1 · 28.6 MB · 官方市场 · 需 App ≥ v0.9.4</div>
+                <div class="m-desc">windows.php.net 官方发行版运行时包（php-win），T4-PHP 服务与 drpys 服务端 PHP_PATH 依赖；依赖 VC++ 运行库。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">runtime · 环境 · #php #t4</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn tonal">安装</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-2 4.5c3 .8 5 3 5 6 0 2-1.5 3.8-4 4.8L14 21h-4l-1-2.7C6.5 17.3 5 15.5 5 13.5c0-3 2-5.2 5-6z"/></svg></div>
+              <div class="m-mid">
+                <div class="m-title">Python 运行时 <span class="tag tonal">Windows</span></div>
+                <div class="m-meta">官方 · v3.12.8 · 42.3 MB · 官方市场 · 需 App ≥ v0.9.4</div>
+                <div class="m-desc">官方 embeddable 发行版 + 预置 pip 依赖（requests / lxml / pycryptodome …），PyT4 服务 / drpys 服务端 / 编程调试依赖。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">runtime · 环境 · #python #hipy</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn tonal">安装</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico">D</div>
+              <div class="m-mid">
+                <div class="m-title">mediaProxy <span class="tag tonal">Windows</span></div>
+                <div class="m-meta">v1.4.0 · 9.8 MB · 官方市场</div>
+                <div class="m-desc">Go 交叉编译的媒体流代理服务（win64）。同类 binary 形态可承载外部编译型工具。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">binary · 环境 · #proxy</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn tonal">安装</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico" style="opacity:.55">M</div>
+              <div class="m-mid">
+                <div class="m-title" style="opacity:.75">MPV 内核插件 <span class="tag gray">仅移动端</span></div>
+                <div class="m-meta">官方 · v1.0.3 · 20.1 MB · 官方市场</div>
+                <div class="m-desc">Android APK 形态播放内核插件。桌面端内置 MPV（media_kit 桌面库），无需安装。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">apk · 环境 · #内核</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn" disabled>仅移动端</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico" style="opacity:.55">I</div>
+              <div class="m-mid">
+                <div class="m-title" style="opacity:.75">IDM+ 影视 <span class="tag gray">仅移动端</span></div>
+                <div class="m-meta">第三方 · v18.2 · 58 MB · Release 分发</div>
+                <div class="m-desc">APK 直装型应用类插件，桌面端不提供。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">apk · 应用 · #影视</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn" disabled>仅移动端</button>
+            </div>
+          </div>
+
+          <div class="pcard">
+            <div class="m-head">
+              <div class="m-ico">源</div>
+              <div class="m-mid">
+                <div class="m-title">demo-sources 演示源包</div>
+                <div class="m-meta">官方 · v1.1.7 · 0.4 MB · 官方市场</div>
+                <div class="m-desc">源码包（资源管理 / 音乐 / 漫画等演示源），全平台通用，落应用内 spider 目录。</div>
+              </div>
+            </div>
+            <div class="m-foot">
+              <span class="m-type">source · 源码 · #演示</span>
+              <button class="tbtn">详情</button>
+              <button class="tbtn" disabled>已安装</button>
+            </div>
+          </div>
+
+          <div class="fab" title="添加市场"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function setTheme(el){
+    document.documentElement.dataset.theme = el.dataset.t;
+    document.querySelectorAll('.sw-t').forEach(x=>x.classList.toggle('on', x===el));
+  }
+  function goTab(i){
+    document.querySelectorAll('.tab').forEach((t,k)=>t.classList.toggle('on', k===i));
+    document.querySelectorAll('.page').forEach((p,k)=>p.classList.toggle('on', k===i));
+    const ind = document.getElementById('ind');
+    ind.className = 'ind' + (i===1?' d1': i===2?' d2':'');
+    ind.style.width = i===2 ? '60px' : '52px';
+  }
+</script>
+</body>
+</html>

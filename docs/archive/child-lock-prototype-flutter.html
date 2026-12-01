@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN" data-page-node-id="NejcoG5ce4vSHWRT7yfPCA">
+<head data-page-node-id="cApb5MP1jrx122BpJlOALB">
+<meta charset="UTF-8" data-page-node-id="o6PUrFBk5Znuf8dhBEdQhx">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="fLDaZpg6B13DXJBJCH2NBA">
+<title>DsPlayer 童锁 · Flutter M3 组件还原稿</title>
+<style>
+  :root{
+    /* ===== 日场令牌（AppColors._xxxL，源码实测）===== */
+    --bgAppL:#F7F6F3; --bgSurfaceL:#FFFFFF; --bgHoverL:#EFEDEA; --borderL:#E5E3DE;
+    --text1L:#16161A; --text2L:#5C5F66; --text3L:#9B9EA6;
+    --primaryL:#E23E2B; --successL:#22C55E; --dangerL:#EF4444;
+    /* ===== 夜场令牌（AppColors._xxxD）===== */
+    --bgAppD:#151417; --bgSurfaceD:#1E1E23; --bgHoverD:#26262C; --borderD:#2E2E35;
+    --text1D:#ECEAE6; --text2D:#A8ABB3; --text3D:#6B6E76;
+    --primaryD:#E06A5C; --successD:#4ADE80; --dangerD:#F87171;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#0e1116;color:#e6e9ef;display:flex;flex-direction:column;align-items:center;gap:28px;padding:30px 16px 70px}
+  h1{font-size:20px;font-weight:600;text-align:center}
+  h1 small{display:block;font-size:12px;font-weight:400;color:#8b93a3;margin-top:6px}
+  .stage-label{font-size:12px;color:#8b93a3;letter-spacing:2px;margin-bottom:8px;text-transform:uppercase}
+  .row{display:flex;gap:24px;flex-wrap:wrap;justify-content:center}
+
+  /* ===== 设备框（Android 逻辑尺寸 360×800）===== */
+  .phone{width:360px;height:800px;border-radius:28px;position:relative;overflow:hidden;flex:none;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+  .phone.day{background:var(--bgAppL)}
+  .phone.night{background:var(--bgAppD)}
+
+  /* 锁页背景：跟随外观选中背景；bgType=none 兜底内置第一张壁纸 01.webp + layerOf 同款蒙层 */
+  .bg-slot{position:absolute;inset:0;}
+  .bg-slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .bg-slot .scrim{position:absolute;inset:0}
+  .bg-slot .day-scrim{background:linear-gradient(rgba(255,255,255,.30),rgba(247,243,236,.42) 45%,rgba(247,243,236,.62))}
+  .bg-slot .night-scrim{background:linear-gradient(rgba(21,20,23,.35),rgba(21,20,23,.55) 45%,rgba(21,20,23,.74))}
+
+  .statusbar{position:absolute;top:0;left:0;right:0;height:28px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;z-index:3}
+  .phone.day .statusbar{color:var(--text2L)}
+  .phone.night .statusbar{color:var(--text2D)}
+
+  /* ===== ChildLockPage 内容 ===== */
+  .lock-col{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;z-index:2}
+  .brand{font-size:11px;letter-spacing:6px;font-weight:500}
+  .phone.day .brand{color:var(--text3L)}
+  .phone.night .brand{color:var(--text3D)}
+  .hint{font-size:12px}          /* bodySmall 12 */
+  .phone.day .hint{color:var(--text2L)}
+  .phone.night .hint{color:var(--text2D)}
+
+  .target-label{font-size:11px;letter-spacing:2px;text-align:center;margin-bottom:4px}
+  .phone.day .target-label{color:var(--text3L)}
+  .phone.night .target-label{color:var(--text3D)}
+  .target-num{
+    /* displayLarge 自定义 64sp，等宽数字 */
+    font-family:"DIN Alternate","Consolas",monospace;font-size:64px;font-weight:700;line-height:1;text-align:center;
+  }
+  .phone.day .target-num{color:var(--primaryL);text-shadow:0 0 22px rgba(226,62,43,.25)}
+  .phone.night .target-num{color:var(--primaryD);text-shadow:0 0 22px rgba(224,106,92,.3)}
+
+  /* 七段数码管：CustomPaint 面板（夜场 surface 描边 / 日场无影纯板） */
+  .led-panel{border-radius:20px;padding:18px 24px;position:relative}
+  .phone.day .led-panel{background:var(--bgSurfaceL);box-shadow:0 8px 24px rgba(22,22,26,.06)} /* cardShadow 日场单层柔影 */
+  .phone.night .led-panel{background:var(--bgSurfaceD);border:1px solid var(--borderD)}        /* cardBorder 夜场无影描边 */
+  .led svg{display:block}
+  .seg-off{transition:all .12s;cursor:pointer}
+  .phone.day .seg-off{fill:rgba(226,62,43,.08)}
+  .phone.day .seg-off:hover{fill:rgba(226,62,43,.18)}
+  .phone.night .seg-off{fill:rgba(224,106,92,.09)}
+  .phone.night .seg-off:hover{fill:rgba(224,106,92,.2)}
+  .seg-on{cursor:pointer;transition:all .12s}
+  .phone.day .seg-on{fill:var(--primaryL);filter:drop-shadow(0 0 8px rgba(226,62,43,.8))}
+  .phone.night .seg-on{fill:var(--primaryD);filter:drop-shadow(0 0 8px rgba(224,106,92,.85))}
+
+  /* FilledButton（theme_utils：shadowColor transparent；M3 形状 full/高40/labelLarge 14 w500） */
+  .fb{border:none;border-radius:999px;height:40px;padding:0 24px;font-size:14px;font-weight:500;letter-spacing:2px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  .phone-day-scope .fb-primary{background:var(--primaryL);color:#fff}
+  .phone-night-scope .fb-primary{background:var(--primaryD);color:#1A0E0C}
+  .fb:active{transform:scale(.97)}
+
+  /* TextButton（labelLarge primary） */
+  .tb{background:none;border:none;font-size:14px;font-weight:500;cursor:pointer;padding:8px 12px;border-radius:20px}
+  .phone-day-scope .tb{color:var(--primaryL)}
+  .phone-night-scope .tb{color:var(--primaryD)}
+  .tb:hover{opacity:.85}
+
+  /* Flutter 组件标注签 */
+  .anno{position:absolute;font-family:Consolas,monospace;font-size:10px;color:#7dd3fc;background:rgba(14,20,30,.88);border:1px solid #1e3a52;border-radius:5px;padding:2px 6px;pointer-events:none;white-space:nowrap;z-index:5}
+  .anno .fl{color:#f0abfc}
+  .phone .anno{color:#a5e8ff}
+
+  /* ===== 设置卡片（DataTab 内 Card + ListTile）===== */
+  .settings-body{position:absolute;inset:0;padding:12px;z-index:2;overflow:hidden}
+  .page-title{font-size:16px;font-weight:500;margin:10px 2px 14px}  /* AppBar 标题 16sp */
+  .tabs{display:flex;gap:22px;margin:0 2px 14px;font-size:13px}
+  .phone.day .tabs{color:var(--text2L);border-bottom:1px solid var(--borderL);padding-bottom:10px}
+  .phone.night .tabs{color:var(--text2D);border-bottom:1px solid var(--borderD);padding-bottom:10px}
+  .tabs .on{font-weight:600;position:relative}
+  .phone.day .tabs .on{color:var(--primaryL)}
+  .phone.night .tabs .on{color:var(--primaryD)}
+  .tabs .on::after{content:"";position:absolute;left:0;right:0;bottom:-11px;height:2.5px;border-radius:2px}
+  .phone.day .tabs .on::after{background:var(--primaryL)}
+  .phone.night .tabs .on::after{background:var(--primaryD)}
+
+  .card{border-radius:10px;overflow:hidden}   /* Card elevation1 margin0 mdRadius 10 */
+  .phone.day .card{background:var(--bgSurfaceL);box-shadow:0 8px 24px rgba(22,22,26,.06)}
+  .phone.night .card{background:var(--bgSurfaceD);border:1px solid var(--borderD)}
+  .group-label{font-size:11px;color:var(--text3L);margin:16px 6px 6px;letter-spacing:1px}
+  .phone.night .group-label{color:var(--text3D)}
+
+  .tile{display:flex;align-items:center;gap:14px;padding:13px 16px}
+  .tile + .tile{border-top:1px solid var(--borderL)}
+  .phone.night .tile + .tile{border-top:1px solid var(--borderD)}
+  .tile .t-title{font-size:13px}
+  .phone.day .tile .t-title{color:var(--text1L)}
+  .phone.night .tile .t-title{color:var(--text1D)}
+  .tile .t-desc{font-size:11px;line-height:1.55;margin-top:3px}
+  .phone.day .tile .t-desc{color:var(--text2L)}
+  .phone.night .tile .t-desc{color:var(--text2D)}
+  .tile .lead{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
+  .phone.day .tile .lead{background:rgba(226,62,43,.10);color:var(--primaryL)}
+  .phone.night .tile .lead{background:rgba(224,106,92,.14);color:var(--primaryD)}
+
+  /* M3 Switch：padding zero + shrinkWrap + 选中 thumb = done 图标 */
+  .sw{width:52px;height:32px;border-radius:16px;position:relative;cursor:pointer;flex:none;transition:background .2s;border:2px solid transparent}
+  .phone-day-scope .sw-off{background:var(--bgHoverL);border-color:var(--borderL)}
+  .phone-night-scope .sw-off{background:var(--bgHoverD);border-color:var(--borderD)}
+  .phone-day-scope .sw-on{background:var(--primaryL)}
+  .phone-night-scope .sw-on{background:var(--primaryD)}
+  .sw .thumb{position:absolute;top:50%;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s;display:flex;align-items:center;justify-content:center;font-size:10px;color:#000}
+  .sw-off .thumb{left:6px}
+  .sw-on .thumb{left:28px;width:24px;height:24px}
+  .phone-day-scope .sw-on .thumb{color:var(--primaryL)}
+  .phone-night-scope .sw-on .thumb{color:var(--primaryD)}
+
+  /* ===== 关锁验证 AlertDialog ===== */
+  .dlg-mask{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:6;display:flex;align-items:center;justify-content:center}
+  .dlg{width:340px;border-radius:28px;padding:24px;position:relative}   /* M3 dialog 默认 28 圆角（dialogTheme 未覆盖 shape） */
+  .phone.day .dlg{background:var(--bgSurfaceL)}
+  .phone.night .dlg{background:var(--bgSurfaceD)}
+  .dlg-title{font-size:18px;font-weight:500;margin-bottom:6px}          /* dialogTheme titleTextStyle 18sp */
+  .phone.day .dlg-title{color:var(--text1L)}
+  .phone.night .dlg-title{color:var(--text1D)}
+  .dlg-body{font-size:13px;line-height:1.6;margin-bottom:14px}
+  .phone.day .dlg-body{color:var(--text2L)}
+  .phone.night .dlg-body{color:var(--text2D)}
+  .dlg-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:8px}
+
+  /* 规格对照表 */
+  table{border-collapse:collapse;width:860px;max-width:96vw;font-size:12px}
+  th,td{border:1px solid #262c38;padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:#171b22;color:#a8b0bf;font-weight:600;position:sticky;top:0}
+  td{color:#c3c9d4;background:#12161d}
+  td code,th code{color:#7dd3fc;font-family:Consolas,monospace;font-size:11px}
+  .cap{font-size:12px;color:#5a6272;line-height:1.8;max-width:860px}
+</style>
+</head>
+<body data-page-node-id="7AJfXHKLVrs3nyYL18hVYw">
+
+<h1 data-page-node-id="fyLl1GKMQegwH5sYW5qw47">DsPlayer 童锁 · Flutter M3 组件还原稿
+  <small data-page-node-id="mYLafQmYs7SjGhgg3gipte">按 theme_utils.dart / app_colors.dart 真实规格渲染 · 旁边标注 Flutter 组件名 · 几何值可直接照抄进 Dart</small>
+</h1>
+
+<!-- ① 启动锁页 日/夜 -->
+<div data-page-node-id="QwlZCAwbi9PXK2QMFKuFgh">
+  <div class="stage-label" data-page-node-id="bdU1r9bKeRi2mtUeLCnCSd">① ChildLockPage 启动锁页（背景 = 外观选中背景 · 兜底内置第一张壁纸）</div>
+  <div class="row" data-page-node-id="EGWxGrsgpJrkzCoHlJKr8M">
+
+    <!-- 日场 -->
+    <div class="phone day phone-day-scope" data-page-node-id="8HnD8S7RQkcA7DPFeCR6aE">
+      <div class="bg-slot" data-page-node-id="AiEKZZjY5AmajkkzP0SCjD"><img src="../../assets/bg/01.webp" alt="" onerror="this.style.display='none'"><div class="scrim day-scrim" data-page-node-id="1O6h7ryLXk7J6LUkBgM9L2"></div><div style="position:absolute;left:14px;bottom:12px;font-size:10px;color:#8a8377;letter-spacing:1px">assets/bg/01.webp（bgType=none 兜底；选了背景则跟随外观）</div></div>
+      <div class="statusbar" data-page-node-id="EfheKkn1KwBQFgvTQHbSjr"><span data-page-node-id="BTbKf7McYGxa6bIl5mqdh4">21:30</span><span data-page-node-id="ijpQQp6cyur6mYHkHdFUd7">📶 🔋</span></div>
+      <div class="lock-col" data-page-node-id="t2xGbqQ7KKuX62SLjRgsVl">
+        <div class="brand" data-page-node-id="6CCFrEsHxlYW2XlURJLqJ5">DSPLAYER</div>
+        <div data-page-node-id="7QmzaTi4tUIGqbd9CkuXtu">
+          <div class="target-label" data-page-node-id="9WDmYKM92UhavpoK5nUn7U">目标数字</div>
+          <div class="target-num" data-page-node-id="rpEB7HdmlDBCHbgiaw0Fkh">5</div>
+        </div>
+        <div class="led-panel" data-page-node-id="oDbkSxdtJiRoDvnqB0jm3F">
+          <svg id="ledDay" class="led" width="150" height="256" viewBox="-9 -9 158 262" data-page-node-id="JJP4B4FGNtFnFoT5cLMAo9"></svg>
+          <div class="anno" style="right:-8px;top:8px" data-page-node-id="wvMTBooIznSI8xYWMCuM9F"><span class="fl" data-page-node-id="69EBaY1DOYTdoTu2wyoN5q">SevenSegmentLock</span> · CustomPaint</div>
+          <div class="anno" style="right:-8px;bottom:8px" data-page-node-id="8hQPUwEqalVCmDfswHZDNf">初始全灭 · 段热区 ≥44dp 外扩</div>
+        </div>
+        <div class="hint" data-page-node-id="qmHMaVSn2e53vc9AZAruzl">点亮 LED 拼出上方数字</div>
+        <button class="fb fb-primary" data-page-node-id="xAqBnJHbnsFhw6kRZVuoum">确&nbsp;认</button>
+        <div class="anno" style="left:50%;transform:translateX(-50%);bottom:-24px" data-page-node-id="5T2sfJZX4cBf96nXNMqzAk"><span class="fl" data-page-node-id="rmBv6TTeGiAZRipYLpEso5">FilledButton</span> · h40 · r999 · shadowColor transparent</div>
+        <button class="tb" data-page-node-id="TMBl1sZ5PzOli5n9S5XiBg">清空重拼</button>
+        <div class="anno" style="left:50%;transform:translateX(-50%);bottom:-52px" data-page-node-id="FyIE7SUNFdSo4eanrMlBDl"><span class="fl" data-page-node-id="gfTddWmIgqGjWPO8hOwzTT">TextButton</span> · labelLarge primary</div>
+      </div>
+      <div class="anno" style="top:44px;left:12px" data-page-node-id="M3XjPOCnKEvyYoOfT2HeKs"><span class="fl" data-page-node-id="Uo6QKj0tWQSe89SsCvWP0s">Scaffold</span> · 底色透明 → 透出 globalWrapper 全局背景层</div>
+      <div class="anno" style="top:300px;right:10px" data-page-node-id="PBqOoIIz8PPf99wKnwi2HJ"><span class="fl" data-page-node-id="h7pAb0Reb2sAtEDBQoXHlg">Text</span> · displayLarge 自定 64sp · primary</div>
+    </div>
+
+    <!-- 夜场 -->
+    <div class="phone night phone-night-scope" data-page-node-id="FBsy0xB1kgHh5q39UpWu5M">
+      <div class="bg-slot" data-page-node-id="3WvbbGZZZw42KEtPmPlQH4"><img src="../../assets/bg/01.webp" alt="" onerror="this.style.display='none'"><div class="scrim night-scrim" data-page-node-id="oVVEGT6cU4Fm2kPG1oiFai"></div><div style="position:absolute;left:14px;bottom:12px;font-size:10px;color:#6b6e76;letter-spacing:1px">夜场蒙层 ×1.25 自动垫暗（layerOf 现行规则）</div></div>
+      <div class="statusbar" data-page-node-id="uLHZaZf3GxfEUHbMfcHlqS"><span data-page-node-id="xuRpOQo9Fez3OqaD9PP2VJ">21:30</span><span data-page-node-id="bnFazHIbXq5wJCJ9eMzwJf">📶 🔋</span></div>
+      <div class="lock-col" data-page-node-id="UsPPRUki02OHOEHawhD5H4">
+        <div class="brand" data-page-node-id="NWrdiAOKCmi7PlBlZcEoRN">DSPLAYER</div>
+        <div data-page-node-id="OHAbEcoDbagRZaJuhJCTYN">
+          <div class="target-label" data-page-node-id="bSgyAJC1wbuoXPwaEHmYsj">目标数字</div>
+          <div class="target-num" data-page-node-id="6LBgqq60W7x9xNFabHeScX">5</div>
+        </div>
+        <div class="led-panel" data-page-node-id="zqk3oU47eLabOTeyOMLKtm">
+          <svg id="ledNight" class="led" width="150" height="256" viewBox="-9 -9 158 262" data-page-node-id="4FGKaA5DBbj0NH12lXG8Oy"></svg>
+        </div>
+        <div class="hint" data-page-node-id="XXg7pMhUBJlXBzuasleupL">点亮 LED 拼出上方数字</div>
+        <button class="fb fb-primary" data-page-node-id="Ne27QwU1vKKjH9iGvfuYqh">确&nbsp;认</button>
+        <button class="tb" data-page-node-id="0PeXSDsxuW7l4iV4bw2aQk">清空重拼</button>
+      </div>
+      <div class="anno" style="top:44px;left:12px" data-page-node-id="TqCWYseRKTA93l20h0bupB">夜场 primary 提亮 #E23E2B → <span style="color:#f0abfc" data-page-node-id="AtOFEHxwRYHi48MFUp2Gfu">#E06A5C</span>（HSL L≥0.62）</div>
+    </div>
+  </div>
+  <div class="cap" style="margin-top:10px" data-page-node-id="0lLWBI8KCHLyqJQHTrUk67">
+    背景定稿：<b>复用外观背景体系，零新增存储键</b>（原 childLockBgType 方案废弃）。`AppBackground.globalWrapper` 本就包住 Navigator——锁页 Scaffold 透明即自动透出<b>外观当前选中的背景</b>（builtin 渐变 / 内置壁纸 / 自定义图，含 blur/dim/opacity 全套令牌，用户换背景锁页跟着换）；仅 <b data-page-node-id="7f8wGuCRVlp5wQPWLDBDcg">bgType=none</b> 时锁页自绘兜底：内置第一张壁纸 <code data-page-node-id="4QEdElpJgIqeBD0PuE3hr5">assets/bg/01.webp</code>（宣纸白玉兰鸟）+ layerOf 同款上下渐变蒙层（夜场 ×1.25 垫暗）。背景层铺满含状态栏区，不进 SafeArea。
+    LED 面板与按钮自带 surface 底色，背景图之上可读性不受影响。
+  </div>
+</div>
+
+<!-- ② 设置卡片 -->
+<div data-page-node-id="zjKyrdvtd6gqywFN1pJVx3">
+  <div class="stage-label" data-page-node-id="OP5VThJIZDpwnI9ZAy1poH">② 设置 → 数据 → 安全（开关落点）</div>
+  <div class="row" data-page-node-id="JNQBJxpwbljOAk2zEtdaCM">
+
+    <!-- 日场设置页 -->
+    <div class="phone day phone-day-scope" data-page-node-id="OqUw4NDNY1aIa3yMniGxaz">
+      <div class="settings-body" data-page-node-id="xHa0Y3ioiifJOsf7j7X1Xe">
+        <div class="page-title" data-page-node-id="G9uvIgsyFDm13ND4HxvsrT">设置</div>
+        <div class="tabs" data-page-node-id="QDDbjHFaAobU9m1v2UXQA7"><span class="on" data-page-node-id="qdOGuT2zQujuYHjxFMWwoM">数据</span><span data-page-node-id="Kb5R8dt2USpCoX6LUz4LzJ">播放器</span><span data-page-node-id="6Wb6x3iDkbzfMrsCrgZEgq">外观</span><span data-page-node-id="vwub6Wqa6PG3DTOe7Y9jAD">关于</span></div>
+        <div class="card" data-page-node-id="Bp5iMtbnHXsKTWFWxIGsAR">
+          <div class="tile" data-page-node-id="uCHGj7m1F3Kz3v8Hmkmsqs">
+            <div class="lead" data-page-node-id="1V0Qjo3tRuV5gsYC0swUeU">🗑</div>
+            <div style="flex:1" data-page-node-id="CXDsVYMmsFugamMllyf37E"><div class="t-title" data-page-node-id="iqJWCPv7P2rgBrkqNfimKU">清理图片缓存</div></div>
+          </div>
+        </div>
+        <div class="group-label" data-page-node-id="ZJKzgtp9FsDyyWSo3UOr2p">安全</div>
+        <div class="card" data-page-node-id="aAVzz7zNR7KQLd0QYeeQta">
+          <div class="tile" data-page-node-id="FUek2s5SPeRT5asBZJ1vLb">
+            <div class="lead" data-page-node-id="2ClDfHW1mXRbF3MwlQgaQK">🔒</div>
+            <div style="flex:1" data-page-node-id="elYQOlaWl6fmqy03FflADs">
+              <div class="t-title" data-page-node-id="HTxoTJHHKsrtKrNs6jbvNR">童锁</div>
+              <div class="t-desc" data-page-node-id="E4xuFqf6PT6bPXaBRZovXs">启动需点亮 LED 拼出随机数字；关闭童锁同样需先通过验证</div>
+            </div>
+            <div class="sw sw-on" onclick="this.classList.toggle('sw-on');this.classList.toggle('sw-off')" data-page-node-id="Rrr5plQq0QrSFWbM8QiEbh"><div class="thumb" data-page-node-id="OUMGYsNZ8XqvuNSHlkAwNH">✓</div></div>
+          </div>
+          <div class="anno" style="right:10px;top:-18px" data-page-node-id="w3JwuV2SKIRC9WacCLFU9t"><span class="fl" data-page-node-id="8kqYuGCBUHpWApLw8vl2JC">Switch</span> · padding zero · thumb=done</div>
+          <div class="anno" style="left:10px;bottom:-20px" data-page-node-id="Y6wgVol0qBnfi7wzSaRKCL"><span class="fl" data-page-node-id="5fOAd8ZBYcYakriduB2Fg9">ListTile</span> · dense · controlAffinity leading（listTileTheme 全局）</div>
+        </div>
+        <div class="anno" style="left:4px;top:224px" data-page-node-id="rrjTlKNjrQtA3W5JcwfXpR"><span class="fl" data-page-node-id="dGkmZJBca6noExtwUmGzuH">Card</span> · elevation 1 · margin 0 · r10</div>
+      </div>
+    </div>
+
+    <!-- 夜场设置页 + 关锁弹窗 -->
+    <div class="phone night phone-night-scope" data-page-node-id="Kg1IcAQGznwlOIYc9IV7yl">
+      <div class="settings-body" style="filter:brightness(.75) saturate(.8)" data-page-node-id="fWWuMbubXRxGNYPSntXucS">
+        <div class="page-title" data-page-node-id="kAl663C93nTFeFzfMH7Ehe">设置</div>
+        <div class="tabs" data-page-node-id="dnjwMEVKOU2mTGuCudHzwJ"><span class="on" data-page-node-id="7YAO6DhduEPtoBwNZqRz74">数据</span><span data-page-node-id="agbSTr9DFY6PxG0wHrOIgV">播放器</span><span data-page-node-id="qIXjLfPTD41xdxMi6Fk7sD">外观</span><span data-page-node-id="IbbwVi6nINkguQehMqiMEL">关于</span></div>
+        <div class="card" data-page-node-id="LWlDV97UZlj7wQOFWnfSAD"><div class="tile" data-page-node-id="6RqxpqXj4uBULOkNqztrfO"><div class="lead" data-page-node-id="c9BYt4lRZuaVtc5VVJrXLJ">🗑</div><div style="flex:1" data-page-node-id="xtfFlU1g8hrrbwf3Z0TQzY"><div class="t-title" data-page-node-id="hxqYSSF8szzGzOgRXnEGRy">清理图片缓存</div></div></div></div>
+        <div class="group-label" data-page-node-id="0s3w4GI2MpoeYFBrX3parc">安全</div>
+        <div class="card" data-page-node-id="REbZZz225uhVV57JZ0KXiA">
+          <div class="tile" data-page-node-id="0MnpBjDUHUx8G5IClyVNWJ">
+            <div class="lead" data-page-node-id="39vLQesfG6EK2GK9bUNige">🔒</div>
+            <div style="flex:1" data-page-node-id="FVbZAHSWrOFoi6PiperVG7"><div class="t-title" data-page-node-id="fHhTDVndxiLhKKqe1wBRPc">童锁</div><div class="t-desc" data-page-node-id="20HvKaJAblGqcmCGRBmziy">启动需点亮 LED 拼出随机数字；关闭童锁同样需先通过验证</div></div>
+            <div class="sw sw-on" data-page-node-id="ScGr0jb7PNA6gVobGFBRH4"><div class="thumb" data-page-node-id="OYpmEQkq01krmKqckRZduh">✓</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="dlg-mask" data-page-node-id="Hpy97LOl69MByZ81vaD3BG">
+        <div class="dlg" data-page-node-id="yJ3HaDrgUKvOlK4wvq0PWi">
+          <div class="anno" style="right:8px;top:-18px" data-page-node-id="zEnHJ8rLMYrG0YSkcOXDrQ"><span class="fl" data-page-node-id="CFJD7OHlHJSyK3O6egDmKF">AlertDialog</span> · title 18sp · r28(M3默认) · 宽 280–420</div>
+          <div class="dlg-title" data-page-node-id="kRGZz4ueh2PCEnXwTh3I09">关闭童锁</div>
+          <div class="dlg-body" data-page-node-id="7noRXhQx2IczNFy1pbQgSB">请先通过验证，确认是本人操作。</div>
+          <div class="led-panel" style="display:flex;justify-content:center" data-page-node-id="SHYlaYLeSRcJHB9g1csCwn">
+            <svg id="ledDlg" class="led" width="118" height="202" viewBox="-9 -9 158 262" data-page-node-id="OESD8HQF9jouMUApslU4DG"></svg>
+          </div>
+          <div class="dlg-actions" data-page-node-id="mVHBQqZsPeizAQ1LnDB6ct">
+            <button class="tb" style="font-size:13px;padding:8px 14px" data-page-node-id="A9I9FPrSShdp4Ty90zGVzk">取消</button>
+            <button class="fb fb-primary" style="height:36px;font-size:13px;padding:0 18px" data-page-node-id="SQxrkDysgxKbNC8mGlACNa">确认关闭</button>
+          </div>
+        </div>
+      </div>
+      <div class="anno" style="left:14px;bottom:14px" data-page-node-id="k9qZLHUlKSyXuJcA4s3wtO">关锁弹窗复用 <span class="fl" data-page-node-id="u5clESwHA8kgIENtlLNTrD">SevenSegmentLock</span>（组件复用闭环 §5）</div>
+    </div>
+  </div>
+</div>
+
+<!-- ③ 规格对照表 -->
+<div data-page-node-id="THESmEzLhQp5tk0HvMM6k2">
+  <div class="stage-label" data-page-node-id="ORzQysceT7oXCL631PhsXl">③ 组件规格对照表（几何值照抄进 Dart）</div>
+  <table data-page-node-id="BlHFZcBy2rcQPHuGst8UPD">
+    <tr data-page-node-id="FNhHtbHlhFqX0V2atdk5do"><th data-page-node-id="2V0PsgbsOWO96obq5ieIrh">元素</th><th data-page-node-id="v02mslxuVchFEoRx9O32kX">Flutter 组件</th><th data-page-node-id="whSG5kJvPgJBwuwU1Dff1F">规格（来源）</th></tr>
+    <tr data-page-node-id="i8hhcF6o6SBdqNvaXUvpkP"><td data-page-node-id="BpHL1eo868CFGjY5VNouEB">锁页底色</td><td data-page-node-id="T9DOWlWRfHmtqN23etyFg4"><code data-page-node-id="Z6rP4IToDgEFz7FJqklxqw">Scaffold.backgroundColor</code></td><td data-page-node-id="BnUkjFgLyVBekXT8cw2z5A"><b data-page-node-id="Y0c0pAmpdf8uv0Ok82gCFd">跟随外观背景</b>：Scaffold 透明 → 透出 <code data-page-node-id="paVt0Xz8G8kLRrBBAoJGYl">AppBackground.globalWrapper</code> 全局层（用户外观选中的背景，含 bgBlur/bgDim/bgOpacity 全套令牌）；<code data-page-node-id="EPlTjMK2QFTnvGrYTP9Qba">bgType=none</code> 时锁页自绘兜底 <code>assets/bg/01.webp</code> + layerOf 同款蒙层。零新增存储键</td></tr>
+    <tr data-page-node-id="OgQ4UitX2xKoy7CG5q5EcW"><td data-page-node-id="dUkD5Sxf4uvCGxzRftkHuG">数码管</td><td data-page-node-id="xnlb5MrBHYHwm5WIWaXy94"><code data-page-node-id="LUWmgOJ285Xip24gaDe7OT">CustomPaint</code>（SevenSegmentLock）</td><td data-page-node-id="jHh34EvADRefMiyIci2zEM">面板 <code data-page-node-id="pDcNT7CvstpaiCYh8RZyke">Card</code> 语义：日场单层柔影 <code data-page-node-id="07x7KFbfdrXCS6yIbM0NSB">cardShadow</code>，夜场 <code data-page-node-id="KUmJOqoGNFAF9KbuwTrJUH">cardBorder</code> 无影；段厚 22、间隙 3、圆角长条斜切端头</td></tr>
+    <tr data-page-node-id="ESuNFASuiqRhxPcmsC3dyq"><td data-page-node-id="7SCYvnD9X6COyNS5rlvstC">段亮色</td><td data-page-node-id="IdOBd6jCLxBxDBbFF2SHTV">—</td><td data-page-node-id="hRJADVquQkAf7wJKIbBrAV"><code data-page-node-id="zOjRnvlOVXeSl708O8pP6s">AppColors.primary</code>（日 #E23E2B / 夜 resolvePrimary → #E06A5C）+ BoxShadow 辉光；暗段 = primary 8–9% 透明度，<b data-page-node-id="FhElsibl6h9iUE2vi3IT7A">禁写死纯色</b>（深浅双轨）</td></tr>
+    <tr data-page-node-id="2oT5GqoA6AIfBkMhI2JpHu"><td data-page-node-id="jbuKC5JsSf5al4xFOc8SlF">目标数字</td><td data-page-node-id="9AYHXbxqP8x3vYya3KRNyS"><code data-page-node-id="nJuL4pRytsdewVd4SgfliK">Text</code> displayLarge</td><td data-page-node-id="1FhsZIx03u7ypuy6oNmKmh">64sp w700 等宽数字，primary 色（改值在页内定，不动全局 textTheme）</td></tr>
+    <tr data-page-node-id="AJVYbx5DMau7dA3U7IgCiR"><td data-page-node-id="c7icGYQICRmrFzf3NwvjJ6">确认按钮</td><td data-page-node-id="aTYocoBNDGLudjOeseSQ20"><code data-page-node-id="hAI378hkDt8drIQvxt6NrG">FilledButton</code></td><td data-page-node-id="w7OxTtc2yX2XIhBkR4oXk1">height 40 / full 圆角 / labelLarge 14 w500；项目级 <code data-page-node-id="oKUV6kPu9roPEudj5Atiuo">shadowColor: transparent</code>（theme_utils.dart:166）</td></tr>
+    <tr data-page-node-id="HjdNwXKMRE2HIrg01eiNlm"><td data-page-node-id="ZHTYHdLFBMCB19XuKQgFZs">清空重拼</td><td data-page-node-id="IehrqRD6pily8rWlb24cdX"><code data-page-node-id="SGwUCftdp9zZilIYb4Gx91">TextButton</code></td><td data-page-node-id="ah7bTZc1Eau65KdXXieDUL">labelLarge primary；紧凑 padding 8×12</td></tr>
+    <tr data-page-node-id="kWL6LpjdqK3f7GLqsVGX4C"><td data-page-node-id="sTVIVx740TRKcHwdmNgV2B">提示文案</td><td data-page-node-id="lZgjkcy79TlDeL5PK2XfkR"><code data-page-node-id="ptABCFueiyyLqQ8ANqvMIW">Text</code> bodySmall</td><td data-page-node-id="ja1p9JdhUjlEc54lwNTOnG">12sp <code data-page-node-id="5oTig45ebDUgG6s626EMpu">AppColors.text2</code></td></tr>
+    <tr data-page-node-id="uGWOMOfaVaFkZ1lNSN0Cx5"><td data-page-node-id="bFfiUXUlBAyoOJh2z7PyrV">童锁开关</td><td data-page-node-id="VNsXNWs2FIvsTUDX8lZe39"><code data-page-node-id="h9P3cFjKovFaTo9GPfINVg">Switch</code> + <code data-page-node-id="RikqaJ65WwFHfzALyhWhXV">ListTile</code></td><td data-page-node-id="B1VposRhCWKUSqkiGozn6W">switchTheme 全局已定：padding zero / shrinkWrap / 选中 thumb=<code data-page-node-id="EDLQca0Up5DATPy1hjOTYf">Icons.done</code>；ListTile dense + controlAffinity leading（全局 theme）；标题 13sp；<b>默认开（defaultValue: true，用户拍板）</b>，关闭需先过验证</td></tr>
+    <tr data-page-node-id="5i56P13k99JcShyE9Yq9Ng"><td data-page-node-id="WCYyLw9ZTloDri4i4YGrMd">卡片</td><td data-page-node-id="MriYDE3DloFpXK6Vsoq1Vv"><code data-page-node-id="SrmtQbjkyipZqRYHtXIJtz">Card</code></td><td data-page-node-id="kZBBzo1nNxLbHijKjLhDL4">elevation 1 / margin 0 / shadowColor transparent / 圆角 10（cardTheme + mdRadius）</td></tr>
+    <tr data-page-node-id="LPbtGkNnlG6Y7C0VMC4Lf1"><td data-page-node-id="fsZwVQJ7RGjDPIAVAXqGfF">关锁弹窗</td><td data-page-node-id="vSIx1OFALY9bqxNoz5wrNr"><code data-page-node-id="PvOBluvi3nUBzjdIXMkzPg">AlertDialog</code></td><td data-page-node-id="MzxJSqAZYdVPl3Bq7l9igl">title 18sp（dialogTheme）/ 宽 280–420 / M3 默认圆角 28；内嵌 SevenSegmentLock 复用</td></tr>
+    <tr data-page-node-id="KC7vgQlJvREQEyCz2w7CKD"><td data-page-node-id="VZp1gEHcqfT7uIvhi20Ni3">错误反馈</td><td data-page-node-id="TX3y3NAXEjoDUNACO6mdhS"><code data-page-node-id="rU02MSZF8oCdlIJ52HWOiG">AnimatedOpacity</code></td><td data-page-node-id="FrPalJNmh4852pmpOGM6XK">全屏 danger（日 #EF4444 / 夜 #F87171）闪烁 2×180ms 后退出；不弹对话框（§9）</td></tr>
+  </table>
+</div>
+
+<script>
+// ---- 段位定义（设计文档 §4）----
+const DIGIT_SEGMENTS = {
+  0:['a','b','c','d','e','f'], 1:['b','c'], 2:['a','b','g','e','d'],
+  3:['a','b','g','c','d'], 4:['f','g','b','c'], 5:['a','f','g','c','d'],
+  6:['a','f','g','e','c','d'], 7:['a','b','c'], 8:['a','b','c','d','e','f','g'],
+  9:['a','b','c','d','f','g']
+};
+// 5 号段位仅作点击演示用；初始态 = 全灭（用户拍板：不预亮任何段，防泄题）
+const PRESET = [];
+
+const T = 9;
+function hseg(cx,cy,L){return `${cx-L},${cy} ${cx-L+T},${cy-T} ${cx+L-T},${cy-T} ${cx+L},${cy} ${cx+L-T},${cy+T} ${cx-L+T},${cy+T}`}
+function vseg(cx,cy,L){return `${cx},${cy-L} ${cx+T},${cy-L+T} ${cx+T},${cy+L-T} ${cx},${cy+L} ${cx-T},${cy+L-T} ${cx-T},${cy-L+T}`}
+const SEGS = {
+  a:{p:hseg(70,10,46)}, g:{p:hseg(70,120,46)}, d:{p:hseg(70,230,46)},
+  f:{p:vseg(20,65,46)}, b:{p:vseg(120,65,46)}, e:{p:vseg(20,175,46)}, c:{p:vseg(120,175,46)}
+};
+function build(svgId, presetOn){
+  const svg = document.getElementById(svgId);
+  const on = new Set(presetOn);
+  for (const [name,s] of Object.entries(SEGS)) {
+    const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    poly.setAttribute('points', s.p);
+    poly.dataset.seg = name;
+    poly.setAttribute('class', on.has(name) ? 'seg-on' : 'seg-off');
+    poly.addEventListener('click', () => {
+      on.has(name) ? (on.delete(name), poly.setAttribute('class','seg-off'))
+                   : (on.add(name), poly.setAttribute('class','seg-on'));
+    });
+    svg.appendChild(poly);
+    const h = s.p.split(' ').map(pt=>pt.split(',').map(Number));
+    const xs=h.map(v=>v[0]), ys=h.map(v=>v[1]);
+    const hit = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    hit.setAttribute('x',Math.min(...xs)-8); hit.setAttribute('y',Math.min(...ys)-8);
+    hit.setAttribute('width',Math.max(...xs)-Math.min(...xs)+16);
+    hit.setAttribute('height',Math.max(...ys)-Math.min(...ys)+16);
+    hit.setAttribute('fill','transparent'); hit.style.cursor='pointer';
+    hit.addEventListener('click',()=>poly.dispatchEvent(new Event('click')));
+    svg.appendChild(hit);
+  }
+}
+build('ledDay', PRESET);
+build('ledNight', PRESET);
+build('ledDlg', []);
+</script>
+</body>
+</html>

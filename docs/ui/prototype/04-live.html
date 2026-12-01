@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 04 · 电视</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============ 面板三列（对齐 live_page.dart，无列标题、无列间距） ============ */
+  /* 移动：分组 104 | 当前频道卡 + 频道列 | 源N 列 68（列间无分隔线，代码就不画） */
+  .pane { flex: 1; min-height: 0; display: flex; }
+  .col { overflow-y: auto; scrollbar-width: none; }
+  .col::-webkit-scrollbar { display: none; }
+  .col-groups { flex: 0 0 104px; padding: 8px; }
+  .col-chans { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 8px; }
+  .col-lines { flex: 0 0 68px; padding: 8px; }
+
+  /* _panelTile：36 高 / 圆角 10 / 水平内边距 8 / 文字居中 / 选中=主色实底 */
+  .tile {
+    height: 36px; border-radius: 10px; padding: 0 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-surface); color: var(--text-1);
+    font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden;
+    transition: background var(--fast) var(--ease-out), color var(--fast) var(--ease-out);
+  }
+  .tile + .tile { margin-top: 6px; }
+  .tile:hover { background: var(--bg-hover); }
+  .tile.on { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+  .tile.on:hover { background: var(--primary); }
+
+  /* 频道行：24px 序号列（跨分组全局连续）+ 22 台标 + 频道名 + 播放小图标 */
+  .ctile { height: 36px; border-radius: 10px; padding: 0 10px; display: flex; align-items: center; background: var(--bg-surface); cursor: pointer; }
+  .ctile + .ctile { margin-top: 6px; }
+  .ctile:hover { background: var(--bg-hover); }
+  .ctile .no { width: 24px; flex: 0 0 24px; font-size: 11px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .ctile .lg { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px; margin-right: 6px; display: grid; place-items: center; background: var(--bg-hover); color: var(--text-2); font-size: 9px; font-weight: 800; }
+  .ctile .nm { flex: 1; min-width: 0; font-size: 13px; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctile .pi { color: var(--primary); display: grid; place-items: center; }
+  /* 选中态：主色 8% 淡底 + 主色字 + play_circle_fill —— 不是朱红实底（代码 cs.primary.withValues(alpha:.08)） */
+  .ctile.on { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+  .ctile.on .no,
+  .ctile.on .nm { color: var(--primary); }
+  .ctile.on .nm { font-weight: 600; }
+  .ctile .pi { display: none; }
+  .ctile.on .pi { display: grid; }
+
+  /* 当前频道卡（44 高 / 主色实底 / 右侧收藏心） */
+  .cur-card {
+    height: 44px; border-radius: 10px; background: var(--primary); color: var(--primary-ink);
+    display: flex; align-items: center; gap: var(--space-2); padding: 0 12px; margin-bottom: 8px;
+  }
+  .cur-card .nm { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .heart { width: 24px; height: 24px; display: grid; place-items: center; cursor: pointer; color: inherit; }
+  /* 当前频道卡里的心在朱红底上必须是 onPrimary 白（proto.js 会给 heart_fill 着色主色，这里覆盖回白色） */
+  .cur-card .heart span.ic { color: var(--primary-ink) !important; }
+
+  /* 空分组提示 */
+  .empty { text-align: center; color: var(--text-3); font-size: 12px; padding: 24px 0; }
+
+  /* ============ 播放器区（无 AppBar，顶到状态栏下） ============ */
+  .lplayer { position: relative; flex: 0 0 auto; aspect-ratio: 16 / 9; background: #0b0b0c; overflow: hidden; }
+  .lplayer.d340 { aspect-ratio: auto; height: 340px; }
+  .lplayer .scene { position: absolute; inset: 0; background: radial-gradient(circle at 38% 38%, #2f4a63 0%, #16202b 48%, #080b0e 100%); }
+  .ltop { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding: 4px 10px; background: linear-gradient(180deg, rgba(0,0,0,.66), transparent); color: #fff; }
+  .ltop .ttl { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .pbtn { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+  .pbtn:hover { background: rgba(255,255,255,.14); }
+  .losd { position: absolute; top: 48px; right: 14px; font-size: 11.5px; color: rgba(255,255,255,.94); text-shadow: 0 1px 4px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; }
+  .lbar { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 8px 6px; background: linear-gradient(0deg, rgba(0,0,0,.82), transparent); color: #fff; }
+  .lprog { padding: 8px 14px 2px; display: flex; align-items: center; gap: 10px; font-size: 11px; color: rgba(245,246,248,.72); font-variant-numeric: tabular-nums; }
+  .lprog .track { flex: 1; height: 3.5px; border-radius: 2px; background: rgba(255,255,255,.24); position: relative; }
+  .lprog .track i { position: absolute; left: 0; top: 0; bottom: 0; background: #1677ff; border-radius: 2px; }
+  .lprog .track i.dot { left: 4%; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; transform: translate(-50%,-50%); box-shadow: 0 0 0 3px rgba(22,119,255,.25); }
+  .live-pill { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 10px; border-radius: 10px; background: rgba(0,0,0,.45); color: #fff; font-size: 11px; letter-spacing: .1em; font-weight: 500; }
+  .live-pill i, .live-mini i { width: 7px; height: 7px; border-radius: 50%; background: #e24b4a; display: block; }
+  /* 底栏时间位的 compact ● LIVE（同一时刻两处都在：进度区中央 + 时间位） */
+  .live-mini { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; font-size: 12px; font-weight: 500; letter-spacing: .1em; color: #fff; }
+  .live-mini i { width: 6px; height: 6px; }
+  .lrow { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+  .play-btn { width: 42px; height: 42px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; cursor: pointer; flex: 0 0 42px; }
+  .capsule { height: 28px; padding: 0 10px; border-radius: 8px; display: inline-flex; align-items: center; font-size: 12px; color: rgba(255,255,255,.94); background: rgba(255,255,255,.12); cursor: pointer; }
+  .capsule:hover { background: rgba(255,255,255,.2); }
+  .kctl { display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px; border-radius: 8px; color: #1677ff; font-size: 12px; cursor: pointer; }
+  .kctl:hover { background: rgba(255,255,255,.14); }
+
+  /* ============ 桌面档（160 / 240 / 播放器 340 + 频道面板） ============ */
+  .dcols { flex: 1; min-height: 0; display: flex; }
+  .vd { width: 1px; flex: 0 0 1px; background: var(--border); }
+  .dcol { display: flex; flex-direction: column; min-height: 0; }
+  .dcol-groups { flex: 0 0 160px; padding: 8px; overflow-y: auto; scrollbar-width: none; }
+  .dcol-chans { flex: 0 0 240px; padding: 8px; overflow-y: auto; scrollbar-width: none; }
+  .dcol-right { flex: 1; min-width: 0; }
+  .lpanel { padding: 12px; }
+  .lpanel .hd { display: flex; align-items: center; gap: var(--space-2); }
+  .lpanel .hd .nm { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .src-chip { font-size: 12px; padding: 5px 12px; border-radius: var(--r-full); border: 1px solid var(--border); color: var(--text-2); cursor: pointer; background: var(--bg-surface); }
+  .src-chip.on { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+
+  /* ============ 状态墙 ============ */
+  .sbox { margin: 0 var(--space-4) var(--space-4); }
+  .sbox .cap { font-size: 11.5px; color: var(--text-3); margin: 0 0 6px; line-height: 1.5; }
+  .sframe { border-radius: var(--r-3); overflow: hidden; position: relative; background: #0b0b0c; }
+  .sframe.r169 { aspect-ratio: 16 / 9; }
+  .scenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; font-size: 12px; text-align: center; }
+  .spin { width: 26px; height: 26px; border-radius: 50%; border: 2.4px solid rgba(255,255,255,.3); border-top-color: #fff; animation: spin 700ms linear infinite; }
+  .spin-theme { border-color: var(--border); border-top-color: var(--primary); }
+  .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--text-1); color: var(--bg-app); font-size: 12px; padding: 7px 14px; border-radius: var(--r-full); white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+  .page-state { height: 250px; background: var(--bg-app); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 32px; text-align: center; position: relative; }
+  .page-state .msg { font-size: 13px; color: var(--text-1); line-height: 1.6; }
+  .tonal { height: 34px; padding: 0 18px; border-radius: var(--r-full); background: var(--primary-soft); color: var(--primary); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; cursor: pointer; }
+  .note-line { font-size: 11.5px; color: var(--text-3); line-height: 1.7; }
+  /* 状态墙帧的标题（不是 AppBar——电视页本体没有 AppBar，这里只是给状态小样排个版） */
+  .demo-head { height: 48px; flex: 0 0 48px; display: flex; align-items: center; padding: 0 var(--space-4); font-size: 15px; font-weight: 700; }
+
+  /* ============ 新增帧的标题条（各帧自带说明，不挤占说明卡） ============ */
+  .framebox { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  .frametag { font-size: 12px; font-weight: 700; color: var(--text-2); letter-spacing: .02em; }
+  .frametag span { font-weight: 400; color: var(--text-3); }
+
+  /* ============ 背景档（AppBackground：壳子背景层 + pageInset 画框留白） ============ */
+  /* 内置壁纸的渐变占位（真资源 assets/bg/NN.webp 不进原型，同 07 外观页口径） */
+  .bgwall { position: absolute; inset: 0; background: linear-gradient(165deg, #f0e1c6 0%, #dcbf97 34%, #b79c7e 58%, #8d857a 100%); }
+  /* 蒙层（AppBackground.layerOf）：日场白幕，顶 0.5× / 中 1× / 底 1.35×；
+     基准 = 0.14 + bgDim(默认 0.30) × 0.62 = 0.326 → .163 / .326 / .44 */
+  .bgveil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.163) 0%, rgba(255,255,255,.326) 45%, rgba(255,255,255,.44) 100%); }
+  /* 页面本体：padding = pageInset(10, 8, 10, 0)；页底留 0，页底透明透出背景层 */
+  .bgpage { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; }
+  /* inset 标尺（示意用，代码里没有这个框）：内容框 = 屏内收 10 / 8 / 10 / 0，底边贴导航栏顶 */
+  .insetline { position: absolute; left: 10px; right: 10px; top: 8px; bottom: 62px; border: 1px dashed rgba(255,255,255,.85); border-bottom: 0; border-radius: 3px 3px 0 0; pointer-events: none; z-index: 8; }
+  /* 背景档底部导航 = 玻璃条（barColor 半透明白 0.60 + BackdropFilter 24） */
+  .navbar.glass { background: rgba(255,255,255,.60); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+  /* 夜场：蒙层换黑幕且浓度 ×1.25（dim 0.4075 → .204/.408/.55），玻璃条底色转 #1A1A20 */
+  [data-theme='night'] .bgveil { background: linear-gradient(180deg, rgba(0,0,0,.204) 0%, rgba(0,0,0,.408) 45%, rgba(0,0,0,.55) 100%); }
+  [data-theme='night'] .navbar.glass { background: rgba(26,26,32,.60); }
+
+  /* ============ PiP 小窗（pip_overlay_page.dart + 系统 PiP chrome） ============ */
+  .pipstage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: linear-gradient(160deg, #d9dee6 0%, #b9c2cf 52%, #8e99a8 100%); }
+  .piphost { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .piphost .bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,.55); }
+  .piphost .barcard { height: 88px; border-radius: 12px; background: rgba(255,255,255,.42); }
+  .piphost .lbl { font-size: 11px; color: rgba(22,22,26,.42); letter-spacing: .04em; }
+  /* 小窗：16:9（MainActivity 进 PiP 固定 Rational(16,9)），圆角 + 投影 = 系统窗口 */
+  .pipwin { position: absolute; right: 14px; top: 120px; width: 250px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #0b0b0c; box-shadow: 0 14px 34px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.28); cursor: grab; touch-action: none; }
+  .pipwin:active { cursor: grabbing; }
+  .pipwin .scene { position: absolute; inset: 0; background: radial-gradient(circle at 38% 38%, #2f4a63 0%, #16202b 48%, #080b0e 100%); }
+  /* 系统 PiP 标题栏（点按小窗浮出，几秒后自动收）：不是我们的 UI */
+  .pipchrome { position: absolute; left: 0; right: 0; top: 0; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; background: linear-gradient(180deg, rgba(0,0,0,.78), rgba(0,0,0,.30)); color: #fff; }
+  .pipchrome .appic { width: 15px; height: 15px; border-radius: 4px; background: var(--primary); display: grid; place-items: center; flex: 0 0 15px; }
+  .pipchrome .ttl { flex: 1; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pipchrome .cbtn { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; flex: 0 0 20px; }
+  .pipchrome .cbtn:hover { background: rgba(255,255,255,.18); }
+  .piphint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #16161a; background: rgba(255,255,255,.82); padding: 6px 12px; border-radius: var(--r-full); white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  .pipdrag { position: absolute; left: 16px; top: 176px; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: #16161a; background: rgba(255,255,255,.7); padding: 4px 9px; border-radius: var(--r-full); }
+
+  /* ============ 全屏沉浸档（电视全屏：系统栏隐藏 + 锁横屏） ============ */
+  .fswrap { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #0b0b0c; }
+  .fswrap .scene { position: absolute; inset: 0; background: radial-gradient(circle at 38% 38%, #2f4a63 0%, #16202b 48%, #080b0e 100%); }
+  .ltop .clock { font-size: 12px; color: rgba(245,246,248,.72); font-variant-numeric: tabular-nums; }
+  /* 全屏锁定悬浮钮（34 圆 / 图标 20）：横屏挂右上角 top:72/right:8，竖屏垂直居中贴左 */
+  .fslock { position: absolute; top: 72px; right: 8px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.28); color: #fff; display: grid; place-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- ============ 移动档：无 AppBar，播放器顶到状态栏下 ============ -->
+<div class="phone" id="m-live">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <!-- 播放器（16:9，宽<900 时 = 宽×9/16） -->
+    <div class="lplayer">
+      <div class="scene"></div>
+      <div class="ltop">
+        <div class="pbtn" title="返回（销毁播放器并回点播 tab）"><i class="ic" data-ic="back" data-sz="19"></i></div>
+        <div class="ttl" data-player-title>CCTV-4 中文国际</div>
+        <div class="pbtn" title="画中画（移动端）"><i class="ic" data-ic="pip" data-sz="19"></i></div>
+      </div>
+      <div class="losd">1920x1080 · 2.5 MB/s</div>
+      <div class="lbar">
+        <!-- 真电视（duration==0）：进度区中央 ● LIVE 胶囊占位 -->
+        <div class="lprog" data-prog-live><span class="live-pill"><i></i>LIVE</span></div>
+        <!-- 假电视（duration>0）分支：进度条 + 时间，LIVE 消失 -->
+        <div class="lprog hidden" data-prog-fake>
+          <span>12:04</span><span class="track"><i style="width:4%"></i><i class="dot"></i></span><span>04:30:00</span>
+        </div>
+        <div class="lrow">
+          <div class="play-btn" data-toggle-play title="播放/暂停"><i class="ic" data-ic="pause" data-sz="22"></i></div>
+          <!-- 底栏时间位：真电视放 ● LIVE（compact）；假电视放时间胶囊 -->
+          <span class="live-mini" data-live-mini><i></i>LIVE</span>
+          <span class="capsule hidden" data-time-cap>12:04 / 04:30:00</span>
+          <div class="pbtn" title="上一台"><i class="ic" data-ic="prev" data-sz="18"></i></div>
+          <div class="pbtn" title="下一台"><i class="ic" data-ic="next" data-sz="18"></i></div>
+          <div style="flex:1"></div>
+          <!-- 竖屏紧凑右组：倍速（仅 duration>0）→ 内核 → 全屏；电视无选集/画质/循环/解析 -->
+          <span class="capsule hidden" data-speed>1.0X</span>
+          <span class="kctl" data-sheet="sheet-kernel">Exo <i class="ic" data-ic="chev_down" data-sz="13"></i></span>
+          <div class="pbtn" title="全屏"><i class="ic" data-ic="fs" data-sz="18"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 三列：分组 | 当前频道卡+频道列 | 源N -->
+    <div class="pane">
+      <div class="col col-groups" data-groups></div>
+      <div class="col-chans">
+        <div data-curcard></div>
+        <div class="col" style="flex:1;min-height:0" data-chans></div>
+      </div>
+      <div class="col col-lines" data-lines></div>
+    </div>
+
+    <div class="navbar">
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+
+    <!-- 内核切换面板（showKernelSwitchSheet：非全屏=底部弹层） -->
+    <div class="sheet-mask hidden" id="sheet-kernel">
+      <div class="sheet" style="max-height:46%">
+        <div class="handle"></div>
+        <h3>切换内核 <span class="t3 fs-12" style="font-weight:400">· 电视同样适用，切换后重播当前频道</span></h3>
+        <div class="rows" style="margin:0;box-shadow:none;background:transparent">
+          <div class="row"><div class="ric"><span data-ic="play" data-sz="16"></span></div><div class="rtx"><div class="rt">Exo（video_player）</div><div class="rs">当前内核 · 缺省</div></div><span class="vcheck" data-ic="check" data-sz="16"></span></div>
+          <div class="row"><div class="ric"><span data-ic="sparkle" data-sz="16"></span></div><div class="rtx"><div class="rt">MPV（插件内核）</div><div class="rs">需安装 MPV 内核插件</div></div></div>
+        </div>
+        <div class="note-line" style="padding:0 var(--space-5)">解析中切内核会 toast「正在切换频道，请稍后再试」（resolving 期间拒绝切换）。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 桌面档：160 | 240 | 播放器(340)+频道面板 ============ -->
+<div class="phone wide" id="d-live" style="height:600px">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="dcols">
+      <div class="dcol dcol-groups" data-groups></div>
+      <div class="vd"></div>
+      <div class="dcol dcol-chans" data-chans></div>
+      <div class="vd"></div>
+      <div class="dcol dcol-right">
+        <div class="lplayer d340">
+          <div class="scene"></div>
+          <div class="ltop">
+            <div class="pbtn" title="返回（销毁播放器并回点播 tab）"><i class="ic" data-ic="back" data-sz="19"></i></div>
+            <div class="ttl" data-player-title>CCTV-4 中文国际</div>
+            <div class="pbtn" title="画中画（移动端）"><i class="ic" data-ic="pip" data-sz="19"></i></div>
+          </div>
+          <div class="losd">1920x1080 · 2.5 MB/s</div>
+          <div class="lbar">
+            <div class="lprog"><span class="live-pill"><i></i>LIVE</span></div>
+            <div class="lrow">
+              <div class="play-btn" title="播放/暂停"><i class="ic" data-ic="pause" data-sz="22"></i></div>
+              <span class="live-mini"><i></i>LIVE</span>
+              <!-- 桌面（maxWidth≥500）= 非紧凑：上一台/下一台带文字标签 -->
+              <div class="pbtn" style="width:auto;padding:0 8px;display:inline-flex;align-items:center;gap:5px;font-size:11px" title="上一台"><i class="ic" data-ic="prev" data-sz="18"></i>上一台</div>
+              <div class="pbtn" style="width:auto;padding:0 8px;display:inline-flex;align-items:center;gap:5px;font-size:11px" title="下一台"><i class="ic" data-ic="next" data-sz="18"></i>下一台</div>
+              <div style="flex:1"></div>
+              <!-- 桌面恒 MPV：能力位出「超分」；真电视无倍速 -->
+              <span class="capsule">超分 关</span>
+              <span class="kctl">MPV <i class="ic" data-ic="chev_down" data-sz="13"></i></span>
+              <div class="pbtn" title="全屏"><i class="ic" data-ic="fs" data-sz="18"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="lpanel" data-panel></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 背景档：背景图启用（AppBackground 壳子背景层 + pageInset 画框留白） ============ -->
+<div class="framebox">
+  <div class="frametag">背景档 · 背景图启用 <span>（壳子背景层铺满全屏 + 页面 inset 10/8/10/0；虚线 = 内容框，框外与缝里透出背景层）</span></div>
+  <div class="phone" id="m-live-bg" style="background:transparent">
+    <!-- 壳子背景层（AppBackground.globalWrapper，包 Navigator，全屏含状态栏区） -->
+    <div class="bgwall"></div>
+    <div class="bgveil"></div>
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <!-- 页面本体：padding = pageInset(10, 8, 10, 0)，页底 0（贴导航栏顶，透明透出背景） -->
+      <div class="bgpage">
+        <!-- 播放器跟着 inset 收窄：高度仍按整屏宽 390×9/16 = 219（代码现状，见说明卡） -->
+        <div class="lplayer" style="aspect-ratio:auto;height:219px">
+          <div class="scene"></div>
+          <div class="ltop">
+            <div class="pbtn" title="返回（销毁播放器并回点播 tab）"><i class="ic" data-ic="back" data-sz="19"></i></div>
+            <div class="ttl" data-player-title>CCTV-4 中文国际</div>
+            <div class="pbtn" title="画中画（移动端）"><i class="ic" data-ic="pip" data-sz="19"></i></div>
+          </div>
+          <div class="losd">1920x1080 · 2.5 MB/s</div>
+          <div class="lbar">
+            <div class="lprog" data-prog-live><span class="live-pill"><i></i>LIVE</span></div>
+            <div class="lprog hidden" data-prog-fake>
+              <span>12:04</span><span class="track"><i style="width:4%"></i><i class="dot"></i></span><span>04:30:00</span>
+            </div>
+            <div class="lrow">
+              <div class="play-btn" data-toggle-play title="播放/暂停"><i class="ic" data-ic="pause" data-sz="22"></i></div>
+              <span class="live-mini" data-live-mini><i></i>LIVE</span>
+              <span class="capsule hidden" data-time-cap>12:04 / 04:30:00</span>
+              <div class="pbtn" title="上一台"><i class="ic" data-ic="prev" data-sz="18"></i></div>
+              <div class="pbtn" title="下一台"><i class="ic" data-ic="next" data-sz="18"></i></div>
+              <div style="flex:1"></div>
+              <span class="capsule hidden" data-speed>1.0X</span>
+              <span class="kctl" data-sheet="sheet-kernel">Exo <i class="ic" data-ic="chev_down" data-sz="13"></i></span>
+              <div class="pbtn" title="全屏"><i class="ic" data-ic="fs" data-sz="18"></i></div>
+            </div>
+          </div>
+        </div>
+        <!-- 三列同样被 inset 收窄；列内 8px 内边距 / 6px 块间距里透出背景层 -->
+        <div class="pane">
+          <div class="col col-groups" data-groups></div>
+          <div class="col-chans">
+            <div data-curcard></div>
+            <div class="col" style="flex:1;min-height:0" data-chans></div>
+          </div>
+          <div class="col col-lines" data-lines></div>
+        </div>
+      </div>
+      <!-- 壳子底部导航：玻璃条（半透明白 0.60 + blur 24），背景在此也透出 -->
+      <div class="navbar glass">
+        <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+        <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+        <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+        <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+        <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+      </div>
+      <!-- 示意标尺：虚线 = 内容框（inset 10/8/10/0），虚线以外全是背景层 -->
+      <div class="insetline"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PiP 小窗档：移动端系统画中画（pip_overlay_page.dart） ============ -->
+<div class="framebox">
+  <div class="frametag">PiP 小窗 · 移动端 <span>（系统画中画：小窗内只有画面，顶栏是系统 chrome；可真拖拽）</span></div>
+  <div class="phone" id="m-pip">
+    <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+    <div class="screen">
+      <!-- 模拟「已切到别的 app」：小窗浮在别的应用之上（系统行为） -->
+      <div class="pipstage" data-pipstage>
+        <div class="piphost">
+          <div class="lbl">（模拟已切到其他应用 —— PiP 小窗浮于其上）</div>
+          <div class="bar" style="width:46%"></div>
+          <div class="barcard"></div>
+          <div class="bar" style="width:74%"></div>
+          <div class="bar" style="width:58%"></div>
+        </div>
+        <div class="pipwin" data-pipwin>
+          <div class="scene"></div>
+          <!-- 系统 PiP 标题栏（点按小窗浮出 / 几秒后自动收）：不是 DsPlayer 的 UI。
+               标题 = Activity 的 label（AndroidManifest.xml:48「DsPlayer」），系统不认识频道名 -->
+          <div class="pipchrome" data-pipchrome>
+            <span class="appic"><i class="ic" data-ic="tv" data-sz="10" style="color:#fff"></i></span>
+            <span class="ttl">DsPlayer</span>
+            <span class="cbtn" title="关闭小窗（= 结束播放）"><i class="ic" data-ic="close" data-sz="15"></i></span>
+            <span class="cbtn" title="展开回全屏"><i class="ic" data-ic="fs" data-sz="15"></i></span>
+          </div>
+        </div>
+        <div class="pipdrag"><i class="ic" data-ic="drag" data-sz="13"></i>长按拖动移窗（系统行为）</div>
+        <div class="piphint"><i class="ic" data-ic="pip" data-sz="14"></i>轻点小窗：浮出 / 收起系统标题栏</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 全屏沉浸档：电视全屏（系统栏隐藏 + 锁横屏） ============ -->
+<div class="framebox">
+  <div class="frametag">全屏沉浸（横屏） <span>（hideSystemBar 沉浸 + 锁横屏；电视无选集/画质/循环/解析）</span></div>
+  <div class="phone wide" style="height:390px">
+    <!-- 沉浸态没有状态栏：系统栏已 hideSystemBar 隐藏 -->
+    <div class="screen">
+      <div class="fswrap">
+        <div class="scene"></div>
+        <div class="ltop">
+          <div class="pbtn" title="退出全屏（pop 全屏路由）"><i class="ic" data-ic="back" data-sz="19"></i></div>
+          <div class="ttl" data-player-title>CCTV-4 中文国际</div>
+          <!-- 时钟只在「横屏全屏」出（竖屏沉浸时系统状态栏自带时间） -->
+          <span class="clock">9:41</span>
+          <div class="pbtn" title="画中画（移动端）"><i class="ic" data-ic="pip" data-sz="19"></i></div>
+        </div>
+        <div class="losd">1920x1080 · 2.5 MB/s</div>
+        <div class="fslock" title="锁定控制层"><i class="ic" data-ic="lock" data-sz="20"></i></div>
+        <div class="lbar">
+          <div class="lprog"><span class="live-pill"><i></i>LIVE</span></div>
+          <div class="lrow">
+            <div class="play-btn" title="播放/暂停"><i class="ic" data-ic="pause" data-sz="22"></i></div>
+            <span class="live-mini"><i></i>LIVE</span>
+            <!-- 横屏全屏 = 非紧凑：上一台/下一台带文字；Exo 无超分/画面比例能力位 -->
+            <div class="pbtn" style="width:auto;padding:0 8px;display:inline-flex;align-items:center;gap:5px;font-size:11px" title="上一台"><i class="ic" data-ic="prev" data-sz="18"></i>上一台</div>
+            <div class="pbtn" style="width:auto;padding:0 8px;display:inline-flex;align-items:center;gap:5px;font-size:11px" title="下一台"><i class="ic" data-ic="next" data-sz="18"></i>下一台</div>
+            <div style="flex:1"></div>
+            <span class="kctl">Exo <i class="ic" data-ic="chev_down" data-sz="13"></i></span>
+            <div class="pbtn" title="退出全屏"><i class="ic" data-ic="fs_exit" data-sz="18"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 状态墙（代码里的每个状态都有稿） ============ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="demo-head">电视页状态与分支</div>
+    <div class="scroll">
+      <div class="sbox">
+        <div class="cap">① 全页加载态（<code>loading</code>）：页底 26×26 主题色圈，无文案（不是黑底播放器态）</div>
+        <div class="sframe" style="background:var(--bg-app)"><div class="page-state"><div class="spin spin-theme"></div></div></div>
+      </div>
+
+      <div class="sbox">
+        <div class="cap">② 全页错误态：文案 + 重试（<b>仅 <code>hasSource</code> 时</b>才有重试钮；无源时只有文案）</div>
+        <div class="sframe"><div class="page-state">
+          <div class="msg">当前接口未提供电视源（可在设置 → 源管理手动配置电视地址）</div>
+          <span class="tonal">重试</span>
+        </div></div>
+      </div>
+
+      <div class="sbox">
+        <div class="cap">③ 连接中态（<code>resolving || player == null</code>）：黑底 + 圈 + 「正在连接频道…」</div>
+        <div class="sframe r169"><div class="scenter"><div class="spin"></div>正在连接频道…</div></div>
+      </div>
+
+      <div class="sbox">
+        <div class="cap">④ 备线轮换失败：探测 404/超时自动换下一条，备线尽 → toast「该频道不可用」（不退出播放页）</div>
+        <div class="sframe r169">
+          <div class="scene" style="position:absolute;inset:0;background:radial-gradient(circle at 38% 38%, #2f4a63 0%, #16202b 48%, #080b0e 100%);opacity:.5"></div>
+          <div class="toast">该频道不可用</div>
+        </div>
+      </div>
+
+      <div class="sbox">
+        <div class="cap">⑤ 解析中切内核：toast「正在切换频道，请稍后再试」</div>
+        <div class="sframe r169"><div class="scenter"><div class="spin"></div>正在连接频道…<div class="toast" style="bottom:10px">正在切换频道，请稍后再试</div></div></div>
+      </div>
+
+      <div class="sbox">
+        <div class="cap">⑥ 假电视分支（源给的是有头有尾的流，<code>duration &gt; 0</code>）：出进度条与倍速，<b>LIVE 徽标整体消失</b></div>
+        <div class="sframe r169">
+          <div class="scene" style="position:absolute;inset:0;background:radial-gradient(circle at 38% 38%, #2f4a63 0%, #16202b 48%, #080b0e 100%)"></div>
+          <div class="lbar">
+            <div class="lprog">
+              <span>12:04</span><span class="track"><i style="width:4%"></i><i class="dot"></i></span><span>04:30:00</span>
+            </div>
+            <div class="lrow">
+              <div class="play-btn"><i class="ic" data-ic="pause" data-sz="22"></i></div>
+              <span class="capsule">12:04 / 04:30:00</span>
+              <div class="pbtn"><i class="ic" data-ic="prev" data-sz="18"></i></div>
+              <div class="pbtn"><i class="ic" data-ic="next" data-sz="18"></i></div>
+              <div style="flex:1"></div>
+              <span class="capsule">1.0X</span>
+              <span class="kctl">Exo <i class="ic" data-ic="chev_down" data-sz="13"></i></span>
+              <div class="pbtn"><i class="ic" data-ic="fs" data-sz="18"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sbox">
+        <div class="cap">⑦ 频道记忆：离开电视 tab <b>失焦即销毁播放器</b>（内核引用计数归零），重进按 <code>liveLastChannel</code> 重开播；找不到该频道（换源/清空）回落第一个频道</div>
+        <div class="sframe"><div class="page-state" style="height:120px;background:var(--bg-surface)">
+          <div class="note-line" style="text-align:left">
+            频道记忆按<b>频道名</b>跨源匹配 · 点「我的收藏」里不存在的台会回落首台 · 收藏频道存 Hive <code>liveFavs</code>（name + url，换线后 url 变则视为未收藏）
+          </div>
+        </div></div>
+      </div>
+
+      <div style="height:24px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>04 · 电视</h1>
+  <p class="t2">本页按 <code>lib/pages/live/live_page.dart</code> 逐元素重画。<b>真页没有 AppBar</b>——播放器直接顶到状态栏下；面板三列<b>没有列标题</b>，移动档三列之间也没有分隔线。本轮补齐此前缺的三帧：<b>背景档</b>（背景图启用时的画框留白）、<b>PiP 小窗</b>、<b>全屏沉浸档</b>。</p>
+
+  <h2>删掉（上一版自造、代码里不存在）</h2>
+  <ul>
+    <li><b>AppBar</b>（返回 / 刷新 / 加号）—— 电视页无 AppBar；加源入口也不在页内（见下方来源说明）。</li>
+    <li><b>播放器信息条的「码率 / 丢帧 0.02%」</b>—— 信息浮层只有 <code>分辨率 · 网速</code>（<code>KernelInfoOverlay</code>）。</li>
+    <li><b>桌面档底部状态栏</b>「DsPlayer v0.4.7 / 当前源 · 通用电视」—— 代码无此条。</li>
+    <li><b>「最近观看」与「节目单」两行</b>—— 代码无（<code>epg</code> 字段全仓无消费）。</li>
+    <li><b>备线上的「高清 / 流畅 / 备用」画质标签</b>—— 代码只写 <code>源N</code>，没有画质语义。</li>
+    <li><b>三列列标题</b>（分组 / 频道 · 央视 18 / 源）—— 代码三列都是裸列表。</li>
+    <li><b>把收藏心画在播放器信息条上</b>—— 收藏心只有两处：移动=当前频道卡右侧、桌面=频道面板标题行。</li>
+    <li><b>移动档把序号塞进 logo 方块</b>—— 序号是独立的 24px 列（<code>SizedBox(width:24)</code>）。</li>
+    <li><b>选中频道用朱红实底白字</b>—— 频道行选中是<b>主色 8% 淡底 + 主色字 + <code>play_circle_fill</code></b>；朱红实底只属于<b>分组行</b>与<b>源行</b>（<code>_panelTile</code>）。</li>
+  </ul>
+
+  <h2>补上（按代码）</h2>
+  <ul>
+    <li><b>「我的收藏」分组</b>：分组列首项，<code>favChannels.isNotEmpty</code> 才出现（<code>groupIndex = -1</code>）；取消最后一个收藏后整项消失。组内序号从 1 重新起。</li>
+    <li><b>收藏心位置</b>：移动 = <b>当前频道卡右侧</b>（当前频道卡是主色实底 44 高，心用 <code>onPrimary</code>）；桌面 = <b>频道面板标题行</b>（已收藏=主色，未收藏=默认色）。</li>
+    <li><b>频道序号</b>：独立 24px 列 + 4px 间距，<b>跨分组全局连续</b>（当前组之前各组频道数累加）。</li>
+    <li><b>台标 22×22</b>：频道 <code>tvg-logo</code> 优先，否则套源 logo 模板 <code>{name}</code>；都没有则整块不占位（名字左移）。</li>
+    <li><b>备线列 68 宽</b>：文案仅 <code>源N</code>，<b><code>urls.length &lt; 2</code> 时整列不渲染</b>（桌面同理：面板里的 <code>源N</code> chips 也在 &gt;1 线才出现）。</li>
+    <li><b>真电视 LIVE 徽标</b>：<code>scene==live &amp;&amp; duration==0</code> 时<b>同时</b>出现在两处——进度区中央（黑底胶囊 45%）与底栏时间位（compact 小徽标）；<code>duration&gt;0</code> 时两处一起消失，改出进度条/时间/倍速。</li>
+    <li><b>控制栏</b>：顶栏 = 返回（=销毁播放器并切回点播 tab）+ 频道名 + PiP；底栏左组 = 播放暂停 / 时间位 / 上一台 / 下一台；竖屏紧凑右组 = [倍速（仅假电视）] / 内核⌄ / 全屏——电视没有选集/画质/循环/解析（<code>PlayerScene.live</code> 裁掉）。</li>
+    <li><b>备线轮换与失败</b>：起播前 5s 探测，404/超时自动换下一条备线，备线尽 toast「该频道不可用」；解析中切内核 toast「正在切换频道，请稍后再试」。</li>
+    <li><b>三态</b>：全页加载（居中圈）/ 全页错误（文案 + 重试，仅 <code>hasSource</code> 才有重试钮）/ 连接中（黑底 + 「正在连接频道…」）。</li>
+    <li><b>频道记忆</b>：失焦即销毁播放器，重进按 <code>liveLastChannel</code> 跨源按名重开播，找不到回落第一台。</li>
+  </ul>
+
+  <h2>来源说明（页内没有添加/刷新入口）</h2>
+  <ul>
+    <li>电视地址来自 <b>设置 → 源管理</b>：手动电视地址（地址 / 名称 / UA / EPG，可拖拽排序与设为默认），或接口下发的 <code>lives</code> 列表；<b>手动地址优先</b>。</li>
+    <li>也可以装<b>市场电视源包</b>（插件市场），或由源接口刷新时顺带更新 <code>lives</code>。</li>
+    <li>设置页增删/切换电视地址后调 <code>invalidateSource()</code>：电视页可见时立即重载，否则下次切到电视 tab 生效。</li>
+  </ul>
+
+  <h2>本轮补上（新增三帧）</h2>
+  <ul>
+    <li><b>背景档 · 画框式留白</b>（帧「背景档」）。一帧说清三件事：①壳子背景层<b>铺满全屏（含状态栏区）</b>、②页面内容内收、③页底透明 + 底部导航玻璃条。参数全部来自 <code>lib/utils/app_background.dart</code>：<code>pageInset = EdgeInsets.fromLTRB(10, 8, 10, 0)</code>（L133-136，<b>底边留 0</b>）；蒙层基准 <code>0.14 + bgDim(默认 .30) × 0.62 = 0.326</code>，日场白幕按 <code>0.5× / 1× / 1.35×</code> 分顶/中/底（L237-259）→ 本帧画成 <code>.163 / .326 / .44</code>；玻璃条 = 半透明白 <code>bgGlassOpacity .60</code> + <code>BackdropFilter blur 24</code>（<code>barColor</code> L70-76 / <code>glassBar</code> L121-129）。<b>关键点</b>：卡片<b>不</b>磨砂——<code>_panelTile</code>/频道行用的是不透明 <code>cs.surface</code>，电视页没有调 <code>glassSurface</code>，所以背景<b>只从「留白缝」透出</b>（页面四周 10/8、列内 8px 内边距、块间 6px 间距），卡片本身仍是纸白。</li>
+    <li><b>播放器在背景档的尺寸现状</b>（同一帧内）：<code>_playerArea</code> 的高度取 <code>MediaQuery.sizeOf(context).width</code>＝<b>整屏宽</b>× 9/16（L610-612），而宽度已被 inset 收成 370 → 实际比例略高于 16:9（本帧如实画 370×219）。属代码现状，不是画错。</li>
+    <li><b>PiP 小窗预览</b>（帧「PiP 小窗」）。小窗里<b>只有视频 surface，没有 app 控制层</b>——宿主登记前显式 <code>kernel.showControls.value = false</code>（<code>live_page.dart:319</code>），覆盖页只渲染 <code>PipService.pipViewBuilder</code>（<code>pip_overlay_page.dart:52-58</code>）。顶栏那条「图标 + 标题 + × + ⤢」是<b>系统 PiP chrome</b>，不是我们的 UI（本帧可轻点小窗浮出/收起它）；<b>标题是 Activity 的 label</b>（<code>AndroidManifest.xml:48</code>「DsPlayer」，MainActivity 未单独设 label）——<b>系统不认识频道名</b>，<code>LiveController.enterPip</code> 传进 <code>KernelViewConfig.title</code> 的频道名只给（小窗里已隐藏的）内嵌顶栏用。<br>
+      <b>比例</b>：电视恒 16:9——<code>MainActivity.kt:511-512</code> 进 PiP 写死 <code>Rational(16,9)</code>，只有竖屏剧才调 <code>setAspectRatio(w,h)</code>（<code>pip_service.dart:48-53</code>）。<br>
+      <b>触发</b>：控制栏<b>顶栏</b> PiP 钮（<code>kernel_top_bar.dart:184-186</code>，<code>PlatformUtils.isMobile</code> 才渲染）→ <code>LiveController.enterPip</code>（<code>live_page.dart:311-336</code>）。⚠️ <code>action pip</code> <b>只走详情页</b>（<code>debug_automation.dart:418-423</code> 取 <code>_detail</code>，电视页调它只 toast「详情页未打开」）——电视进小窗要走 <code>tap player.pip</code>（UiActions 已注册，<code>kernel_control_layer.dart:137</code>）。设备不支持（Android &lt; 8.0 / 系统拒绝）→ toast「当前设备不支持画中画」。<br>
+      <b>拖拽/缩放</b>：移动位置、双击放大缩小都是<b>系统行为</b>（本帧的拖拽是可真拖的演示，非代码）。<br>
+      <b>关闭语义</b>：点叉 / 划走 = <code>PipService.onClosed</code>（<code>live_page.dart:313-316</code>）→ 销毁播放器 + <code>BackgroundPlay.stop()</code>，杜绝后台出声；点展开回前台 = 弹掉覆盖路由、继续播（区分靠 1s 后看生命周期状态，<code>pip_service.dart:85-96</code>）。</li>
+    <li><b>全屏沉浸档</b>（帧「全屏沉浸」，横屏）。进屏 = <code>hideSystemBar()</code>（immersiveSticky）+ <code>changeOrientation</code>：电视流几乎都是横屏 → 锁横屏，竖屏流（<code>isVertical</code> 按真实视频尺寸判定，<code>exo_kernel.dart:304</code>）保持竖屏全屏；退出按进屏前的方向快照恢复（<code>exo_video_view.dart:222-233</code>）。<b>裁钮矩阵</b>（D10，<code>kernel_bottom_bar.dart:89-104</code>）：电视恒<b>无</b>选集/画质/循环/解析；seek 类（进度/时间/倍速）按 <code>duration &gt; 0</code> 运行时判定 —— 真电视两处一起回落 ● LIVE。<b>时钟只在横屏全屏出</b>（<code>kernel_top_bar.dart:124</code>）；<b>锁定钮只有全屏有</b>（横屏 top:72/right:8，竖屏垂直居中贴左，34px 圆，<code>kernel_control_layer.dart:288-296</code>）。本帧按缺省内核 Exo 画（无超分/画面比例能力位）；换 MPV 全屏会多出「超分 / 画面比例」，以及右侧居中一枚「截图」钮（<code>view.dart:1326-1361</code>）。</li>
+  </ul>
+
+  <h2>自查：代码有、原型此前没有的项</h2>
+  <ul>
+    <li><b>返回语义有两套，别混</b>：控制栏顶栏返回钮 = <code>onHostBackRequest</code> = <code>exitToVodTab()</code> —— <b>销毁播放器 + 切回点播 tab</b>（<code>live_page.dart:113-117 / 647</code>，全屏中则是「退出全屏」而非宿主返回，<code>kernel_control_layer.dart:168-174</code>）；<b>系统返回键在电视 tab 不回落点播</b>——壳子 PopScope 接管，2s 内按两次才退出 app（<code>shell_page.dart:66-90 / 198-200</code>）。</li>
+    <li><b>电视全屏没有上下滑切台</b>：抖音式手势要求宿主注入 <code>onSwipeEpisode</code>（<code>exo_video_view.dart:150-155</code>），电视页没传 → 手势不启用；切台只有底栏上一台/下一台（及频道列点选）。</li>
+    <li><b>桌面 PiP（<code>isDesktopPip</code>）无 UI 入口 → 不画帧</b>：<code>enterDesktopPip / toggleDesktopPip</code>（<code>player_kernel.dart:255-292</code>）全仓无调用点，只有 MPV 视图在桌面 PiP 态给顶栏包了个 <code>windowManager.startDragging()</code> 拖拽手势（<code>view.dart:1178-1184</code>）。属内部储备，等入口定了再补稿。</li>
+    <li><b>播放 UA 三级决策 = 内部决策，无 UI → 不画帧</b>：<code>resolvePlayHeaders</code>（<code>play_headers.dart:7-11</code>）= 源 / 手动条目的 <code>ua</code> ＞ 设置里「自定义 User-Agent」＞ <b>空 UA 头</b>（<b>始终不放行播放器默认 UA</b>）。电视页本身没有任何 UA 控件；两个输入端都在设置页：播放器 tab 的 UA 输入框（<code>player_tab.dart:391-401</code>）、源管理手动电视地址的 UA 字段（<code>site_manage_tab.dart:1126</code>）。</li>
+    <li><b>电视自动化通道（本轮核对）</b>：<code>action live &lt;URL&gt;</code> 写 liveProfiles + customLiveUrl 并 <code>invalidateSource()</code>；<code>action channel &lt;名/序号&gt;</code> 切台；<code>action source &lt;n&gt;</code> 换线（<code>debug_automation.dart:260-310</code>）。<code>action pip</code> 见上（只走详情页）。</li>
+  </ul>
+
+  <h2>仍未画（及理由）</h2>
+  <ul>
+    <li>背景档的<b>桌面形态</b>——留白与玻璃规则同移动档，只是内部分栏换成 160/240/播放器 340（<code>_desktop</code>），未重复出稿；需要时把本页「桌面档」帧套进 <code>.bgpage</code> 即可。</li>
+    <li>源管理「默认电视源」条目的完整交互 —— 属设置页范围，已登记在 07 设置页的待修清单。</li>
+    <li>桌面 PiP 小窗、播放 UA 三级决策 —— 前者无 UI 入口、后者内部决策无 UI（理由见上节），不画帧。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/live/live_page.dart</code> — <code>LiveController</code>（收藏 / 备线轮换 / 频道记忆 / 切内核 / <code>enterPip</code> / <code>exitToVodTab</code>）+ <code>_mobile</code> / <code>_desktop</code> / <code>_channelList</code> / <code>_currentCard</code> / <code>_sourceColumn</code> / <code>_channelPanel</code> / <code>_playerArea</code></li>
+    <li><code>lib/utils/app_background.dart</code> — 背景档全部参数（<code>enabled</code> / <code>barColor</code> / <code>glassBar</code> / <code>pageInset</code> / <code>layerOf</code> 蒙层与透明度）</li>
+    <li><code>lib/pages/pip/pip_overlay_page.dart</code> · <code>lib/services/pip_service.dart</code> · <code>android/.../MainActivity.kt</code>（<code>com.dsplayer/pip</code> 通道、16:9 参数、<code>pipModeChanged</code> 回推）— PiP 小窗档</li>
+    <li><code>lib/services/t4/live_service.dart</code> — lives 解析（txt/m3u/JSON）+ 同组同名与跨组合并（源列 = 全部线路）</li>
+    <li><code>lib/plugin/player_kernel/widgets/</code> — <code>kernel_top_bar.dart</code> · <code>kernel_bottom_bar.dart</code> · <code>kernel_control_layer.dart</code>（控制层组合 + 锁定钮 + UiActions）· <code>kernel_progress_bar.dart</code> · <code>kernel_live_badge.dart</code> · <code>kernel_info_overlay.dart</code> · <code>kernel_fullscreen_page.dart</code>（全屏沉浸档）</li>
+    <li><code>lib/plugin/player_kernel/play_headers.dart</code> — 播放 UA 决策（电视页无 UI，见上「自查」）</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* ============ 电视页数据与渲染（1:1 复刻 _groupList / _channelList / _currentCard / _sourceColumn / _channelPanel） ============ */
+const GROUPS = [
+  ['央视', [['CCTV-1 综合', 2, '1'], ['CCTV-2 财经', 1, '2'], ['CCTV-3 综艺', 1, '3'], ['CCTV-4 中文国际', 3, '4'],
+            ['CCTV-5 体育', 2, '5'], ['CCTV-6 电影', 1, '6'], ['CCTV-8 电视剧', 1, '8'], ['CCTV-9 纪录', 1, '9'],
+            ['CCTV-10 科教', 1, '10'], ['CCTV-13 新闻', 1, '13']]],
+  ['卫视', [['湖南卫视', 1, ''], ['浙江卫视', 1, ''], ['东方卫视', 1, ''], ['江苏卫视', 1, ''], ['北京卫视', 1, ''],
+            ['深圳卫视', 1, ''], ['广东卫视', 1, ''], ['山东卫视', 1, '']]],
+  ['地方', [['广东体育', 1, ''], ['上海新闻综合', 1, ''], ['杭州综合', 1, ''], ['南京新闻', 1, ''], ['成都新闻', 1, ''], ['武汉新闻', 1, '']]],
+  ['港澳', [['凤凰中文', 1, ''], ['翡翠台', 1, ''], ['明珠台', 1, ''], ['澳视澳门', 1, '']]],
+  ['影视', [['CHC 高清电影', 1, ''], ['CCTV-6 电影', 1, ''], ['动作电影', 1, ''], ['家庭影院', 1, '']]],
+  ['体育', [['CCTV-5+ 体育赛事', 1, ''], ['五星体育', 1, ''], ['劲爆体育', 1, '']]],
+  ['少儿', [['CCTV-14 少儿', 1, ''], ['金鹰卡通', 1, ''], ['卡酷少儿', 1, '']]],
+];
+
+const state = {
+  group: '央视',
+  current: 'CCTV-4 中文国际',
+  urlCount: 3,
+  srcIndex: 0,
+  // 收藏：Hive liveFavs 存 {name,url}；收藏心的点亮态 = 当前频道名+当前线路 url 命中
+  favs: new Set(['CCTV-4 中文国际', 'CCTV-5 体育', '湖南卫视']),
+  fake: false, // 假电视分支（duration>0）
+};
+
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const favIcon = on => `<i class="ic" data-ic="${on ? 'heart_fill' : 'heart'}" data-sz="20"></i>`;
+
+/** 我的收藏组内容（收藏序 = 加入顺序，序号从 1 起） */
+function favChannels() {
+  const all = [];
+  for (const [, list] of GROUPS) for (const ch of list) if (state.favs.has(ch[0])) all.push(ch);
+  return all;
+}
+
+/** 全局序号：非收藏组时，前面各组频道数累加 */
+function beforeCount(groupName) {
+  let n = 0;
+  for (const [g, list] of GROUPS) {
+    if (g === groupName) return n;
+    n += list.length;
+  }
+  return n;
+}
+
+function groupNames() {
+  return [ ...(state.favs.size ? ['我的收藏'] : []), ...GROUPS.map(g => g[0]) ];
+}
+
+function renderGroups(frame) {
+  const host = frame.querySelector('[data-groups]');
+  host.innerHTML = groupNames().map(n =>
+    `<div class="tile ${n === state.group ? 'on' : ''}" data-group="${esc(n)}">${esc(n)}</div>`).join('');
+  host.querySelectorAll('[data-group]').forEach(el => el.onclick = () => {
+    state.group = el.dataset.group;
+    const list = channelListOf(state.group);
+    if (list.length) selectChannel(list[0][0], false);
+    renderAll();
+  });
+}
+
+function channelListOf(g) {
+  if (g === '我的收藏') return favChannels();
+  const hit = GROUPS.find(x => x[0] === g);
+  return hit ? hit[1] : [];
+}
+
+function renderChannels(frame) {
+  const host = frame.querySelector('[data-chans]');
+  const list = channelListOf(state.group);
+  if (!list.length) { host.innerHTML = '<div class="empty">该分组暂无频道</div>'; return; }
+  const before = state.group === '我的收藏' ? 0 : beforeCount(state.group);
+  host.innerHTML = list.map((ch, i) => {
+    const [name, urls, logo] = ch;
+    const on = name === state.current;
+    const no = state.group === '我的收藏' ? i + 1 : before + i + 1;
+    return `<div class="ctile ${on ? 'on' : ''}" data-ch="${esc(name)}" data-urls="${urls}">
+      <span class="no">${no}</span>
+      ${logo ? `<span class="lg">${esc(logo)}</span>` : ''}
+      <span class="nm">${esc(name)}</span>
+      <span class="pi"><i class="ic" data-ic="play" data-sz="16"></i></span>
+    </div>`;
+  }).join('');
+  host.querySelectorAll('[data-ch]').forEach(el => el.onclick = () => {
+    selectChannel(el.dataset.ch, true, +el.dataset.urls);
+  });
+}
+
+function selectChannel(name, isSwitch, urls) {
+  const list = channelListOf(state.group);
+  const hit = list.find(c => c[0] === name);
+  state.current = name;
+  state.urlCount = urls || (hit ? hit[1] : 1);
+  state.srcIndex = 0;
+  document.querySelectorAll('[data-player-title]').forEach(el => el.textContent = name);
+  renderAll();
+}
+
+function renderCurrentCard(frame) {
+  const on = state.favs.has(state.current);
+  frame.querySelector('[data-curcard]').innerHTML =
+    `<div class="cur-card">
+       <span class="nm">${esc(state.current)}</span>
+       <span class="heart" data-fav title="${on ? '取消收藏' : '收藏频道'}">${favIcon(on)}</span>
+     </div>`;
+}
+
+function renderPanel(frame) {
+  const host = frame.querySelector('[data-panel]');
+  const on = state.favs.has(state.current);
+  host.innerHTML = `
+    <div class="hd">
+      <span class="nm">当前频道：${esc(state.current)}</span>
+      <span class="heart" data-fav title="${on ? '取消收藏' : '收藏频道'}">${favIcon(on)}</span>
+    </div>
+    ${state.urlCount > 1 ? `<div class="src-chips">${Array.from({ length: state.urlCount }, (_, i) =>
+      `<span class="src-chip ${i === state.srcIndex ? 'on' : ''}" data-src="${i}">源${i + 1}</span>`).join('')}</div>` : ''}`;
+}
+
+function renderSources(frame) {
+  const host = frame.querySelector('[data-lines]');
+  if (!host) return;
+  // 仅 ≥2 条备线才渲染整列（代码 urls.length < 2 → SizedBox.shrink()）
+  host.style.display = state.urlCount < 2 ? 'none' : '';
+  host.innerHTML = state.urlCount < 2 ? '' : Array.from({ length: state.urlCount }, (_, i) =>
+    `<div class="tile ${i === state.srcIndex ? 'on' : ''}" data-src="${i}">源${i + 1}</div>`).join('');
+}
+
+function bindFav(frame) {
+  frame.querySelectorAll('[data-fav]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const n = state.current;
+    if (state.favs.has(n)) state.favs.delete(n); else state.favs.add(n);
+    // 收藏清零 → 「我的收藏」组整体消失（代码：favChannels.isEmpty 时不产生该组）
+    if (!state.favs.size && state.group === '我的收藏') {
+      state.group = '央视';
+      selectChannel('CCTV-1 综合', true, 2);
+      return;
+    }
+    renderAll();
+  });
+}
+
+function bindSrc(frame) {
+  frame.querySelectorAll('[data-src]').forEach(el => el.onclick = () => {
+    state.srcIndex = +el.dataset.src;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.querySelectorAll('[data-live-frame]').forEach(f => {
+    renderGroups(f); renderChannels(f);
+    if (f.querySelector('[data-curcard]')) renderCurrentCard(f);
+    if (f.querySelector('[data-panel]')) renderPanel(f);
+    renderSources(f);
+    bindFav(f); bindSrc(f);
+    window.DS.renderIcons(f);
+  });
+  // 收藏态变化可能让「我的收藏」组整体出现/消失
+  if (window.DS) window.DS.renderIcons(document);
+}
+
+// 给两个手机框打标
+document.getElementById('m-live').dataset.liveFrame = 'mobile';
+document.getElementById('d-live').dataset.liveFrame = 'desktop';
+// 背景档与移动档同构（同 data-groups/chans/curcard/lines），一并纳入渲染与交互
+document.getElementById('m-live-bg').dataset.liveFrame = 'bg';
+// 全屏档只有播放器（无三列面板），仅参与标题联动（data-player-title 由 selectChannel 统一更新）
+
+/* 真假电视分支切换（点播放器空白处即可对比，演示「假电视出进度条与倍速」） */
+document.querySelectorAll('.lplayer').forEach(p => {
+  const t = p.querySelector('[data-prog-live]');
+  if (!t) return;
+  p.style.cursor = 'pointer';
+  p.title = '点击切换：真电视（duration==0）/ 假电视（duration>0）';
+  p.onclick = () => {
+    state.fake = !state.fake;
+    const q = sel => p.querySelector(sel);
+    const set = (sel, show) => { const el = q(sel); if (el) el.classList.toggle('hidden', !show); };
+    set('[data-prog-live]', !state.fake);
+    set('[data-prog-fake]', state.fake);
+    set('[data-live-mini]', !state.fake);
+    set('[data-time-cap]', state.fake);
+    set('[data-speed]', state.fake);
+  };
+});
+
+/* ============ PiP 小窗：真拖拽移窗 + 轻点浮出/收起系统标题栏 ============ */
+(function () {
+  const win = document.querySelector('[data-pipwin]');
+  if (!win) return;
+  const host = win.parentElement;          // .pipstage（position:relative，溢出裁剪）
+  const chrome = win.querySelector('[data-pipchrome]');
+  let dragging = false, moved = 0, sx = 0, sy = 0, ox = 0, oy = 0;
+  win.addEventListener('pointerdown', e => {
+    dragging = true; moved = 0;
+    sx = e.clientX; sy = e.clientY;
+    const r = win.getBoundingClientRect();
+    const h = host.getBoundingClientRect();
+    ox = r.left - h.left; oy = r.top - h.top;
+    try { win.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  win.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
+    const h = host.getBoundingClientRect();
+    const maxX = Math.max(6, h.width - win.offsetWidth - 6);
+    const maxY = Math.max(6, h.height - win.offsetHeight - 6);
+    win.style.left = Math.min(Math.max(6, ox + dx), maxX) + 'px';
+    win.style.top = Math.min(Math.max(6, oy + dy), maxY) + 'px';
+    win.style.right = 'auto';
+  });
+  win.addEventListener('pointerup', () => {
+    dragging = false;
+    // 位移 < 4px 视为轻点：系统此时浮出标题栏（再点收起）
+    if (moved < 4) chrome.classList.toggle('hidden');
+  });
+})();
+
+renderAll();
+</script>
+</body>
+</html>

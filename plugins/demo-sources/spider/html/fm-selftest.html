@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fm 兼容自验</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 12px; background: #14161a; color: #e8eaed;
+         font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 16px; margin: 4px 0 8px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .pill { border-radius: 10px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .pill.pass { background: #14391f; color: #5ddc85; }
+  .pill.fail { background: #3d1618; color: #ff7b72; }
+  .pill.skip { background: #2c2f36; color: #a9b1bd; }
+  button { background: #23304a; color: #cfe0ff; border: 1px solid #3a4d75;
+           border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; border-bottom: 1px solid #262a31; padding: 4px 6px;
+           vertical-align: top; font-size: 12px; }
+  th { color: #9aa4b2; font-weight: 600; }
+  td.r { white-space: nowrap; font-weight: 700; }
+  td.r.PASS { color: #5ddc85; } td.r.FAIL { color: #ff7b72; } td.r.SKIP { color: #a9b1bd; }
+  td.d { color: #9aa4b2; word-break: break-all; max-width: 46vw; }
+  h2 { font-size: 13px; color: #9aa4b2; margin: 14px 0 6px; }
+  .navbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+  #env { color: #6f7885; font-size: 11px; margin-bottom: 6px; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>fm 兼容自验（ds 桥 · webhtv WebHome 对标）</h1>
+<p style="color:#9aa4b2;font-size:12px;margin:0 0 8px">
+  打开即自动跑 group A（只读探测，会弹一次 toast；结果同时打 console → logcat）。
+  group B 为导航/播放类手点项。GM 包装层检查需 booster 语境——用同目录
+  <b>FM自验(GM探针)</b> 源打开（注入 gm-probe.js）。</p>
+<div id="env">waiting…</div>
+<div class="bar">
+  <span class="pill pass" id="cPass">PASS 0</span>
+  <span class="pill fail" id="cFail">FAIL 0</span>
+  <span class="pill skip" id="cSkip">SKIP 0</span>
+  <button id="rerun">重跑 group A</button>
+</div>
+<table id="t">
+  <thead><tr><th style="width:34%">检查项</th><th style="width:14%">结果</th><th>细节</th></tr></thead>
+  <tbody></tbody>
+</table>
+<h2>group B · 导航/播放类（逐项手动触发；触发后壳子应发生对应跳转）</h2>
+<div class="navbtns" id="nav"></div>
+<h2>键盘验（--fm-keyboard-bottom，P1 联动）</h2>
+<div><input id="kbtest" placeholder="聚焦我 → 键盘弹 → --fm-keyboard-bottom 应 &gt;0"
+  style="width:80%;padding:8px;border-radius:8px;border:1px solid #3a4d75;background:#1b1f27;color:#e8eaed"></div>
+
+<script>
+(function () {
+  'use strict';
+  var results = [];
+  var tbody = document.querySelector('#t tbody');
+  var summary = window.__fmSelftestSummary = {
+    total: 0, pass: 0, fail: 0, skip: 0, results: results, started: 0, done: false
+  };
+
+  function now() { return Date.now(); }
+  function el(id) { return document.getElementById(id); }
+
+  function render() {
+    var p = 0, f = 0, s = 0, i;
+    for (i = 0; i < results.length; i++) {
+      if (results[i].ok === true) p++; else if (results[i].ok === false) f++; else s++;
+    }
+    summary.pass = p; summary.fail = f; summary.skip = s; summary.total = results.length;
+    el('cPass').textContent = 'PASS ' + p;
+    el('cFail').textContent = 'FAIL ' + f;
+    el('cSkip').textContent = 'SKIP ' + s;
+    /* 按登记序（idx）渲染——异步检查完成顺序随机，不排序则表格乱序 */
+    var rows = results.slice().sort(function (a, b) { return a.idx - b.idx; });
+    var html = '';
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var st = r.ok === true ? 'PASS' : (r.ok === false ? 'FAIL' : 'SKIP');
+      html += '<tr><td>' + esc(r.name) + '</td><td class="r ' + st + '">' + st +
+              '</td><td class="d">' + esc(r.detail == null ? '' : String(r.detail)) + '</td></tr>';
+    }
+    tbody.innerHTML = html;
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  var recSeq = 0;
+  function rec(name, ok, detail) {
+    var i;
+    for (i = 0; i < results.length; i++) {
+      if (results[i].name === name) {
+        results[i].ok = ok; results[i].detail = detail; render(); return;
+      }
+    }
+    results.push({ idx: ++recSeq, name: name, ok: ok, detail: detail == null ? '' : String(detail) });
+    render();
+  }
+
+  /* 单检查：fn 返回 Promise；resolve 值 = 细节串；reject = FAIL。
+     SKIP 用 reject({skip:true, detail}) 表达 */
+  function check(name, fn) {
+    return new Promise(function (resolve) {
+      var r;
+      try { r = fn(); } catch (e) { rec(name, false, 'throw: ' + e); resolve(); return; }
+      Promise.resolve(r).then(function (d) {
+        rec(name, true, d == null ? '' : String(d));
+        resolve();
+      })['catch'](function (e) {
+        if (e && typeof e === 'object' && e.skip) rec(name, null, e.detail || 'skipped');
+        else rec(name, false, (e && e.message) ? e.message : String(e));
+        resolve();
+      });
+    });
+  }
+
+  function fail(msg) { return Promise.reject(new Error(msg)); }
+  function skip(msg) { return Promise.reject({ skip: true, detail: msg }); }
+
+  /* ---------- group A ---------- */
+
+  function runGroupA() {
+    summary.started = now();
+    summary.done = false;
+    results.length = 0;
+    render();
+
+    /* —— JS 同步面 —— */
+    check('js: window.fm / fm.req 同步定义', function () {
+      if (!window.fm) return fail('window.fm 缺失');
+      if (typeof window.fm.req !== 'function') return fail('fm.req 非函数');
+      return 'ok';
+    });
+    check('js: fongmiBridge === fm', function () {
+      return window.fongmiBridge === window.fm ? 'ok' : fail('fongmiBridge !== fm');
+    });
+    check('js: fongmiClient.mode', function () {
+      var m = window.fongmiClient && window.fongmiClient.mode;
+      if (m !== 'mobile' && m !== 'leanback') return fail('mode=' + m);
+      return 'mode=' + m + ' isLeanback=' + !!(window.fongmiClient && window.fongmiClient.isLeanback);
+    });
+    check('js: 可调用别名无子属性（红线）', function () {
+      var names = ['device', 'site', 'config', 'stat', 'ctrl', 'history', 'search',
+                   'openVod', 'openLive', 'openKeep', 'openSetting', 'back', 'reload',
+                   'replay'];
+      var bad = [];
+      for (var i = 0; i < names.length; i++) {
+        var fn = window.fm[names[i]];
+        if (fn === undefined) continue;
+        if (typeof fn !== 'function') { bad.push(names[i] + ' 非函数'); continue; }
+        if (Object.keys(fn).length > 0) bad.push(names[i] + ' 有子属性');
+      }
+      return bad.length ? fail(bad.join('；')) : 'checked ' + names.length;
+    });
+    check('js: fm 分组对象存在（cache/ui/pan/ext）', function () {
+      var g = ['cache', 'ui', 'pan', 'ext'], bad = [];
+      for (var i = 0; i < g.length; i++) {
+        if (!window.fm[g[i]] || typeof window.fm[g[i]] !== 'object') bad.push(g[i]);
+      }
+      return bad.length ? fail('缺: ' + bad.join(',')) : 'ok';
+    });
+    check('js: fm.on 事件注册可用', function () {
+      var hit = 0;
+      var off = window.fm.on('fmurlchange', function () { hit++; });
+      window.dispatchEvent(new Event('x'));   /* 触发一次无关事件，确认不误报 */
+      off();
+      return typeof off === 'function' ? 'ok' : fail('on 未返回注销函数');
+    });
+
+    /* —— CSS 变量 —— */
+    check('css: §4.11 变量全清单', function () {
+      var want = ['--fm-safe-top', '--fm-safe-bottom', '--fm-safe-left', '--fm-safe-right',
+                  '--fm-chrome-mode', '--fm-status-bar-height', '--fm-web-height',
+                  '--fm-web-width', '--fm-navigation-bar-height', '--fm-keyboard-bottom',
+                  '--fm-gesture-left', '--fm-gesture-right', '--fm-system-bars-hidden',
+                  '--ds-safe-top', '--ds-theme-primary', '--ds-dark'];
+      var st = document.documentElement.style, miss = [];
+      for (var i = 0; i < want.length; i++) {
+        if (!st.getPropertyValue(want[i])) miss.push(want[i]);
+      }
+      return miss.length ? fail('缺失: ' + miss.join(','))
+        : 'width=' + st.getPropertyValue('--fm-web-width') +
+          ' nav=' + st.getPropertyValue('--fm-navigation-bar-height') +
+          ' kb=' + st.getPropertyValue('--fm-keyboard-bottom') +
+          ' barsHidden=' + st.getPropertyValue('--fm-system-bars-hidden');
+    });
+
+    /* —— 事件（可直接自造的） —— */
+    check('event: fmurlchange（pushState 触发）', function () {
+      return new Promise(function (resolve, reject) {
+        var got = null;
+        var off = window.fm.on('fmurlchange', function (p) { got = p; });
+        try { history.pushState({}, '', location.href.split('#')[0] + '#selftest'); }
+        catch (e) { off(); reject(new Error('pushState 失败:' + e)); return; }
+        setTimeout(function () {
+          off();
+          try { history.replaceState({}, '', location.href.split('#')[0]); } catch (e2) {}
+          if (got && got.url) resolve('url 含 #selftest: ' + (String(got.url).indexOf('#selftest') >= 0));
+          else reject(new Error('未收到 fmurlchange'));
+        }, 120);
+      });
+    });
+    check('event: fmpause/fmresume（__dsDispatch 合成）', function () {
+      return new Promise(function (resolve, reject) {
+        var pause = null, resume = null;
+        var o1 = window.fm.on('fmpause', function (p) { pause = p; });
+        var o2 = window.fm.on('fmresume', function (p) { resume = p; });
+        var t0 = now();
+        window.__dsDispatch('dsbackground', { time: t0 });
+        window.__dsDispatch('dsforeground', { time: t0 + 5000 });
+        setTimeout(function () {
+          o1(); o2();
+          if (!pause) { reject(new Error('未收到 fmpause')); return; }
+          if (!resume) { reject(new Error('未收到 fmresume')); return; }
+          if (resume.pausedMs !== 5000) {
+            reject(new Error('pausedMs=' + resume.pausedMs + '（期望 5000）'));
+            return;
+          }
+          resolve('pausedMs=5000 ok');
+        }, 80);
+      });
+    });
+
+    /* —— req/res —— */
+    check('fm.req: resp 含 url/cookies 字段', function () {
+      var port = window.ds && window.ds.env && window.ds.env.gwPort;
+      var url = port ? ('http://127.0.0.1:' + port + '/') : 'https://example.com/';
+      return window.fm.req(url, { timeout: 8 }).then(function (r) {
+        if (!r || typeof r !== 'object') return fail('resp 非对象');
+        if (!('url' in r)) return fail('缺 url 字段');
+        if (!('cookies' in r)) return fail('缺 cookies 字段');
+        if (!('status' in r)) return fail('缺 status 字段');
+        var ct = r.cookies && r.cookies.length ? ('cookies=' + r.cookies.length) : 'cookies=0';
+        return 'status=' + r.status + ' ok=' + r.ok + ' ' + ct + ' (gw=' + !!port + ')';
+      });
+    });
+    check('fm.req: credentials=include 不炸', function () {
+      var port = window.ds && window.ds.env && window.ds.env.gwPort;
+      if (!port) return skip('无网关端口（离线）');
+      return window.fm.req('http://127.0.0.1:' + port + '/', { credentials: 'include', timeout: 8 })
+        .then(function (r) { return 'status=' + r.status + ' ok=' + r.ok; });
+    });
+    check('fm.res: /webResource 形态', function () {
+      var u = window.fm.res('https://example.com/a.jpg', { headers: { Referer: 'https://x/' } });
+      if (String(u).indexOf('/webResource') < 0) return fail('非 webResource: ' + u);
+      return String(u).slice(0, 90);
+    });
+
+    /* —— cache 往返 —— */
+    check('fm.cache set/get/del 往返', function () {
+      var k = 'selftest_' + now();
+      return window.fm.cache.set(k, 'v1', 'selftest').then(function () {
+        return window.fm.cache.get(k, 'selftest');
+      }).then(function (v) {
+        if (v !== 'v1') return fail('get=' + v);
+        return window.fm.cache.del(k, 'selftest');
+      }).then(function () {
+        return window.fm.cache.get(k, 'selftest');
+      }).then(function (v2) {
+        if (v2 === 'v1') return fail('del 后仍读到旧值');
+        return 'del ok (' + (v2 === null ? 'null' : v2) + ')';
+      });
+    });
+
+    /* —— info 域 —— */
+    check('fm.device: 字段/隐私红线', function () {
+      return window.fm.device().then(function (d) {
+        if (!d || typeof d !== 'object') return fail('非对象');
+        var need = ['uuid', 'name', 'ip', 'type', 'serial', 'eth', 'wlan', 'time'];
+        var miss = [], i;
+        for (i = 0; i < need.length; i++) if (!(need[i] in d)) miss.push(need[i]);
+        if (miss.length) return fail('缺字段: ' + miss.join(','));
+        if (!d.uuid || String(d.uuid).length < 16) return fail('uuid 形态异常: ' + d.uuid);
+        if (String(d.uuid).length !== 32 || /[^0-9a-f]/.test(String(d.uuid))) {
+          return fail('uuid 非 32 位 hex（疑似硬件标识）: ' + d.uuid);
+        }
+        if (d.serial !== '' || d.eth !== '' || d.wlan !== '') {
+          return fail('serial/eth/wlan 必须恒空（隐私红线）');
+        }
+        if (typeof d.type !== 'number') return fail('type 非数字');
+        return 'uuid=' + String(d.uuid).slice(0, 8) + '… type=' + d.type +
+               ' ip=' + d.ip + ' name=' + d.name;
+      });
+    });
+    check('fm.site: 字段', function () {
+      return window.fm.site().then(function (s) {
+        if (!s || typeof s !== 'object') return fail('非对象');
+        var need = ['key', 'name', 'homePage', 'type', 'header'], miss = [], i;
+        for (i = 0; i < need.length; i++) if (!(need[i] in s)) miss.push(need[i]);
+        if (miss.length) return fail('缺字段: ' + miss.join(','));
+        if (s.type !== 3) return fail('type=' + s.type + '（期望 3）');
+        return 'key=' + s.key + ' type=' + s.type + ' homePage=' + String(s.homePage).slice(0, 60);
+      });
+    });
+    check('fm.config: driveCheck=false', function () {
+      return window.fm.config().then(function (c) {
+        if (!c || typeof c !== 'object') return fail('非对象');
+        if (!('id' in c) || !('url' in c) || !('desc' in c)) return fail('缺字段');
+        if (c.driveCheck !== false) return fail('driveCheck=' + c.driveCheck);
+        return 'id=' + c.id + ' desc=' + c.desc;
+      });
+    });
+    check('fm.history: 数组 + 字段映射', function () {
+      return window.fm.history().then(function (h) {
+        if (!h || typeof h.length !== 'number') return fail('非数组');
+        if (!h.length) return 'empty（本机无历史，字段映射由 Dart 单测覆盖）';
+        var e = h[0];
+        var need = ['key', 'vodName', 'vodPic', 'vodRemarks', 'vodFlag', 'createTime',
+                    'opening', 'ending', 'position', 'duration', 'episodeUrl', 'revSort',
+                    'revPlay', 'speed', 'scale', 'cid', 'siteKey', 'episodeIndex', 'lineIndex'];
+        var miss = [], i;
+        for (i = 0; i < need.length; i++) if (!(need[i] in e)) miss.push(need[i]);
+        return miss.length ? fail('缺字段: ' + miss.join(',')) : ('n=' + h.length + ' 首项字段齐');
+      });
+    });
+    check('ds 规范别名: device/site/config/history/viewport', function () {
+      var need = ['device', 'site', 'config', 'history', 'viewport'], miss = [], i;
+      for (i = 0; i < need.length; i++) {
+        if (typeof window.ds[need[i]] !== 'function') miss.push(need[i]);
+      }
+      return miss.length ? fail('缺: ' + miss.join(',')) : 'ok';
+    });
+
+    /* —— ui 域 —— */
+    check('fm.ui.getViewport: 字段', function () {
+      return window.fm.ui.getViewport().then(function (v) {
+        if (!v || typeof v !== 'object') return fail('非对象');
+        var need = ['width', 'height', 'safeInsets', 'gestureLeft', 'gestureRight',
+                    'statusBarHeight', 'navigationBarHeight', 'keyboardBottom', 'chromeMode'];
+        var miss = [], i;
+        for (i = 0; i < need.length; i++) if (!(need[i] in v)) miss.push(need[i]);
+        if (miss.length) return fail('缺字段: ' + miss.join(','));
+        if (v.chromeMode !== 'edge') return fail('chromeMode=' + v.chromeMode);
+        return 'w=' + v.width + ' h=' + v.height + ' kb=' + v.keyboardBottom +
+               ' sb=' + v.statusBarHeight + ' nb=' + v.navigationBarHeight;
+      });
+    });
+    check('fm.ui.restoreChrome/setToolbar no-op resolve', function () {
+      return Promise.all([window.fm.ui.restoreChrome(), window.fm.ui.setToolbar(true)])
+        .then(function () { return 'ok'; });
+    });
+
+    /* —— pan 降级 —— */
+    check('fm.pan.check: unsupported 降级', function () {
+      return window.fm.pan.check([{ type: 'quark', url: 'https://pan.quark.cn/s/x' }])
+        .then(function (r) {
+          if (!r || typeof r.length !== 'number' || !r.length) return fail('非非空数组');
+          var it = r[0];
+          if (it.state !== 'unsupported') return fail('state=' + it.state);
+          if (it.normalized_url !== 'https://pan.quark.cn/s/x') return fail('normalized_url 未回显');
+          if (it.cache_hit !== false || it.expires_at !== 0) return fail('cache_hit/expires_at 形态');
+          if (!it.checked_at) return fail('缺 checked_at');
+          return 'state=unsupported ok';
+        });
+    });
+    check('fm.pan.play: 网盘类型明错（不炸）', function () {
+      return window.fm.pan.play({ type: 'quark', url: 'https://pan.quark.cn/s/x' })
+        .then(function (r) {
+          if (!r || r.ok !== false) return fail('期望 ok=false: ' + JSON.stringify(r));
+          if (String(r.error).indexOf('unsupported') < 0) return fail('error=' + r.error);
+          return 'error=' + r.error;
+        });
+    });
+
+    check('css: --fm-keyboard-bottom 随 dsviewport 事件联动', function () {
+      window.__dsDispatch('dsviewport', { keyboardBottom: 321 });
+      var v = document.documentElement.style.getPropertyValue('--fm-keyboard-bottom');
+      window.__dsDispatch('dsviewport', { keyboardBottom: 0 });
+      var back = document.documentElement.style.getPropertyValue('--fm-keyboard-bottom');
+      if (v !== '321px') return fail('注入后=' + v);
+      if (back !== '0px') return fail('复位失败=' + back);
+      return '321px → 0px ok';
+    });
+
+    /* —— P1/P2 域（未实现时 FAIL 属 T0 基线） —— */
+    check('fm.stat: 字段', function () {
+      return window.fm.stat().then(function (s) {
+        if (!s || typeof s !== 'object') return fail('非对象');
+        var need = ['state', 'speed', 'duration', 'position', 'url', 'title', 'artist', 'artwork'];
+        var miss = [], i;
+        for (i = 0; i < need.length; i++) if (!(need[i] in s)) miss.push(need[i]);
+        return miss.length ? fail('缺字段: ' + miss.join(','))
+          : ('state=' + s.state + ' title=' + s.title);
+      });
+    });
+    check('fm.ctrl: 无会话 noop', function () {
+      return window.fm.ctrl('pause').then(function (r) {
+        if (!r || r.ok !== true) return fail('期望 {ok:true}: ' + JSON.stringify(r));
+        return 'ok noop=' + !!r.noop;
+      });
+    });
+    check('fm.preloadArtwork: 静默 resolve', function () {
+      return window.fm.preloadArtwork('', '').then(function () { return 'ok（空参）'; });
+    });
+    check('fm.ext.info: 字段', function () {
+      return window.fm.ext.info().then(function (i) {
+        if (!i || typeof i !== 'object') return fail('非对象');
+        var need = ['siteKey', 'siteName', 'homePage', 'enabled', 'matched', 'ready'];
+        var miss = [], j;
+        for (j = 0; j < need.length; j++) if (!(need[j] in i)) miss.push(need[j]);
+        return miss.length ? fail('缺字段: ' + miss.join(','))
+          : ('matched=' + i.matched + ' ready=' + i.ready);
+      });
+    });
+    check('fm.ext.log / fm.ext.toast resolve', function () {
+      return Promise.all([
+        window.fm.ext.log('selftest ping', { n: 1 }),
+        window.fm.ext.toast('自验 toast')
+      ]).then(function () { return 'ok'; });
+    });
+    check('GM 包装层（booster 语境）', function () {
+      if (!window.__fmExt) return skip('页内直跑源不注入 GM（booster 语境才有）');
+      var miss = [];
+      if (typeof window.GM_addStyle !== 'function') miss.push('GM_addStyle');
+      if (typeof window.GM_log !== 'function') miss.push('GM_log');
+      if (typeof window.GM_getValue !== 'function') miss.push('GM_getValue');
+      if (typeof window.GM_setValue !== 'function') miss.push('GM_setValue');
+      if (typeof window.GM_deleteValue !== 'function') miss.push('GM_deleteValue');
+      if (typeof window.GM_xmlhttpRequest !== 'function') miss.push('GM_xmlhttpRequest');
+      return miss.length ? fail('缺: ' + miss.join(',')) : 'ok';
+    });
+
+    /* 收尾：唯一 FATAL 判定 = summary.fail；结果经 console 双通道上报
+       （logcat [WEB/page] 是可自动化取证的主通道——webeval 的
+       lastController 在多 pane 场景可能指向别的 WebView，不可依赖） */
+    Promise.resolve().then(function () {
+      return new Promise(function (r) { setTimeout(r, 1600); });
+    }).then(function () {
+      summary.done = true;
+      summary.ended = now();
+      summary.elapsedMs = summary.ended - summary.started;
+      render();
+      var fails = [], skips = [], all = [];
+      for (var i = 0; i < results.length; i++) {
+        var r = results[i];
+        var mark = r.ok === true ? 'P' : (r.ok === false ? 'F' : 'S');
+        all.push(mark + ':' + r.name);
+        if (r.ok === false) fails.push(r.name + ' → ' + r.detail);
+        else if (r.ok !== true) skips.push(r.name);
+      }
+      try { window.parent && window.parent.postMessage({ fmSelftest: summary }, '*'); } catch (e) {}
+      console.log('[fm-selftest] done pass=' + summary.pass + ' fail=' + summary.fail +
+                  ' skip=' + summary.skip + ' total=' + summary.total);
+      console.log('[fm-selftest] ALL: ' + all.join(' | '));
+      if (fails.length) console.log('[fm-selftest] FAILS: ' + fails.join(' || '));
+      if (skips.length) console.log('[fm-selftest] SKIPS: ' + skips.join(' || '));
+    });
+  }
+
+  /* ---------- group B：导航/播放类（手动逐项） ---------- */
+  var NAV = [
+    ['fm.openVod()', function () { return window.fm.openVod(); }],
+    ['fm.openLive()', function () { return window.fm.openLive(); }],
+    ['fm.openKeep()', function () { return window.fm.openKeep(); }],
+    ['fm.openSetting()', function () { return window.fm.openSetting(); }],
+    ['fm.search("自验")', function () { return window.fm.search('自验', { direct: true }); }],
+    ['fm.back()', function () { return window.fm.back(); }],
+    ['fm.reload()（URL 应带 _fm_reload，页面重载）', function () { return window.fm.reload(); }],
+    ['fm.play(直链)', function () {
+      return window.fm.play('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', '自验直链');
+    }],
+    ['fm.vodInline(2 集)', function () {
+      return window.fm.vodInline({ title: '自验内联', episodes: [
+        { name: '01 第一集', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', resolve: false },
+        { name: '02 第二集', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', resolve: false }
+      ] });
+    }],
+    ['fm.vod(未知源→明错；已注册源需改代码)', function () {
+      return window.fm.vod('__no_such_site__', '1', '自验', '');
+    }],
+    ['fm.pan.play(http 直链)', function () {
+      return window.fm.pan.play({ type: 'http', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', title: '自验 pan http' });
+    }],
+    ['fm.pan.play(magnet:→ 需已装 IDM+)', function () {
+      return window.fm.pan.play({ type: 'magnet', url: 'magnet:?xt=urn:btih:0000000000000000000000000000000000000000', title: '自验磁力' });
+    }],
+    ['fm.check(短别名=pan.play)', function () {
+      return window.fm.check({ type: 'quark', url: 'https://pan.quark.cn/s/x' });
+    }]
+  ];
+  var navBox = el('nav');
+  NAV.forEach(function (item, i) {
+    var b = document.createElement('button');
+    b.textContent = (i + 1) + '. ' + item[0];
+    b.onclick = function () {
+      b.textContent = (i + 1) + '. ' + item[0] + ' → 已触发…';
+      try {
+        Promise.resolve(item[1]()).then(function (r) {
+          b.textContent = (i + 1) + '. ' + item[0] + ' → ' +
+            (r && typeof r === 'object' ? JSON.stringify(r).slice(0, 80) : String(r));
+        })['catch'](function (e) {
+          b.textContent = (i + 1) + '. ' + item[0] + ' → ERR ' + e;
+        });
+      } catch (e) {
+        b.textContent = (i + 1) + '. ' + item[0] + ' → THROW ' + e;
+      }
+    };
+    navBox.appendChild(b);
+  });
+
+  /* ---------- #t5 自治验收驱动（导航类不可 webeval 触发项：reload/键盘/ctrl 余项） ----------
+     `#t5` = reload 项（只在未带 _fm_reload 时触发一次，防无限重载）；
+     `#t5kb` = 只跑 ctrl+键盘探针（不 reload，防导航打断键盘采样） */
+  if (location.hash === '#t5' || location.hash === '#t5kb') (function () {
+    var log = function (s) { try { console.log('[fm-t5] ' + s); } catch (e) {} };
+    var kbOf = function () {
+      return document.documentElement.style.getPropertyValue('--fm-keyboard-bottom');
+    };
+    var hasReload = location.search.indexOf('_fm_reload=') >= 0;
+    log('enter url=' + location.href);
+    if (location.hash === '#t5') {
+      if (hasReload) {
+        log('reload PASS :: ' + location.href);
+      } else {
+        log('trigger fm.reload()');
+        setTimeout(function () { window.fm.reload(); }, 2500);
+      }
+    }
+    /* ctrl 余项（返回语义；无副作用） */
+    setTimeout(function () {
+      Promise.all([window.fm.ctrl('next'), window.fm.ctrl('loop')]).then(function (rs) {
+        log('ctrl next/loop rets=' + JSON.stringify(rs));
+      })['catch'](function (e) { log('ctrl FAIL ' + e); });
+    }, 1200);
+    /* 键盘真机项：聚焦 → 采样 → 失焦 → 采样（需 pane 可见 IME 才弹） */
+    setTimeout(function () {
+      var e = document.getElementById('kbtest');
+      if (!e) { log('kb SKIP 无输入框'); return; }
+      e.focus();
+      setTimeout(function () {
+        log('kb focused=' + (document.activeElement === e) + ' kb=' + kbOf());
+        e.blur();
+        setTimeout(function () { log('kb blurred kb=' + kbOf()); }, 1500);
+      }, 1500);
+    }, 3500);
+    log('done(scripted)');
+  })();
+
+  /* ---------- 环境头 + 启动 ---------- */
+  function boot() {
+    var e = window.ds && window.ds.env ? window.ds.env : {};
+    el('env').textContent = 'bridge=' + !!(window.ds && window.ds.ready) +
+      ' injected=' + !!window.__dsInjected +
+      ' gw=' + (e.gwPort || 0) + ' isTv=' + !!e.isTv + ' fullscreen=' + !!e.fullscreen +
+      ' href=' + location.href.slice(0, 90);
+    runGroupA();
+  }
+  el('rerun').onclick = boot;
+
+  function waitBridge(tries) {
+    if (window.ds && window.ds.ready) { boot(); return; }
+    if (tries > 60) { rec('bridge 就绪', false, '12s 未等到 window.ds') ; return; }
+    setTimeout(function () { waitBridge(tries + 1); }, 200);
+  }
+  waitBridge(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="red">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-17 -->
+<title>市场弹层 UI 重构原型 · 管理市场 / 添加市场</title>
+<style>
+  :root{
+    --err:#B3261E; --warn:#F59E0B; --ok:#2E7D32;
+    --r:20px; --sh:0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.04);
+  }
+  :root[data-theme="red"]{
+    --pri:#A63A2F; --onPri:#fff; --priC:#FFDAD4; --onPriC:#410002;
+    --surf:#F6EEEC; --card:#FDF7F6;
+    --onSurf:#1C1A1A; --onSurfVar:#5B4745;
+    --outline:#E2D5D3; --outVar:#EFE3E1;
+  }
+  :root[data-theme="blue"]{
+    --pri:#0B57CF; --onPri:#fff; --priC:#D9E2FF; --onPriC:#002159;
+    --surf:#F5F3F9; --card:#FDFCFF;
+    --onSurf:#1A1B21; --onSurfVar:#54596B;
+    --outline:#DFE1EC; --outVar:#ECECF4;
+  }
+  :root[data-theme="green"]{
+    --pri:#38693C; --onPri:#fff; --priC:#C6EFCA; --onPriC:#00210A;
+    --surf:#F5FAF1; --card:#FCFEF7;
+    --onSurf:#1B1D18; --onSurfVar:#4A4F45;
+    --outline:#DDE4D9; --outVar:#EBF0E7;
+  }
+  :root[data-theme="purple"]{
+    --pri:#6750A4; --onPri:#fff; --priC:#EADDFF; --onPriC:#22005D;
+    --surf:#FBF7FF; --card:#FEFBFF;
+    --onSurf:#1C1B1F; --onSurfVar:#4B4554;
+    --outline:#E5DEED; --outVar:#F0EBF5;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;
+    font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:34px;
+    padding:24px 18px;background:linear-gradient(160deg,#efe9e7 0%,#f5f1ef 50%,#e9e4e2 100%);color:var(--onSurf);}
+
+  .side{max-width:400px;min-width:300px;flex:1 1 340px;padding-top:6px;}
+  .side h1{font-size:21px;line-height:1.4;margin-bottom:8px;}
+  .side h1 b{color:var(--pri);}
+  .side p.tip{font-size:13px;color:#6b5f5d;line-height:1.75;margin-bottom:12px;}
+  .try{background:#fff;border-radius:var(--r);padding:13px 15px;box-shadow:var(--sh);margin-bottom:10px;}
+  .try h3{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:7px;}
+  .try h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none;}
+  .try p{font-size:12.5px;color:#6b5f5d;line-height:1.75;}
+  .try code{background:var(--priC);color:var(--onPriC);padding:1px 6px;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;}
+  table.cmp{width:100%;border-collapse:collapse;margin-top:7px;font-size:11.5px;}
+  table.cmp th,table.cmp td{border:1px solid var(--outVar);padding:5px 7px;text-align:left;line-height:1.5;}
+  table.cmp th{background:#F1EAE8;color:#4A3F3D;font-weight:600;}
+  table.cmp .no{color:#B3261E;}
+  table.cmp .yes{color:var(--ok);font-weight:600;}
+  .themes{display:flex;gap:12px;align-items:center;margin-bottom:14px;background:#fff;border-radius:var(--r);
+    padding:12px 15px;box-shadow:var(--sh);}
+  .themes .tt{font-size:12.5px;color:#6b5f5d;margin-right:2px;line-height:1.5;}
+  .sw-t{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:.15s;position:relative;}
+  .sw-t:hover{transform:scale(1.1);}
+  .sw-t.on{border-color:var(--onSurf);box-shadow:0 0 0 2px #fff inset;}
+  .sw-t[data-t="red"]{background:#A63A2F;}
+  .sw-t[data-t="blue"]{background:#0B57CF;}
+  .sw-t[data-t="green"]{background:#38693C;}
+  .sw-t[data-t="purple"]{background:#6750A4;}
+
+  .phone{width:392px;height:816px;border-radius:30px;border:8px solid #1c1f26;overflow:hidden;position:relative;flex:none;
+    display:flex;flex-direction:column;background:var(--surf);box-shadow:0 22px 56px rgba(28,20,18,.28);user-select:none;
+    transition:background .2s;}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:11.5px;color:var(--onSurf);flex:none;font-weight:500;}
+  .statusbar .rt{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:400;}
+
+  .appbar{flex:none;background:var(--surf);z-index:6;transition:background .2s;}
+  .ab-row{display:flex;align-items:center;height:52px;padding:0 10px 0 4px;gap:2px;}
+  .back{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .ab-title{font-size:18.5px;font-weight:500;margin-left:2px;}
+  .ab-acts{margin-left:auto;display:flex;align-items:center;gap:1px;color:var(--onSurf);}
+  .ab-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .ab-ic svg{display:block;}
+  .tabs{display:flex;position:relative;height:44px;}
+  .tab{flex:1;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--onSurfVar);
+    cursor:pointer;transition:color .2s;}
+  .tab.on{color:var(--pri);font-weight:600;}
+  .ind{position:absolute;bottom:0;width:33.333%;height:3px;border-radius:3px 3px 0 0;background:var(--pri);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);left:66.666%;}
+
+  /* ===== 弹层通用（重构后：body 内容水平内缩 16） ===== */
+  .mask{position:absolute;inset:0;background:rgba(0,0,0,.42);opacity:0;pointer-events:none;transition:.22s;z-index:20;}
+  .mask.show{opacity:1;pointer-events:auto;}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:14px 14px 0 0;z-index:21;
+    transform:translateY(105%);transition:transform .3s cubic-bezier(.32,.72,.34,1);max-height:88%;
+    display:flex;flex-direction:column;}
+  .sheet.show{transform:translateY(0);}
+  .handle{width:32px;height:4px;border-radius:2px;background:#C9BCB9;margin:10px auto 2px;}
+  .sh-head{padding:8px 20px 6px;flex:none;}
+  .sh-head .t{font-size:16px;font-weight:600;color:var(--onSurf);}
+  .sh-body{padding:2px 20px 8px;overflow-y:auto;}
+  .sh-foot{padding:10px 20px 16px;display:flex;justify-content:flex-end;gap:8px;flex:none;border-top:1px solid var(--outVar);}
+  .btn-t{font-size:14px;color:var(--pri);padding:10px 14px;border-radius:20px;cursor:pointer;background:none;border:none;}
+  .btn-t:active{background:rgba(0,0,0,.06);}
+  .btn-f{font-size:14px;color:#fff;background:var(--pri);padding:10px 22px;border-radius:20px;cursor:pointer;border:none;
+    display:inline-flex;align-items:center;gap:8px;}
+  .btn-f:active{filter:brightness(.94);}
+  .btn-f[disabled]{opacity:.6;}
+
+  /* ===== 市场行卡（重构：Switch 右上 / ⋮ 右下 / 边距 16+4） ===== */
+  .mkwrap{padding:0 16px;}
+  .mkrow{position:relative;background:var(--surf);border:1px solid var(--outVar);border-radius:12px;
+    padding:12px 12px 6px 12px;margin:0 4px 10px;cursor:default;transition:.15s;}
+  .mkrow.off{opacity:.55;}
+  .mk-top{display:flex;align-items:center;gap:11px;}
+  .mk-ava{width:38px;height:38px;border-radius:9px;flex:none;overflow:hidden;
+    background:var(--priC);display:flex;align-items:center;justify-content:center;
+    color:var(--onPriC);font-size:15px;font-weight:700;}
+  .mk-ava img{width:100%;height:100%;object-fit:cover;display:block;}
+  .mk-name{font-size:14px;font-weight:600;color:var(--onSurf);flex:1;min-width:0;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .mk-off-tag{font-size:10px;color:#8A7B7A;border:1px solid var(--outline);border-radius:4px;padding:1px 5px;flex:none;}
+  .mk-mid{font-size:11px;color:#8A7B7A;font-family:Consolas,monospace;line-height:1.5;margin:5px 0 0 49px;
+    word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .mk-bot{display:flex;align-items:center;gap:8px;margin:6px 0 4px 49px;}
+  .mk-meta{font-size:11px;color:var(--onSurfVar);flex:1;}
+  .mk-menu{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:var(--onSurfVar);cursor:pointer;flex:none;}
+  .mk-menu:active{background:rgba(0,0,0,.06);}
+  /* M3 小 Switch（右上角） */
+  .sw{width:40px;height:22px;border-radius:11px;background:#E4DCDA;position:relative;cursor:pointer;
+    transition:.2s;flex:none;}
+  .sw::after{content:"";position:absolute;top:3.5px;left:3.5px;width:15px;height:15px;border-radius:50%;
+    background:#8B807D;transition:.2s;}
+  .sw.on{background:var(--pri);}
+  .sw.on::after{left:21.5px;top:3px;width:16px;height:16px;background:#fff;}
+  /* ⋮ 弹出菜单 */
+  .menu{position:absolute;z-index:30;background:#fff;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.2);
+    padding:4px 0;min-width:168px;display:none;}
+  .menu.show{display:block;}
+  .mi{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13px;color:var(--onSurf);cursor:pointer;}
+  .mi:active{background:rgba(0,0,0,.05);}
+  .mi svg{flex:none;color:var(--onSurfVar);}
+  .mi.danger{color:var(--err);}
+  .mi.danger svg{color:var(--err);}
+
+  /* 代理区块 */
+  .sec-t{font-size:12px;color:var(--onSurfVar);margin:14px 0 8px;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;}
+  .chip{font-size:12.5px;padding:7px 14px;border-radius:10px;border:1px solid var(--outVar);
+    color:var(--onSurfVar);cursor:pointer;background:var(--card);}
+  .chip.on{background:var(--priC);color:var(--onPriC);border-color:transparent;font-weight:600;}
+  .helper{font-size:11px;color:#8A7B7A;line-height:1.6;margin-top:8px;}
+
+  /* ===== 添加市场（一步式） ===== */
+  .lb{font-size:12px;color:var(--onSurfVar);margin:10px 0 6px;}
+  .lb b{color:var(--pri);}
+  .ipt{width:100%;border:1px solid #D8CCC9;border-radius:8px;padding:10px 11px;font-size:13px;
+    color:var(--onSurf);outline:none;background:#fff;}
+  .ipt:focus{border-color:var(--pri);}
+  .ipt.mono{font-family:Consolas,monospace;font-size:12px;}
+  .info{font-size:11px;color:#8A7B7A;line-height:1.6;margin-top:6px;}
+  .state{margin-top:10px;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7;display:none;}
+  .state.show{display:block;}
+  .state.ok{background:rgba(46,125,50,.08);color:var(--ok);border:1px solid rgba(46,125,50,.25);}
+  .state.err{background:rgba(179,38,30,.06);color:var(--err);border:1px solid rgba(179,38,30,.25);}
+  .spin{width:14px;height:14px;border:2px solid var(--priC);border-top-color:var(--pri);border-radius:50%;
+    display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+
+  .toast{position:absolute;left:16px;right:16px;bottom:20px;background:#322F32;color:#F5EFF0;font-size:12.5px;
+    padding:11px 16px;border-radius:8px;z-index:60;opacity:0;transform:translateY(10px);transition:.25s;
+    pointer-events:none;line-height:1.5;}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast b{color:#FFB4A8;}
+</style>
+</head>
+<body>
+
+<div class="phone" id="phone">
+  <div class="statusbar"><span>飞行模式 06:34</span>
+    <span class="rt">1.3 K/s <b style="font-size:11px">▂▄▆</b> ✈ <b style="font-size:11px">59</b><span style="font-size:9px">▮</span></span></div>
+
+  <div class="appbar">
+    <div class="ab-row">
+      <div class="back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></div>
+      <div class="ab-title">插件中心</div>
+      <div class="ab-acts">
+        <span class="ab-ic" title="刷新市场"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></span>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="tab">插件</div><div class="tab">服务</div><div class="tab on">市场</div>
+      <div class="ind"></div>
+    </div>
+  </div>
+
+  <div style="flex:1;position:relative;overflow:hidden;background:var(--surf);padding:12px;">
+    <div style="font-size:13px;background:var(--priC);border-radius:16px;padding:6px 6px 6px 16px;color:var(--onPriC);display:flex;align-items:center;">
+      <span>1 个市场 · <b style="color:var(--pri);font-weight:700">8</b> 个插件 · <b style="color:var(--pri);font-weight:700">0</b> 个可更新</span>
+      <span style="margin-left:auto"><button class="tbtn" style="font-size:13px;padding:8px 10px;color:var(--onPriC);background:none;border:none;cursor:pointer" onclick="openManage()">管理</button></span>
+    </div>
+    <div class="pcard" style="background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:16px 16px 10px">
+      <div style="display:flex;gap:12px">
+        <img src="https://gh-proxy.com/https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/icons/mediaProxy.png"
+          style="width:42px;height:42px;border-radius:12px;object-fit:cover;flex:none" alt=""
+          onerror="this.outerHTML='<span style=&quot;width:42px;height:42px;border-radius:12px;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700&quot;>媒</span>'">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:15.5px;font-weight:600;display:flex;align-items:center;gap:6px">
+            媒体代理服务
+            <span style="font-size:10px;background:rgba(0,0,0,.06);color:var(--onSurfVar);border-radius:6px;padding:2px 7px">2 源</span>
+          </div>
+          <div style="font-size:12px;color:var(--onSurfVar);margin-top:3px">hjdhnx · v1.1.0 · 1.9 MB · DsPlayer 官方市场</div>
+        </div>
+      </div>
+      <div style="font-size:12.5px;color:var(--onSurfVar);line-height:1.6;margin-top:7px">为播放提供媒体代理与重定向能力，以子进程方式运行，HTTP 探活。</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
+        <span style="font-size:11px;color:#8A7B7A;flex:1">import · 网络/服务</span>
+        <button class="btn-t" style="font-size:13px;color:var(--pri);padding:9px 12px;background:none;border:none;cursor:pointer" onclick="openDetail()">详情</button>
+        <button class="btn-o" style="font-size:13px;color:var(--onSurfVar);border:1px solid var(--outline);background:none;padding:8px 18px;border-radius:20px;opacity:.55">已安装</button>
+      </div>
+    </div>
+    <div style="margin-top:6px;font-size:12px;color:#8A7B7A;text-align:center">
+      （点上方条目卡「详情」打开重构后的详情弹层；其余条目同现网形态省略）
+    </div>
+    <div class="fab" style="position:absolute;right:16px;bottom:22px;width:56px;height:56px;border-radius:16px;
+      background:var(--priC);color:var(--onPriC);display:flex;align-items:center;justify-content:center;
+      box-shadow:0 4px 12px rgba(0,0,0,.18);cursor:pointer;" onclick="openAdd()">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </div>
+  </div>
+
+  <!-- ===== 管理市场（重构：Switch 右上 / ⋮ 右下收纳 / 边距 16+4） ===== -->
+  <div class="mask" id="mask"></div>
+  <div class="sheet" id="sh-manage">
+    <div class="handle"></div>
+    <div class="sh-head"><span class="t">管理市场</span></div>
+    <div class="sh-body" style="padding-top:0">
+      <div class="mkwrap">
+        <!-- 官方市场（logo） -->
+        <div class="mkrow" id="row-official">
+          <div class="mk-top">
+            <span class="mk-ava"><img src="https://gh-proxy.com/https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/icons/market.png" alt=""
+              onerror="this.parentNode.textContent='D'"></span>
+            <span class="mk-name">DsPlayer 官方市场</span>
+            <span class="sw on" data-sw onclick="toggleSw(this,'official')"></span>
+          </div>
+          <div class="mk-mid">https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/market.json</div>
+          <div class="mk-bot">
+            <span class="mk-meta">8 个插件 · 缓存于 6:09</span>
+            <span class="mk-menu" onclick="toggleMenu(event,'menu-1')"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </div>
+        </div>
+        <!-- 自建镜像（停用态） -->
+        <div class="mkrow off">
+          <div class="mk-top">
+            <span class="mk-ava">自</span>
+            <span class="mk-name">自建镜像 <span class="mk-off-tag">已停用</span></span>
+            <span class="sw" data-sw onclick="toggleSw(this)"></span>
+          </div>
+          <div class="mk-mid">/storage/emulated/0/dsplayer/market.json</div>
+          <div class="mk-bot">
+            <span class="mk-meta">6 个插件 · 缓存于 昨天 22:14</span>
+            <span class="mk-menu" onclick="toggleMenu(event,'menu-2')"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </div>
+        </div>
+
+        <div class="sec-t">GitHub 加速代理（作用于 GitHub 域直链）</div>
+        <div class="chips">
+          <span class="chip">直连</span>
+          <span class="chip on">gh-proxy.com</span>
+          <span class="chip">playdreamer</span>
+          <span class="chip">catvod</span>
+          <span class="chip">自定义…</span>
+        </div>
+        <div class="helper">停用的市场不参与拉取与归并；删除仅移除列表项与缓存，已安装插件不受影响。代理作用于 GitHub 域直链（索引拉取与包下载），自建直链不受影响。</div>
+      </div>
+    </div>
+    <!-- ⋮ 菜单（演示：编辑/复制/删除 收纳） -->
+    <div class="menu" id="menu-1" style="right:60px;top:44%;">
+      <div class="mi" onclick="menuAct('编辑名称/地址（演示）')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>编辑名称/地址</div>
+      <div class="mi" onclick="menuAct('地址已复制')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>复制地址</div>
+      <div class="mi danger" onclick="menuAct('删除（二次确认后执行）')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>删除市场</div>
+    </div>
+  </div>
+
+  <!-- ===== 添加市场（重构：一步式） ===== -->
+  <div class="sheet" id="sh-add">
+    <div class="handle"></div>
+    <div class="sh-head"><span class="t">添加市场</span></div>
+    <div class="sh-body" style="padding-top:0">
+      <div class="mkwrap">
+        <div class="lb">市场地址 <b>*</b></div>
+        <input class="ipt mono" id="add-url" value="https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/market.json">
+        <div class="lb" style="margin-top:12px">名称（选填，留空自动取索引名）</div>
+        <input class="ipt" placeholder="如：DsPlayer 官方市场">
+        <div class="info">ℹ 支持 GitHub 直链 / jsDelivr 镜像 / 本地绝对路径；相对包路径按索引所在目录解析，仓库整体可迁移。</div>
+        <div class="state ok" id="st-ok">✓ 拉取成功：<b>DsPlayer 官方插件市场</b>（8 个插件，含图标与 md5 校验）</div>
+        <div class="state err" id="st-err">✗ 拉取失败：连接超时（已使用 gh-proxy.com 代理重试）</div>
+      </div>
+    </div>
+    <div class="sh-foot">
+      <button class="btn-t" onclick="closeAdd()">取消</button>
+      <button class="btn-f" id="btn-add" onclick="doAdd(this)"><span id="btn-add-t">添加</span></button>
+    </div>
+  </div>
+
+
+  <!-- ===== 详情（重构：头部 icon+名称+chips / footer 固定安装） ===== -->
+  <div class="sheet" id="sh-detail">
+    <div class="handle"></div>
+    <div style="padding:4px 20px 0;display:flex;gap:12px;align-items:center;">
+      <img src="https://gh-proxy.com/https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/icons/mediaProxy.png"
+        style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none" alt="">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:17px;font-weight:700;color:var(--onSurf)">媒体代理服务</div>
+        <div style="font-size:12px;color:#8A7B7A;margin-top:3px">hjdhnx · v1.1.0 · 1.9 MB</div>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          <span style="font-size:10.5px;background:var(--priC);color:var(--onPriC);border-radius:6px;padding:2px 8px;font-weight:600">应用内导入</span>
+          <span style="font-size:10.5px;background:rgba(0,0,0,.06);color:var(--onSurfVar);border-radius:6px;padding:2px 8px">网络</span>
+          <span style="font-size:10.5px;background:rgba(0,0,0,.06);color:var(--onSurfVar);border-radius:6px;padding:2px 8px">服务</span>
+        </div>
+      </div>
+    </div>
+    <div class="sh-body" style="padding-top:12px">
+      <div class="sec">详情</div>
+      <p class="sec-p">Go 媒体代理服务（leader-follower 流式分段引擎，秒级起播，支持 Range/拖动）。以子进程方式运行，配置启动参数与环境变量后由宿主拉起，HTTP 探活。安装后出现在「插件」页 binary 卡，配置启动参数与端口。</p>
+      <div class="sec">更新说明（v1.1.0）</div>
+      <p class="sec-p">线程池 +29% 吞吐；网段探测修正。</p>
+      <div class="sec">来源（同 id 择优：默认版本最高者）</div>
+      <div class="src2 on" onclick="pickSrc(this,'DsPlayer 官方市场','v1.1.0')">
+        <span class="radio on"></span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:600">DsPlayer 官方市场</div>
+          <div style="font-size:11px;color:#8A7B7A;margin-top:2px">v1.1.0 · 1.9 MB</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+            <span style="font-size:10px;font-family:Consolas,monospace;color:#8A7B7A;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MD5 27766c564d9467d3b06a41db5a53605e</span>
+            <span class="cp" title="复制 MD5" onclick="event.stopPropagation();toast('MD5 已复制')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+          </div>
+        </div>
+      </div>
+      <div class="src2" onclick="pickSrc(this,'自建镜像','v1.0.2')">
+        <span class="radio"></span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:600">自建镜像</div>
+          <div style="font-size:11px;color:#8A7B7A;margin-top:2px">v1.0.2 · 1.9 MB</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+            <span style="font-size:10px;font-family:Consolas,monospace;color:#8A7B7A;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MD5 9f2a1c884d1107d3b06a41db5a53605e</span>
+            <span class="cp" title="复制 MD5" onclick="event.stopPropagation();toast('MD5 已复制')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="sh-foot" style="padding-top:12px">
+      <button class="btn-f" id="btn-detail-install" style="width:100%;justify-content:center" onclick="toast('以选中来源下载安装（演示）')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span id="btn-install-t">安装 v1.1.0</span></button>
+    </div>
+  </div>
+  <style>
+    .sec{font-size:12px;color:var(--onSurfVar);margin:12px 0 4px;font-weight:600}
+    .sec-p{font-size:12.5px;line-height:1.7;color:var(--onSurf)}
+    .src2{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--outVar);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:var(--surf)}
+    .src2.on{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+    .radio{width:16px;height:16px;border-radius:50%;border:2px solid #C9BCB9;flex:none;position:relative;margin-top:2px}
+    .radio.on{border-color:var(--pri)}
+    .radio.on::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--pri)}
+    .cp{color:var(--onSurfVar);cursor:pointer;padding:3px;border-radius:6px}
+    .cp:active{background:rgba(0,0,0,.06)}
+  </style>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- ===== 侧栏说明 ===== -->
+<div class="side">
+  <h1>市场弹层 <b>UI 重构</b> 原型</h1>
+  <p class="tip">针对「管理市场/添加市场」两弹层的重构：动作按使用频率收纳、删除退出常驻位、边距规范化、添加一步式。设计文档 <code>PLUGIN-MARKET-UI-REDESIGN.md</code>。</p>
+
+  <div class="themes"><span class="tt">主题预览</span>
+    <span class="sw-t on" data-t="red"></span><span class="sw-t" data-t="blue"></span>
+    <span class="sw-t" data-t="green"></span><span class="sw-t" data-t="purple"></span>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>改动对照</h3>
+    <table class="cmp">
+      <tr><th>项</th><th>现状</th><th>重构后</th></tr>
+      <tr><td>行边距</td><td class="no">行框贴屏幕边（body 无水平 padding）</td><td class="yes">内容内缩 16 + 行 margin 4，总边距 20</td></tr>
+      <tr><td>开关</td><td class="no">行中部（与 URL/⋮/删除挤在一行）</td><td class="yes">行<b>右上角</b></td></tr>
+      <tr><td>⋮ 菜单</td><td>仅编辑/复制，夹在行中</td><td class="yes">行<b>右下角</b>，收纳 编辑/复制地址/<b>删除</b>（红字）</td></tr>
+      <tr><td>删除按钮</td><td class="no">红色常驻占位、易误触</td><td>收进 ⋮ 菜单 + 二次确认</td></tr>
+      <tr><td>添加市场</td><td class="no">「拉取验证」+「确定」两步</td><td class="yes">一步式：添加=验证+入库，失败内联报错可重试；名称字段前置</td></tr>
+    </table>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>交互演示</h3>
+    <p>· 背景页「管理」→ 管理弹层：<b>Switch 右上</b>可切换启停（行变半透明），<b>⋮ 展开菜单</b>（编辑/复制地址/删除红字）<br>· 右下角 + → <b>添加市场</b>：点「添加」看按钮 busy → ✓ 成功内联态（再点「演示失败」看 ✗ 态）<br>· 四主题切换预览</p>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>详情弹层重构（本次新增）</h3>
+    <p>· 头部：<b>52dp 图标 + 名称 + 作者·版本·大小 + 类型/标签 chips</b>（替代灰底 kv 块）<br>· 内容分区标题化（详情/更新说明/来源），来源行内嵌 <b>MD5 完整展示 + 复制</b><br>· 安装按钮<b>固定底部</b>（不随内容滚动），主色 + 加号图标<br>· 背景「管理」⋮ 菜单已改为<b>紧贴按钮的锚定下拉</b>（与其他页面 ⋮ 一致）</p>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>不变项</h3>
+    <p>· 市场行信息（logo 头像/名称/URL 两行/插件数/缓存时间）<br>· 代理选择区能力（直连/两内置/自定义）<br>· UiActions id 全保留（<code>market.toggle/edit/del.<id></code>），自动化路径不变；删除仍二次确认</p>
+  </div>
+</div>
+
+<script>
+  // 主题
+  document.querySelectorAll('.sw-t').forEach(s => s.onclick = () => {
+    document.querySelectorAll('.sw-t').forEach(x => x.classList.remove('on'));
+    s.classList.add('on');
+    document.documentElement.dataset.theme = s.dataset.t;
+  });
+
+  let toastTimer;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.innerHTML = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  // 弹层
+  const mask = document.getElementById('mask');
+  function closeAll() {
+    mask.classList.remove('show');
+    document.querySelectorAll('.sheet').forEach(s => s.classList.remove('show'));
+    document.querySelectorAll('.menu').forEach(m => m.classList.remove('show'));
+  }
+  mask.onclick = closeAll;
+
+  function openManage() {
+    closeAll();
+    document.getElementById('sh-manage').classList.add('show');
+    mask.classList.add('show');
+  }
+  function openAdd() {
+    closeAll();
+    document.getElementById('sh-add').classList.add('show');
+    mask.classList.add('show');
+  }
+  function closeAdd() { closeAll(); }
+
+  // Switch
+  function toggleSw(el, id) {
+    el.classList.toggle('on');
+    const row = el.closest('.mkrow');
+    if (row) row.classList.toggle('off', !el.classList.contains('on'));
+    const offTag = row && row.querySelector('.mk-off-tag');
+    if (offTag) offTag.style.display = el.classList.contains('on') ? 'none' : '';
+    toast(el.classList.contains('on') ? '已启用，重新归并索引' : '已停用，退出拉取与归并');
+  }
+
+  // ⋮ 菜单
+  function toggleMenu(ev, id) {
+    ev.stopPropagation();
+    const m = document.getElementById(id);
+    const was = m.classList.contains('show');
+    document.querySelectorAll('.menu').forEach(x => x.classList.remove('show'));
+    if (!was) {
+      m.classList.add('show');
+      // 锚定触发按钮：菜单紧贴按钮下方右侧（与其他页面 ⋮ 行为一致）。
+      // 定位基准 = 菜单的定位祖先（所属 .sheet），不是手机壳
+      const r = ev.currentTarget.getBoundingClientRect();
+      const host = m.offsetParent ? m.offsetParent.getBoundingClientRect()
+                                  : m.parentElement.getBoundingClientRect();
+      m.style.top = (r.bottom - host.top + 4) + 'px';
+      m.style.right = (host.right - r.right + 2) + 'px';
+      m.style.left = 'auto';
+    }
+  }
+  function menuAct(msg) {
+    document.querySelectorAll('.menu').forEach(x => x.classList.remove('show'));
+    toast(msg);
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.menu') && !e.target.closest('.mk-menu'))
+      document.querySelectorAll('.menu').forEach(x => x.classList.remove('show'));
+  });
+
+  // 详情弹层：入口 + 来源切换（radio 选中态与底部安装按钮文案联动）
+  function openDetail() {
+    closeAll();
+    document.getElementById('sh-detail').classList.add('show');
+    mask.classList.add('show');
+  }
+  function pickSrc(row, name, ver) {
+    row.parentElement.querySelectorAll('.src2').forEach(x => {
+      x.classList.remove('on');
+      x.querySelector('.radio').classList.remove('on');
+    });
+    row.classList.add('on');
+    row.querySelector('.radio').classList.add('on');
+    document.getElementById('btn-install-t').textContent = '安装 ' + ver;
+    toast('已选择来源：' + name);
+  }
+
+  // 添加（一步式演示：busy → 成功；再点看失败态可切换）
+  let failDemo = false;
+  function doAdd(btn) {
+    const t = document.getElementById('btn-add-t');
+    btn.disabled = true;
+    t.innerHTML = '<span class="spin"></span> 验证中…';
+    setTimeout(() => {
+      btn.disabled = false;
+      if (failDemo) {
+        showState('err');
+        t.textContent = '添加';
+        toast('拉取失败：连接超时');
+      } else {
+        showState('ok');
+        t.textContent = '添加';
+        toast('已添加市场');
+        setTimeout(() => { closeAdd(); resetStates(); }, 900);
+      }
+      failDemo = !failDemo; // 演示切换
+    }, 900);
+  }
+  function showState(kind) {
+    document.getElementById('st-ok').classList.toggle('show', kind === 'ok');
+    document.getElementById('st-err').classList.toggle('show', kind === 'err');
+  }
+  function resetStates() {
+    document.getElementById('st-ok').classList.remove('show');
+    document.getElementById('st-err').classList.remove('show');
+  }
+</script>
+</body>
+</html>

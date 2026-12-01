@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 18 · Py 源管理</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  .head-row { display: flex; align-items: center; gap: 8px; padding: 4px 12px 6px; }
+  .head-row .tt { font-size: 14px; font-weight: 600; }
+  .head-row .ct { font-size: 12px; color: var(--text-2); }
+  .head-row .grow { flex: 1; }
+
+  .search { margin: 8px 12px 4px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    border-radius: var(--r-2); border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-3); font-size: 13.5px; }
+
+  .src { display: flex; align-items: center; gap: 12px; margin: 0 12px 6px; padding: 10px 12px;
+    background: var(--bg-surface); border-radius: var(--r-2); border: var(--card-border); box-shadow: var(--shadow-card); position: relative; }
+  .src.lost { background: color-mix(in srgb, var(--text-3) 8%, transparent); box-shadow: none; border: 1px solid var(--border); }
+  .src .li { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; color: var(--text-2); }
+  .src .li.cached { color: var(--primary); }
+  .src .mid { flex: 1; min-width: 0; }
+  .src .nm { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-1); }
+  .src.lost .nm { color: var(--text-3); }
+  .src .sub { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+  .src.lost .sub { color: var(--text-3); }
+  .src .end { display: flex; align-items: center; gap: 4px; }
+  .tbadge { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
+  .tbadge.so { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
+  .tbadge.lost { background: color-mix(in srgb, var(--text-3) 15%, transparent); color: var(--text-3); }
+  .checkbox { width: 18px; height: 18px; flex: 0 0 18px; border: 2px solid var(--text-3); border-radius: 3px; }
+  .checkbox.on { background: var(--primary); border-color: var(--primary); display: grid; place-items: center; color: #fff; }
+  .emptyline { padding: 10px 4px; font-size: 12px; color: var(--text-2); }
+
+  .batchbar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center;
+    justify-content: space-evenly; background: var(--bg-surface); border-top: 1px solid var(--border); z-index: 20; }
+
+  .btn { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--primary); padding: 6px 8px; border-radius: var(--r-full); cursor: pointer; }
+  .btn:hover { background: var(--bg-hover); }
+  .btn.dis { color: var(--text-3); }
+  .btn.red { color: var(--danger); }
+  .swrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+  .swrow .tx { flex: 1; }
+  .swrow .tx .t { font-size: 14px; }
+  .swrow .tx .d { font-size: 11px; color: var(--text-3); line-height: 1.5; margin-top: 2px; }
+  .cap { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 70; max-width: 88%; text-align: center;
+    font-size: 11px; font-weight: 700; line-height: 1.5; color: var(--primary);
+    background: color-mix(in srgb, var(--bg-app) 84%, transparent); backdrop-filter: blur(6px); padding: 4px 12px; border-radius: var(--r-2); }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     1 · 在线源缓存 tab
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">Python 爬虫源</div>
+      <div class="spacer"></div>
+      <div class="ic-btn" data-xic="tune" data-sz="20" title="py 源性能设置"></div>
+      <div class="ic-btn" data-ic="refresh" title="重新扫描（本地源目录有新增/删除的 .py 后点此刷新）"></div>
+      <div class="ic-btn" data-xic="upload" data-sz="20" title="SAF 批量导入 .py"></div>
+      <div class="ic-btn" data-ic="check" title="多选操作"></div>
+      <div style="width:4px"></div>
+    </div>
+    <div class="tabbar">
+      <div class="tab on" data-panel="online">在线源缓存</div>
+      <div class="tab" data-panel="local">本地源</div>
+    </div>
+
+    <div class="scroll" data-panel-id="online">
+      <div class="search"><span data-ic="search" data-sz="18"></span>搜索在线源名称 / key</div>
+      <div class="head-row">
+        <span class="tt">在线源缓存</span>
+        <span class="ct">6 个 · 已缓存 428 KB</span>
+        <span class="grow"></span>
+        <span class="btn"><span data-ic="refresh" data-sz="15"></span>全部检查更新</span>
+      </div>
+
+      <!-- 已缓存 -->
+      <div class="src">
+        <span class="li cached" data-ic="check" data-sz="20"></span>
+        <div class="mid">
+          <div class="nm">libvio</div>
+          <div class="sub">已缓存 148KB · 9/21 缓存</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px" title="检查更新"><span data-ic="refresh" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)" title="清理缓存"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+      <div class="src">
+        <span class="li cached" data-ic="check" data-sz="20"></span>
+        <div class="mid">
+          <div class="nm">mgtv</div>
+          <div class="sub">已缓存 96KB · 9/20 缓存</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="refresh" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+
+      <!-- 未缓存 -->
+      <div class="src">
+        <span class="li" data-ic="cloud" data-sz="20" style="color:var(--text-3)"></span>
+        <div class="mid">
+          <div class="nm">cctv</div>
+          <div class="sub">未缓存（首次使用自动下载）</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="refresh" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--text-3)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+      <div class="src">
+        <span class="li" data-ic="cloud" data-sz="20" style="color:var(--text-3)"></span>
+        <div class="mid">
+          <div class="nm">jable</div>
+          <div class="sub">未缓存（首次使用自动下载）</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="refresh" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--text-3)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+
+      <div style="padding:8px 16px 32px">
+        <div class="emptyline">空态文案：「暂无在线 py 源（接口配置里 type=3 的源自动出现在点播源列表）」</div>
+        <div style="font-size:11px;color:var(--text-3);line-height:1.6">检查更新完成 toast：「检查完成：2 个已更新 / 3 个已是最新 / 1 个失败（cctv…）」</div>
+      </div>
+    </div>
+
+    <div class="scroll hidden" data-panel-id="local">
+      <div class="search"><span data-ic="search" data-sz="18"></span>搜索本地源名称 / key</div>
+      <div class="head-row"><span class="tt">本地源（sdcard）</span><span class="ct">4 个</span></div>
+      <div class="src">
+        <span class="li" data-ic="text" data-sz="20"></span>
+        <div class="mid"><div class="nm">hipy_弹幕</div><div class="sub">可搜✓ 快搜✗ 筛选✓ · py_hipy_danmu</div></div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="edit" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     2 · 本地源 tab（四态：明文 / PYC / SO / 文件已丢失）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">Python 爬虫源</div>
+      <div class="spacer"></div>
+      <div class="ic-btn" data-xic="tune" data-sz="20"></div>
+      <div class="ic-btn" data-ic="refresh"></div>
+      <div class="ic-btn" data-xic="upload" data-sz="20"></div>
+      <div class="ic-btn" data-ic="check"></div>
+      <div style="width:4px"></div>
+    </div>
+    <div class="tabbar"><div class="tab">在线源缓存</div><div class="tab on">本地源</div></div>
+    <div class="scroll">
+      <div class="search"><span data-ic="search" data-sz="18"></span>搜索本地源名称 / key</div>
+      <div class="head-row"><span class="tt">本地源（sdcard）</span><span class="ct">5 个</span></div>
+
+      <div class="src">
+        <span class="li" data-ic="text" data-sz="20"></span>
+        <div class="mid"><div class="nm">hipy_弹幕</div><div class="sub">可搜✓ 快搜✗ 筛选✓ · py_hipy_danmu</div></div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="edit" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+
+      <div class="src">
+        <span class="li" data-ic="text" data-sz="20"></span>
+        <div class="mid">
+          <div class="nm">弹幕源 · 编译版 <span class="tbadge">PYC</span></div>
+          <div class="sub">可搜✓ 快搜✓ 筛选✗ · py_danmu_bin</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="edit" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+
+      <div class="src">
+        <span class="li" data-ic="text" data-sz="20"></span>
+        <div class="mid">
+          <div class="nm">本地合集 · so 版 <span class="tbadge so">SO</span></div>
+          <div class="sub">可搜✓ 快搜✓ 筛选✓ · py_bundle_so</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px"><span data-ic="edit" data-sz="17"></span></span>
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+
+      <!-- 失效条目：sdcard 源文件已被删除 → 整卡降透明 + 置灰 + 只留删除 -->
+      <div class="src lost">
+        <span class="li" data-ic="text" data-sz="20" style="color:var(--text-3)"></span>
+        <div class="mid">
+          <div class="nm">已删除的源 <span class="tbadge lost">文件已丢失</span></div>
+          <div class="sub">py_deleted_key · 源文件已从 sdcard 删除，可清理条目</div>
+        </div>
+        <div class="end">
+          <span class="ic-btn" style="width:32px;height:32px;color:var(--danger)" title="删除失效条目"><span data-ic="trash" data-sz="17"></span></span>
+        </div>
+      </div>
+
+      <div style="padding:8px 16px 32px">
+        <div class="emptyline">空态文案：「目录 /sdcard/dsplayer/spider/hipy/ 下暂无 .py 文件」</div>
+        <div style="font-size:11px;color:var(--text-3);line-height:1.6">
+          <b>形态角标</b>读源文件头 4 字节判定：明文 py 不打标（默认形态不占位）、pyc 打 PYC、so 打 SO。<br>
+          <b>失效条目</b>不会自动清理（防「暂时移走被误删」），只置灰 + 标记 + 保留删除入口。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     3 · 编辑本地源弹窗
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">Python 爬虫源</div><div class="spacer"></div></div>
+    <div class="tabbar" style="opacity:.45"><div class="tab">在线源缓存</div><div class="tab on">本地源</div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">编辑 py_hipy_danmu</div>
+        <div class="dd" style="margin-bottom:8px">源名称</div>
+        <div class="search" style="margin:0 0 6px;height:44px;color:var(--text-1)">hipy_弹幕</div>
+        <div class="swrow"><div class="tx"><div class="t">可搜索</div></div><span class="switch on"></span></div>
+        <div class="swrow"><div class="tx"><div class="t">可快搜</div></div><span class="switch"></span></div>
+        <div class="swrow"><div class="tx"><div class="t">可筛选</div></div><span class="switch on"></span></div>
+        <div class="dd" style="margin-top:6px">ext 配置（选填，JSON 或字符串）</div>
+        <div class="search" style="margin:0;height:44px">{"searchable":1}</div>
+        <div class="da" style="margin-top:16px"><span class="pill">取消</span><span class="pill solid">保存</span></div>
+      </div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">名称留空 → toast「名称不能为空」；保存走 <code>copyWithLocal</code>（ext 原样保留）</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     4 · 多选态（AppBar 换标题 + 底栏三操作）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">已选 3 项</div>
+      <div class="spacer"></div>
+      <span class="btn" style="font-size:14px">全选</span>
+      <div class="ic-btn" data-ic="close" title="退出多选"></div>
+      <div style="width:4px"></div>
+    </div>
+    <div class="tabbar"><div class="tab">在线源缓存</div><div class="tab on">本地源</div></div>
+    <div class="scroll" style="padding-bottom:64px">
+      <div class="search"><span data-ic="search" data-sz="18"></span>搜索本地源名称 / key</div>
+      <div class="head-row"><span class="tt">本地源（sdcard）</span><span class="ct">5 个</span></div>
+      <div class="src">
+        <span class="checkbox on" data-ic="check" data-sz="14"></span>
+        <div class="mid"><div class="nm">hipy_弹幕</div><div class="sub">可搜✓ 快搜✗ 筛选✓ · py_hipy_danmu</div></div>
+      </div>
+      <div class="src">
+        <span class="checkbox on" data-ic="check" data-sz="14"></span>
+        <div class="mid"><div class="nm">弹幕源 · 编译版 <span class="tbadge">PYC</span></div><div class="sub">可搜✓ 快搜✓ 筛选✗ · py_danmu_bin</div></div>
+      </div>
+      <div class="src">
+        <span class="checkbox on" data-ic="check" data-sz="14"></span>
+        <div class="mid"><div class="nm">本地合集 · so 版 <span class="tbadge so">SO</span></div><div class="sub">可搜✓ 快搜✓ 筛选✓ · py_bundle_so</div></div>
+      </div>
+      <div class="src">
+        <span class="checkbox"></span>
+        <div class="mid"><div class="nm">已删除的源 <span class="tbadge lost">文件已丢失</span></div><div class="sub">py_deleted_key · 源文件已从 sdcard 删除，可清理条目</div></div>
+      </div>
+      <div style="padding:10px 16px">
+        <div style="font-size:11px;color:var(--text-3);line-height:1.6">
+          多选态行为：AppBar 标题变「已选 N 项」，动作换成「全选 / 反选 + ✕ 退出多选」；<br>
+          两个 tab 的多选状态与搜索词<b>各自独立</b>；未授权时「多选操作」按钮禁用。
+        </div>
+      </div>
+    </div>
+
+    <div class="batchbar">
+      <span class="btn"><span data-xic="tune" data-sz="16"></span>设置属性</span>
+      <span class="btn"><span data-ic="refresh" data-sz="16"></span>重置元数据</span>
+      <span class="btn red"><span data-ic="trash" data-sz="16"></span>删除(3)</span>
+    </div>
+    <div class="cap" style="bottom:64px">底栏切换：在线源 tab 为「设置属性 / 重置元数据 / 清理(N)」；本地源为「删除(N)」</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     5 · 批量设置弹窗（三开关）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">已选 3 项</div><div class="spacer"></div></div>
+    <div class="tabbar" style="opacity:.45"><div class="tab">在线源缓存</div><div class="tab on">本地源</div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">批量设置（3 个源）</div>
+        <div class="dd" style="margin-bottom:6px">初值取第一个所选源；应用后覆盖全部所选源</div>
+        <div class="swrow"><div class="tx"><div class="t">可搜索</div></div><span class="switch on"></span></div>
+        <div class="swrow"><div class="tx"><div class="t">可快搜</div></div><span class="switch"></span></div>
+        <div class="swrow"><div class="tx"><div class="t">可筛选</div></div><span class="switch on"></span></div>
+        <div class="da" style="margin-top:14px"><span class="pill">取消</span><span class="pill solid">应用</span></div>
+      </div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">未勾选任何源时点「设置属性」→ toast「请先勾选本地 py 源」</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     6 · 性能设置弹窗（翻页预取）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45">
+      <div class="ic-btn" data-ic="back"></div><div class="title">Python 爬虫源</div><div class="spacer"></div>
+      <div class="ic-btn" data-xic="tune" data-sz="20"></div><div class="ic-btn" data-ic="refresh"></div>
+      <div class="ic-btn" data-xic="upload" data-sz="20"></div><div class="ic-btn" data-ic="check"></div>
+    </div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:330px">
+        <div class="dt">py 源性能设置</div>
+        <div class="swrow" style="align-items:flex-start">
+          <div class="tx">
+            <div class="t">翻页预取</div>
+            <div class="d">分类页触底前后台预拉下一页，翻页秒开但每次多一次引擎真实爬取；推荐页不参与。默认关。</div>
+          </div>
+          <span class="switch"></span>
+        </div>
+        <div style="font-size:11px;color:var(--text-3);line-height:1.6;margin-top:4px">适合执行较慢的源（单页 &gt;500ms）。源本身够快时开着纯属浪费。</div>
+        <div class="da" style="margin-top:14px"><span class="pill solid">完成</span></div>
+      </div>
+    </div>
+    <div class="cap" style="top:8px;bottom:auto">代码里这是<b>唯一</b>的性能开关（Pref.pyPrefetchEnabled）；无阈值/并发数值项</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     7 · 两个门态：未授权 / 未装插件
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">Python 爬虫源</div><div class="spacer"></div></div>
+    <div class="tabbar"><div class="tab on">在线源缓存</div><div class="tab">本地源</div></div>
+    <div class="empty-state" style="flex:1">
+      <span class="ic-slot" data-ic="lock" data-sz="48"></span>
+      <div class="t" style="font-size:15px;font-weight:600;color:var(--text-1)">需要文件访问权限</div>
+      <div class="t" style="font-size:12px;line-height:1.6">本地 py 源存放于 /sdcard/dsplayer/spider/hipy/，<br>未授权则无法使用 py 源功能。</div>
+      <span class="pill ghost" style="height:38px;margin-top:6px">授权文件访问</span>
+    </div>
+    <div class="cap">门态一 · 未授权（从系统页返回后 AppLifecycle resume 自动刷新）</div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">Python 爬虫源</div><div class="spacer"></div></div>
+    <div class="tabbar"><div class="tab on">在线源缓存</div><div class="tab">本地源</div></div>
+    <div class="empty-state" style="flex:1">
+      <span class="ic-slot" data-xic="puzzle" data-sz="48"></span>
+      <div class="t" style="font-size:15px;font-weight:600;color:var(--text-1)">未安装 Python 引擎插件</div>
+      <div class="t" style="font-size:12px;line-height:1.6">请先在发布页下载并安装 DsPlayer Python 插件 APK，<br>安装后点「重新检测」。</div>
+      <span class="pill ghost" style="height:38px;margin-top:6px">重新检测</span>
+    </div>
+    <div class="cap">门态二 · 未装插件（优先级在授权之后：先要权限，再判插件）</div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>18 · Py 源管理（新增屏）</h1>
+  <p class="t2">这一屏此前没有原型。它是 <code>lib/pages/plugins/py_sources_page.dart</code> 的 1:1 还原：<b>双 tab（在线源缓存 / 本地源）</b>，两个 tab 的搜索词与多选状态各自独立，左右滑动切换。</p>
+
+  <h2>两个 tab 的差别（这是本页的核心信息架构）</h2>
+  <ul>
+    <li><b>在线源缓存</b> = 接口配置里 <code>type=3</code> 且 api 含 <code>.py</code> 的源（<code>sourceType == 'py-online'</code>）。条目左图标只有两态：<b>已缓存</b>（主色对勾）/ <b>未缓存</b>（云朵），副标题「已缓存 148KB · 9/21 缓存」或「未缓存（首次使用自动下载）」；行尾 = 检查更新 + 清理缓存。<b>为空不代表没源</b>——空态写「暂无在线 py 源（接口配置里 type=3 的源自动出现在点播源列表）」。</li>
+    <li><b>本地源</b> = <code>sourceType == 'py-local'</code>（sdcard <code>spider/hipy/</code> 自动扫描）。条目带<b>形态角标</b>（读文件头 4 字节：明文 py <b>不打标</b>、pyc → <code>PYC</code>、so → <code>SO</code>）、三开关摘要「可搜✓ 快搜✗ 筛选✓ · &lt;key&gt;」、行尾 = 编辑 + 删除。</li>
+  </ul>
+
+  <h2>纠正：这一页我在需求里写错的三处（以代码为准）</h2>
+  <ul>
+    <li><b>不是「批量启用 / 禁用 / 删除」，而是「设置属性 / 重置元数据 / 清理|删除」</b>：<code>py_sources_page.dart</code> 的批量栏是这三个 —— <b>设置属性</b> = 批量设三开关（可搜索 / 可快搜 / 可筛选）、<b>重置元数据</b> = 按源文件 <code>@header</code> 重读名称/三开关/类型/图标（<code>ext</code> 保留）、<b>清理(N)</b>（在线源）/ <b>删除(N)</b>（本地源）。弹层本身对「启用/禁用」没有概念——py 源没有启停开关，只有三开关。</li>
+    <li><b>性能设置只有一个开关</b>：<code>Pref.pyPrefetchEnabled</code>「翻页预取」（默认关）。需求里说的「运行时相关开关与数值」在代码里不存在——没有任何超时/并发/缓存数值项暴露给用户。</li>
+    <li><b>本地源没有「启用/禁用」</b>，失效条目（sdcard 文件已删）<b>不自动清理</b>，只做「置灰 + 文件已丢失徽标 + 只留删除入口」，这样暂时把文件移走的用户不会丢配置。</li>
+  </ul>
+
+  <h2>状态与门控（原型里都画了）</h2>
+  <ul>
+    <li><b>门态二连</b>：未授权文件访问 → 「需要文件访问权限 + 授权文件访问」；已授权但未装 Python 插件 → 「未安装 Python 引擎插件 + 重新检测」。两者都<b>顶掉整个 tab 区</b>（不显示列表）。</li>
+    <li><b>多选态</b>：AppBar 标题「已选 N 项」+「全选 / 反选」+ ✕；列表行左端换成复选框；底栏浮出三个批量操作。<b>未授权时「多选操作」按钮禁用</b>，加载中时禁用（图标换转圈）。</li>
+    <li><b>加载态</b>：刷新按钮转圈 + 整页 CircularProgressIndicator。</li>
+    <li>从系统「所有文件访问」页授权返回 → AppLifecycle resume 自动 <code>_refresh()</code>。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/plugins/py_sources_page.dart</code>（979 行，已实施）——本页是它的 1:1 还原</li>
+    <li><code>lib/services/py_plugin/py_source_store.dart</code>（缓存信息 / 检查更新 / SAF 导入 / 删本地 / 形态判定 / <code>@header</code> 解析）</li>
+    <li><code>lib/services/py_plugin/py_plugin_manager.dart</code>（安装态 / 存储权限 / 插件版本 / 组件版本）</li>
+    <li><code>lib/services/site_service.dart</code> 的 <code>syncPyLocalSources()</code> / <code>updateSite()</code> / <code>removeSite()</code></li>
+    <li>入口：插件页 Python 卡片的「py 源管理」按钮（<code>Routes.pySources</code>）</li>
+    <li>设计依据：<code>docs/plugin/PY-PLUGIN-DESIGN.md</code> §6.5 · <code>PY-SOURCE-PROTECT-RESEARCH.md</code>（形态角标路线 A）</li>
+  </ul>
+
+  <h2>仍待实施 / 建议</h2>
+  <ul>
+    <li>在线源缓存条目<b>没有「缓存时间排序」与「全选清理」之外的批量入口</b>；条目多时（&gt;30）建议加排序或按是否已缓存分组。</li>
+    <li>失效条目目前只能逐个删；已有「全选」可勾选后批量删除，但<b>没有「一键清理全部失效条目」</b>——建议补一个（低风险，只删配置条目）。</li>
+    <li>「重置元数据」只作用于本地源，勾了在线源会 toast「请先勾选本地 py 源（在线源缓存不支持此操作）」；原型已按此画。</li>
+    <li>相关新页：<a href="17-log.html">17 悬浮日志窗</a>（py 源执行出错时按 <code>py</code> tag 过滤即可定位）· <a href="10-plugins.html">10 插件中心</a>（Python 卡片入口）</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+/* 本页补充图标（proto.js 图标集之外） */
+const XI = {
+  tune: 'M4.6 7.4h8M16.6 7.4h2.8M4.6 12h2.8M11.4 12h8M4.6 16.6h8M16.6 16.6h2.8M14.6 5.2v4.4M9.4 9.8v4.4M14.6 14.4v4.4',
+  upload: 'M12 19.4V4.6M8.4 8.2 12 4.6l3.6 3.6M4.6 19.4h14.8',
+  puzzle: 'M9.6 4.6h4.8v1.7a1.7 1.7 0 1 0 0 3.4v1.7h1.7a1.7 1.7 0 1 1 0 3.4h-1.7v2.4H9.6v-2.4H7.9a1.7 1.7 0 1 1 0-3.4h1.7V9.7a1.7 1.7 0 1 0 0-3.4z'
+};
+function xsvg(n, s) {
+  const d = XI[n]; if (!d) return '';
+  return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block">' +
+    d.split('M').filter(Boolean).map(p => '<path d="M' + p + '"/>').join('') + '</svg>';
+}
+document.querySelectorAll('[data-xic]').forEach(el => {
+  const s = el.dataset.sz ? +el.dataset.sz : 20;
+  const sp = document.createElement('span');
+  sp.className = el.className || 'ic';
+  sp.style.cssText = 'display:grid;place-items:center;width:' + s + 'px;height:' + s + 'px';
+  for (const k of Object.keys(el.dataset)) if (k !== 'xic' && k !== 'sz') sp.dataset[k] = el.dataset[k];
+  if (el.getAttribute('title')) sp.setAttribute('title', el.getAttribute('title'));
+  sp.innerHTML = xsvg(el.dataset.xic, s);
+  el.replaceWith(sp);
+});
+</script>
+</body>
+</html>

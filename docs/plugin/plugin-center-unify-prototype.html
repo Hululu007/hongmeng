@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="red">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 状态：已实施 ｜ 最后更新：2026-09-17 -->
+<title>插件中心统一 UI 原型 · 顶部动作分 tab + 添加入口 FAB 化</title>
+<style>
+  /* ===== M3 亮色 · 主题动态（同 services-prototype v3） ===== */
+  :root{
+    --err:#B3261E; --warn:#F59E0B; --ok:#2E7D32;
+    --r:20px; --sh:0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.04);
+  }
+  :root[data-theme="red"]{
+    --pri:#A63A2F; --onPri:#fff; --priC:#FFDAD4; --onPriC:#410002;
+    --surf:#F6EEEC; --card:#FDF7F6;
+    --onSurf:#1C1A1A; --onSurfVar:#5B4745;
+    --outline:#E2D5D3; --outVar:#EFE3E1;
+  }
+  :root[data-theme="blue"]{
+    --pri:#0B57CF; --onPri:#fff; --priC:#D9E2FF; --onPriC:#002159;
+    --surf:#F5F3F9; --card:#FDFCFF;
+    --onSurf:#1A1B21; --onSurfVar:#54596B;
+    --outline:#DFE1EC; --outVar:#ECECF4;
+  }
+  :root[data-theme="green"]{
+    --pri:#38693C; --onPri:#fff; --priC:#C6EFCA; --onPriC:#00210A;
+    --surf:#F5FAF1; --card:#FCFEF7;
+    --onSurf:#1B1D18; --onSurfVar:#4A4F45;
+    --outline:#DDE4D9; --outVar:#EBF0E7;
+  }
+  :root[data-theme="purple"]{
+    --pri:#6750A4; --onPri:#fff; --priC:#EADDFF; --onPriC:#22005D;
+    --surf:#FBF7FF; --card:#FEFBFF;
+    --onSurf:#1C1B1F; --onSurfVar:#4B4554;
+    --outline:#E5DEED; --outVar:#F0EBF5;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;
+    font-family:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  body{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:34px;
+    padding:24px 18px;background:linear-gradient(160deg,#efe9e7 0%,#f5f1ef 50%,#e9e4e2 100%);color:var(--onSurf);}
+
+  /* ===== 侧栏 ===== */
+  .side{max-width:400px;min-width:300px;flex:1 1 340px;padding-top:6px;}
+  .side h1{font-size:21px;line-height:1.4;margin-bottom:8px;}
+  .side h1 b{color:var(--pri);}
+  .side p.tip{font-size:13px;color:#6b5f5d;line-height:1.75;margin-bottom:12px;}
+  .try{background:#fff;border-radius:var(--r);padding:13px 15px;box-shadow:var(--sh);margin-bottom:10px;}
+  .try h3{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:7px;}
+  .try h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none;}
+  .try p{font-size:12.5px;color:#6b5f5d;line-height:1.75;}
+  .try code{background:var(--priC);color:var(--onPriC);padding:1px 6px;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;}
+  .themes{display:flex;gap:12px;align-items:center;margin-bottom:14px;background:#fff;border-radius:var(--r);
+    padding:12px 15px;box-shadow:var(--sh);}
+  .themes .tt{font-size:12.5px;color:#6b5f5d;margin-right:2px;line-height:1.5;}
+  .sw-t{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:.15s;position:relative;}
+  .sw-t:hover{transform:scale(1.1);}
+  .sw-t.on{border-color:var(--onSurf);box-shadow:0 0 0 2px #fff inset;}
+  .sw-t[data-t="red"]{background:#A63A2F;}
+  .sw-t[data-t="blue"]{background:#0B57CF;}
+  .sw-t[data-t="green"]{background:#38693C;}
+  .sw-t[data-t="purple"]{background:#6750A4;}
+  table.cmp{width:100%;border-collapse:collapse;margin-top:7px;font-size:11.5px;}
+  table.cmp th,table.cmp td{border:1px solid var(--outVar);padding:5px 7px;text-align:left;line-height:1.5;}
+  table.cmp th{background:#F1EAE8;color:#4A3F3D;font-weight:600;}
+  table.cmp td b{color:var(--pri);}
+  table.cmp .no{color:#B3261E;}
+
+  /* ===== 手机壳 ===== */
+  .phone{width:392px;height:816px;border-radius:30px;border:8px solid #1c1f26;overflow:hidden;position:relative;flex:none;
+    display:flex;flex-direction:column;background:var(--surf);box-shadow:0 22px 56px rgba(28,20,18,.28);user-select:none;
+    transition:background .2s;}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:11.5px;color:var(--onSurf);flex:none;font-weight:500;}
+  .statusbar .rt{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:400;}
+
+  /* ===== AppBar ===== */
+  .appbar{flex:none;background:var(--surf);z-index:6;transition:background .2s;}
+  .ab-row{display:flex;align-items:center;height:52px;padding:0 10px 0 4px;gap:2px;}
+  .back{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .back:active{background:rgba(0,0,0,.07);}
+  .ab-title{font-size:18.5px;font-weight:500;margin-left:2px;}
+  .ab-acts{margin-left:auto;display:flex;align-items:center;gap:1px;color:var(--onSurf);}
+  .ab-tb{display:flex;align-items:center;gap:6px;padding:7px 10px 7px 8px;border-radius:20px;font-size:13.5px;cursor:pointer;}
+  .ab-tb:active{background:rgba(0,0,0,.07);}
+  .ab-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .ab-ic:active{background:rgba(0,0,0,.07);}
+  .ab-ic.fill{background:var(--priC);color:var(--onPriC);}
+  .ab-ic svg{display:block;}
+  .tabs{display:flex;position:relative;height:44px;}
+  .tab{flex:1;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--onSurfVar);
+    cursor:pointer;transition:color .2s;}
+  .tab.on{color:var(--pri);font-weight:600;}
+  .ind{position:absolute;bottom:0;width:33.333%;height:3px;border-radius:3px 3px 0 0;background:var(--pri);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);}
+  body.svc .ind{transform:translateX(100%);}
+  body.mkt .ind{transform:translateX(200%);}
+
+  /* ===== 页面 ===== */
+  .pages{flex:1;position:relative;overflow:hidden;}
+  .page{position:absolute;inset:0;overflow-y:auto;padding:12px 12px 40px;
+    transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s .28s;
+    background:var(--surf);visibility:hidden;}
+  #pg-plugin{transform:translateX(0);visibility:visible;}
+  #pg-service{transform:translateX(100%);}
+  #pg-market{transform:translateX(200%);}
+  body.svc #pg-plugin{transform:translateX(-100%);}
+  body.svc #pg-service{transform:translateX(0);visibility:visible;transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s;}
+  body.svc #pg-market{transform:translateX(100%);}
+  body.mkt #pg-plugin{transform:translateX(-200%);}
+  body.mkt #pg-service{transform:translateX(-100%);}
+  body.mkt #pg-market{transform:translateX(0);visibility:visible;transition:transform .28s cubic-bezier(.4,0,.2,1), visibility 0s;}
+
+  /* ===== 卡片 ===== */
+  .pcard{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px 16px 10px;margin-bottom:12px;transition:background .2s;}
+  .pc-head{display:flex;align-items:center;gap:12px;}
+  .pc-ico{width:40px;height:40px;border-radius:12px;background:var(--pri);flex:none;
+    display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700;}
+  .pc-title{font-size:15.5px;font-weight:600;flex:1;letter-spacing:.2px;}
+  .pc-status{font-size:12.5px;color:var(--onSurfVar);margin-top:8px;}
+  .pc-desc{font-size:12.5px;color:var(--onSurfVar);line-height:1.62;margin-top:5px;}
+  .pc-hint{font-size:12.5px;color:var(--pri);margin-top:5px;font-weight:600;}
+  .pc-acts{display:flex;align-items:center;gap:0;margin-top:9px;flex-wrap:wrap;}
+  .tbtn{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--pri);
+    padding:9px 12px 9px 8px;border-radius:20px;cursor:pointer;background:none;border:none;}
+  .tbtn:active{background:rgba(0,0,0,.06);}
+  .tbtn svg{flex:none;}
+  .tbtn.danger{color:var(--err);margin-left:auto;}
+
+  /* 摘要条（服务/市场） */
+  .sum{display:flex;align-items:center;background:var(--priC);border-radius:16px;box-shadow:var(--sh);
+    padding:6px 6px 6px 16px;margin-bottom:12px;color:var(--onPriC);}
+  .sum .num{font-size:13px;}
+  .sum .num b{color:var(--pri);font-weight:700;}
+  .sum .ops{margin-left:auto;display:flex;}
+  .sum .tbtn{font-size:13px;padding:8px 10px;color:var(--onPriC);}
+  .flts{display:flex;gap:8px;margin-bottom:12px;}
+  .flt{font-size:12.5px;padding:7px 14px;border-radius:10px;border:1px solid var(--outVar);
+    color:var(--onSurfVar);cursor:pointer;background:var(--card);}
+  .flt.on{background:var(--priC);color:var(--onPriC);border-color:transparent;font-weight:600;}
+  .mc-acts{display:flex;align-items:center;gap:8px;margin-top:10px;}
+  .mc-acts .note{font-size:11px;color:#8A7B7A;flex:1;}
+  .btn-t2{font-size:13px;color:var(--onPriC);background:var(--priC);border:none;
+    padding:9px 20px;border-radius:20px;cursor:pointer;}
+  .btn-o{font-size:13px;color:var(--onSurfVar);border:1px solid var(--outline);background:none;
+    padding:8px 18px;border-radius:20px;opacity:.55;}
+
+  /* 服务卡状态行 */
+  .svc-hint{font-size:12px;margin-top:6px;display:flex;align-items:center;gap:6px;}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;}
+  .mono{font-family:Consolas,monospace;font-size:11px;background:rgba(0,0,0,.045);border-radius:8px;
+    padding:7px 10px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--onSurfVar);}
+  .mono .ph{color:var(--onPriC);background:var(--priC);border-radius:3px;padding:0 3px;}
+
+  /* ===== FAB（三个 tab 统一形态：右下角常驻） ===== */
+  .fab{position:absolute;right:16px;bottom:22px;width:56px;height:56px;border-radius:16px;
+    background:var(--priC);color:var(--onPriC);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 12px rgba(0,0,0,.18);cursor:pointer;z-index:5;transition:.15s;}
+  .fab:active{transform:scale(.94);}
+  .fab svg{display:block;}
+  /* FAB 说明气泡（演示当前 tab 的 FAB 语义） */
+  .fab-tag{position:absolute;right:16px;bottom:86px;background:#322F32;color:#F5EFF0;font-size:11.5px;
+    padding:6px 11px;border-radius:8px;z-index:5;pointer-events:none;opacity:0;transform:translateY(6px);transition:.25s;}
+  .fab-tag.show{opacity:1;transform:translateY(0);}
+  .fab-tag b{color:#FFB4A8;}
+
+  /* ===== Toast ===== */
+  .toast{position:absolute;left:16px;right:16px;bottom:20px;background:#322F32;color:#F5EFF0;font-size:12.5px;
+    padding:11px 16px;border-radius:8px;z-index:60;opacity:0;transform:translateY(10px);transition:.25s;
+    pointer-events:none;line-height:1.5;}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast b{color:#FFB4A8;}
+</style>
+</head>
+<body>
+
+<div class="phone" id="phone">
+  <div class="statusbar"><span>飞行模式 06:34</span>
+    <span class="rt">1.3 K/s <b style="font-size:11px">▂▄▆</b> ✈ <b style="font-size:11px">59</b><span style="font-size:9px">▮</span></span></div>
+
+  <!-- AppBar：actions 随 tab 切换（本原型核心演示点） -->
+  <div class="appbar">
+    <div class="ab-row">
+      <div class="back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></div>
+      <div class="ab-title">插件中心</div>
+      <div class="ab-acts" id="ab-acts"><!-- JS 按 tab 渲染 --></div>
+    </div>
+    <div class="tabs" id="tabs">
+      <div class="tab on" data-t="plugin">插件</div>
+      <div class="tab" data-t="svc">服务</div>
+      <div class="tab" data-t="mkt">市场</div>
+      <div class="ind"></div>
+    </div>
+  </div>
+
+  <div class="pages" id="pages">
+
+    <!-- ================= Tab 1：插件（actions = 授权管理/重新检测/SAF；FAB = 导入） ================= -->
+    <div class="page" id="pg-plugin">
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico">▶</span>
+          <span class="pc-title">MPV 播放内核插件</span>
+          <svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10H12z" fill="var(--pri)" opacity=".25"/><circle cx="12" cy="12" r="9" fill="none" stroke="var(--pri)" stroke-width="2"/><path d="M9.5 7.5v9l7-4.5z" fill="var(--pri)"/></svg>
+        </div>
+        <div class="pc-status">来源：已安装应用 · 插件版本 1.2.5</div>
+        <div class="pc-desc">提供全功能 MPV 内核：超分 shader、截图、广协议支持。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="打开内核切换面板（演示）">切换内核</button>
+          <button class="tbtn danger">卸载</button>
+        </div>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico">P</span>
+          <span class="pc-title">Python 爬虫引擎插件</span>
+          <svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--pri)" stroke-width="2"/><path d="M12 7v5l3 3" fill="none" stroke="var(--pri)" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="pc-status">来源：已安装应用 · 插件版本 1.0.7 · Python 3.12.12</div>
+        <div class="pc-desc">提供本地 Python 爬虫源执行引擎（Chaquopy）。</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="跳系统授权页（演示）">授权文件访问</button>
+          <button class="tbtn danger">卸载</button>
+        </div>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico">媒</span>
+          <span class="pc-title">mediaProxy 插件</span>
+          <svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--pri)" stroke-width="2"/><path d="M12 7v5l3 3" fill="none" stroke="var(--pri)" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="pc-status">来源：应用内目录 · 插件版本 1.1.0 · binary · arm64-v8a</div>
+        <div class="pc-desc">Go 媒体代理服务（leader-follower 流式分段引擎，秒级起播）。</div>
+        <div class="pc-acts">
+          <button class="tbtn">编辑配置</button>
+          <button class="tbtn">查看日志</button>
+          <button class="tbtn danger">卸载</button>
+        </div>
+      </div>
+      <div class="pcard">
+        <div class="pc-desc" style="margin-top:0;color:#8A7B7A">（其余插件卡同现网形态，原型省略——重点演示顶部动作与 FAB）</div>
+      </div>
+    </div>
+
+    <!-- ================= Tab 2：服务（actions = 本地网关；FAB = 添加服务） ================= -->
+    <div class="page" id="pg-service">
+      <div class="sum">
+        <span class="num">运行中 <b>1</b> · 共 <b>2</b></span>
+        <span class="ops"><button class="tbtn" data-toast="导入服务（演示）">导入</button><button class="tbtn" data-toast="导出服务（演示）">导出</button></span>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="dot" style="background:var(--ok)"></span>
+          <span class="pc-title">drpy-node</span>
+          <span style="font-size:11px;background:var(--priC);color:var(--onPriC);border-radius:10px;padding:2px 8px;font-family:Consolas,monospace">:5757</span>
+        </div>
+        <div class="svc-hint"><span style="font-size:12px;color:var(--onSurfVar)">drpy-node 服务运行中 · 端口 5757</span></div>
+        <div class="svc-hint"><span style="font-size:11.5px;color:var(--onSurfVar)">引用插件 nodejs · TCP 探活 :5757 · 常驻前台</span></div>
+        <div class="mono">__plugin:<span class="ph">nodejs__</span>/node24-arm64 --max-old-space-size=1536 …</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="编辑配置（演示）">编辑配置</button>
+          <button class="tbtn" data-toast="查看日志（演示）">查看日志</button>
+          <button class="tbtn" data-toast="打开 Web（演示）">打开 Web</button>
+        </div>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="dot" style="background:var(--outline)"></span>
+          <span class="pc-title">php-sites2</span>
+          <span style="font-size:11px;background:var(--priC);color:var(--onPriC);border-radius:10px;padding:2px 8px;font-family:Consolas,monospace">:9980</span>
+        </div>
+        <div class="svc-hint"><span style="font-size:12px;color:var(--onSurfVar)">php-sites2 服务已停止</span></div>
+        <div class="mono">-c __plugin:<span class="ph">php__</span>/php/php.ini -S 0.0.0.0:9980 …</div>
+        <div class="pc-acts">
+          <button class="tbtn" data-toast="启动服务（演示）">启动服务</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Tab 3：市场（actions = 刷新市场；FAB = 添加市场） ================= -->
+    <div class="page" id="pg-market">
+      <div class="sum">
+        <span class="num">2 个市场 · <b>6</b> 个插件 · <b>1</b> 个可更新</span>
+        <span class="ops"><button class="tbtn" data-toast="管理市场弹层（启停/⋮编辑/复制地址/删除/代理，演示）">管理</button></span>
+      </div>
+      <div class="flts">
+        <span class="flt on">全部</span><span class="flt">可更新 1</span><span class="flt">已安装</span><span class="flt">未安装</span>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico">N</span>
+          <span class="pc-title">Node.js 运行时</span>
+        </div>
+        <div class="pc-status">hjdhnx · v1.0.1 · 12.4 MB · DsPlayer 官方市场</div>
+        <div class="pc-hint">⤴ 已安装 v1.0.0，市场有更新 v1.0.1</div>
+        <div class="mc-acts"><span class="note">runtime · import</span><button class="btn-t2" data-toast="更新（演示）">更新</button></div>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico">媒</span>
+          <span class="pc-title">媒体代理服务</span>
+          <span style="font-size:10px;background:rgba(0,0,0,.06);color:var(--onSurfVar);border-radius:6px;padding:2px 7px">2 源</span>
+        </div>
+        <div class="pc-status">hjdhnx · v1.1.0 · 1.9 MB · DsPlayer 官方市场</div>
+        <div class="pc-desc">为播放提供媒体代理与重定向能力，以子进程方式运行，HTTP 探活。</div>
+        <div class="mc-acts"><span class="note">import · 网络/服务</span><button class="btn-t2" data-toast="详情弹层（演示）">详情</button><button class="btn-o">已安装</button></div>
+      </div>
+      <div class="pcard">
+        <div class="pc-head">
+          <span class="pc-ico">P</span>
+          <span class="pc-title">Python 爬虫引擎</span>
+          <span style="font-size:10px;background:rgba(245,158,11,.16);color:#B45309;border-radius:6px;padding:2px 7px;font-weight:600">需系统安装</span>
+        </div>
+        <div class="pc-status">hjdhnx · v1.0.7 · 16.2 MB · DsPlayer 官方市场</div>
+        <div class="mc-acts"><span class="note">apk · 引擎</span><button class="btn-t2" data-toast="详情弹层（演示）">详情</button><button class="btn-o">已安装</button></div>
+      </div>
+      <div class="pcard">
+        <div class="pc-desc" style="margin-top:0;color:#8A7B7A">索引缓存于 06:30 · 离线回落缓存展示</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FAB（随 tab 切换，右下角常驻——三 tab 统一形态） -->
+  <div class="fab" id="fab"></div>
+  <div class="fab-tag" id="fab-tag"></div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- ===== 侧栏说明 ===== -->
+<div class="side">
+  <h1>插件中心 <b>统一 UI</b> 原型</h1>
+  <p class="tip">三个 tab 的顶部动作按归属拆分（同屏只出现与当前 tab 相关的按钮），添加类入口统一为右下角<b>常驻 FAB</b>（与服务页现有形态一致）。切换下方 tab 可预览 actions 与 FAB 的联动。</p>
+
+  <div class="themes"><span class="tt">主题预览</span>
+    <span class="sw-t on" data-t="red"></span><span class="sw-t" data-t="blue"></span>
+    <span class="sw-t" data-t="green"></span><span class="sw-t" data-t="purple"></span>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>改动对照（核心）</h3>
+    <table class="cmp">
+      <tr><th>Tab</th><th>顶部按钮（原 → 新）</th><th>FAB</th></tr>
+      <tr><td><b>插件</b></td><td>5 个 → 只留 <b>授权管理 / SAF 授权 / 重新检测</b>（原 1、5、3，重检测殿后）；<span class="no">导入插件包撤下</span>、<span class="no">本地网关移出</span></td><td>导入插件包</td></tr>
+      <tr><td><b>服务</b></td><td>原与插件页共用 5 个 → 只留 <b>本地网关</b>（原第 4 个，网关服务于进程服务/MCP）</td><td>添加服务（维持现状）</td></tr>
+      <tr><td><b>市场</b></td><td><span class="no">顶部加号移除</span> → 只留 <b>刷新市场</b></td><td>添加市场</td></tr>
+    </table>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>交互演示</h3>
+    <p>· 切换「插件／服务／市场」tab：顶部按钮组与右下角 FAB <b>同步联动</b>，FAB 上方气泡标注当前语义<br>· 各按钮点击出 toast 标注去向（导入/授权/网关/刷新/添加…）<br>· FAB 三 tab 同位同形同图标（<b>统一加号</b>），点击动作随 tab 变化</p>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>不变项</h3>
+    <p>· <b>授权管理</b>保持全页唯一 tonal 填充位（PLUGIN-CENTER-UI-REDESIGN 既有节奏），且仍归属插件 tab<br>· 服务页「导入/导出」仍在摘要条（不动）；各卡片内部动作与卸载位不动<br>· FAB 统一 M3 primaryContainer 方圆 56dp、右下 (16, 22)，与现网服务页 FAB 完全同形</p>
+  </div>
+
+  <div class="try"><h3><span class="dot"></span>自动化语义 id 不变项</h3>
+    <p>· <code>plugins.perm / plugins.rescan / plugins.saf</code>（插件 tab 顶部）<br>· <code>plugins.import</code> 迁至 FAB（id 保留，自动化触发路径不变）<br>· <code>market.add / market.refresh</code>：add 随 FAB 常驻可用；refresh 留市场 tab 顶部<br>· 服务页 <code>services.add</code> 等全部不动</p>
+  </div>
+</div>
+
+<script>
+  // 主题切换
+  document.querySelectorAll('.sw-t').forEach(s => s.onclick = () => {
+    document.querySelectorAll('.sw-t').forEach(x => x.classList.remove('on'));
+    s.classList.add('on');
+    document.documentElement.dataset.theme = s.dataset.t;
+  });
+
+  // —— 核心：三个 tab 的顶部按钮组与 FAB 定义（与实现一一对应） ——
+  const ICONS = {
+    perm:   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    rescan: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
+    saf:    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 11v6M9 14h6"/></svg>',
+    gw:     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 7.5h.01M6 16.5h.01"/></svg>',
+    add:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    ref:    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
+  };
+  const TABS = {
+    plugin: {
+      acts: [
+        { icon: ICONS.perm, fill: true, tip: '授权管理（tonal 填充位，toast：跳系统授权页）' },
+        { icon: ICONS.saf, tip: 'SAF 文件夹授权（演示）' },
+        { icon: ICONS.rescan, tip: '重新检测（演示）' },
+      ],
+      fab: ICONS.add, fabTip: 'FAB：<b>导入插件包</b>（原顶部第 2 个按钮，统一加号）',
+      toast: '插件 tab',
+    },
+    svc: {
+      acts: [
+        { icon: ICONS.gw, tip: '本地网关信息（端口/MCP token，演示）' },
+      ],
+      fab: ICONS.add, fabTip: 'FAB：<b>添加服务</b>（维持现状）',
+      toast: '服务 tab',
+    },
+    mkt: {
+      acts: [
+        { icon: ICONS.ref, tip: '刷新市场（重拉全部启用市场索引，演示）' },
+      ],
+      fab: ICONS.add, fabTip: 'FAB：<b>添加市场</b>（原顶部加号）',
+      toast: '市场 tab',
+    },
+  };
+
+  const actsEl = document.getElementById('ab-acts');
+  const fabEl = document.getElementById('fab');
+  const tagEl = document.getElementById('fab-tag');
+  let toastTimer;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.innerHTML = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  let curTab = 'plugin';
+  function render(tab) {
+    const cfg = TABS[tab];
+    // 顶部按钮组
+    actsEl.innerHTML = '';
+    cfg.acts.forEach(a => {
+      const el = document.createElement('span');
+      el.className = 'ab-ic' + (a.fill ? ' fill' : '');
+      el.innerHTML = a.icon;
+      el.title = a.tip;
+      el.onclick = () => toast(a.tip);
+      actsEl.appendChild(el);
+    });
+    // FAB
+    fabEl.innerHTML = cfg.fab;
+    fabEl.onclick = () => toast(cfg.fabTip.replace(/<\/?b>/g, '') + '（演示）');
+    tagEl.innerHTML = cfg.fabTip;
+    tagEl.classList.add('show');
+    clearTimeout(render._tagTimer);
+    render._tagTimer = setTimeout(() => tagEl.classList.remove('show'), 2400);
+  }
+
+  // tab 切换
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.body.classList.remove('svc', 'mkt');
+    if (t.dataset.t === 'svc') document.body.classList.add('svc');
+    if (t.dataset.t === 'mkt') document.body.classList.add('mkt');
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    curTab = t.dataset.t;
+    render(curTab);
+  });
+
+  render('plugin');
+</script>
+</body>
+</html>

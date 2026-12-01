@@ -1,0 +1,131 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "androidx.media3",
+    "module": "media3-extractor",
+    "version": "1.11.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.1.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.media3",
+          "module": "media3-common",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-container",
+          "version": {
+            "requires": "1.11.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-extractor-1.11.0.aar",
+          "url": "media3-extractor-1.11.0.aar",
+          "size": 1099172,
+          "sha512": "3a89a39537c6df6b2517070b4da1d4049fdf889a50a753c21bba80e368430a46a5716c582f680e03e1a0a75b0e0cc03fe20454ce70d929ced9463bf1bcb5a267",
+          "sha256": "ba875440b1e76aa4b9b33a1f2b631f736bd4c87b19a06a8d85bf5c8a424e0259",
+          "sha1": "4426b2bf78d8488d5c7aaa128795194d580f0aa2",
+          "md5": "075bcea64a57e1ab05ba6178112b89a9"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.annotation",
+          "module": "annotation",
+          "version": {
+            "requires": "1.6.0"
+          }
+        },
+        {
+          "group": "com.googlecode.juniversalchardet",
+          "module": "juniversalchardet",
+          "version": {
+            "requires": "1.0.3"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-decoder",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-common",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-container",
+          "version": {
+            "requires": "1.11.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "media3-extractor-1.11.0.aar",
+          "url": "media3-extractor-1.11.0.aar",
+          "size": 1099172,
+          "sha512": "3a89a39537c6df6b2517070b4da1d4049fdf889a50a753c21bba80e368430a46a5716c582f680e03e1a0a75b0e0cc03fe20454ce70d929ced9463bf1bcb5a267",
+          "sha256": "ba875440b1e76aa4b9b33a1f2b631f736bd4c87b19a06a8d85bf5c8a424e0259",
+          "sha1": "4426b2bf78d8488d5c7aaa128795194d580f0aa2",
+          "md5": "075bcea64a57e1ab05ba6178112b89a9"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "media3-extractor-1.11.0-sources.jar",
+          "url": "media3-extractor-1.11.0-sources.jar",
+          "size": 902772,
+          "sha512": "112142c815d9b3b96d132bbb12b514eb220dbd01a3c9b378e9f730c5230a69fa3b1a9f7e11bd10b30b1ffd0d39c717c4b37534763eee47c37cc057a65da8903f",
+          "sha256": "9140bc79e9f11c7841348dba9686c9af98d3517a3b519c1292d90b3e5fa1a5d2",
+          "sha1": "ac94a882b3fc515a845ac33235719ecefbaeedd9",
+          "md5": "82e8babf8f4689418a4fc106f9739f4e"
+        }
+      ]
+    }
+  ]
+}

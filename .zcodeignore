@@ -1,0 +1,131 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Widget Preview related
+.widget_preview/
+
+# ===== DsPlayer 追加 =====
+# 出包产物（65MB+ 二进制，走 Releases 分发不入库）
+pack/dist/
+# binary 插件 zip 打包中间产物（tools/pack_binary_zip.py 产出，bundle 打包来源）
+pack/plugins/
+# 本机路径配置
+local.properties
+# gradle 工程本地缓存
+**/.gradle/
+# 预置工具二进制（nuget.exe，克隆后按 RELEASE.md 自取）
+tools/*.exe
+# Flutter ephemeral（构建期生成）
+**/flutter/ephemeral/
+
+# Agent/session & tooling local state
+.zcode/
+android/.kotlin/
+android/build/
+plugin_mpv/**/build/
+plugin_qjs/**/build/
+packages/**/.dart_tool/
+
+# 本地测试配置（含 pwd，勿入库）
+tool/test_config.local.md
+# drpy3/fjs 本机 path overrides（弱网零联网解析 + cargokit junction 坑，勿入库）
+pubspec_overrides.yaml
+/rg*.png
+/rg*_top.png
+
+# gradle 坏缓存备份目录（修环境时手工留底，不入库）
+.gradle.bak-broken/
+
+# 临时诊断截图（不入库）
+tmp/
+action_home.json
+action_test.json
+.workbuddy/
+.playwright-mcp/
+# flutter tool 本机状态
+.flutter_tool_state
+
+# plugin_agent 构建产物
+plugin_agent/**/build/
+# 整合包工程构建产物 + assets 内子插件包 APK/zip（打包脚本 tools/build_bundle.ps1 生成，
+# binary zip 由 tools/pack_binary_zip.py 产出后拷入——均为产物不入库）
+plugin_bundle/**/build/
+plugin_bundle/app/src/main/assets/plugins/
+plugin_fjs/**/build/
+
+# gradle convention plugin（included build，六插件共享）
+build-conventions/**/build/
+
+# ===== ↑ 以上同步自 .gitignore（「从 .gitignore 同步」只重写以上部分）=====
+.git/
+.hg/
+node_modules/
+bower_components/
+jspm_packages/
+__pycache__/
+site-packages/
+venv/
+coverage/
+htmlcov/
+lcov-report/
+cmakefiles/
+cmake-build-*/
+bazel-*/
+pods/
+deriveddata/
+storybook-static/
+playwright-report/
+test-results/
+allure-results/
+allure-report/
+cdk.out/
+*.egg-info/
+*.dist-info/
+eggs/
+pip-wheel-metadata/
+wheels/
+# ----- ↑ 以上为 ZCode 默认排除规则（自定义规则请写在本行下方，不会被同步/恢复改动）-----
+# 自定义规则写在下方（本行提示可删除）

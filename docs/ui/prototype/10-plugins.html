@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 10 · 插件中心（插件 / 服务 / 市场）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============ 插件卡（1:1 对齐 lib/pages/plugins/widgets/plugin_card.dart） ============ */
+  .plwrap { padding: 12px 12px 96px; }
+  .pcard {
+    position: relative; margin-bottom: 8px; padding: 14px 16px;
+    background: var(--bg-surface); border-radius: var(--r-3);
+    border: var(--card-border); box-shadow: var(--shadow-card);
+  }
+  .pcard .hd { display: flex; align-items: center; gap: 10px; }
+  .pcard .hd .ci { width: 22px; height: 22px; flex: 0 0 22px; color: var(--primary); display: grid; place-items: center; }
+  .pcard .hd .tt { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+  .pcard .st { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
+  .pcard .hn { font-size: 12px; color: var(--text-2); margin-top: 4px; line-height: 1.5; }
+  .pcard .hn.hl { color: var(--primary); }
+  .pcard .hn.err { color: var(--danger); }
+  .pcard .ds { font-size: 12px; color: var(--text-2); line-height: 1.5; margin-top: 4px; }
+  /* 通栏固化按钮（FilledButton.tonalIcon） */
+  .sbtn {
+    width: 100%; height: 36px; margin-top: 10px; border: 0; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font: inherit; font-size: 13px; font-weight: 600;
+    border-radius: var(--r-full); color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 13%, transparent);
+    transition: background var(--fast) var(--ease-out);
+  }
+  .sbtn:hover { background: color-mix(in srgb, var(--primary) 20%, transparent); }
+  .sbtn.busy { opacity: .7; }
+  /* specialActions 行 + 右下红色卸载（TextButton.icon） */
+  .acts { display: flex; align-items: flex-start; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
+  .acts .sp { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+  .tbtn {
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px;
+    font-size: 13px; color: var(--primary); border-radius: var(--r-full); cursor: pointer; white-space: nowrap;
+  }
+  .tbtn:hover { background: var(--bg-hover); }
+  .tbtn.warn { color: var(--warning); }
+  .tbtn.red { color: var(--danger); }
+  .tbtn.dis { color: var(--text-3); cursor: default; }
+
+  /* ============ 整合包引导横幅（primaryContainer 卡） ============ */
+  .banner {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+    padding: 12px 14px; border-radius: var(--r-3); cursor: pointer;
+    background: color-mix(in srgb, var(--primary) 13%, transparent);
+    color: var(--primary); font-size: 13px;
+  }
+  .banner .tx { flex: 1; }
+
+  /* ============ 服务卡（services_tab.dart） ============ */
+  .svc { position: relative; margin-bottom: 8px; padding: 6px 8px 14px 16px; background: var(--bg-surface); border-radius: var(--r-3); border: var(--card-border); box-shadow: var(--shadow-card); }
+  .svc .hd { display: flex; align-items: center; gap: 10px; }
+  .svc .dot { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; }
+  .svc .dot.run { background: var(--success); }
+  .svc .dot.start { background: var(--primary); }
+  .svc .dot.uns { background: var(--warning); }
+  .svc .dot.crash { background: var(--danger); }
+  .svc .dot.stop { background: var(--text-3); }
+  .svc .nm { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .port { font-size: 11px; font-family: ui-monospace, Consolas, monospace; color: var(--text-2); background: var(--bg-hover); padding: 2px 8px; border-radius: 10px; margin-right: 8px; }
+  .svc .meta { font-size: 12px; color: var(--text-2); margin-top: 4px; padding-right: 8px; }
+  .svc .hint { font-size: 12px; color: var(--text-2); margin-top: 4px; padding-right: 8px; }
+  .svc .hint.on { color: var(--primary); }
+  .svc .hint.err { color: var(--danger); }
+  .svc .cmd { font-size: 11px; font-family: ui-monospace, Consolas, monospace; color: var(--text-2); margin-top: 4px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .svc .starting { display: flex; align-items: center; gap: 10px; margin-top: 4px; padding-right: 8px; font-size: 12px; color: var(--text-2); }
+  .svc .acts2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 8px; padding-right: 0; }
+  .svc .main { margin: 8px 8px 0 0; }
+  .mainbtn {
+    width: 100%; height: 36px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+    font: inherit; font-size: 13px; font-weight: 600; border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary);
+  }
+  .mainbtn.stop { color: var(--warning); }
+  .mainbtn[disabled] { color: var(--text-3); opacity: .65; cursor: default; }
+  /* loading.png 四点 spinner（服务卡启动中 / 市场下载浮窗共用） */
+  .dots4 { width: 40px; height: 40px; flex: 0 0 40px; position: relative; }
+  .dots4 i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: dot4 900ms linear infinite; }
+  .dots4 i:nth-child(1) { left: 2px; top: 2px; animation-delay: 0ms; }
+  .dots4 i:nth-child(2) { right: 2px; top: 2px; animation-delay: 225ms; }
+  .dots4 i:nth-child(3) { right: 2px; bottom: 2px; animation-delay: 450ms; }
+  .dots4 i:nth-child(4) { left: 2px; bottom: 2px; animation-delay: 675ms; }
+  @keyframes dot4 { 0%, 100% { opacity: .22; transform: scale(.7); } 50% { opacity: 1; transform: scale(1); } }
+  /* 按钮内小转圈（对齐 CircularProgressIndicator strokeWidth 2） */
+  .ring { width: 15px; height: 15px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--primary) 28%, transparent); border-top-color: var(--primary); animation: spin 700ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 摘要条（primaryContainer tonal，服务/市场共用） */
+  .sum {
+    display: flex; align-items: center; gap: 2px; margin: 12px 12px 8px; padding: 4px 4px 4px 16px;
+    border-radius: 16px; font-size: 13px; color: var(--text-1);
+    background: color-mix(in srgb, var(--primary) 13%, transparent);
+  }
+  .sum b { color: var(--primary); font-weight: 700; }
+  .sum .grow { flex: 1; }
+  .sum .tbtn { color: var(--text-1); }
+
+  /* 市场条目卡 */
+  .mcard { display: flex; gap: 12px; margin-bottom: 8px; padding: 14px 16px 12px; background: var(--bg-surface); border-radius: var(--r-3); border: var(--card-border); box-shadow: var(--shadow-card); cursor: pointer; }
+  .mava { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; font-size: 17px; font-weight: 700; }
+  .mcard .mid { flex: 1; min-width: 0; }
+  .mcard .nm { display: flex; align-items: center; gap: 6px; font-size: 15.5px; font-weight: 600; }
+  .mcard .meta { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+  .mcard .ds { font-size: 12.5px; color: var(--text-2); line-height: 1.6; margin-top: 7px; }
+  .mcard .upd { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--primary); }
+  .mcard .block { margin-top: 6px; font-size: 12px; color: var(--text-2); }
+  .mcard .last { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+  .mcard .last .ty { flex: 1; min-width: 0; font-size: 11px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+  .badge.warn { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+  .mbtn { height: 34px; padding: 0 16px; border-radius: var(--r-full); border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .mbtn.fill { background: var(--primary); color: var(--primary-ink); }
+  .mbtn.tonal { background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary); }
+  .mbtn.outline { border-color: var(--border); background: transparent; color: var(--text-3); cursor: default; }
+  .mbtn.detail { background: transparent; color: var(--primary); border: 0; padding: 0 8px; }
+
+  /* 市场管理 sheet 行卡 */
+  .mkt-row { position: relative; margin: 0 4px 10px; padding: 12px 12px 6px; border-radius: 12px; border: 1px solid var(--border); }
+  .mkt-row .hd { display: flex; align-items: center; gap: 11px; }
+  .mava2 { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 9px; display: grid; place-items: center; font-size: 15px; font-weight: 700; background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary); }
+  .mkt-row .nm { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .tag-off { font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-2); }
+  .mkt-row .url { margin: 5px 0 0 49px; font-size: 11px; font-family: ui-monospace, Consolas, monospace; color: var(--text-2); word-break: break-all; line-height: 1.5; }
+  .mkt-row .last { display: flex; align-items: center; gap: 6px; margin: 6px 0 4px 49px; font-size: 11px; color: var(--text-2); }
+  .mkt-row .last .grow { flex: 1; }
+  .mkt-row.off { opacity: .55; }
+
+  /* ⋮ 弹出菜单 */
+  .popmenu {
+    position: absolute; right: 8px; top: 46px; z-index: 50; min-width: 152px;
+    background: var(--bg-surface); border-radius: 12px; border: var(--card-border);
+    box-shadow: 0 12px 32px rgba(22, 22, 26, .24); padding: 6px 0;
+  }
+  .popmenu div { padding: 9px 16px; font-size: 13.5px; cursor: pointer; }
+  .popmenu div:hover { background: var(--bg-hover); }
+  .popmenu div.red { color: var(--danger); }
+  .popmenu.up { top: auto; bottom: 46px; }
+
+  /* FAB（三 tab 同位同形，动作随 tab） */
+  .fab { position: absolute; right: 16px; bottom: 16px; z-index: 26; width: 56px; height: 56px; border-radius: 16px; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 30%, transparent); }
+  .fabtip { position: absolute; right: 80px; bottom: 32px; z-index: 26; font-size: 11px; color: var(--text-2); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-full); padding: 3px 10px; white-space: nowrap; }
+
+  /* AppBar 动作组（随 tab 换） */
+  .actgrp { display: flex; align-items: center; gap: 2px; }
+  .ic-btn.tonal { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+  .ic-btn.tab-hidden, .actgrp.tab-hidden { display: none; }
+
+  /* 表单 / 弹层内小组件 */
+  .sheet .in { width: 100%; height: 42px; padding: 0 12px; border-radius: var(--r-2); border: 1px solid var(--border); background: var(--bg-surface); font: inherit; font-size: 13px; color: var(--text-1); }
+  .sheet .in.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .sheet .lb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); margin: 12px 0 6px; }
+  .sheet .lb .req { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(179, 38, 30, .1); color: #b3261e; }
+  .sheet .lb .opt { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--bg-hover); color: var(--text-3); }
+  .sheet .lb .hint { font-size: 10px; color: var(--text-3); }
+  .sheet .helper { font-size: 11px; color: var(--text-3); margin-top: 5px; line-height: 1.5; }
+  .guide { padding: 8px 12px; margin-bottom: 8px; border-radius: 10px; font-size: 12px; line-height: 1.5; color: var(--text-2); background: color-mix(in srgb, var(--primary) 8%, transparent); }
+  .pill.chipsel { height: 32px; font-size: 12px; padding: 0 12px; }
+  .pill.chipsel.on { background: color-mix(in srgb, var(--primary) 14%, transparent); border-color: transparent; color: var(--primary); font-weight: 600; }
+  .kvrow { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .kvrow .in { height: 38px; font-size: 12px; }
+  .kvrow .x { width: 26px; height: 26px; display: grid; place-items: center; color: var(--text-3); cursor: pointer; }
+  .acc { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 6px 0; cursor: pointer; }
+  .logbox { height: 300px; margin: 0 16px 8px; padding: 10px; border-radius: 10px; background: #1E1E23; overflow: hidden; }
+  .logbox .ln { font-size: 11px; line-height: 1.6; color: #A8ABB3; font-family: ui-monospace, Consolas, monospace; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .logbox .empty { height: 100%; display: grid; place-items: center; font-size: 12px; color: #9b9ea6; font-family: inherit; text-align: center; }
+  .sfoot { display: flex; align-items: center; gap: 8px; padding: 0 16px 4px; }
+  .sfoot .grow { flex: 1; }
+  .toast {
+    position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 60;
+    background: var(--text-1); color: var(--bg-app); font-size: 12px; padding: 8px 14px;
+    border-radius: var(--r-full); box-shadow: 0 8px 20px rgba(0, 0, 0, .22); white-space: nowrap;
+  }
+  .dlg-note { font-size: 12.5px; color: var(--text-2); line-height: 1.7; white-space: pre-line; }
+  /* 下载进度浮窗（SmartDialog 小白块：白底圆角 + 四点 spinner + 文案；代码里是硬编码白底，不随主题） */
+  .dlbox {
+    position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60;
+    min-width: 168px; padding: 22px 26px; border-radius: 10px; background: #fff;
+    box-shadow: 0 12px 32px rgba(22, 22, 26, .28); display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .dlbox .tx { font-size: 13.5px; color: #424242; text-align: center; }
+  .cap {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 70;
+    max-width: 88%; text-align: center; font-size: 11px; font-weight: 700; line-height: 1.5;
+    color: var(--primary); background: var(--primary-soft); padding: 4px 12px; border-radius: var(--r-2);
+    backdrop-filter: blur(6px);
+  }
+
+  /* ============ 演示服务 sheet 补画三帧（H2/H3/H4）局部件 ============
+     代码：lib/pages/plugins/widgets/service_sheets.dart:585-716
+     （showServiceDemoSheet）+ service_manager.dart:200-212（start 期端口检测） */
+  /* 未装运行时的 ChoiceChip：Flutter onSelected=null 的禁用态
+     （onSurface 38% 文案 + 24% 描边，无填充） */
+  .pill.chipsel.dis {
+    background: transparent; color: var(--text-3); font-weight: 400;
+    border-color: color-mix(in srgb, var(--text-3) 42%, transparent);
+    cursor: not-allowed; position: relative; z-index: 3;
+  }
+  .pill.chipsel.dis:active { transform: none; }
+  /* 创建按钮禁用态（FilledButton onPressed=null：onSurface 12% 底 + 38% 文案） */
+  .pill.solid.off {
+    background: color-mix(in srgb, var(--text-3) 26%, transparent);
+    border-color: transparent; color: var(--bg-surface); box-shadow: none; cursor: not-allowed;
+  }
+  .pill.solid.off:active { transform: none; }
+  /* 弹层内红色引导文案（cs.error） */
+  .sheet .warnhint { font-size: 12.5px; color: var(--danger); line-height: 1.6; }
+  /* 原型注记（非 UI，仅说明用；对齐本页 t3 fs-11 注记条写法） */
+  .ann {
+    font-size: 10.5px; line-height: 1.65; color: var(--text-3);
+    border: 1px dashed color-mix(in srgb, var(--text-3) 30%, transparent);
+    border-radius: var(--r-2); padding: 6px 9px; margin-top: 8px;
+  }
+  .ann b { color: var(--primary); }
+  .ann code { font-family: ui-monospace, Consolas, monospace; font-size: 10px; }
+  /* 点击定位圈（示意「点的是这里」） */
+  .tapdot {
+    position: absolute; width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid var(--primary); z-index: 62; pointer-events: none;
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+
+  /* ============================================================
+     仿系统文件选择器（SAF）· 服务 tab「导入」用
+     真实实现 = FilePicker.pickFiles(type: custom, allowedExtensions: ['json'])
+     （services_tab.dart:582-598）→ 解析 → 导入预览 sheet（本页 I 帧）
+     ============================================================ */
+  .saf-mask { position: absolute; inset: 0; background: var(--scrim); z-index: 58; animation: fade var(--norm) var(--ease-out); }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .saf {
+    position: absolute; left: 6px; right: 6px; top: 26px; bottom: 6px;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg-app); border-radius: var(--r-4);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .3);
+  }
+  .saf-top { display: flex; align-items: center; gap: 8px; padding: 10px 10px 4px; }
+  .saf-top .t { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; }
+  .saf-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 0 14px 8px; font-size: 11.5px; color: var(--text-2); }
+  .saf-crumbs b { color: var(--primary); font-weight: 600; cursor: pointer; }
+  .saf-crumbs b.on { color: var(--text-1); }
+  .saf-crumbs .sep { color: var(--text-3); }
+  .saf-list { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--border); scrollbar-width: none; }
+  .saf-list::-webkit-scrollbar { display: none; }
+  .saf-item { display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 13px; cursor: pointer; }
+  .saf-item:hover { background: var(--bg-hover); }
+  .saf-item.on { background: var(--primary-soft); }
+  .saf-item .si { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; color: var(--text-2); }
+  .saf-item.dir .si { color: var(--primary); }
+  .saf-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saf-item .sz { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .saf-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+  .saf-foot .grow { flex: 1; }
+  .saf-foot .pill { height: 32px; font-size: 12.5px; font-family: inherit; }
+  .saf-foot .pill[disabled] { opacity: .45; cursor: not-allowed; }
+  .saf-note { padding: 6px 14px; font-size: 10.5px; color: var(--text-3); line-height: 1.6; border-top: 1px solid var(--border); background: var(--bg-surface); }
+  .saf-note code { font-family: ui-monospace, Consolas, monospace; }
+  .ic-up { transform: rotate(90deg); }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     A · 插件 tab（已装全卡型）—— AppBar actions 与 FAB 随 tab 变化
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" data-appbar="plug">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">插件中心</div>
+      <div class="spacer"></div>
+      <div class="actgrp" data-acts="plug">
+        <div class="ic-btn tonal" data-ic="shield" title="授权管理（全页唯一 tonal 填充位）"></div>
+        <div class="ic-btn" data-ic="folder" title="文件夹授权（SAF）"></div>
+        <div class="ic-btn" data-ic="refresh" title="重新检测"></div>
+      </div>
+      <div class="actgrp tab-hidden" data-acts="svc"><div class="ic-btn" data-xic="lan" data-sz="20" title="本地网关"></div></div>
+      <div class="actgrp tab-hidden" data-acts="mkt"><div class="ic-btn" data-ic="refresh" title="刷新市场"></div></div>
+      <div style="width:4px"></div>
+    </div>
+    <div class="tabbar">
+      <div class="tab on" data-panel="plug">插件</div>
+      <div class="tab" data-panel="svc">服务</div>
+      <div class="tab" data-panel="mkt">市场</div>
+    </div>
+
+    <div class="scroll" data-panel-id="plug">
+      <div class="plwrap">
+        <!-- 整合包引导横幅：仅在「检测到整合包且未装齐」时出现 -->
+        <div class="banner">
+          <span data-xic="archive" data-sz="22"></span>
+          <span class="tx">检测到插件整合包，点此一键安装全部插件</span>
+          <span data-ic="chev_right" data-sz="20"></span>
+        </div>
+
+        <!-- MPV 内核卡：并存 + 有更新（hint 主题色）+ 固化按钮 + 切换内核 + 卸载 -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="puzzle" data-sz="22"></span>
+            <span class="tt">MPV 播放内核插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 1.0.4 · mpv 内核 0.40.0</div>
+          <div class="hn hl">检测到已安装 APK（版本 1.0.5）· 有更新，可固化到应用内</div>
+          <div class="hn hl">市场有新版本 v1.0.5，可到「市场」页更新</div>
+          <div class="ds">提供全功能 MPV 内核：超分 shader、截图、广协议支持。停用后在「我的 → 设置 → 播放器内核」选择 MPV 将回退 ExoPlayer。</div>
+          <button class="sbtn" data-busy="0"><span data-ic="download" data-sz="16"></span>有更新：固化 APK 组件到应用内并卸载 APK</button>
+          <div class="acts">
+            <div class="sp"><span class="tbtn"><span data-ic="swap" data-sz="16"></span>切换内核</span></div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- QJS 卡：本地网关 hint + 固化（无切换内核） -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="js" data-sz="22"></span>
+            <span class="tt">QJS 爬虫引擎插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：已安装应用 · 插件版本 1.0.2 · QuickJS 2026-05-01</div>
+          <div class="hn hl">本地网关已启动（端口 9978）</div>
+          <div class="hn">检测到已安装 APK（版本 1.0.2）· 与应用内一致，可固化后卸载</div>
+          <div class="ds">提供本地 JS 爬虫源执行引擎（TVBox/drpy2 源）：接口配置 type=3 的 .js 源与 sdcard spider/js 本地源自动进入点播源列表；播放代理经本地网关（动态端口）由源内 proxy 函数处理。</div>
+          <button class="sbtn"><span data-ic="download" data-sz="16"></span>固化 APK 组件到应用内并卸载 APK</button>
+          <div class="acts">
+            <div class="sp"></div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- Python 卡：未授权（红 hint）+ 四个 specialAction（写入守卫切 warn 色） -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="terminal" data-sz="22"></span>
+            <span class="tt">Python 爬虫引擎插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：已安装应用 · 插件版本 1.0.5 · Python 3.11.6</div>
+          <div class="hn err">未授权文件访问（本地源需要）</div>
+          <div class="ds">提供本地 Python 爬虫源执行引擎：接口配置 type=3 的 .py 源自动进入点播源列表（首次使用自动缓存），并支持 sdcard 本地 .py 源文件。</div>
+          <div class="acts">
+            <div class="sp">
+              <span class="tbtn"><span data-ic="folder" data-sz="16"></span>授权文件访问</span>
+              <span class="tbtn"><span data-ic="cog" data-sz="16"></span>自启动设置</span>
+              <span class="tbtn"><span data-ic="receipt" data-sz="16"></span>py 写入守卫：审计</span>
+              <span class="tbtn"><span data-ic="search" data-sz="16"></span>py 源管理</span>
+            </div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- fjs 卡：APK 来源（无并存）→ 固化文案为「转为应用内插件并卸载插件 APK」 -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-ic="bolt" data-sz="22"></span>
+            <span class="tt">fjs 引擎插件（dr3 源）</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：已安装应用 · 插件版本 1.0.1 · fjs 0.2.0</div>
+          <div class="ds">提供 dr3 新源（声明式/wasm 形态）的本地执行引擎：sdcard spider/dr3 本地源自动进入点播源列表；源目录相对资产（如 cntv-wasm.cjs）与播放解密代理经本地网关处理。</div>
+          <button class="sbtn"><span data-ic="download" data-sz="16"></span>转为应用内插件并卸载插件 APK</button>
+          <div class="acts">
+            <div class="sp"></div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- AI 助手界面卡：specialAction 仅在启用时出现 -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="chat" data-sz="22"></span>
+            <span class="tt">AI 助手界面插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 1.0.0</div>
+          <div class="ds">提供 AI 助手对话界面（NextChat 静态包）：经本地网关（动态端口 /agent-ui）托管，由应用内置 Agent 运行时驱动，支持「写脚本 → 本地执行 → 自检修正」任务闭环。需在设置「AI」页配置模型接口。</div>
+          <button class="sbtn"><span data-ic="download" data-sz="16"></span>固化 APK 资源到应用内并卸载 APK</button>
+          <div class="acts">
+            <div class="sp"><span class="tbtn"><span data-xic="chat" data-sz="16"></span>打开 AI 助手</span></div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- binary 插件卡：服务运行中 hint（主题色）+ 编辑配置/查看日志/停止服务（warning 色） -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="rocket" data-sz="22"></span>
+            <span class="tt">mediaProxy 插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 1.0.0 · binary · arm64-v8a</div>
+          <div class="hn hl">mediaProxy 服务运行中 · 端口 9978 · PID 21874</div>
+          <div class="ds">本地 HTTP 代理与解密服务。以子进程方式运行，配置启动参数与环境变量后由宿主拉起。</div>
+          <div class="acts">
+            <div class="sp">
+              <span class="tbtn"><span data-xic="tune" data-sz="16"></span>编辑配置</span>
+              <span class="tbtn"><span data-ic="receipt" data-sz="16"></span>查看日志</span>
+              <span class="tbtn warn"><span data-ic="pause" data-sz="16"></span>停止服务</span>
+            </div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+        <!-- binary 卡的另两态：启动中（busy 禁用）/ 停止（启动服务不转 warn 色） -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="rocket" data-sz="22"></span>
+            <span class="tt">mediaProxy 插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 1.0.0 · binary · arm64-v8a</div>
+          <div class="hn">mediaProxy 服务启动中…</div>
+          <div class="ds">本地 HTTP 代理与解密服务。以子进程方式运行，配置启动参数与环境变量后由宿主拉起。</div>
+          <div class="acts">
+            <div class="sp">
+              <span class="tbtn"><span data-xic="tune" data-sz="16"></span>编辑配置</span>
+              <span class="tbtn"><span data-ic="receipt" data-sz="16"></span>查看日志</span>
+              <span class="tbtn dis"><span data-ic="refresh" data-sz="16"></span>启动中…</span>
+            </div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="rocket" data-sz="22"></span>
+            <span class="tt">mediaProxy 插件</span>
+            <span class="switch"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 1.0.0 · binary · arm64-v8a</div>
+          <div class="hn err">mediaProxy 启动失败：spawn ENOENT</div>
+          <div class="ds">本地 HTTP 代理与解密服务。以子进程方式运行，配置启动参数与环境变量后由宿主拉起。</div>
+          <div class="acts">
+            <div class="sp">
+              <span class="tbtn"><span data-xic="tune" data-sz="16"></span>编辑配置</span>
+              <span class="tbtn"><span data-ic="receipt" data-sz="16"></span>查看日志</span>
+              <span class="tbtn"><span data-ic="play" data-sz="16"></span>启动服务</span>
+            </div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- runtime 插件卡（nodejs / php）：hint = 服务承载概况 + 仅「查看服务」 -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="chip" data-sz="22"></span>
+            <span class="tt">Node.js 运行时插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 24.4.0 · runtime · arm64-v8a</div>
+          <div class="hn hl">服务承载：3 个服务（2 运行中）</div>
+          <div class="ds">Node.js 运行时。本身不启动服务，作为运行时供「服务」页引用：可同时拉起多个服务实例。</div>
+          <div class="acts">
+            <div class="sp"><span class="tbtn"><span data-xic="lan" data-sz="16"></span>查看服务</span></div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="chip" data-sz="22"></span>
+            <span class="tt">PHP 运行时插件</span>
+            <span class="switch on"></span>
+          </div>
+          <div class="st">来源：应用内目录 · 插件版本 8.3.8 · runtime · arm64-v8a</div>
+          <div class="hn">服务承载：暂无引用服务（在「服务」页添加）</div>
+          <div class="ds">PHP 运行时。本身不启动服务，作为运行时供「服务」页引用：可同时拉起多个服务实例。</div>
+          <div class="acts">
+            <div class="sp"><span class="tbtn"><span data-xic="lan" data-sz="16"></span>查看服务</span></div>
+            <span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span>
+          </div>
+        </div>
+
+        <!-- ABI 降级卡：已装但设备 ABI 不在支持矩阵 → 整卡降级、无开关无按钮 -->
+        <div class="pcard">
+          <div class="hd">
+            <span class="ci" data-xic="block" data-sz="22" style="color:var(--text-2)"></span>
+            <span class="tt">fjs 引擎插件</span>
+          </div>
+          <div class="st">当前设备架构 armeabi-v7a 不在插件支持矩阵（arm64-v8a）内，相关功能已停用</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scroll hidden" data-panel-id="svc">
+      <div class="sum"><span>运行中 <b>2</b> · 共 <b>4</b></span><span class="grow"></span>
+        <span class="tbtn"><span data-ic="sparkle" data-sz="16"></span>示例</span>
+        <span class="tbtn"><span data-xic="upload" data-sz="16"></span>导入</span>
+        <span class="tbtn"><span data-ic="download" data-sz="16"></span>导出</span></div>
+      <div style="padding:0 12px;font-size:12px;color:var(--text-3)">切到「服务」tab：AppBar 只剩「本地网关」，FAB 变「添加服务」</div>
+    </div>
+    <div class="scroll hidden" data-panel-id="mkt">
+      <div class="sum"><span><b>2</b> 个市场 · <b>14</b> 个插件 · <b>5</b> 个可更新</span><span class="grow"></span>
+        <span class="tbtn"><span data-xic="tune" data-sz="16"></span>管理</span></div>
+      <div style="padding:0 12px;font-size:12px;color:var(--text-3)">切到「市场」tab：AppBar 只剩「刷新市场」，FAB 变「添加市场」</div>
+    </div>
+
+    <div class="fabtip" id="fabtipA">导入插件包</div>
+    <div class="fab" title="点击 = 打开对应弹层；动作随 tab 变化"><span data-ic="add" data-sz="24"></span></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     B · 插件 tab 空态 + 导入确认框
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">插件中心</div>
+      <div class="spacer"></div>
+      <div class="ic-btn tonal" data-ic="shield"></div>
+      <div class="ic-btn" data-ic="folder"></div>
+      <div class="ic-btn" data-ic="refresh"></div>
+    </div>
+    <div class="tabbar"><div class="tab on">插件</div><div class="tab">服务</div><div class="tab">市场</div></div>
+    <div class="scroll">
+      <!-- 空态：五个插件全部未安装才出现（未安装的插件不渲染卡片） -->
+      <div class="empty-state" style="padding:120px 24px 0">
+        <span class="ic-slot" data-xic="puzzle" data-sz="42"></span>
+        <div class="t" style="font-size:14px;font-weight:600;color:var(--text-1)">暂未安装插件</div>
+        <div class="t" style="font-size:12px;line-height:1.7"><b>Android</b>：点右下角「+」导入插件包（.apk / .zip），支持：MPV 播放内核 / QJS 爬虫引擎 / fjs 引擎 / AI 助手界面 / mediaProxy 插件<br>Python 爬虫引擎 请直接安装其 APK<br><b>桌面</b>：桌面端内置 MPV 内核，无需插件</div>
+      </div>
+    </div>
+    <div class="fabtip">导入插件包</div>
+    <div class="fab"><span data-ic="add" data-sz="24"></span></div>
+
+    <!-- 导入前说明确认（confirmAction）：正文即代码原文 -->
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">导入插件包</div>
+        <div class="dlg-note">导入插件包（.apk / .zip）
+
+把包内组件解包到应用内目录即可使用，无需安装额外的应用；导入时按包内容自动识别类型。
+
+· 支持：MPV 播放内核 / QJS 爬虫引擎 / fjs 引擎 / AI 助手界面 / mediaProxy 插件
+· Python 爬虫引擎 内含运行时组件，仅支持直接安装其 APK
+· 重复导入同版本包为幂等覆盖，不影响已安装的其他插件</div>
+        <div class="da"><span class="pill">取消</span><span class="pill solid">选择文件导入</span></div>
+      </div>
+    </div>
+    <div class="toast">已安装 3 个组件（版本 1.0.5）</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     C · 固化确认框（「固化并卸载」）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn tonal" data-ic="shield"></div><div class="ic-btn" data-ic="folder"></div><div class="ic-btn" data-ic="refresh"></div>
+    </div>
+    <div class="tabbar"><div class="tab on">插件</div><div class="tab">服务</div><div class="tab">市场</div></div>
+    <div class="scroll"><div class="plwrap">
+      <div class="pcard">
+        <div class="hd"><span class="ci" data-xic="puzzle" data-sz="22"></span><span class="tt">MPV 播放内核插件</span><span class="switch on"></span></div>
+        <div class="st">来源：已安装应用 · 插件版本 1.0.5 · mpv 内核 0.40.0</div>
+        <div class="ds">提供全功能 MPV 内核：超分 shader、截图、广协议支持。</div>
+        <button class="sbtn"><span data-ic="refresh" data-sz="16" style="animation:spin 900ms linear infinite"></span>固化中…（busy：按钮禁用 + 转圈）</button>
+        <div class="acts"><div class="sp"><span class="tbtn"><span data-ic="swap" data-sz="16"></span>切换内核</span></div><span class="tbtn red"><span data-ic="trash" data-sz="16"></span>卸载</span></div>
+      </div>
+    </div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">固化并卸载</div>
+        <div class="dlg-note">将把 APK 内的插件组件固化到应用内目录（覆盖现有组件，以 APK 版本为准），然后跳转系统卸载已安装的插件 APK（卸载需在系统页再点一次确认），确定继续？</div>
+        <div class="da"><span class="pill">取消</span><span class="pill solid">固化并卸载</span></div>
+      </div>
+    </div>
+    <div class="cap">确认后：复制组件 → toast「已复制 N 个组件到应用内」→ 跳系统卸载页</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     D · 卸载确认框两分支（来源决定文案与去向）
+     注：本组两帧只演示确认框，帧内 tabbar/卡片为**静态背景装饰**
+     （pointer-events:none，避免点了没反应像坏掉）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="pointer-events:none"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn tonal" data-ic="shield"></div><div class="ic-btn" data-ic="folder"></div><div class="ic-btn" data-ic="refresh"></div></div>
+    <div class="tabbar" style="pointer-events:none"><div class="tab on">插件</div><div class="tab">服务</div><div class="tab">市场</div></div>
+    <div class="scroll"><div class="plwrap"><div class="pcard">
+      <div class="hd"><span class="ci" data-xic="puzzle" data-sz="22"></span><span class="tt">MPV 播放内核插件</span><span class="switch on"></span></div>
+      <div class="st">来源：应用内目录 · 插件版本 1.0.4 · mpv 内核 0.40.0</div>
+    </div></div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">卸载</div>
+        <div class="dlg-note">卸载将删除插件目录内的全部文件，确定继续？</div>
+        <div class="da"><span class="pill">取消</span><span class="pill solid">卸载</span></div>
+      </div>
+    </div>
+    <div class="cap">分支 A · 来源=应用内目录 → 直接删目录</div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn tonal" data-ic="shield"></div><div class="ic-btn" data-ic="folder"></div><div class="ic-btn" data-ic="refresh"></div></div>
+    <div class="tabbar"><div class="tab on">插件</div><div class="tab">服务</div><div class="tab">市场</div></div>
+    <div class="scroll"><div class="plwrap"><div class="pcard">
+      <div class="hd"><span class="ci" data-xic="puzzle" data-sz="22"></span><span class="tt">MPV 播放内核插件</span><span class="switch on"></span></div>
+      <div class="st">来源：已安装应用 · 插件版本 1.0.5 · mpv 内核 0.40.0</div>
+    </div></div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">卸载</div>
+        <div class="dlg-note">该插件来自已安装的应用，将跳转系统设置手动卸载，确定继续？</div>
+        <div class="da"><span class="pill">取消</span><span class="pill solid">卸载</span></div>
+      </div>
+    </div>
+    <div class="cap">分支 B · 来源=已安装应用 → 跳系统应用管理页</div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn tonal" data-ic="shield"></div><div class="ic-btn" data-ic="folder"></div><div class="ic-btn" data-ic="refresh"></div></div>
+    <div class="tabbar"><div class="tab on">插件</div><div class="tab">服务</div><div class="tab">市场</div></div>
+    <div class="scroll"><div class="plwrap"><div class="pcard">
+      <div class="hd"><span class="ci" data-xic="puzzle" data-sz="22"></span><span class="tt">MPV 播放内核插件</span><span class="switch on"></span></div>
+    </div></div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:330px">
+        <div class="dt">重新检测插件？</div>
+        <div class="dlg-note">将重新查询全部插件（MPV 播放内核 / QJS 爬虫引擎 / Python 爬虫引擎 / fjs 引擎 / AI 助手界面 / mediaProxy 插件）的安装状态和版本号。
+
+· 仅刷新展示状态，不改动任何插件文件与数据
+· 刚安装/卸载完插件 APK 后可用它刷新状态</div>
+        <div class="da"><span class="pill">取消</span><span class="pill solid">开始检测</span></div>
+      </div>
+    </div>
+    <div class="toast">已启用，重新进入播放页生效</div>
+    <div class="cap">第三个确认框 + 开关语义 toast（各插件文案不同，见说明卡）</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     E · 服务 tab：摘要条 + 六组状态文案 + ⋮ 菜单 + 启动中行
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn" data-xic="lan" data-sz="20" title="本地网关"></div><div style="width:4px"></div>
+    </div>
+    <div class="tabbar"><div class="tab">插件</div><div class="tab on">服务</div><div class="tab">市场</div></div>
+
+    <div class="sum">
+      <span>运行中 <b>2</b> · 共 <b>5</b></span><span class="grow"></span>
+      <span class="tbtn"><span data-ic="sparkle" data-sz="16"></span>示例</span>
+      <span class="tbtn" data-svc-import title="走系统文件选择器（FilePicker.pickFiles）" style="cursor:pointer"><span data-xic="upload" data-sz="16"></span>导入</span>
+      <span class="tbtn"><span data-ic="download" data-sz="16"></span>导出</span>
+    </div>
+    <div class="scroll" style="padding:0 12px 96px">
+      <div class="t3 fs-11" style="padding:0 4px 8px">长按任意卡片可直接拖动排序（ReorderableListView 关把手 = 整卡长按）</div>
+
+      <!-- ① 运行中 + ⋮ 菜单展开 -->
+      <div class="svc">
+        <div class="hd">
+          <span class="dot run"></span><span class="nm">drpys</span>
+          <span class="port">:5757</span>
+          <span class="switch on" title="自启动"></span>
+          <div class="ic-btn" style="width:32px;height:32px" data-menu="m-drpys"><span data-ic="more" data-sz="18"></span></div>
+        </div>
+        <div class="meta">引用插件 nodejs · TCP 探活 :5757 · 常驻前台</div>
+        <div class="hint on">drpys 服务运行中 · 端口 5757</div>
+        <div class="cmd">__plugin:nodejs__/bin/node24-arm64 --max-old-space-size=1536 __sdcard__dsplayer/server/node/drpy-node/index.js</div>
+        <div class="acts2">
+          <span class="tbtn"><span data-xic="tune" data-sz="16"></span>编辑配置</span>
+          <span class="tbtn"><span data-ic="receipt" data-sz="16"></span>查看日志</span>
+          <span class="tbtn"><span data-ic="link" data-sz="16"></span>打开 Web</span>
+          <span class="tbtn"><span data-ic="download" data-sz="16"></span>导出</span>
+        </div>
+        <div class="main"><button class="mainbtn stop"><span data-ic="pause" data-sz="16"></span>停止服务</button></div>
+        <div class="popmenu" id="m-drpys">
+          <div>编辑</div><div>复制</div><div>日志</div><div>导出</div><div class="red">删除</div>
+        </div>
+      </div>
+
+      <!-- ② 启动中（userInitiated） -->
+      <div class="svc">
+        <div class="hd">
+          <span class="dot start"></span><span class="nm">T4-PHP</span>
+          <span class="port">:19978</span>
+          <span class="switch"></span>
+          <div class="ic-btn" style="width:32px;height:32px"><span data-ic="more" data-sz="18"></span></div>
+        </div>
+        <div class="meta">引用插件 php · HTTP 探活 :19978 · 跟随 app</div>
+        <div class="starting"><span class="dots4"><i></i><i></i><i></i><i></i></span>正在启动，等待探活响应…</div>
+        <div class="hint">T4-PHP 服务启动中…</div>
+        <div class="cmd">__plugin:php__/bin/php -S 0.0.0.0:19978 -t __sdcard__dsplayer/server/php/t4_demo</div>
+        <div class="acts2">
+          <span class="tbtn dis"><span data-xic="tune" data-sz="16"></span>编辑配置</span>
+          <span class="tbtn"><span data-ic="receipt" data-sz="16"></span>查看日志</span>
+          <span class="tbtn dis"><span data-ic="link" data-sz="16"></span>打开 Web</span>
+          <span class="tbtn"><span data-ic="download" data-sz="16"></span>导出</span>
+        </div>
+        <div class="main"><button class="mainbtn" disabled><span class="ring"></span>启动中…</button></div>
+      </div>
+
+      <!-- ③ 探活超时 -->
+      <div class="svc">
+        <div class="hd">
+          <span class="dot uns"></span><span class="nm">mediaProxy</span>
+          <span class="port">:9978</span><span class="switch"></span>
+          <div class="ic-btn" style="width:32px;height:32px"><span data-ic="more" data-sz="18"></span></div>
+        </div>
+        <div class="meta">引用插件 mediaProxy · TCP 探活 :9978 · 跟随 app</div>
+        <div class="hint err">探活超时（进程存活但无响应）</div>
+        <div class="main"><button class="mainbtn stop"><span data-ic="refresh" data-sz="16"></span>重启服务</button></div>
+        <div class="t3 fs-11" style="padding:6px 16px 0">主按钮=重启（stop+start，保留卡片内旋转 loading）· 一键停止在 ⋮ 菜单（运行中/探活超时才有该菜单项）</div>
+      </div>
+
+      <!-- ④ 异常退出 -->
+      <div class="svc">
+        <div class="hd">
+          <span class="dot crash"></span><span class="nm">本地网关</span>
+          <span class="port">:9978</span><span class="switch"></span>
+          <div class="ic-btn" style="width:32px;height:32px"><span data-ic="more" data-sz="18"></span></div>
+        </div>
+        <div class="meta">独立进程 · 仅进程检测 · 跟随 app</div>
+        <div class="hint err">服务异常退出（exit 1）</div>
+        <div class="main"><button class="mainbtn">启动服务</button></div>
+      </div>
+
+      <!-- ⑤ 已停止 + 启动失败 -->
+      <div class="svc">
+        <div class="hd">
+          <span class="dot stop"></span><span class="nm">PHP 演示服务</span>
+          <span class="port">:8080</span><span class="switch"></span>
+          <div class="ic-btn" style="width:32px;height:32px"><span data-ic="more" data-sz="18"></span></div>
+        </div>
+        <div class="meta">引用插件 php · 仅进程检测 · 常驻前台</div>
+        <div class="hint err">启动失败：spawn ENOENT</div>
+        <div class="main"><button class="mainbtn">启动服务</button></div>
+      </div>
+
+      <!-- ⑥ 已停止（无错误） -->
+      <div class="svc">
+        <div class="hd">
+          <span class="dot stop"></span><span class="nm">静态站点</span>
+          <span class="port">:8081</span><span class="switch"></span>
+          <div class="ic-btn" style="width:32px;height:32px"><span data-ic="more" data-sz="18"></span></div>
+        </div>
+        <div class="meta">独立进程 · HTTP 探活 :8081 · 跟随 app</div>
+        <div class="hint">静态站点 服务已停止</div>
+        <div class="main"><button class="mainbtn">启动服务</button></div>
+      </div>
+    </div>
+    <div class="fabtip">添加服务</div>
+    <div class="fab"><span data-ic="add" data-sz="24"></span></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     F · 服务空态（三按钮）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn" data-xic="lan" data-sz="20"></div><div style="width:4px"></div></div>
+    <div class="tabbar"><div class="tab">插件</div><div class="tab on">服务</div><div class="tab">市场</div></div>
+    <div class="empty-state" style="flex:1">
+      <span class="ic-slot" data-xic="lan" data-sz="48"></span>
+      <div class="t" style="font-size:14px;font-weight:600;color:var(--text-1)">还没有服务</div>
+      <div class="t" style="font-size:12px;line-height:1.7">安装 nodejs / php 等运行时插件后，<br>在这里添加 node index.js 之类的后台服务</div>
+      <div class="pill solid" style="height:38px;margin-top:6px"><span data-ic="add" data-sz="18"></span>添加第一个服务</div>
+      <span class="tbtn" style="font-size:12.5px"><span data-ic="sparkle" data-sz="16"></span>一键创建演示服务</span>
+      <span class="tbtn" style="font-size:12px"><span data-ic="sparkle" data-sz="16"></span>导入示例服务（drpys / T4-PHP）</span>
+    </div>
+    <div class="fabtip">添加服务</div>
+    <div class="fab"><span data-ic="add" data-sz="24"></span></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     G · 添加 / 编辑服务表单（高级选项展开态）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:80px;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow-y:auto">
+      <div class="handle"></div>
+      <h3>添加服务</h3>
+      <div style="padding:0 16px 12px">
+        <div class="guide">只需三步：起个名字 → 点选运行时 → 填启动参数，其余保持默认即可。</div>
+        <div style="text-align:right;margin:-2px 0 6px"><span class="tbtn" style="font-size:12px">✦ 不熟悉配置？一键创建演示服务试试</span></div>
+
+        <div style="font-size:13px;font-weight:600;margin:4px 0 8px">基本配置</div>
+        <div class="lb">名称<span class="req">必填</span></div>
+        <input class="in" value="drpys">
+        <div class="helper">唯一，导入时用于去重</div>
+        <div class="lb">服务端口<span class="opt">选填</span></div>
+        <input class="in" value="5757">
+        <div class="helper">填了端口启动后会自动用端口探活，「打开 Web」也依赖它</div>
+        <div class="lb">运行时插件<span class="req">必填</span></div>
+        <div class="chips" style="padding:0;flex-wrap:wrap">
+          <span class="pill chipsel on">Node.js</span><span class="pill chipsel">PHP</span><span class="pill chipsel">自定义</span>
+        </div>
+        <div class="helper" style="color:var(--primary);font-family:ui-monospace,Consolas,monospace">已自动填写可执行文件：__plugin:nodejs__/bin/node24-arm64</div>
+        <div class="lb">启动参数<span class="req">必填</span><span class="hint">__sdcard__dsplayer/server/node/drpy-node/index.js</span></div>
+        <input class="in mono" value="__sdcard__dsplayer/server/node/drpy-node/index.js">
+        <div class="helper">空格分隔，不经 shell（与二进制插件同口径）</div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <span class="pill chipsel">选择文件路径</span><span class="pill chipsel">选择目录路径</span>
+        </div>
+        <div class="lb">描述<span class="opt">选填</span></div>
+        <input class="in" value="drpyS 源服务（Node.js 24 + drpy-node）">
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px;padding:4px 14px;border:1px solid var(--border);border-radius:12px">
+          <div style="flex:1"><div style="font-size:14px">自启动</div><div style="font-size:11px;color:var(--text-3)">app 冷启动后自动拉起此服务</div></div>
+          <span class="switch on"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:4px 14px;border:1px solid var(--border);border-radius:12px">
+          <div style="flex:1"><div style="font-size:14px">常驻前台服务</div><div style="font-size:11px;color:var(--text-3)">app 退后台后服务进程仍存活（通知栏常驻）</div></div>
+          <span class="switch on"></span>
+        </div>
+
+        <div class="acc" data-acc="adv">⌃ 高级选项（一般不用改）</div>
+        <div id="adv">
+          <div class="lb">可执行文件<span class="req">必填</span><span class="hint">支持占位符</span></div>
+          <input class="in mono" value="__plugin:nodejs__/bin/node24-arm64">
+          <div class="lb">工作目录<span class="opt">选填</span></div>
+          <input class="in mono" value="__sdcard__dsplayer/server/node/drpy-node">
+          <div class="lb">环境变量<span class="opt">选填</span></div>
+          <div class="kvrow"><input class="in mono" value="PHP_PATH"><span style="color:var(--text-3)">=</span><input class="in mono" value="__plugin:php__/bin/php"><span class="x">✕</span></div>
+          <div class="kvrow"><input class="in mono" value="HOME"><span style="color:var(--text-3)">=</span><input class="in mono" value="__sdcard__dsplayer/server/node/drpy-node"><span class="x">✕</span></div>
+          <span class="tbtn" style="font-size:13px"><span data-ic="add" data-sz="16"></span>添加变量</span>
+          <div class="chips" style="padding:0;flex-wrap:wrap;margin-top:8px">
+            <span class="pill chipsel mono" style="font-family:ui-monospace,Consolas,monospace">__sdcard__</span>
+            <span class="pill chipsel mono" style="font-family:ui-monospace,Consolas,monospace">__filesDir__</span>
+            <span class="pill chipsel mono" style="font-family:ui-monospace,Consolas,monospace">__pkg__</span>
+            <span class="pill chipsel mono" style="font-family:ui-monospace,Consolas,monospace">__plugin:nodejs__</span>
+            <span class="pill chipsel mono" style="font-family:ui-monospace,Consolas,monospace">__plugin:php__</span>
+          </div>
+          <div class="lb">PID 文件<span class="opt">选填</span><span class="hint">留空自动生成</span></div>
+          <input class="in mono" value="__filesDir__/services/drpys.pid">
+          <div class="lb">探活方式<span class="opt">选填</span><span class="hint">基本段填了端口即 TCP 探活</span></div>
+          <div class="chips" style="padding:0">
+            <span class="pill chipsel">仅进程</span><span class="pill chipsel on">TCP</span><span class="pill chipsel">HTTP</span>
+          </div>
+          <div style="margin-top:8px"><input class="in mono" value="5757"></div>
+        </div>
+        <div class="sfoot" style="padding:12px 0 4px"><span class="grow"></span><span class="pill">取消</span><span class="pill solid">确定</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     H · 运行日志 sheet + 演示服务 sheet
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:38%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow:hidden">
+      <div class="handle"></div>
+      <h3>运行日志 · drpys</h3>
+      <div class="logbox">
+        <div class="ln">[2026-09-21 21:04:11.482] drpyS 已启动，监听 5757</div>
+        <div class="ln">[2026-09-21 21:04:11.480] 载入 18 个源</div>
+        <div class="ln">[2026-09-21 21:04:11.233] ready in 1240ms</div>
+        <div class="ln">[2026-09-21 21:04:10.011] drpy-node v2.4.1 · node 24.4.0</div>
+      </div>
+      <div class="sfoot">
+        <span class="tbtn"><span data-xic="copy" data-sz="16"></span>复制</span>
+        <span class="tbtn"><span data-ic="trash" data-sz="16"></span>清空</span>
+        <span class="grow"></span><span class="pill solid" style="height:34px">关闭</span>
+      </div>
+      <div class="t3 fs-11" style="padding:6px 16px 0">倒序显示（新日志在最上）；空态为「暂无日志（启动服务后此处显示 stdout/stderr）」；500ms 轮询内存环形缓冲</div>
+    </div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:44%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow:hidden">
+      <div class="handle"></div>
+      <h3>一键创建演示服务</h3>
+      <div style="padding:0 16px 12px">
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.6">将为你做两件事：生成探针页脚本到 server/&lt;运行时&gt;/demo/，并创建服务配好可执行 · 工作目录 · 探活。</div>
+        <div class="lb">选择运行时<span class="req">必填</span></div>
+        <div class="chips" style="padding:0"><span class="pill chipsel on">Node.js</span><span class="pill chipsel">PHP</span></div>
+        <div class="lb">服务端口<span class="req">必填</span><span class="hint">打开网页用的端口</span></div>
+        <input class="in" value="10000">
+        <div class="helper">启动后卡片会出现「打开 Web」，点开就是你的服务页面</div>
+        <div class="lb">探针页预告<span class="opt">选填</span></div>
+        <div style="font-size:12px;color:var(--text-2);line-height:1.7">✅ 将显示 Node 版本 · 架构 · 内存<br>✅ 检测到 PHP 插件：将显示 PHP 版本</div>
+        <div class="sfoot" style="padding:12px 0 4px"><span class="grow"></span><span class="pill">取消</span><span class="pill solid">创建</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     H2 · 演示服务 sheet：端口越界硬拦（报错态 · 校验时机在「创建」）
+     代码：lib/pages/plugins/widgets/service_sheets.dart:683-693
+     ============================================================ -->
+<div class="phone" id="demo-frames">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:29%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow-y:auto">
+      <div class="handle"></div>
+      <h3>一键创建演示服务</h3>
+      <div style="padding:0 16px 12px">
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.6">将为你做两件事：生成探针页脚本到 server/&lt;运行时&gt;/demo/，并创建服务配好可执行 · 工作目录 · 探活。</div>
+        <div class="lb">选择运行时<span class="req">必填</span></div>
+        <div class="chips" style="padding:0"><span class="pill chipsel on">Node.js</span><span class="pill chipsel">PHP</span></div>
+        <div class="lb">服务端口<span class="req">必填</span><span class="hint">打开网页用的端口</span></div>
+        <input class="in" value="80">
+        <div class="helper">启动后卡片会出现「打开 Web」，点开就是你的服务页面</div>
+        <div class="lb">探针页预告<span class="opt">选填</span></div>
+        <div style="font-size:12px;color:var(--text-2);line-height:1.7">✅ 将显示 Node 版本 · 架构 · 内存<br>✅ 检测到 PHP 插件：将显示 PHP 版本</div>
+        <div class="ann">
+          <b>报错态 · 校验时机 = 点「创建」</b>：输入框<b>无即时校验、不加红框</b>（输 80 时界面毫无变化），
+          <b>「创建」按钮也照常可点</b>——按钮禁用只认「运行时一个都没装」这一个条件。
+          点下去才判 1024–65535，越界即 toast 并 <code>return</code>：sheet 不关、配置不入库、sdcard 不写脚本。
+        </div>
+        <div class="sfoot" style="padding:12px 0 4px;position:relative">
+          <span class="grow"></span><span class="pill">取消</span><span class="pill solid">创建</span>
+          <i class="tapdot" style="right:9px;top:calc(50% + 4px);margin-top:-11px"></i>
+        </div>
+      </div>
+    </div>
+    <div class="toast" style="bottom:340px">端口需在 1024 - 65535 之间（Android 非特权进程无法绑定更低的端口）</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     H3 · 演示服务 sheet：运行时未装 → ChoiceChip 置灰 + 点击引导
+     代码：lib/pages/plugins/widgets/service_sheets.dart:626-646
+     （installed=false 时 onSelected: null = 完全禁用，点击零反馈）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:27%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow-y:auto">
+      <div class="handle"></div>
+      <h3>一键创建演示服务</h3>
+      <div style="padding:0 16px 12px">
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.6">将为你做两件事：生成探针页脚本到 server/&lt;运行时&gt;/demo/，并创建服务配好可执行 · 工作目录 · 探活。</div>
+        <div class="lb">选择运行时<span class="req">必填</span></div>
+        <div class="chips" style="padding:0">
+          <span class="pill chipsel dis" data-greychip="node" title="对应运行时插件未安装">Node.js（未安装）</span>
+          <span class="pill chipsel on">PHP</span>
+        </div>
+        <div class="lb">服务端口<span class="req">必填</span><span class="hint">打开网页用的端口</span></div>
+        <input class="in" value="10001">
+        <div class="helper">启动后卡片会出现「打开 Web」，点开就是你的服务页面</div>
+        <div class="lb">探针页预告<span class="opt">选填</span></div>
+        <div style="font-size:12px;color:var(--text-2);line-height:1.7">✅ 将显示 PHP 版本 · SAPI · 扩展<br>⬜ 未装 Node.js 插件：Node 一栏将显示未安装（可选）</div>
+        <div class="ann">
+          <b>置灰态</b>：未装的运行时 chip <b>留在原位不隐藏</b>，原因写进标签后缀「（未安装）」，
+          样式 = 无填充 + 38% 灰字 + 24% 描边（Flutter 禁用 ChoiceChip）。
+          <br><b>点击引导 = 本帧补画（建议项，代码暂无）</b>：<code>onSelected: r.installed ? … : null</code> 传 null 时
+          Flutter 把 chip 设为 disabled、<b>点击不派发任何事件</b>，所以现在点它静默无反应。原型这里<b>点它会弹提示</b>（可点试试）。
+        </div>
+        <div class="sfoot" style="padding:12px 0 4px"><span class="grow"></span><span class="pill">取消</span><span class="pill solid">创建</span></div>
+      </div>
+    </div>
+    <div class="toast hidden" style="bottom:300px;white-space:normal;max-width:330px;text-align:center" data-grey-toast>未安装 Node.js 运行时插件：请先到「插件」页导入 Node.js 运行时插件包，或用「自定义」手动指定可执行文件</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     H4 · 演示服务 sheet：两个运行时都没装（创建按钮禁用 + 红字引导）
+     代码：lib/pages/plugins/widgets/service_sheets.dart:617-622 + 683-685
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:48%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow-y:auto">
+      <div class="handle"></div>
+      <h3>一键创建演示服务</h3>
+      <div style="padding:0 16px 12px">
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.6">将为你做两件事：生成探针页脚本到 server/&lt;运行时&gt;/demo/，并创建服务配好可执行 · 工作目录 · 探活。</div>
+        <div class="lb">选择运行时<span class="req">必填</span></div>
+        <div class="warnhint">未安装运行时插件（Node.js / PHP）。请先在「插件」页导入运行时插件包（Node.js / PHP 运行时插件 zip），再回来创建演示服务。</div>
+        <div class="ann">
+          <b>取代 chip 行</b>：两个都没装时<b>整行 chip 换成这行红字</b>（不是画两个灰 chip）——
+          <code>runtimes.isEmpty ? Text(…cs.error) : Wrap(ChoiceChip…)</code>，文案把「去哪装」一步说到位。
+          <br><b>创建按钮禁用</b>：<code>onPressed: rt.isEmpty ? null : …</code>（<code>rt</code> 初值由已装运行时推导，都没装即空串）——
+          这是本弹层<b>唯一</b>会让按钮置灰的条件；点禁用按钮同样无 toast。
+        </div>
+        <div class="sfoot" style="padding:12px 0 4px"><span class="grow"></span><span class="pill">取消</span><span class="pill solid off">创建</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     I · 导入服务预览 sheet
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:40%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow:hidden">
+      <div class="handle"></div>
+      <h3>导入服务（3 条）</h3>
+      <div style="padding:0 16px">
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px">
+          <span style="width:18px;height:18px;border-radius:4px;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center;font-size:12px">✓</span>
+          <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">drpys</div>
+            <div class="cmd">__plugin:nodejs__/bin/node24-arm64 · 常驻 · 自启</div></div>
+          <span class="pill chipsel" style="font-size:11px;height:28px">覆盖</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px">
+          <span style="width:18px;height:18px;border-radius:4px;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center;font-size:12px">✓</span>
+          <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">T4-PHP</div>
+            <div class="cmd">__plugin:php__/bin/php · 自启</div></div>
+          <span class="pill chipsel on" style="font-size:11px;height:28px">跳过</span>
+        </div>
+        <div style="font-size:11px;color:var(--text-3);line-height:1.6">逐条复选（默认全选）；重名项逐条选「跳过 / 覆盖」（默认跳过）。文件解析失败 toast「文件解析失败：不是有效的 dsplayer-services 导出文件」</div>
+        <div class="sfoot" style="padding:12px 0 4px"><span class="grow"></span><span class="pill">取消</span><span class="pill solid">导入（2 条）</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     J · 市场 tab：摘要条 + 两组过滤 chips + 条目卡五态
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn" data-ic="refresh" title="刷新市场"></div><div style="width:4px"></div></div>
+    <div class="tabbar"><div class="tab">插件</div><div class="tab">服务</div><div class="tab on">市场</div></div>
+    <div class="sum"><span><b>2</b> 个市场 · <b>14</b> 个插件 · <b>5</b> 个可更新</span><span class="grow"></span>
+      <span class="tbtn"><span data-xic="tune" data-sz="16"></span>管理</span></div>
+    <div class="scroll" style="padding:0 12px 96px">
+      <!-- 两组过滤 chips：状态 × 类别，默认停在「环境」 -->
+      <div class="chips" style="padding:0 0 6px;flex-wrap:wrap">
+        <span class="chip on">全部</span><span class="chip">可更新 5</span><span class="chip">已安装 4</span><span class="chip">未安装 10</span>
+      </div>
+      <div class="chips" style="padding:0 0 8px;flex-wrap:wrap">
+        <span class="chip">全类别</span><span class="chip on">环境</span><span class="chip">应用</span>
+      </div>
+
+      <!-- ① 有更新（更新提示行 + 「更新」按钮） -->
+      <div class="mcard">
+        <div class="mava">M</div>
+        <div class="mid">
+          <div class="nm">MPV 播放内核插件</div>
+          <div class="meta">hjdhnx · v1.0.5 · 12.4 MB · DsPlayer 官方市场</div>
+          <div class="ds">官方市场 · 支持 Anime4K 超分与硬解直渲</div>
+          <div class="upd"><span data-xic="upgrade" data-sz="14"></span>已安装 v1.0.2，市场有更新 v1.0.5</div>
+          <div class="last"><span class="ty">apk · 环境 · 内核</span>
+            <button class="mbtn detail">详情</button><button class="mbtn fill">更新</button></div>
+        </div>
+      </div>
+
+      <!-- ② 未安装 + 需系统安装徽标 + 多来源 -->
+      <div class="mcard">
+        <div class="mava">P</div>
+        <div class="mid">
+          <div class="nm">Python 爬虫引擎插件 <span class="badge warn">需系统安装</span><span class="badge">2 源</span></div>
+          <div class="meta">hjdhnx · v1.0.5 · 26.8 MB · DsPlayer 官方市场</div>
+          <div class="ds">Chaquopy 运行时，支持 hipy 系 py 源；提供本地 Python 源执行引擎。</div>
+          <div class="last"><span class="ty">apk · 环境 · 引擎</span>
+            <button class="mbtn detail">详情</button><button class="mbtn tonal">安装</button></div>
+        </div>
+      </div>
+
+      <!-- ③ 已安装（置灰） -->
+      <div class="mcard">
+        <div class="mava">N</div>
+        <div class="mid">
+          <div class="nm">Node.js 运行时插件</div>
+          <div class="meta">hjdhnx · v24.4.0 · 18.2 MB · DsPlayer 官方市场</div>
+          <div class="ds">node24-arm64 运行时，供「服务」页引用拉起后台服务。</div>
+          <div class="last"><span class="ty">import · 环境 · 运行时</span>
+            <button class="mbtn detail">详情</button><button class="mbtn outline" disabled>已安装</button></div>
+        </div>
+      </div>
+
+      <!-- ④ 需升级 App（置灰原因行） -->
+      <div class="mcard">
+        <div class="mava">L</div>
+        <div class="mid">
+          <div class="nm">电视源包 · 综合线路</div>
+          <div class="meta">thirdparty · v2.1.0 · 412 KB · 第三方市场</div>
+          <div class="ds">追加 60 条电视线路与 EPG 分组。</div>
+          <div class="block">需升级 App 至 v1.2.0</div>
+          <div class="last"><span class="ty">live · 应用 · 电视源</span>
+            <button class="mbtn detail">详情</button><button class="mbtn outline" disabled>需升级</button></div>
+        </div>
+      </div>
+
+      <!-- ⑤ 架构不支持（置灰） -->
+      <div class="mcard">
+        <div class="mava">F</div>
+        <div class="mid">
+          <div class="nm">fjs 引擎插件</div>
+          <div class="meta">hjdhnx · v1.0.1 · 8.2 MB · DsPlayer 官方市场</div>
+          <div class="ds">drpy3 声明式规则执行引擎（quickjs-ng）。</div>
+          <div class="block">当前设备架构不支持该插件</div>
+          <div class="last"><span class="ty">import · 环境 · 引擎</span>
+            <button class="mbtn detail">详情</button><button class="mbtn outline" disabled>不支持</button></div>
+        </div>
+      </div>
+
+      <!-- ⑥ 安装中（按钮占位 spinner） -->
+      <div class="mcard">
+        <div class="mava">Q</div>
+        <div class="mid">
+          <div class="nm">QJS 爬虫引擎插件</div>
+          <div class="meta">hjdhnx · v1.0.2 · 8.1 MB · DsPlayer 官方市场</div>
+          <div class="last"><span class="ty">import · 环境 · 引擎</span>
+            <button class="mbtn detail">详情</button>
+            <button class="mbtn tonal" style="width:76px" disabled><span class="ring"></span></button></div>
+        </div>
+      </div>
+    </div>
+    <div class="fabtip">添加市场</div>
+    <div class="fab"><span data-ic="add" data-sz="24"></span></div>
+    <div class="dlbox"><span class="dots4" style="width:48px;height:48px"><i></i><i></i><i></i><i></i></span><span class="tx">下载 MPV 播放内核插件 68%</span></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     J2 · 市场空态（没有市场） + 筛选空态
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div>
+      <div class="ic-btn" data-ic="refresh"></div><div style="width:4px"></div></div>
+    <div class="tabbar"><div class="tab">插件</div><div class="tab">服务</div><div class="tab on">市场</div></div>
+    <div class="empty-state" style="flex:1">
+      <span class="ic-slot" data-xic="store" data-sz="48"></span>
+      <div class="t" style="font-size:14px;font-weight:600;color:var(--text-1)">还没有添加市场</div>
+      <div class="t" style="font-size:12px;line-height:1.7">市场 = 一个插件索引 JSON（https 直链或本地文件），<br>添加后即可在线浏览并安装插件</div>
+      <div class="pill solid" style="height:38px;margin-top:6px"><span data-ic="add" data-sz="18"></span>添加市场</div>
+      <span class="tbtn" style="font-size:12.5px"><span data-ic="shield" data-sz="16"></span>一键添加官方市场</span>
+    </div>
+    <div class="fabtip">添加市场</div>
+    <div class="fab"><span data-ic="add" data-sz="24"></span></div>
+    <div class="toast" style="bottom:78px">该筛选下暂无插件</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     K · 管理市场 sheet（含 GitHub 加速代理 chips）
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:26%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow-y:auto">
+      <div class="handle"></div>
+      <h3>管理市场</h3>
+      <div style="padding:0 16px 8px">
+        <div class="mkt-row">
+          <div class="hd">
+            <div class="mava2">D</div>
+            <div class="nm">DsPlayer 官方市场</div>
+            <span class="switch on"></span>
+          </div>
+          <div class="url">https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/market.json</div>
+          <div class="last"><span class="grow">14 个插件 · 缓存于 21:04</span>
+            <span class="ic-btn" style="width:30px;height:30px" data-menu="m-mkt"><span data-ic="more" data-sz="18"></span></span>
+          </div>
+          <div class="popmenu up" id="m-mkt"><div>编辑名称/地址</div><div>复制地址</div><div class="red">删除市场</div></div>
+        </div>
+        <div class="mkt-row off">
+          <div class="hd">
+            <div class="mava2">T</div>
+            <div class="nm">第三方测试市场 <span class="tag-off">已停用</span></div>
+            <span class="switch"></span>
+          </div>
+          <div class="url">https://example.com/dsplayer/market.json</div>
+          <div class="last"><span class="grow">3 个插件 · 缓存于 09:12</span>
+            <span class="ic-btn" style="width:30px;height:30px"><span data-ic="more" data-sz="18"></span></span>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--text-3);line-height:1.6">停用的市场不参与拉取与归并；删除仅移除列表项与缓存。</div>
+        <div style="font-size:12px;color:var(--text-2);margin:14px 0 6px">GitHub 加速代理（作用于 GitHub 域直链）</div>
+        <div class="chips" style="padding:0;flex-wrap:wrap">
+          <span class="chip on">直连</span><span class="chip">gh-proxy.com</span><span class="chip">playdreamer</span>
+          <span class="chip">catvod</span><span class="chip">自定义…</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     L · 市场详情弹层 + 自定义代理 sheet
+     ============================================================ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:16%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow-y:auto">
+      <div class="handle"></div>
+      <h3>MPV 播放内核插件</h3>
+      <div style="padding:0 16px 8px">
+        <div style="display:flex;gap:12px">
+          <div class="mava" style="width:52px;height:52px;font-size:20px">M</div>
+          <div style="flex:1;min-width:0">
+            <div class="meta" style="margin-top:0">hjdhnx · v1.0.5 · 12.4 MB</div>
+            <div class="chips" style="padding:6px 0 0;flex-wrap:wrap">
+              <span class="badge warn">APK 直装</span><span class="badge">内核</span><span class="badge">播放</span>
+            </div>
+          </div>
+        </div>
+        <div class="sec-t">详情</div>
+        <div style="font-size:12.5px;line-height:1.7">全功能 MPV 内核：超分 shader（Anime4K）、截图、广协议支持；与宿主 ExoPlayer 内核可切换。</div>
+        <div class="sec-t">更新说明（v1.0.5）</div>
+        <div style="font-size:12.5px;line-height:1.7">修复 Android 15 上 mediacodec_embed 首帧黑屏；新增 hwdec 自动降级。</div>
+        <div class="sec-t">来源（同 id 择优：默认版本最高者，可切换）</div>
+        <div style="border:1px solid var(--primary);border-radius:10px;padding:10px 12px;margin-bottom:8px">
+          <div style="display:flex;gap:10px">
+            <span style="color:var(--primary);font-size:14px">◉</span>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;font-weight:600">DsPlayer 官方市场</div>
+              <div class="meta" style="margin-top:2px">v1.0.5 · 12.4 MB</div>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+                <span class="mono" style="flex:1;font-size:10px;font-family:ui-monospace,Consolas,monospace;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MD5 9f2c41ab7d0e5c33b8a1f6d2e4c07b91</span>
+                <span data-xic="copy" data-sz="13" style="color:var(--text-3)"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px">
+          <div style="display:flex;gap:10px">
+            <span style="color:var(--text-3);font-size:14px">○</span>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;font-weight:600">第三方镜像市场</div>
+              <div class="meta" style="margin-top:2px">v1.0.4 · 12.4 MB</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sfoot" style="padding:4px 16px 10px">
+        <div class="pill solid" style="flex:1;justify-content:center;height:40px"><span data-ic="add" data-sz="16"></span>安装 v1.0.5</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;top:44%;max-height:none;height:auto;border-radius:20px 20px 0 0;overflow:hidden">
+      <div class="handle"></div>
+      <h3>自定义代理</h3>
+      <div style="padding:0 16px">
+        <div style="font-size:12px;color:var(--text-2)">代理前缀</div>
+        <input class="in mono" style="margin-top:6px" value="https://gh-proxy.com/">
+        <div class="helper">拼在 GitHub 直链之前，仅作用于 GitHub 域（索引拉取与包下载）；留空保存 = 恢复直连。</div>
+        <div style="font-size:12px;font-weight:600;color:var(--text-2);margin-top:12px">重写预览</div>
+        <div style="margin-top:4px;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:10.5px;line-height:1.6;font-family:ui-monospace,Consolas,monospace;color:var(--text-3);word-break:break-all">https://gh-proxy.com/https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/market.json</div>
+        <div class="sfoot" style="padding:12px 0 4px"><span class="grow"></span><span class="pill">取消</span><span class="pill solid">保存</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar" style="opacity:.45"><div class="ic-btn" data-ic="back"></div><div class="title">插件中心</div><div class="spacer"></div></div>
+    <div class="mcard" style="margin:12px"><div class="mava">P</div><div class="mid">
+      <div class="nm">Python 爬虫引擎插件 <span class="badge warn">需系统安装</span></div>
+      <div class="meta">hjdhnx · v1.0.5 · 26.8 MB · DsPlayer 官方市场</div></div></div>
+    <div class="dialog-mask">
+      <div class="dialog" style="max-width:320px">
+        <div class="dt">安装「Python 爬虫引擎插件」</div>
+        <div class="dlg-note">「Python 爬虫引擎插件」为 APK 直装型：下载完成后将跳转系统安装器，首次使用需授予「安装未知应用」权限，安装完成返回本页自动刷新。</div>
+        <div class="da"><span class="pill">取消</span><span class="pill solid">继续</span></div>
+      </div>
+    </div>
+    <div class="toast" style="bottom:150px">请在接下来的系统页开启「允许安装未知应用」，返回后重试</div>
+    <div class="cap">APK 安装确认 + 未知应用授权引导 + 下载进度浮窗（白底四点 spinner）</div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>10 · 插件中心（插件 / 服务 / 市场）</h1>
+  <p class="t2">这一版是<b>按代码逐条重画</b>：上一版只画了「图标 + 名字 + 开关」，把插件卡的状态行 / 固化按钮 / specialActions / 卸载、服务 tab 的表单与日志、市场 tab 的过滤与详情弹层全丢了，还自造了「arm64 / 体积」胶囊、「已启用」chip、「运行时长 / 请求数 / 内存」三指标、「2 个市场 / 更新于 12 分钟前 / 已装最新」文案。本页逐条对齐 <code>lib/pages/plugins/</code>。</p>
+
+  <h2>这一版删掉的（旧原型自造，代码里没有）</h2>
+  <ul>
+    <li><b>底部导航栏</b>——插件中心是 push 路由页（AppBar 带返回、无 shell tab），旧原型画了「我的」高亮的底栏，属形态错误。</li>
+    <li><b>「arm64」「12.4 MB」体积胶囊</b>与<b>「已启用 / 未安装」chip</b>：代码没有这两种元素，状态一律走「状态行 + hints 行」纯文本。</li>
+    <li><b>「未安装」的 FJS 卡</b>：代码里<b>未安装的插件不渲染卡片</b>（全未装时才出空态），已删。</li>
+    <li><b>服务卡三指标</b>（运行时长 / 请求数 / 内存）：代码无任何采集，删；真实信息行是「引用插件 · 探活方式 · 常驻/跟随」+ 命令行。</li>
+    <li><b>市场「2 个市场 / 更新于 12 分钟前 / 已装最新」</b>：真文案是摘要条「N 个市场 · M 个插件 · K 个可更新」+ 条目卡内的「已安装 vX，市场有更新 vY」。</li>
+    <li><b>「整合包已就位」横幅</b>：只在<b>检测到整合包且未装齐</b>时出现，文案是「检测到插件整合包，点此一键安装全部插件」；另有第二条分支「整合包内置二进制插件包，点此一键导入」（APK 全就位但 binary 缺失时）。</li>
+    <li><b>插件 tab 的三图标常驻 AppBar</b>：改成随 tab 分流（见下）。</li>
+  </ul>
+
+  <h2>插件卡结构（<code>plugin_card.dart</code> 唯一骨架）</h2>
+  <ul>
+    <li><b>头行</b>：22px 主题色图标 + 15/w600 标题 + Switch（启停）。</li>
+    <li><b>状态行</b>：<code>来源：应用内目录</code> 或 <code>来源：已安装应用 · 插件版本 x · 组件版本 y</code>（MPV=「mpv 内核 0.40.0」、QJS=「QuickJS …」、PY=「Python …」、fjs=「fjs …」；binary/runtime 卡按代码是 <code>来源：应用内目录 · 插件版本 x · binary · arm64-v8a</code>——这行里的 <code>arm64-v8a</code> 是<b>代码原文</b>的纯文本，不是旧原型那种自造胶囊）。</li>
+    <li><b>hints 行</b>（每条独占一行）：主题色 = <code>highlight</code>（并存有更新 / 本地网关已启动 / 服务运行中 / 服务承载）；红色 = <code>error</code>（未授权文件访问 / 服务异常退出 / 探活超时 / 启动失败）。</li>
+    <li><b>description</b> 12/w400 次要色，1.5 行高。</li>
+    <li><b>通栏固化按钮</b>（<code>FilledButton.tonalIcon</code>，仅 APK 安装态存在）：三种文案 ——「转为应用内插件并卸载插件 APK」（无并存）·「固化 APK 组件到应用内并卸载 APK」（并存）·「有更新：固化 APK 组件到应用内并卸载 APK」（并存且 APK 版本更高）；固化中 = 转圈 + 禁用。</li>
+    <li><b>specialActions 行</b>左（Wrap，自动换行）+ <b>右下红色「卸载」</b>：MPV=切换内核；QJS 无；PY=授权文件访问（仅未授权时）· 自启动设置 · py 写入守卫：审计/关闭（<b>warn 色</b>）· py 源管理；fjs 无；Agent=打开 AI 助手（仅启用时）；binary=编辑配置 / 查看日志 / 启动服务·停止服务（<b>warn 色</b>，启动中=「启动中…」禁用转圈）；runtime=查看服务。</li>
+    <li><b>ABI 降级卡</b>：已装但设备架构不在支持矩阵 → 整卡只有图标 + 标题 + 「…，相关功能已停用」，无开关无按钮。</li>
+  </ul>
+
+  <h2>AppBar 与 FAB 随 tab 换</h2>
+  <ul>
+    <li><b>插件</b>：授权管理（<b>全页唯一 tonal 填充位</b>）+ 文件夹授权（SAF）+ 重新检测（殿后）；FAB = 导入插件包。</li>
+    <li><b>服务</b>：本地网关；FAB = 添加服务。<b>市场</b>：刷新市场；FAB = 添加市场。（第一屏可点 tab 看动作与 FAB 文案实时切换。）</li>
+    <li>tab 文字<b>不带计数</b>（代码是 <code>Tab(text:'插件')</code>，旧原型写「插件 6」是自造）。</li>
+  </ul>
+
+  <h2>服务 tab（<code>services_tab.dart</code>）</h2>
+  <ul>
+    <li>摘要条：<code>运行中 N · 共 M</code> + 示例 / 导入 / 导出（primaryContainer tonal 底）。</li>
+    <li>卡：状态点四色（绿=运行中 · 主色=启动中 · 橙=探活超时 · 红=异常退出 · 灰=已停止）+ 名称 + <code>:端口</code>胶囊 + <b>自启 Switch</b> + <b>⋮ 菜单</b>（编辑 / 复制 /（运行中或探活超时时）停止服务 / 日志 / 导出 / 删除）。</li>
+    <li>元信息行：<code>独立进程</code> 或 <code>引用插件 a/b</code> ｜ <code>TCP/HTTP 探活 :port</code> 或 <code>仅进程检测</code> ｜ <code>常驻前台</code> / <code>跟随 app</code>。</li>
+    <li>启动中（用户主动启动）多一行：40px 四点 spinner + 「正在启动，等待探活响应…」（autoStart 冷启动拉起不渲染这行）。</li>
+    <li>六组状态文案：运行中「N 服务运行中 · 端口 P」（主题色）· 启动中「N 服务启动中…」· 探活超时「探活超时（进程存活但无响应）」（红）· 异常退出「服务异常退出（exit 1）」（红）· 启动失败「启动失败：spawn ENOENT」（红）· 已停止「N 服务已停止」。</li>
+    <li>一行按钮：编辑配置 / 查看日志 / <b>打开 Web</b>（无端口时提示补端口；非运行态禁用）/ 导出；<b>下一行全宽主按钮</b>：启动服务 / 停止服务（warning 字）/ 启动中…（禁用转圈）。</li>
+    <li>长按拖动排序（<code>ReorderableListView</code> 关把手 = 长按整卡）；空态三按钮：添加第一个服务 / 一键创建演示服务 / 导入示例服务（drpys / T4-PHP）。</li>
+  </ul>
+
+  <h2>市场 tab（<code>market_tab.dart</code>）</h2>
+  <ul>
+    <li>摘要条 <code>N 个市场 · M 个插件 · K 个可更新</code> + <b>管理</b>；下拉可刷新（<code>RefreshIndicator</code>）。</li>
+    <li><b>两组过滤 chips</b>：状态（全部 / 可更新 N / 已安装 N / 未安装）× 类别（全类别 / <b>环境（默认）</b> / 应用）；筛选后为空显示「该筛选下暂无插件」。</li>
+    <li>条目卡：42px 图标（无图标回落主色首字母）+ 名称 + 徽标「需系统安装」（warn）/「N 源」+ 元信息「作者 · vX · 体积 · 来源市场」+ 描述 2 行 + <b>更新提示行</b>（主题色，仅已装且可更新）+ <b>置灰原因行</b>（「需升级 App 至 vX」/「当前设备架构不支持该插件」）+ 类型行（<code>type · 环境|应用 · tags</code>）+ <b>五态按钮 + 详情</b>：安装（tonal）/ 更新（实底）/ 已安装（描边禁用）/ 需升级 / 不支持，安装中 = 76 宽占位 spinner。</li>
+    <li>管理市场 sheet：行卡 = 38 logo + 名称 + 「已停用」标签 + Switch + URL（2 行）+「N 个插件 · 缓存于 HH:mm」+ ⋮（编辑名称/地址 · 复制地址 · 删除市场）+ 说明行；底部 <b>GitHub 加速代理 chips</b>（直连 / gh-proxy.com / playdreamer / catvod / 自定义…），选「自定义…」再弹 <b>自定义代理 sheet</b>（前缀输入 + 重写预览 + 保存）。</li>
+    <li>详情弹层：类型 chip + tags + 「详情」+「更新说明（vX）」+ <b>来源列表</b>（radio 单选 + 版本体积 + MD5 一键复制）+ footer 全宽主按钮「安装 vX（来源：Y）」。</li>
+    <li>其他状态：下载进度浮窗（白底圆角 + 四点 spinner + 「下载 X 68%」）、APK 安装确认 + 未知应用授权 toast、空态两则（无市场 / 筛选无结果）。</li>
+  </ul>
+
+  <h2>弹层细节注记（画面上不占额外帧，落地按此表）</h2>
+  <ul>
+    <li><b>服务表单</b>：名称 / 可执行文件必填，其余选填；端口留空保存 → 二次确认「未填服务端口，将无法探活与使用「打开 Web」，确认保存？」；「选择文件路径 / 选择目录路径」走 SAF，选中后自动归一 <code>__sdcard__</code> 占位符插入最后聚焦字段，<b>含空格的路径插启动参数会被硬拦</b>（分词断裂）。</li>
+    <li><b>演示服务 sheet</b>：端口越界（&lt;1024 或 &gt;65535）硬拦 toast；运行时未装 chip 置灰；探针页预告文案随已装运行时变化。<b>完整交互见下方「演示服务补画三帧」</b>（H2 端口越界 / H3 置灰 chip / H4 无运行时禁用）。</li>
+    <li><b>导入预览 sheet</b>：逐条复选（默认全选）+ 重名项逐条「跳过 / 覆盖」（默认跳过）；文件不合法 → toast「文件解析失败：不是有效的 dsplayer-services 导出文件」。</li>
+    <li><b>运行日志 sheet</b>：深底 <code>#1E1E23</code> + 等宽 11px + <b>倒序</b>（新日志在最上）+ 复制 / 清空 / 关闭；空态「暂无日志（启动服务后此处显示 stdout/stderr）」；500ms 轮询内存环形缓冲。</li>
+    <li><b>管理市场 sheet</b>：行卡 ⋮ = 编辑名称/地址 · 复制地址 · 删除市场（红字，UI 路径二次确认）；停用的市场整行 55% 透明 + 「已停用」标签。</li>
+    <li><b>市场详情弹层</b>：footer 文案 <code>安装 vX</code>，仅当选了<b>非最优来源</b>且来源数 &gt; 1 时追加「（来源：Y）」。</li>
+    <li><b>自定义代理 sheet</b>：选中「自定义…」后弹出；前缀缺尾斜杠自动补；<code>https://</code> / <code>http://</code> 占位残留视为直连；保存后 toast「已启用代理：xxx」。</li>
+    <li><b>下载浮窗</b>：白底圆角 + 四点 spinner + 「下载 &lt;名&gt; 68%」（按百分比变化才重建）；APK 型安装前先弹确认，未授权则 toast 并跳「安装未知应用」设置页。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li>第一屏三个 tab 真实切换，<b>AppBar 动作与 FAB 文案跟着变</b>；开关可点。</li>
+    <li>服务卡的 <b>⋮ 菜单</b>、管理市场行卡的 <b>⋮ 菜单</b>点开即弹；chip 组可切换选中；表单「高级选项」可折叠展开。</li>
+    <li><b>演示服务三帧</b>：H3 的置灰 chip「Node.js（未安装）」<b>可点</b> → 弹出引导 toast（2.6s 后自动消失），且<b>点它不会点亮选中态</b>（灰 chip 无选中语义）。</li>
+    <li>摘要条的「示例」、空态与表单里的「一键创建演示服务」入口<b>可点</b> → 平滑滚到 H2 那组补画帧。</li>
+    <li><b>服务 tab 摘要条的「导入」可点</b> → 弹出<b>仿系统文件选择器</b>（SAF 观感）：可进目录、可切类型、点空白取消选择，
+        类型筛选外的文件（如 <code>notes.txt</code>）<b>置灰不可选</b>；选中 → toast「已选择 X · 解析成功（3 条），打开导入预览」。</li>
+  </ul>
+
+  <h2>服务「导入」的仿系统文件选择器（2026-09-21 补）</h2>
+  <p class="t2">「导入」以前只有一个按钮，看不出点下去会发生什么。现在按真实链路画成 SAF 风格弹层：</p>
+  <ul>
+    <li><b>真实实现</b>：<code>services_tab.dart:582-598</code> ——
+      <code>FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['json'])</code>
+      → 读文件 → <code>parseServicesImport()</code> → 失败 toast「文件解析失败：不是有效的 dsplayer-services 导出文件」，
+      成功则开<b>导入预览 sheet</b>（本页 <b>I 帧</b>：逐条复选 + 重名项跳过/覆盖）。</li>
+    <li><b>原型对应</b>：筛选外类型置灰（对应 <code>allowedExtensions: ['json']</code>）；弹层底部实时显示
+      「已选 → <code>/sdcard/…</code>」与解析/失败两条分支；选中确认后的 toast 承接「解析成功 → 导入预览」这一步（预览 sheet 见 I 帧）。</li>
+    <li><b>与 07 页同一套设计语言</b>：<a href="07-settings.html">07 设置</a>页的「手动源·从 sdcard 选文件」「导入收藏/历史」「自定义背景选图」共用这个仿 SAF 弹层的形态；
+      但两页各自实现（共享脚本 <code>proto.js</code> 按约定不改）。</li>
+    <li><b>不画的</b>：<b>导出</b>（摘要条第三枚）走 <code>FilePicker.saveFile</code>（另存对话框 / <code>ACTION_CREATE_DOCUMENT</code>），形态与「打开」不同，本次未画；
+      空态的「导入示例服务（drpys / T4-PHP）」是<b>内置示例直建</b>（<code>services_tab.dart</code> 的示例分支），<b>不过文件选择器</b>，故也不套这套弹层。</li>
+  </ul>
+
+  <h2>演示服务补画三帧（<code>service_sheets.dart:585-716</code> · 2026-09-21 补）</h2>
+  <p class="t2">旧版只画了「一键创建演示服务」的主流程（h3「H · 一键创建演示服务」那帧），报错与降级路径全靠一句话注记。本次补齐三帧，每帧一个真实状态：</p>
+  <ul>
+    <li><b>H2 · 端口越界硬拦</b>（<code>service_sheets.dart:687-693</code>）：
+      端口填 <code>80</code> 后点「创建」→ toast「端口需在 1024 - 65535 之间（Android 非特权进程无法绑定更低的端口）」。
+      <b>校验时机 = 点「创建」那一刻</b>：<code>onChanged</code> 只更新 <code>port</code> 变量、<code>keyboardType</code> 只给数字键盘，
+      <b>既无输入期红框、也无失焦校验</b>；越界时 <code>return</code> 掉后续 —— sheet 不关、<code>ServiceManager.createDemo</code> 不调、sdcard 不写脚本。
+      <b>按钮不禁用</b>：<code>onPressed</code> 的 null 分支只认 <code>rt.isEmpty</code>（运行时一个都没装），端口非法时按钮照样可点。</li>
+    <li><b>H3 · 运行时未装置灰 + 点击引导</b>（<code>service_sheets.dart:626-646</code>）：
+      chip 行由硬编码两项 <code>[(node, Node.js, 10000), (php, PHP, 10001)]</code> 生成，未装的<b>不隐藏</b>，改成
+      <code>selected: rt==id</code> 保持 + 标签后缀「（未安装）」+ <code>onSelected: null</code> ⇒ Flutter 禁用 chip（无填充 / 38% 灰字 / 24% 描边）。
+      <b>点击引导为原型补画（建议项）</b>：<code>onSelected: null</code> 时 Flutter <b>不派发点击事件</b>，
+      代码里点灰 chip 是完全静默的，原因只能靠标签里的「（未安装）」自己读——本帧的 toast 是<b>建议补的引导反馈</b>，见下方「已知不一致」。</li>
+    <li><b>H4 · 两个运行时都没装</b>（<code>service_sheets.dart:617-622</code> + <code>683-685</code>）：
+      <code>runtimes.isEmpty</code> 时<b>整行 chip 换成一行 red 正文字</b>（「未安装运行时插件（Node.js / PHP）。请先在「插件」页导入运行时插件包（Node.js / PHP 运行时插件 zip），再回来创建演示服务。」），
+      同时 <code>rt</code> 初值推导为空串 ⇒ <b>「创建」按钮禁用</b>（<code>onPressed: rt.isEmpty ? null : …</code>），点击无反馈。</li>
+  </ul>
+  <p class="t2">顺带核对过的、<b>代码里确实没有</b>所以不画的状态（避免把未实现项画成既成事实）：</p>
+  <ul>
+    <li><b>弹层不做端口占用预检</b>：弹层只校验区间，不探测端口是否被占。
+      占用检测发生在<b>启动</b>那一刻（<code>service_manager.dart:200-212</code>）：<code>BinaryPluginManager.portBusy(port)</code> 命中 → 先自愈杀残留进程 → 复验仍占用才抛
+      「端口 P 已被占用，请修改探活端口或释放端口后重试」；<code>port&lt;1024</code> 走另一条文案「端口 P 低于 1024，Android 非特权进程无法绑定，请改用 1024 以上的端口」。
+      该环是「服务卡 + toast」，不在演示弹层内，故本页不画（已在服务卡六态里覆盖同类呈现）。</li>
+    <li><b>创建期的重名自动编号</b>：<code>ServiceManager.createDemo</code>（<code>service_manager.dart:439-486</code>）用
+      <code>dedupeNumberedName</code> 重名顺延（<code>node-demo</code> → <code>node-demo2</code>），PID 文件随之 <code>__filesDir__/services/&lt;终名&gt;.pid</code>；
+      非 Android 平台跳过 sdcard 写脚本。属无 UI 的落库细节，不单独占帧（写在注记里）。</li>
+    <li><b>探针页预告的四种组合</b>：H3/H4 之外还有「两插件都装」态（截在 H·主流程帧）与「装了 PHP 选 PHP、未装 node」态，
+      文案由 <code>rt</code> × 对方运行时安装态两维组合，已画 3/4，余下 1 种同构不重复占帧。</li>
+  </ul>
+
+  <h2>仍待实施 / 已知不一致（画的时候按代码，改的时候要一起改）</h2>
+  <ul>
+    <li><s><b>空态文案与 FAB 位置不一致</b>：建议改成「点右下角 +」。</s> <b>2026-09-21 已修</b>（0c7eed3，定案③）：Android 改「点右下角『+』」，桌面走「桌面端内置 MPV 内核，无需插件」共用常量。</li>
+    <li><s><b>binary / runtime 卡状态行含 <code>binary</code> / <code>runtime</code> / <code>arm64-v8a</code> 裸串</b>（代码原文），对用户是噪音；建议收敛为「来源：应用内目录 · 插件版本 x」并去掉 ABI 串。</s> <b>2026-09-21 已收敛</b>：两卡 statusLine 去掉类型与 ABI 裸串（runtime 卡以「服务承载 N」hint 区分）。</li>
+    <li><b>探活超时（unhealthy）卡的主按钮 = 「重启服务」</b>（2026-09-21 定案并实施）：图标 <code>restart_alt</code>、点击走 stop + start（复用 <code>ServiceManager.restart</code> 语义，保留卡片内旋转 loading 与结果 toast）——避免「停止 → 再启动」两步；<b>一键停止移入 ⋮ 菜单</b>（运行中/探活超时才出现「停止服务」项），能力不丢。其余状态不变：运行中=停止服务、已停止/异常退出=启动服务。</li>
+    <li><s><b>灰 chip 点击无反馈（建议补）</b>：<code>service_sheets.dart</code> 未装运行时传 <code>onSelected: null</code> ⇒ 用户点它<b>完全静默</b>。</s> <b>已实施</b>：点灰 chip 走 toast 引导（不点亮），端口越界在「创建」时硬拦 toast。</li>
+    <li><b>弹层端口不做占用预检（可接受）</b>：越界靠弹层拦、占用靠启动拦，两处文案不一致（弹层说「需在 1024 - 65535」，启动说「已被占用 / 低于 1024」）。
+      当前分流正确（弹层不可能知道将要 bind 的瞬间），仅提示：若日后要让弹层也能提前报占用，需与 <code>BinaryPluginManager.portBusy</code> 共用同一份探测口径。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/plugins/plugins_page.dart</code>（1634 行）— 三 tab 骨架 · AppBar 分流 · FAB · 卡片数据组装 · 全部确认框</li>
+    <li><code>lib/pages/plugins/widgets/plugin_card.dart</code> — 卡片唯一模板（PluginCard / PluginCardAction / PluginCardHint）</li>
+    <li><code>lib/pages/plugins/widgets/services_tab.dart</code> · <code>service_sheets.dart</code>（表单/演示/导入预览）· <code>binary_sheets.dart</code>（编辑配置 / 运行日志 / 重启提示）</li>
+    <li><code>lib/pages/plugins/widgets/market_tab.dart</code> — 摘要条 / 过滤 / 条目卡 / 详情 / 管理 / 自定义代理 / 添加市场</li>
+    <li>子系统文档：<code>docs/plugin/PLUGIN-CENTER-UI-REDESIGN.md</code> · <code>PLUGIN-MARKET-UI-REDESIGN.md</code> · <code>SERVICES-DESIGN.md</code> · <code>BINARY-PLUGIN-DESIGN.md</code>（§五 卡片形态）</li>
+    <li>另见新页：<a href="17-log.html">17 悬浮日志窗</a> · <a href="18-py-sources.html">18 Py 源管理</a></li>
+  </ul>
+</div>
+
+<!-- ============================================================
+     仿系统文件选择器（SAF）· 服务 tab「导入」入口
+     真实实现：FilePicker.pickFiles(type: custom, allowedExtensions: ['json'])
+     （services_tab.dart:582-598）→ parseServicesImport → 导入预览 sheet（I 帧）
+     ============================================================ -->
+<template id="saf-tpl">
+  <div class="saf-mask">
+    <div class="saf">
+      <div class="saf-top">
+        <span class="ic-btn" data-ic="close" data-sz="18" data-saf-cancel title="取消"></span>
+        <span class="t">选择文件</span>
+        <span class="ic-btn ic-up" data-ic="back" data-sz="18" data-saf-up title="上一级"></span>
+      </div>
+      <div class="saf-crumbs" data-saf-crumbs></div>
+      <div class="saf-list" data-saf-list></div>
+      <div class="saf-note" data-saf-note></div>
+      <div class="saf-foot">
+        <span class="grow"></span>
+        <button class="pill" data-saf-cancel>取消</button>
+        <button class="pill solid" data-saf-ok disabled>选择</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script src="proto.js"></script>
+<script>
+/* ============================================================
+   本页补充图标（proto.js 图标集之外；样式与 24 栅格 1.9 描边一致）
+   ============================================================ */
+const XI = {
+  terminal: 'M4.6 5.4h14.8v13.2H4.6zM7.6 10.4l2.4 2.2-2.4 2.2M12.4 15.2h4',
+  puzzle: 'M9.6 4.6h4.8v1.7a1.7 1.7 0 1 0 0 3.4v1.7h1.7a1.7 1.7 0 1 1 0 3.4h-1.7v2.4H9.6v-2.4H7.9a1.7 1.7 0 1 1 0-3.4h1.7V9.7a1.7 1.7 0 1 0 0-3.4z',
+  js: 'M9.4 8 6 12l3.4 4M14.6 8 18 12l-3.4 4',
+  chat: 'M4.6 6.2h14.8v9.6H12l-4.4 3.4v-3.4H4.6z',
+  rocket: 'M13.6 4.4c2.4 0 5.2 2.8 5.2 5.2-1.8 3.4-4.6 5.8-4.6 5.8l-2.8-2.8s2.4-2.8 5.8-4.6M9.4 14.6 5.6 18.4M8.6 10.4 4.8 12l1.6 1.6M11.6 13.4l1.6 1.6-1.6 3.8',
+  chip: 'M7.4 7.4h9.2v9.2H7.4zM10.2 10.2h3.6v3.6h-3.6zM9.6 4.6v2.8M14.4 4.6v2.8M9.6 16.6v2.8M14.4 16.6v2.8M4.6 9.6h2.8M4.6 14.4h2.8M16.6 9.6h2.8M16.6 14.4h2.8',
+  block: 'M12 4.6a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8M6.9 17.1 17.1 6.9',
+  lan: 'M12 9.4a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M6 4.6a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M18 4.6a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M7.4 7.9 10.6 10M16.6 7.9 13.4 10M12 13v6.4',
+  archive: 'M4.6 4.6h14.8v3.4H4.6zM5.8 8v11.4h12.4V8M9.8 12.4h4.4',
+  tune: 'M4.6 7.4h8M16.6 7.4h2.8M4.6 12h2.8M11.4 12h8M4.6 16.6h8M16.6 16.6h2.8M14.6 5.2v4.4M9.4 9.8v4.4M14.6 14.4v4.4',
+  copy: 'M9 9V5.4h9.6V15H15M5.4 9h9.6v9.6H5.4z',
+  share: 'M12 15.4V4.6M8.4 8.2 12 4.6l3.6 3.6M6 12v7.4h12V12',
+  store: 'M4.6 9.4 6 5.4h12l1.4 4M4.6 9.4h14.8V19a1 1 0 0 1-1 1H5.6a1 1 0 0 1-1-1zM9.4 20v-5.4h5.2V20',
+  upgrade: 'M12 19.4V6M8.4 9.6 12 6l3.6 3.6M4.6 20h14.8',
+  upload: 'M12 19.4V4.6M8.4 8.2 12 4.6l3.6 3.6M4.6 19.4h14.8'
+};
+function xsvg(n, s) {
+  const d = XI[n]; if (!d) return '';
+  return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block">' +
+    d.split('M').filter(Boolean).map(p => '<path d="M' + p + '"/>').join('') + '</svg>';
+}
+document.querySelectorAll('[data-xic]').forEach(el => {
+  const s = el.dataset.sz ? +el.dataset.sz : 20;
+  const sp = document.createElement('span');
+  sp.className = el.className || 'ic';
+  sp.style.cssText = 'display:grid;place-items:center;width:' + s + 'px;height:' + s + 'px';
+  for (const k of Object.keys(el.dataset)) if (k !== 'xic' && k !== 'sz') sp.dataset[k] = el.dataset[k];
+  if (el.getAttribute('title')) sp.setAttribute('title', el.getAttribute('title'));
+  sp.innerHTML = xsvg(el.dataset.xic, s);
+  el.replaceWith(sp);
+});
+
+/* ① tab 切换 → AppBar 动作组 + FAB 文案联动（代码：_tabIndex 驱动 actions/FAB） */
+const FABTIP = { plug: '导入插件包', svc: '添加服务', mkt: '添加市场' };
+document.querySelectorAll('.tabbar').forEach(bar => {
+  bar.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    const panel = t.dataset.panel; if (!panel) return;
+    const screen = bar.closest('.screen');
+    screen.querySelectorAll('.actgrp').forEach(g => g.classList.toggle('tab-hidden', g.dataset.acts !== panel));
+    const tip = screen.querySelector('.fabtip');
+    if (tip) tip.textContent = FABTIP[panel] || '';
+  }));
+});
+
+/* ② ⋮ 弹出菜单 */
+document.querySelectorAll('[data-menu]').forEach(btn => {
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const m = document.getElementById(btn.dataset.menu);
+    if (!m) return;
+    const willOpen = m.classList.contains('hidden');
+    document.querySelectorAll('.popmenu').forEach(x => x.classList.add('hidden'));
+    m.classList.toggle('hidden', !willOpen);
+  });
+});
+document.addEventListener('click', () => document.querySelectorAll('.popmenu').forEach(x => x.classList.add('hidden')));
+
+/* ③ 高级选项折叠 */
+document.querySelectorAll('[data-acc]').forEach(a => {
+  a.addEventListener('click', () => {
+    const body = document.getElementById(a.dataset.acc);
+    if (!body) return;
+    const hidden = body.classList.toggle('hidden');
+    a.firstChild.textContent = hidden ? '⌄ 高级选项（一般不用改）' : '⌃ 高级选项（一般不用改）';
+  });
+});
+
+/* ④ 分段 chips（单选） */
+document.querySelectorAll('.chips').forEach(g => {
+  g.querySelectorAll('.pill.chipsel').forEach(c => c.addEventListener('click', () => {
+    g.querySelectorAll('.pill.chipsel').forEach(x => x.classList.remove('on'));
+    c.classList.add('on');
+  }));
+});
+
+/* ⑤ 演示服务 sheet：未装运行时 chip（置灰）点击 → 引导提示
+   代码现状 onSelected: null = Flutter 禁用 chip 不派发事件（静默无反应），
+   本帧的 toast 是原型补画的**建议项**（见页末说明卡）。
+   capture + stopImmediatePropagation：本页 ④ 的单选逻辑注册在同一元素上，
+   不拦掉的话点灰 chip 会把它点亮（灰 chip 不该有选中态）。 */
+document.querySelectorAll('.pill.chipsel.dis').forEach(c => {
+  c.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const screen = c.closest('.screen');
+    const box = screen && screen.querySelector('[data-grey-toast]');
+    if (!box) return;
+    box.textContent = c.dataset.greychip === 'node'
+      ? '未安装 Node.js 运行时插件：请先到「插件」页导入 Node.js 运行时插件包，或用「自定义」手动指定可执行文件'
+      : '未安装 PHP 运行时插件：请先到「插件」页导入 PHP 运行时插件包，或用「自定义」手动指定可执行文件';
+    box.classList.remove('hidden');
+    clearTimeout(c._t);
+    c._t = setTimeout(() => box.classList.add('hidden'), 2600);
+  }, true);
+});
+
+/* ⑦ 服务 tab「导入」→ 仿系统文件选择器（FilePicker.pickFiles）
+   代码：services_tab.dart:582-598（allowedExtensions: ['json'] → 解析 → 导入预览 sheet） */
+const SAF_VFS = {
+  '': [{ n: 'Download', d: 1 }, { n: 'dsplayer', d: 1 }],
+  'Download': [{ n: 'dsplayer-services.json', s: '1.8 KB' }, { n: 'dsplayer_favorites.json', s: '2.4 KB' },
+    { n: 'notes.txt', s: '412 B' }],
+  'dsplayer': [{ n: 'server', d: 1 }, { n: 'spider', d: 1 }, { n: 'dsplayer-services.json', s: '1.8 KB' },
+    { n: 'services-backup.json', s: '1.6 KB' }, { n: 'readme.md', s: '2.2 KB' }],
+  'dsplayer/server': [{ n: 'node', d: 1 }, { n: 'php', d: 1 }],
+  'dsplayer/spider': [{ n: 'dr2', d: 1 }, { n: 'dr3', d: 1 }],
+};
+function safIcon(name, size) { return '<span class="si" data-ic="' + name + '" data-sz="' + size + '"></span>'; }
+
+function openSvcSaf(el) {
+  const phone = el.closest('.phone');
+  const screen = phone.querySelector('.screen');
+  screen.querySelectorAll('.saf-mask').forEach(m => m.remove());
+  const node = document.getElementById('saf-tpl').content.cloneNode(true);
+  const mask = node.querySelector('.saf-mask');
+  screen.appendChild(node);
+  if (window.DS && window.DS.renderIcons) window.DS.renderIcons(mask);
+  const st = { path: ['Download'], sel: null };
+  const crumbsEl = mask.querySelector('[data-saf-crumbs]');
+  const listEl = mask.querySelector('[data-saf-list]');
+  const noteEl = mask.querySelector('[data-saf-note]');
+  const okEl = mask.querySelector('[data-saf-ok]');
+
+  function paint() {
+    const parts = ['内部存储'].concat(st.path);
+    crumbsEl.innerHTML = parts.map((p, i) =>
+      '<b data-nav="' + i + '" class="' + (i === parts.length - 1 ? 'on' : '') + '">' + p + '</b>'
+    ).join('<span class="sep">/</span>');
+    crumbsEl.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
+      st.path = st.path.slice(0, Math.max(0, +b.dataset.nav)); st.sel = null; paint();
+    });
+    const items = (SAF_VFS[st.path.join('/')] || []).slice()
+      .sort((a, b) => (b.d ? 1 : 0) - (a.d ? 1 : 0));
+    listEl.innerHTML = '';
+    items.forEach(it => {
+      let cls = 'saf-item' + (it.d ? ' dir' : '') + (st.sel === it ? ' on' : '');
+      if (!it.d && !/\.json$/.test(it.n)) cls += ' dis';
+      const row = document.createElement('div');
+      row.className = cls;
+      row.innerHTML = safIcon(it.d ? 'folder' : (/\.json$/.test(it.n) ? 'chapters' : 'receipt'), 20) +
+        '<span class="nm">' + it.n + '</span>' +
+        '<span class="sz">' + (it.d ? '' : it.s + ' · ' + it.n.split('.').pop().toUpperCase()) + '</span>';
+      row.style.opacity = (!it.d && !/\.json$/.test(it.n)) ? '.38' : '';
+      row.style.cursor = (!it.d && !/\.json$/.test(it.n)) ? 'not-allowed' : 'pointer';
+      row.onclick = () => {
+        if (!it.d && !/\.json$/.test(it.n)) return; // 筛选外类型不可选
+        if (it.d) { st.path = st.path.concat(it.n); st.sel = null; } else { st.sel = (st.sel === it) ? null : it; }
+        paint();
+      };
+      listEl.appendChild(row);
+    });
+    if (window.DS && window.DS.renderIcons) window.DS.renderIcons(listEl);
+    noteEl.innerHTML = 'allowedExtensions: [\'json\'] —— 灰掉的行是筛选外类型，不可选；' +
+      '选中后先解析（parseServicesImport），失败 toast「文件解析失败：不是有效的 dsplayer-services 导出文件」' +
+      (st.sel ? '<br>已选：<code>/sdcard/' + st.path.concat(st.sel.n).join('/') + '</code>' : '');
+    okEl.disabled = !st.sel;
+  }
+  mask.querySelectorAll('[data-saf-cancel]').forEach(b => b.onclick = () => mask.remove());
+  mask.querySelector('[data-saf-up]').onclick = () => {
+    if (!st.path.length) return; st.path = st.path.slice(0, -1); st.sel = null; paint();
+  };
+  okEl.onclick = () => {
+    if (!st.sel) return;
+    const f = st.sel.n;
+    mask.remove();
+    const t = screen.querySelector('.toast[data-dyn]');
+    const box = t || document.createElement('div');
+    if (!t) { box.className = 'toast'; box.dataset.dyn = '1'; screen.appendChild(box); }
+    box.textContent = '已选择 ' + f + ' · 解析成功（3 条），打开导入预览';
+    box.classList.remove('hidden');
+    clearTimeout(box._t); box._t = setTimeout(() => box.classList.add('hidden'), 2400);
+  };
+  paint();
+}
+document.querySelectorAll('[data-svc-import]').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation();
+  openSvcSaf(b);
+}));
+
+/* ⑥ 演示服务入口（摘要条「示例」/ 空态那枚 / 表单里的引导链接）→ 滚到补画的三帧 */
+document.querySelectorAll('.sum .tbtn, .tbtn').forEach(b => {
+  const t = b.textContent.trim();
+  if (t !== '示例' && !t.includes('一键创建演示服务')) return;
+  b.style.cursor = 'pointer';
+  b.addEventListener('click', e => {
+    e.stopPropagation();
+    const target = document.getElementById('demo-frames');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+</script>
+</body>
+</html>

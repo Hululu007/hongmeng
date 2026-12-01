@@ -1,0 +1,88 @@
+#!/bin/sh
+# pre-commit — AGENTS.md 镜像守护
+# 本仓库约定：CLAUDE.md 是唯一源文件，AGENTS.md 是它的逐字镜像。
+# 本钩子在每次提交时以 CLAUDE.md 为准自动同步 AGENTS.md；
+# 并拒绝「只改了 AGENTS.md（CLAUDE.md 未动）」的提交，防止直改镜像丢改动。
+# 启用（新环境 clone 后执行一次）：git config core.hooksPath .githooks
+
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+[ -f CLAUDE.md ] || exit 0
+
+claude_staged=$(git diff --cached --name-only -- CLAUDE.md)
+agents_staged=$(git diff --cached --name-only -- AGENTS.md)
+
+if ! cmp -s CLAUDE.md AGENTS.md; then
+  # 只暂存了 AGENTS.md 的修改、CLAUDE.md 没动 → 视为直改镜像，拒绝
+  if [ -n "$agents_staged" ] && [ -z "$claude_staged" ]; then
+    {
+      echo ""
+      echo "✗ 拒绝提交：检测到直接修改 AGENTS.md。"
+      echo "    AGENTS.md 是 CLAUDE.md 的镜像（.githooks/pre-commit 提交时自动同步），"
+      echo "    请把改动搬到 CLAUDE.md 后重新提交。"
+      echo "    放弃 AGENTS.md 的直改： git checkout -- AGENTS.md"
+    } >&2
+    exit 1
+  fi
+  cp CLAUDE.md AGENTS.md
+  git add AGENTS.md
+  echo "✓ pre-commit：已从 CLAUDE.md 同步镜像 AGENTS.md"
+fi
+
+# doc_check（warn 级）：docs 地图一致性 + 版本档案对齐。
+# 非阻断：warn 级恒 exit 0，仅在检出违例时打印提示，干净分支静默。
+# 生效前提：core.hooksPath 指向本目录（git config core.hooksPath .githooks）。
+if [ -f tools/doc_check.ps1 ]; then
+  if command -v powershell >/dev/null 2>&1; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools/doc_check.ps1 -Mode warn || true
+  elif command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doc_check.ps1 -Mode warn || true
+  fi
+fi
+
+# proto_check（warn 级）：原型防回退断言（UI-POLISH-IMPLEMENTATION-PROMPT §七）。
+# 非阻断：warn 级恒 exit 0，仅在检出违例时打印提示，干净分支静默。
+if [ -f tools/proto_check.ps1 ]; then
+  if command -v powershell >/dev/null 2>&1; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools/proto_check.ps1 -Mode warn || true
+  elif command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/proto_check.ps1 -Mode warn || true
+  fi
+fi
+
+# code_check（warn 级）：G1-G4 代码防复发闸门（AGILE-FOUNDATION-PLAN §七）。
+# 只查本次提交新增行，存量零误报；warn 恒 exit 0。
+if [ -f tools/code_check.ps1 ]; then
+  if command -v powershell >/dev/null 2>&1; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools/code_check.ps1 -Mode warn || true
+  elif command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/code_check.ps1 -Mode warn || true
+  fi
+fi
+
+# dart_analyze 门（阻断级，2026-10-04）：暂存的 lib/、test/ 下 .dart 文件过
+# analyzer，No issues found 才放行——error/warning/info 全拦。IDE「问题」面板
+# 与 flutter analyze 完全同源（同一 analyzer + analysis_options.yaml），本地
+# 干净 = IDE 干净；实测 info 级同样 exit 1 可阻断。批量一次传参（单次分析
+# server 启动，实测 7~12s）；全量 analyze 冷启动 2-5 分钟仍只留给发版收尾。
+# analysis_options exclude 的目录（packages/ 等自管质量门）不在检查面。
+# SDK 缺失（非本机约定布局）降级跳过不挡提交；逃生口：git commit --no-verify。
+if [ -x /f/flutter-3.47.2/bin/flutter ]; then
+  dart_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.dart' \
+    | grep -E '^(lib|test)/' \
+    | grep -v -E '^(integration_test/|tmp/|packages/|third_party/)|bindings\.g\.dart$' || true)
+  if [ -n "$dart_files" ]; then
+    export PATH="/f/flutter-3.47.2/bin:$PATH"
+    unset PUB_HOSTED_URL FLUTTER_STORAGE_BASE_URL
+    if ! flutter analyze --no-pub $dart_files; then
+      {
+        echo ""
+        echo "✗ 提交被拒：暂存 Dart 代码存在 analyzer 问题（error/warning/info 均拦，与 IDE 问题面板同源）。"
+        echo "    修复后重新 git add + commit；确需跳过本门：git commit --no-verify"
+      } >&2
+      exit 1
+    fi
+    echo "✓ pre-commit：dart_analyze 门通过（No issues found）"
+  fi
+fi

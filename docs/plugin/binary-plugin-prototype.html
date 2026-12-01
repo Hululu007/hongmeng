@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-15 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer 插件中心 · 二进制插件 mediaProxy 原型</title>
+<style>
+  /* ===== DsPlayer 双轨令牌（lib/utils/app_colors.dart，日场） ===== */
+  :root {
+    --bg: #F7F6F3;          /* 纸白 */
+    --surface: #FFFFFF;     /* 卡片纯白 */
+    --hover: #EFEDEA;
+    --border: #E5E3DE;
+    --t1: #16161A;          /* 墨黑 */
+    --t2: #5C5F66;
+    --t3: #9B9EA6;
+    --primary: #A83220;     /* 影院朱红 #E23E2B seed → M3 日场 primary 近似 */
+    --primaryContainer: #FFDAD4;
+    --onPrimaryContainer: #410002;
+    --secondaryContainer: #F7DCD5;  /* FilledButton.tonal 底 */
+    --onSecondaryContainer: #442A24;
+    --success: #22C55E;
+    --warning: #F59E0B;
+    --error: #BA1A1A;       /* M3 error（卸载 TextButton 用 cs.error） */
+    --shadow: 0 8px 24px rgba(22,22,26,.06);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family: "PingFang SC","MiSans","Microsoft YaHei",Roboto,system-ui,sans-serif;
+    background:#1a1b1e; color:var(--t1);
+    display:flex; flex-direction:column; align-items:center; gap:22px; padding:30px 16px 60px;
+  }
+  h1 { font-size:19px; font-weight:600; color:#eceae6; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:#8b8f99; margin-top:6px; }
+  .caption { max-width:440px; font-size:12px; color:#8b8f99; line-height:1.8; text-align:center; }
+  .caption b { color:#d5d8de; }
+
+  .phone {
+    width:400px; height:780px; max-width:96vw; border-radius:30px;
+    background:var(--bg); position:relative; overflow:hidden;
+    border:1px solid #33343a; box-shadow:0 24px 60px rgba(0,0,0,.5);
+  }
+  .status-bar { height:30px; display:flex; justify-content:space-between; align-items:center;
+    padding:0 18px; font-size:11px; color:var(--t2); background:var(--bg); z-index:5; }
+
+  /* ===== AppBar（对齐 plugins_page Scaffold.appBar）===== */
+  .appbar { height:56px; display:flex; align-items:center; padding:0 4px 0 4px; background:var(--bg); }
+  .appbar .back { width:44px; height:44px; display:flex; align-items:center; justify-content:center;
+    font-size:20px; color:var(--t1); cursor:pointer; border-radius:50%; }
+  .appbar .back:hover { background:var(--hover); }
+  .appbar .title { font-size:19px; font-weight:500; margin-left:2px; flex:1; }
+  .appbar .act-txt { display:flex; align-items:center; gap:5px; padding:8px 10px; border-radius:20px;
+    font-size:12px; color:var(--primary); cursor:pointer; white-space:nowrap; }
+  .appbar .act-txt:hover { background:rgba(168,50,32,.08); }
+  .appbar .act-ic { width:38px; height:40px; display:flex; align-items:center; justify-content:center;
+    border-radius:50%; cursor:pointer; color:var(--t2); font-size:16px; flex:none; }
+  .appbar .act-ic:hover { background:var(--hover); }
+
+  .body-scroll { position:absolute; top:86px; bottom:0; left:0; right:0; overflow-y:auto;
+    padding:0 12px 24px; }
+  .body-scroll::-webkit-scrollbar { width:0; }
+
+  /* ===== PluginCard 统一模板（lib/pages/plugins/widgets/plugin_card.dart）===== */
+  .card {
+    background:var(--surface); border-radius:12px; box-shadow:var(--shadow);
+    padding:14px 16px; margin-bottom:8px;
+  }
+  .card-head { display:flex; align-items:center; gap:10px; }
+  .card-head .ic { color:var(--primary); font-size:20px; flex:none; line-height:1; }
+  .card-head .title { flex:1; font-size:15px; font-weight:600; color:var(--t1);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* M3 Switch */
+  .sw { width:50px; height:30px; border-radius:15px; background:#E3E1DC; position:relative;
+    cursor:pointer; transition:background .2s; flex:none; border:2px solid #C4C6CF; }
+  .sw::after { content:""; position:absolute; top:4px; left:4px; width:18px; height:18px;
+    border-radius:50%; background:var(--t3); transition:all .2s; }
+  .sw.on { background:var(--primary); border-color:var(--primary); }
+  .sw.on::after { left:24px; width:22px; height:22px; top:2px; background:#fff; }
+
+  .status-line { font-size:12px; color:var(--t2); margin-top:6px; }
+  .hint { font-size:12px; color:var(--t2); margin-top:4px; }
+  .hint.hl { color:var(--primary); }
+  .hint.err { color:var(--error); }
+  .desc { font-size:12px; color:var(--t2); line-height:1.5; margin-top:4px; }
+
+  /* 通栏 FilledButton.tonalIcon（solidify 位）*/
+  .btn-tonal {
+    width:100%; margin-top:10px; padding:9px; border:none; border-radius:999px;
+    background:var(--secondaryContainer); color:var(--onSecondaryContainer);
+    font-size:13px; font-weight:500; font-family:inherit; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:7px;
+  }
+  .btn-tonal:hover { filter:brightness(.97); }
+
+  /* 底部动作行：左 Wrap TextButton.icon + 右卸载 */
+  .card-foot { display:flex; align-items:flex-start; margin-top:8px; }
+  .card-foot .left { flex:1; display:flex; flex-wrap:wrap; gap:2px 4px; }
+  .tbtn { display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border:none;
+    background:none; border-radius:20px; font-size:13px; font-family:inherit;
+    color:var(--primary); cursor:pointer; }
+  .tbtn:hover { background:rgba(168,50,32,.08); }
+  .tbtn.danger { color:var(--error); }
+  .tbtn.danger:hover { background:rgba(186,26,26,.08); }
+  .tbtn.warn { color:var(--warning); }
+  .tbtn.plain { color:var(--t2); }
+  .tbtn .mi { font-size:15px; line-height:1; }
+
+  .mi { font-family: "Material Symbols Outlined","Segoe MDL2 Assets",sans-serif; }
+
+  /* ===== 底部弹窗（showModalBottomSheet，M3 圆角 28 + DragHandle）===== */
+  .scrim { position:absolute; inset:0; background:rgba(0,0,0,.42); z-index:20;
+    opacity:0; pointer-events:none; transition:opacity .22s; }
+  .sheet {
+    position:absolute; left:0; right:0; bottom:0; z-index:21; background:var(--surface);
+    border-radius:28px 28px 0 0; padding:10px 22px 22px;
+    transform:translateY(104%); transition:transform .3s cubic-bezier(.2,.9,.3,1);
+    max-height:88%; overflow-y:auto; box-shadow:0 -8px 40px rgba(0,0,0,.18);
+  }
+  .phone.show .scrim { opacity:1; pointer-events:auto; }
+  .phone.show .sheet { transform:translateY(0); }
+  .drag { width:32px; height:4px; border-radius:2px; background:#D9D7D2; margin:0 auto 14px; }
+  .sheet-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .sheet-head .t { font-size:16px; font-weight:600; }
+
+  /* M3 TextField（outlined） */
+  .field { margin-bottom:14px; }
+  .field label { display:flex; font-size:12px; color:var(--t2); margin-bottom:6px; align-items:center; gap:6px; }
+  .field label .req { color:var(--error); }
+  .field label .ro { margin-left:auto; font-size:11px; color:var(--t3); }
+  .tf { width:100%; background:var(--surface); border:1px solid #C4C6CF; border-radius:8px;
+    color:var(--t1); font-size:14px; padding:12px 14px; outline:none; transition:border .15s;
+    font-family:inherit; }
+  .tf:focus { border:2px solid var(--primary); padding:11px 13px; }
+  .tf[readonly] { color:var(--t2); background:#FAF9F7; }
+  .tf.mono { font-family:Consolas,"JetBrains Mono",monospace; font-size:13px; }
+  .field .hint2 { font-size:11px; color:var(--t3); margin-top:5px; line-height:1.5; }
+  textarea.tf { resize:none; height:60px; line-height:1.5; }
+
+  /* 环境变量 KV 行 */
+  .kv-list { display:flex; flex-direction:column; gap:8px; }
+  .kv-row { display:flex; gap:8px; align-items:center; }
+  .kv-row .tf { flex:1; min-width:0; padding:10px 12px; }
+  .kv-eq { color:var(--t3); font-size:13px; }
+  .kv-del { color:var(--t3); cursor:pointer; font-size:16px; padding:8px; border-radius:50%; }
+  .kv-del:hover { color:var(--error); background:rgba(186,26,26,.07); }
+  .kv-add { color:var(--primary); font-size:13px; cursor:pointer; margin-top:8px;
+    display:inline-flex; align-items:center; gap:5px; padding:6px 8px; border-radius:8px; }
+  .kv-add:hover { background:rgba(168,50,32,.08); }
+  .kv-empty { font-size:12px; color:var(--t3); line-height:1.6; }
+
+  /* 弹窗按钮（对齐截图：取消 + 确定右置） */
+  .sheet-btns { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
+  .stbtn { padding:9px 18px; border:none; border-radius:999px; font-size:14px; font-weight:500;
+    font-family:inherit; cursor:pointer; }
+  .stbtn.ghost { background:none; color:var(--primary); }
+  .stbtn.ghost:hover { background:rgba(168,50,32,.08); }
+  .stbtn.main { background:var(--primary); color:#fff; }
+  .stbtn.main:hover { filter:brightness(1.06); }
+
+  /* M3 AlertDialog（confirmAction / 卸载确认）*/
+  .dialog-wrap { position:absolute; inset:0; z-index:25; display:flex; align-items:center;
+    justify-content:center; background:rgba(0,0,0,.42); opacity:0; pointer-events:none; transition:opacity .2s; }
+  .dialog { width:312px; background:#ECE6E0; border-radius:28px; padding:24px;
+    transform:scale(.9); transition:transform .2s; }
+  .phone.show-dialog .dialog-wrap { opacity:1; pointer-events:auto; }
+  .phone.show-dialog .dialog { transform:scale(1); }
+  .dialog .dt { font-size:22px; color:var(--t1); margin-bottom:14px; }
+  .dialog .dc { font-size:13.5px; color:var(--t2); line-height:1.6; margin-bottom:20px; }
+  .dialog .db { display:flex; justify-content:flex-end; gap:6px; }
+
+  /* 日志 */
+  .log-box { background:#1E1E23; border-radius:10px; font-family:Consolas,"JetBrains Mono",monospace;
+    font-size:11px; line-height:1.8; height:300px; overflow-y:auto; padding:10px 12px; color:#A8ABB3; }
+  .log-box .ok { color:#4ADE80; } .log-box .err { color:#F87171; }
+  .log-box .warn { color:#FBBF24; } .log-box .ts { color:#6B6E76; margin-right:8px; }
+
+  /* SmartDialog.showToast 风格 */
+  .toast { position:absolute; left:50%; bottom:110px; transform:translateX(-50%) translateY(16px);
+    background:rgba(30,30,35,.94); color:#ECEAE6; font-size:12.5px; padding:9px 18px;
+    border-radius:999px; opacity:0; transition:all .28s; z-index:40; white-space:nowrap;
+    pointer-events:none; box-shadow:0 6px 20px rgba(0,0,0,.3); }
+  .phone.show-toast .toast { opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<h1>DsPlayer 插件中心 · 二进制插件 mediaProxy 原型
+  <small>基于 plugins_page.dart 真实 UI：PluginCard 统一模板 + 朱红主题（app_colors 日场令牌）</small>
+</h1>
+
+<div class="phone" id="phone">
+  <div class="status-bar"><span>21:52</span><span>5G ▮▮▮ 87%</span></div>
+  <div class="appbar">
+    <div class="back" onclick="toast('返回')">‹</div>
+    <div class="title">插件</div>
+    <div class="act-txt" onclick="toast('拉起授权管理流程')">🗀 授权管理</div>
+    <div class="act-ic" onclick="toast('文件夹授权（SAF）')" title="文件夹授权（SAF）">🗀</div>
+    <div class="act-ic" onclick="toast('选择 .apk / .zip 导入')" title="导入插件包">⬇</div>
+    <div class="act-ic" onclick="toast('重新检测全部插件')" title="重新检测">⟳</div>
+    <div class="act-ic" onclick="toast('本地网关信息')" title="本地网关">⌗</div>
+  </div>
+
+  <div class="body-scroll">
+
+    <!-- ===== MPV 播放内核插件（真实卡片，files 稳态）===== -->
+    <div class="card">
+      <div class="card-head"><span class="mi ic">◻</span>
+        <span class="title">MPV 播放内核插件</span>
+        <div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+      <div class="status-line">来源：应用内目录 · 插件版本 1.2.5 · mpv 内核 1.2.5</div>
+      <div class="desc">提供全功能 MPV 内核：超分 shader、截图、广协议支持。停用后在「我的 → 设置 → 播放器内核」选择 MPV 将回退 ExoPlayer。</div>
+      <div class="card-foot">
+        <div class="left">
+          <button class="tbtn" onclick="toast('拉起内核切换面板')">⇄ 切换内核</button>
+        </div>
+        <button class="tbtn danger" onclick="confirmUninstall('MPV 播放内核插件')">🗑 卸载</button>
+      </div>
+    </div>
+
+    <!-- ===== Python 爬虫引擎插件 ===== -->
+    <div class="card">
+      <div class="card-head"><span class="mi ic">▸_</span>
+        <span class="title">Python 爬虫引擎插件</span>
+        <div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+      <div class="status-line">来源：已安装应用 · 插件版本 1.0.0 · Python 3.12.12</div>
+      <div class="desc">提供本地 Python 爬虫源执行引擎：接口配置 type=3 的 .py 源自动进入点播源列表（首次使用自动缓存），并支持 sdcard 本地 .py 源文件。</div>
+      <div class="card-foot">
+        <div class="left">
+          <button class="tbtn" onclick="toast('自启动设置在系统页开启')">⚙ 自启动设置</button>
+          <button class="tbtn" onclick="toast('进入 py 源管理')">🔍 py 源管理</button>
+        </div>
+        <button class="tbtn danger" onclick="confirmUninstall('Python 爬虫引擎插件')">🗑 卸载</button>
+      </div>
+    </div>
+
+    <!-- ===== QJS 爬虫引擎插件 ===== -->
+    <div class="card">
+      <div class="card-head"><span class="mi ic">JS</span>
+        <span class="title">QJS 爬虫引擎插件</span>
+        <div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+      <div class="status-line">来源：应用内目录 · 插件版本 1.0.0 · QuickJS 2024.01</div>
+      <div class="hint hl" id="gwHint">本地网关已启动（端口 57570）</div>
+      <div class="desc">提供本地 JS 爬虫源执行引擎（TVBox/drpy2 源）：接口配置 type=3 的 .js 源与 sdcard spider/js 本地源自动进入点播源列表；播放代理经本地网关（动态端口）由源内 proxy 函数处理。</div>
+      <div class="card-foot">
+        <div class="left"></div>
+        <button class="tbtn danger" onclick="confirmUninstall('QJS 爬虫引擎插件')">🗑 卸载</button>
+      </div>
+    </div>
+
+    <!-- ===== fjs 引擎插件 ===== -->
+    <div class="card">
+      <div class="card-head"><span class="mi ic">⚡</span>
+        <span class="title">fjs 引擎插件（drpy3 源）</span>
+        <div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+      <div class="status-line">来源：应用内目录 · 插件版本 1.0.0 · fjs 3.3.0</div>
+      <div class="desc">提供 drpy3 新源（声明式/wasm 形态）的本地执行引擎：sdcard spider/dr3 本地源自动进入点播源列表；源目录相对资产（如 cntv-wasm.cjs）与播放解密代理经本地网关处理。</div>
+      <div class="card-foot">
+        <div class="left"></div>
+        <button class="tbtn danger" onclick="confirmUninstall('fjs 引擎插件')">🗑 卸载</button>
+      </div>
+    </div>
+
+    <!-- ===== ★ mediaProxy 二进制插件（本设计新增，PluginDescriptors.all +1）===== -->
+    <div class="card" id="binaryCard">
+      <div class="card-head"><span class="mi ic">🚀</span>
+        <span class="title">mediaProxy 插件</span>
+        <div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+      <div class="status-line" id="bpStatus">来源：应用内目录 · 插件版本 1.1.0 · binary · arm64-v8a</div>
+      <div class="hint hl" id="bpHint">mediaProxy 服务运行中 · 端口 57574 · PID 18234</div>
+      <div class="desc">Go 媒体代理服务（leader-follower 流式分段引擎，秒级起播，支持 Range/拖动）。以子进程方式运行，配置启动参数与环境变量后由宿主拉起。</div>
+      <div class="card-foot">
+        <div class="left">
+          <button class="tbtn" onclick="openConfig()">⚙ 编辑配置</button>
+          <button class="tbtn" onclick="openLogs()">📄 查看日志</button>
+          <button class="tbtn warn" id="bpRunBtn" onclick="toggleRun()">⏹ 停止服务</button>
+        </div>
+        <button class="tbtn danger" onclick="confirmUninstall('mediaProxy 插件')">🗑 卸载</button>
+      </div>
+    </div>
+
+    <!-- ===== AI 助手界面插件 ===== -->
+    <div class="card">
+      <div class="card-head"><span class="mi ic">🤖</span>
+        <span class="title">AI 助手界面插件</span>
+        <div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+      <div class="status-line">来源：应用内目录 · 插件版本 0.9.2</div>
+      <div class="desc">提供 AI 助手对话界面（NextChat 静态包）：经本地网关（动态端口 /agent-ui）托管，由应用内置 Agent 运行时驱动，支持「写脚本 → 本地执行 → 自检修正」任务闭环。需在设置「AI」页配置模型接口。</div>
+      <div class="card-foot">
+        <div class="left">
+          <button class="tbtn" onclick="toast('打开 AI 助手')">💬 打开 AI 助手</button>
+        </div>
+        <button class="tbtn danger" onclick="confirmUninstall('AI 助手界面插件')">🗑 卸载</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== 编辑配置 sheet（showModalBottomSheet，字段对齐产品截图）===== -->
+  <div class="scrim" onclick="closeSheet()"></div>
+  <div class="sheet" id="configSheet">
+    <div class="drag"></div>
+    <div class="sheet-head"><span class="t">编辑插件</span><span class="tbtn plain" onclick="closeSheet()">✕</span></div>
+
+    <div class="field">
+      <label>插件名称 <span class="req">*</span><span class="ro">不可修改</span></label>
+      <input class="tf" readonly value="mediaProxy">
+    </div>
+
+    <div class="field">
+      <label>插件路径 <span class="req">*</span></label>
+      <input class="tf mono" readonly value="plugins/mediaProxy">
+    </div>
+
+    <div class="field">
+      <label>启动参数</label>
+      <input class="tf mono" id="cfgParams" value="-port 57574">
+      <div class="hint2">包默认值 <span class="mono">-port 57574</span>，保存后写入 config.json 覆盖默认。</div>
+    </div>
+
+    <div class="field">
+      <label>环境变量
+        <span style="margin-left:auto;color:var(--primary);cursor:pointer" onclick="addKvRow()">＋ 添加变量</span></label>
+      <div class="kv-list" id="kvList"></div>
+      <div class="kv-empty" id="kvEmpty">无环境变量。启动时注入到插件进程（Node 型插件常用，如 PORT=9527）</div>
+    </div>
+
+    <div class="field">
+      <label>描述</label>
+      <textarea class="tf" id="cfgDesc">Go 媒体代理服务（leader-follower 流式分段引擎，秒级起播，支持 Range/拖动）</textarea>
+    </div>
+
+    <div class="field" style="display:flex;align-items:center;justify-content:space-between;
+        border:1px solid var(--border);border-radius:12px;padding:10px 14px;">
+      <span style="font-size:14px">启动服务时自动运行</span>
+      <div class="sw on" id="autoSwitch" onclick="this.classList.toggle('on')"></div>
+    </div>
+
+    <div class="sheet-btns">
+      <button class="stbtn ghost" onclick="closeSheet()">取消</button>
+      <button class="stbtn main" onclick="saveConfig()">确定</button>
+    </div>
+  </div>
+
+  <!-- ===== 运行日志 sheet ===== -->
+  <div class="sheet" id="logSheet">
+    <div class="drag"></div>
+    <div class="sheet-head"><span class="t">运行日志 · mediaProxy</span><span class="tbtn plain" onclick="closeSheet()">✕</span></div>
+    <div class="log-box" id="logBox">
+      <div><span class="ts">21:35:02.114</span><span class="ok">[start]</span> spawn plugins/mediaProxy/bin/mediaProxy-android -port 57574</div>
+      <div><span class="ts">21:35:02.118</span>[env] inject GIN_MODE=release (1 var)</div>
+      <div><span class="ts">21:35:02.220</span>[proc] pid=18234</div>
+      <div><span class="ts">21:35:03.402</span><span class="ok">[health]</span> GET http://127.0.0.1:57574/ → 200 OK (132ms)</div>
+      <div><span class="ts">21:35:03.410</span><span class="ok">[state]</span> running · port 57574</div>
+      <div><span class="ts">21:35:11.871</span>[mediaProxy] leader elected, segment engine ready</div>
+      <div><span class="ts">21:35:24.007</span>[mediaProxy] proxy GET /video/xxx.m3u8 seg 0-8 range 200</div>
+      <div><span class="ts">21:35:31.553</span><span class="warn">[mediaProxy]</span> upstream slow: 2.4s (retry segment 12)</div>
+      <div><span class="ts">21:35:31.559</span><span class="ok">[mediaProxy]</span> retry ok, range 206</div>
+    </div>
+    <div class="sheet-btns">
+      <button class="stbtn ghost" onclick="toast('日志已复制')">复制</button>
+      <button class="stbtn ghost" onclick="document.getElementById('logBox').innerHTML=''">清空</button>
+      <button class="stbtn main" onclick="closeSheet()">关闭</button>
+    </div>
+  </div>
+
+  <!-- ===== 卸载确认（confirmAction → M3 AlertDialog）===== -->
+  <div class="dialog-wrap" id="dlg">
+    <div class="dialog">
+      <div class="dt">卸载插件</div>
+      <div class="dc" id="dlgText">卸载将删除应用内目录的全部插件文件（含运行配置 config.json），确定继续？</div>
+      <div class="db">
+        <button class="stbtn ghost" onclick="closeDialog()">取消</button>
+        <button class="stbtn ghost" style="color:var(--error)" onclick="doUninstall()">卸载</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="caption">
+  <b>对齐点</b>：AppBar（授权管理/SAF/导入/重扫/网关）与 PluginCard 统一模板均按
+  <b>plugins_page.dart</b> 1:1 复刻；mediaProxy 走同一卡片骨架，动作以
+  <b>specialActions</b>（编辑配置/查看日志/停止服务）挂入，运行状态走 <b>hints</b> 行；
+  编辑配置 sheet 字段与产品截图一致。点「停止服务」「编辑配置→确定」可看状态联动。
+</div>
+
+<script>
+  const phone = document.getElementById('phone');
+  let running = true, pendingName = '';
+
+  function openSheet(id){ phone.classList.add('show');
+    ['configSheet','logSheet'].forEach(s=>document.getElementById(s).style.display='none');
+    document.getElementById(id).style.display='block'; }
+  function closeSheet(){ phone.classList.remove('show'); }
+  function openConfig(){ renderKv(); openSheet('configSheet'); }
+  function openLogs(){ openSheet('logSheet'); }
+
+  // —— 启停联动（卡片 hint 行 + 按钮文案，对齐 PluginCardHint 高亮口径）——
+  function toggleRun(){
+    running = !running;
+    const hint = document.getElementById('bpHint');
+    const btn  = document.getElementById('bpRunBtn');
+    if (running) {
+      hint.style.display='block'; hint.className='hint hl';
+      hint.textContent='mediaProxy 服务运行中 · 端口 57574 · PID 18234';
+      btn.innerHTML='⏹ 停止服务';
+      toast('探活 200 OK → running');
+    } else {
+      hint.style.display='block'; hint.className='hint';
+      hint.textContent='mediaProxy 服务已停止';
+      btn.innerHTML='▶ 启动服务';
+    }
+  }
+
+  // —— 环境变量 KV ——
+  let envVars = [ {k:'GIN_MODE', v:'release'} ];
+  function renderKv(){
+    const list = document.getElementById('kvList');
+    list.innerHTML = '';
+    document.getElementById('kvEmpty').style.display = envVars.length ? 'none' : 'block';
+    envVars.forEach((e, i)=>{
+      const row = document.createElement('div'); row.className='kv-row';
+      row.innerHTML = `<input class="tf mono" placeholder="KEY" value="${e.k}">
+        <span class="kv-eq">=</span>
+        <input class="tf mono" placeholder="VALUE" value="${e.v}">
+        <span class="kv-del" onclick="delKv(${i})">✕</span>`;
+      const [ik, iv] = row.querySelectorAll('input');
+      ik.oninput = ()=> envVars[i].k = ik.value;
+      iv.oninput = ()=> envVars[i].v = iv.value;
+      list.appendChild(row);
+    });
+  }
+  function addKvRow(){ envVars.push({k:'',v:''}); renderKv();
+    const inputs = document.querySelectorAll('#kvList input'); inputs[inputs.length-1]?.focus(); }
+  function delKv(i){ envVars.splice(i,1); renderKv(); }
+
+  function saveConfig(){
+    closeSheet();
+    toast(running ? '已保存 · 进程运行中，配置下次启动生效' : '已保存 config.json');
+  }
+
+  // —— 卸载确认 ——
+  function confirmUninstall(name){
+    pendingName = name;
+    document.getElementById('dlgText').textContent =
+      `卸载将删除应用内目录的全部 ${name} 文件（含运行配置 config.json），确定继续？`;
+    phone.classList.add('show-dialog');
+  }
+  function closeDialog(){ phone.classList.remove('show-dialog'); }
+  function doUninstall(){ closeDialog(); toast(`已卸载 ${pendingName}`); }
+
+  let toastTimer;
+  function toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg; phone.classList.add('show-toast');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>phone.classList.remove('show-toast'), 2200);
+  }
+</script>
+</body>
+</html>

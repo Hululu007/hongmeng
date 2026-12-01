@@ -1,0 +1,7 @@
+mediamtx.exe
+mediamtx.yml
+*.log
+*.zip
+LICENSE
+auto.crt
+auto.key

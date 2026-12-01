@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 鸿蒙桌面小部件「八卦胶片卷」：2x2 起步、可缩放。
+     updatePeriodMillis=0：系统周期刷新不用，帧推进由 ReelWidgetProvider
+     进程内自驱（见该类注释的形态与限制说明）。 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_reel"
+    android:previewImage="@drawable/reel_frame_00"
+    android:description="@string/reel_widget_desc"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

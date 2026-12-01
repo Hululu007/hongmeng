@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web 源 · 交互原型 — 配套 WEB-SOURCE-DESIGN.md</title>
+<style>
+/* ============ 壳子「放映手册」令牌（对齐 tokens.css 口径） ============ */
+:root{
+  --paper:#FAF7F2; --paper-2:#F1EBE2; --ink:#2B2620; --ink-2:#6E655A; --line:#E4DCCF;
+  --accent:#FF512F; --accent-soft:rgba(255,81,47,.10); --accent-line:rgba(255,81,47,.35);
+  --ok:#2E9E6B; --warn:#C98A12; --radius:14px; --radius-s:9px;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+  --sans:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --shadow:0 10px 30px rgba(43,38,32,.10);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  font-size:14px; line-height:1.65; min-height:100vh;
+}
+::selection{background:var(--accent-soft)}
+
+/* ============ 顶栏 ============ */
+.top{
+  position:sticky; top:0; z-index:50;
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:12px 22px; padding-top:calc(12px + env(safe-area-inset-top,0px));
+  background:rgba(250,247,242,.88); backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex; align-items:baseline; gap:10px}
+.brand h1{font-size:19px; font-weight:800; margin:0; letter-spacing:.01em}
+.brand h1 b{color:var(--accent)}
+.brand .tag{
+  font-size:11px; font-weight:700; color:var(--accent);
+  border:1px solid var(--accent-line); border-radius:99px; padding:1px 9px;
+  background:var(--accent-soft); white-space:nowrap;
+}
+.top .sub{color:var(--ink-2); font-size:12px}
+.top .spacer{flex:1}
+.viewsw{display:flex; gap:2px; background:var(--paper-2); border:1px solid var(--line); border-radius:99px; padding:3px}
+.viewsw button{
+  border:0; background:none; font:inherit; font-size:12px; font-weight:700; color:var(--ink-2);
+  padding:5px 14px; border-radius:99px; cursor:pointer; transition:.18s;
+}
+.viewsw button.on{background:var(--accent); color:#fff; box-shadow:0 2px 8px rgba(255,81,47,.35)}
+
+/* ============ 主布局 ============ */
+.wrap{display:flex; gap:18px; padding:18px 22px 60px; align-items:flex-start; max-width:1560px; margin:0 auto}
+.stage{flex:1 1 640px; min-width:0}
+.panel{flex:0 0 430px; position:sticky; top:76px; max-height:calc(100vh - 96px); display:flex; flex-direction:column}
+@media (max-width:1080px){ .wrap{flex-direction:column} .panel{position:static; max-height:none; width:100%; flex:auto} }
+
+/* ============ 舞台：壳子框架 ============ */
+.sect-label{
+  display:flex; align-items:center; gap:8px; margin:6px 2px 10px;
+  font-size:12px; font-weight:800; letter-spacing:.12em; color:var(--ink-2);
+}
+.sect-label::after{content:''; flex:1; height:1px; background:var(--line)}
+.sect-label .n{
+  width:20px; height:20px; border-radius:6px; background:var(--accent); color:#fff;
+  display:inline-flex; align-items:center; justify-content:center; font-size:11px; letter-spacing:0;
+}
+.shell{
+  border:1px solid var(--line); border-radius:var(--radius); background:#fff;
+  box-shadow:var(--shadow); overflow:hidden;
+  display:flex; flex-direction:column;
+  transition:box-shadow .3s;
+}
+.shell.fs{box-shadow:0 0 0 4px var(--accent-soft), var(--shadow)}
+/* 壳子窗口条 */
+.chromebar{
+  display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:var(--paper-2); border-bottom:1px solid var(--line);
+  font-size:11.5px; color:var(--ink-2); transition:.35s;
+}
+.dot{width:9px;height:9px;border-radius:50%}
+.chromebar .path{margin-left:6px; font-family:var(--mono); font-size:11px}
+.shell-body{display:flex; min-height:560px; position:relative; transition:.35s}
+/* Rail */
+.rail{
+  flex:0 0 74px; background:var(--paper-2); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; align-items:center; gap:4px; padding:14px 0; transition:.35s;
+}
+.ritem{width:54px; padding:7px 0 5px; border-radius:10px; text-align:center; color:var(--ink-2); font-size:10px}
+.ritem i{display:block; font-style:normal; font-size:17px; line-height:1.2}
+.ritem.on{background:#fff; color:var(--accent); font-weight:700; box-shadow:inset 0 0 0 1px var(--line)}
+.shell.fs .rail{display:none}
+/* 内容列 */
+.col{flex:1; display:flex; flex-direction:column; min-width:0}
+.hostbar{
+  display:flex; align-items:center; gap:10px; padding:8px 14px;
+  border-bottom:1px dashed var(--line); font-size:11.5px; color:var(--ink-2); transition:.3s;
+}
+.hostbar .chip{
+  font-weight:800; color:var(--accent); background:var(--accent-soft);
+  border:1px solid var(--accent-line); padding:0 8px; border-radius:6px; font-size:11px;
+}
+.hostbar .fbtn{
+  margin-left:auto; display:flex; gap:6px;
+}
+.hbtn{
+  border:1px solid var(--line); background:#fff; border-radius:8px; font:inherit; font-size:11.5px;
+  padding:3px 10px; color:var(--ink-2); cursor:pointer; transition:.18s;
+}
+.hbtn:hover{border-color:var(--accent-line); color:var(--accent)}
+.hbtn.primary{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700}
+/* 底部导航（手机壳） */
+.bottomnav{
+  display:flex; border-top:1px solid var(--line); background:#fff; transition:.35s;
+}
+.bnav{flex:1; text-align:center; padding:7px 0 8px; font-size:10px; color:var(--ink-2)}
+.bnav i{display:block; font-style:normal; font-size:17px}
+.bnav.on{color:var(--accent); font-weight:700}
+.shell.fs .bottomnav{display:none}
+/* WebView 让位说明（normal 态才显示的覆盖标签） */
+.ghostlabel{
+  position:absolute; z-index:5; pointer-events:none;
+  font-size:10.5px; font-weight:700; letter-spacing:.08em; color:#B9AE9E;
+  border:1px dashed #D8CDBB; border-radius:6px; padding:1px 7px; background:rgba(255,255,255,.75);
+}
+
+/* ============ WebView 区：Web 源页面（暗色星云风） ============ */
+.webview{
+  flex:1; position:relative; min-width:0; background:#100C18; overflow:auto;
+  transition:background .3s;
+  scrollbar-width:thin;
+}
+.shell.fs .webview{min-height:640px}
+.wv-badge{
+  position:absolute; top:10px; right:12px; z-index:9;
+  font-size:10px; font-weight:800; letter-spacing:.1em; color:#8f86a8;
+  border:1px solid rgba(255,255,255,.14); background:rgba(16,12,24,.7);
+  padding:2px 9px; border-radius:99px; backdrop-filter:blur(6px);
+}
+/* Web 页面内容 */
+.t3page{padding:44px 16px 24px; color:#F3EFF6; min-height:100%}
+.t3-top{display:flex; align-items:center; gap:12px; margin-bottom:14px}
+.t3-logo{
+  display:inline-flex; align-items:center; gap:7px;
+  font-size:17px; font-weight:800; letter-spacing:-.01em;
+  background:linear-gradient(100deg,#FB7299,#00AEEC 55%,#FB7299);
+  background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+}
+.t3-logo .dotp{width:11px;height:11px;border-radius:3px;background:linear-gradient(135deg,#FB7299,#00AEEC)}
+.t3-search{
+  flex:1; max-width:340px; display:flex; align-items:center; gap:8px;
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12);
+  border-radius:99px; padding:6px 14px; font-size:12.5px; color:#ADA6BC; cursor:text;
+}
+.t3-safe{
+  font-size:10px; font-family:var(--mono); color:#6f6790;
+  border:1px dashed rgba(255,255,255,.16); border-radius:6px; padding:2px 8px; white-space:nowrap;
+}
+.t3-tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px}
+.t3-tab{font-size:12px; padding:4px 13px; border-radius:99px; color:#ADA6BC; border:1px solid transparent; cursor:pointer}
+.t3-tab.on{background:rgba(0,174,236,.16); color:#4FC3F7; border-color:rgba(0,174,236,.35); font-weight:700}
+.t3-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px}
+.t3card{
+  border-radius:12px; overflow:hidden; background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.08); cursor:pointer; transition:.2s; position:relative;
+}
+.t3card:hover{transform:translateY(-3px); border-color:rgba(251,114,153,.45); box-shadow:0 10px 24px rgba(0,0,0,.4)}
+.t3card .cover{aspect-ratio:16/10; position:relative; display:flex; align-items:center; justify-content:center}
+.t3card .cover .em{font-size:26px; filter:saturate(.9); opacity:.95}
+.t3card .cover .rk{
+  position:absolute; right:7px; top:7px; font-size:10px; font-weight:800;
+  background:rgba(0,0,0,.55); border-radius:5px; padding:1px 6px; color:#FFD8E2;
+}
+.t3card .meta{padding:8px 10px 10px}
+.t3card .t{font-size:12.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.t3card .s{font-size:10.5px; color:#ADA6BC; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.t3card .via{
+  margin-top:6px; display:inline-flex; align-items:center; gap:4px;
+  font-size:9.5px; font-family:var(--mono); color:#7EE0A3;
+  background:rgba(46,158,107,.12); border:1px solid rgba(46,158,107,.3);
+  padding:0 6px; border-radius:5px;
+}
+/* Web 页面底部提示条 */
+.t3-foot{
+  margin-top:16px; padding:10px 14px; border-radius:10px;
+  background:rgba(255,255,255,.04); border:1px dashed rgba(255,255,255,.14);
+  font-size:11.5px; color:#ADA6BC;
+}
+.t3-foot code{font-family:var(--mono); color:#4FC3F7; font-size:10.5px}
+
+/* 全屏提示蒙层 */
+.fs-hint{
+  position:absolute; inset:0; z-index:8; display:none;
+  align-items:center; justify-content:center; pointer-events:none;
+}
+.fs-hint .bubble{
+  background:rgba(16,12,24,.92); border:1px solid rgba(255,255,255,.16); color:#F3EFF6;
+  border-radius:12px; padding:10px 18px; font-size:12.5px; box-shadow:0 14px 40px rgba(0,0,0,.5);
+  animation:pop .35s ease;
+}
+@keyframes pop{from{transform:scale(.92); opacity:0} to{transform:scale(1); opacity:1}}
+.fs-hint.show{display:flex}
+
+/* ============ 桥控制台面板 ============ */
+.panel .hd{
+  display:flex; align-items:center; gap:10px; padding:12px 16px 10px;
+  border:1px solid var(--line); border-bottom:0; border-radius:var(--radius) var(--radius) 0 0;
+  background:var(--paper-2);
+}
+.panel .hd b{font-size:14px}
+.panel .hd .live{
+  width:7px; height:7px; border-radius:50%; background:var(--ok);
+  box-shadow:0 0 0 3px rgba(46,158,107,.18); animation:blink 2.4s infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.45}}
+.panel .hd .ver{margin-left:auto; font-size:10.5px; font-family:var(--mono); color:var(--ink-2)}
+.layertabs{display:flex; gap:4px; padding:0 12px 10px; background:var(--paper-2); border:1px solid var(--line); border-bottom:0; flex-wrap:wrap}
+.layertabs button{
+  border:1px solid var(--line); background:#fff; font:inherit; font-size:11px; font-weight:700;
+  color:var(--ink-2); padding:3px 10px; border-radius:8px; cursor:pointer; transition:.15s;
+}
+.layertabs button.on{background:var(--ink); border-color:var(--ink); color:#fff}
+.apilist{
+  flex:1; overflow:auto; border:1px solid var(--line); background:#fff;
+  min-height:200px; max-height:46vh;
+}
+.api{border-bottom:1px solid var(--line); padding:10px 14px}
+.api:last-child{border-bottom:0}
+.api .sig{font-family:var(--mono); font-size:12px; font-weight:700; color:var(--ink)}
+.api .sig .ret{color:var(--ok); font-weight:600}
+.api .sig .arg{color:#8A6D3B}
+.api .desc{font-size:11.5px; color:var(--ink-2); margin-top:3px}
+.api .row{display:flex; align-items:center; gap:8px; margin-top:7px}
+.try{
+  border:1px solid var(--accent-line); background:var(--accent-soft); color:var(--accent);
+  font:inherit; font-size:11px; font-weight:800; border-radius:7px; padding:2px 12px; cursor:pointer; transition:.15s;
+}
+.try:hover{background:var(--accent); color:#fff}
+.api .pill{font-size:10px; font-weight:800; border-radius:5px; padding:0 6px}
+.pill.p0{background:#EFE9DE; color:var(--ink-2)}
+.pill.p1{background:rgba(46,158,107,.12); color:var(--ok)}
+.pill.p2{background:rgba(201,138,18,.12); color:var(--warn)}
+.console{
+  border:1px solid var(--line); border-top:0; border-radius:0 0 var(--radius) var(--radius);
+  background:#221D18; color:#EFE7DA; font-family:var(--mono); font-size:11px;
+  padding:10px 14px; height:170px; overflow:auto; line-height:1.75;
+}
+.console .in{color:#8FB8E8}
+.console .ok{color:#7EE0A3}
+.console .dim{color:#8A8073}
+.console .er{color:#FF9B8A}
+.console .sys{color:#C9A86A}
+
+/* ============ 说明卡片区 ============ */
+.cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-top:26px}
+.card{
+  border:1px solid var(--line); border-radius:var(--radius); background:#fff; padding:14px 16px; box-shadow:var(--shadow);
+}
+.card h3{margin:0 0 8px; font-size:13.5px; display:flex; align-items:center; gap:8px}
+.card h3 .ic{width:22px;height:22px;border-radius:7px;background:var(--accent-soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.card ul{margin:0; padding-left:18px; font-size:12px; color:var(--ink-2)}
+.card li{margin:3px 0}
+.card li b{color:var(--ink)}
+.card code{font-family:var(--mono); font-size:11px; background:var(--paper-2); border:1px solid var(--line); border-radius:4px; padding:0 4px}
+/* 对照表 */
+.map{width:100%; border-collapse:collapse; font-size:11.5px}
+.map th{text-align:left; color:var(--ink-2); font-weight:700; border-bottom:1px solid var(--line); padding:4px 8px 6px}
+.map td{border-bottom:1px dashed var(--line); padding:4px 8px}
+.map td:first-child{font-family:var(--mono); font-size:11px; color:#B0432C; white-space:nowrap}
+.map td:last-child{font-family:var(--mono); font-size:11px; color:var(--ok)}
+.map .note{font-size:10.5px; color:var(--ink-2); font-family:var(--sans)}
+
+/* 全屏模式下舞台内嵌说明 */
+.fsnote{
+  display:none; margin-top:10px; padding:8px 14px; border-radius:10px;
+  background:var(--accent-soft); border:1px solid var(--accent-line);
+  font-size:12px; color:#B0432C;
+}
+body.fs .fsnote{display:block}
+body.fs .ghostlabel{display:none}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <h1>T3 <b>Web 源</b> · 交互原型</h1>
+    <span class="tag">设计稿</span>
+  </div>
+  <span class="sub">配套 docs/web/WEB-SOURCE-DESIGN.md ｜ window.ds 桥 · UI 自由源</span>
+  <span class="spacer"></span>
+  <div class="viewsw" id="viewsw">
+    <button data-v="phone" class="on">手机壳</button>
+    <button data-v="tv">TV 壳（Rail）</button>
+    <button data-v="fs">全屏态</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- ============ 舞台 ============ -->
+  <section class="stage">
+    <div class="sect-label"><span class="n">1</span> 壳子宿主 · Web 源让位渲染（点击卡片试 ds.openVod / 试全屏）</div>
+
+    <div class="shell" id="shell">
+      <div class="chromebar">
+        <span class="dot" style="background:#F26D5B"></span><span class="dot" style="background:#F2BE4A"></span><span class="dot" style="background:#5FBD6E"></span>
+        <span class="path">DsPlayer · shell_page → home_page._content（首页源 = 哔哩示例 [t3]）</span>
+      </div>
+      <div class="shell-body" id="shellBody">
+        <div class="rail" id="rail">
+          <div class="ritem on"><i>🏠</i>首页</div>
+          <div class="ritem"><i>🎬</i>点播</div>
+          <div class="ritem"><i>📺</i>电视</div>
+          <div class="ritem"><i>⭐</i>书架</div>
+          <div class="ritem"><i>⚙️</i>我的</div>
+        </div>
+        <div class="col">
+          <div class="hostbar" id="hostbar">
+            <span>宿主浮层（Flutter 层 · HTML 挡不住的安全阀）</span>
+            <span class="chip">WebPane</span>
+            <span class="fbtn">
+              <button class="hbtn" onclick="demo('web.reload')">⟳ web.reload</button>
+              <button class="hbtn primary" onclick="goFullscreen()">⤢ web.fullscreen</button>
+            </span>
+          </div>
+          <!-- WebView -->
+          <div class="webview" id="webview">
+            <span class="wv-badge">WEBVIEW · flutter_inappwebview</span>
+            <div class="ghostlabel" style="top:8px;left:12px">↓ 分类区 + 内容区已整体让位</div>
+            <div class="t3page">
+              <div class="t3-top">
+                <span class="t3-logo"><span class="dotp"></span>哔哩星空</span>
+                <div class="t3-search" onclick="demo('ds.search')">🔍 搜视频、搜UP主…</div>
+                <span class="t3-safe">--ds-safe-top: 34px</span>
+              </div>
+              <div class="t3-tabs">
+                <span class="t3-tab on">推荐</span><span class="t3-tab">热门</span><span class="t3-tab">动画</span>
+                <span class="t3-tab">游戏</span><span class="t3-tab">影视</span><span class="t3-tab">音乐</span>
+                <span class="t3-tab">电视</span><span class="t3-tab">番剧</span><span class="t3-tab">纪录片</span>
+              </div>
+              <div class="t3-grid" id="grid"></div>
+              <div class="t3-foot">
+                本页是 <b>Web 源</b>：一个普通 HTML + <code>window.ds.req()</code> 拉数据（免跨域）+ <code>ds.openVod()</code> 交还壳子播放。
+                点击任意卡片 → 观察右侧控制台的桥调用信封。
+              </div>
+            </div>
+            <div class="fs-hint" id="fsHint">
+              <div class="bubble">全屏态：Rail / 底部导航 / 状态栏全部让位，BACK 分层 → 第 1 步退全屏</div>
+            </div>
+          </div>
+          <!-- 底部导航 -->
+          <div class="bottomnav" id="bottomnav">
+            <div class="bnav on"><i>🏠</i>首页</div><div class="bnav"><i>🎬</i>点播</div>
+            <div class="bnav"><i>📺</i>电视</div><div class="bnav"><i>🔍</i>搜索</div><div class="bnav"><i>👤</i>我的</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fsnote">◈ 全屏态由 <b>路由页 /web-fs</b> 承载（WebView 重建 + #fs=1，状态经 ds.store 恢复）；HTML 可用 <code>ds.fullscreen(false)</code> 或 BACK 自主退出。</div>
+
+    <div class="cards">
+      <div class="card">
+        <h3><span class="ic">⌨</span>BACK 分层（PopScope）</h3>
+        <ul>
+          <li><b>1 桥征求</b>：<code>dsback</code> 事件 + preventDefault → 页面自消化（250ms 超时兜底）</li>
+          <li><b>2 页面历史</b>：WebView canGoBack → goBack()</li>
+          <li><b>3 壳子语义</b>：全屏 → 退全屏；非全屏 → 壳子既有返回</li>
+          <li>TV/手机一致；全屏路由页与 WebPane 各自持 PopScope</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="ic">🖥</span>平台矩阵</h3>
+        <ul>
+          <li><b>Android 手机/TV</b>：iaw 全功能，Promise 直返</li>
+          <li><b>Windows</b>：WebView2 已在嗅探 headless 使用；<b>P1 第一件事 = JS handler PoC</b>，不通则降级 console 通道（对 ds API 层透明）</li>
+          <li>本地源经网关 <code>/file/</code> 加载（放行根现成）；资源代理复用 <code>mediaProxy</code></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="ic">🛡</span>安全模型</h3>
+        <ul>
+          <li>桥按 WebView 实例注入 = 天然沙箱（A 源摸不到 B 源 store）</li>
+          <li>主 frame 跨域导航 → 确认条 + 记忆；iframe 不限</li>
+          <li><code>ds.req</code> 信任级别与 py/qjs 引擎对齐（装源即信任），不双标</li>
+          <li>宿主浮钮不可被 HTML 隐藏——页面困不住用户</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="ic">🧭</span>分期（详见设计稿 §十二）</h3>
+        <ul>
+          <li><b>P0</b>：sourceType='web' + WebPane + ds 桥 L0-L5 + <b>fm 兼容层全量 + t3resolve 惰性解析 + /webResource 别名 + data: 落盘</b> + 全屏路由 + 动作页注入 + 标杆源验收（§十五 #2/3/4/6/7 硬门槛）</li>
+          <li><b>P1</b>：Windows PoC、源检测 t3 通道、市场 zip 包、MAX1 TV 实测、L6 数据 API</li>
+          <li><b>P2</b>：Overlay 无感全屏、权限声明模型、收藏/历史只读、模板仓库</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 桥控制台 ============ -->
+  <aside class="panel">
+    <div class="sect-label"><span class="n">2</span> window.ds 桥 · API 控制台（点「试」看信封）</div>
+    <div class="hd"><span class="live"></span><b>dsBridge handler</b><span class="ver">v1 · {seq,ns,method,args}</span></div>
+    <div class="layertabs" id="layertabs"></div>
+    <div class="apilist" id="apilist"></div>
+    <div class="console" id="console">
+      <div class="sys">// ds.js 已注入（AT_DOCUMENT_START）· 兼容别名 window.fm → ds 子集</div>
+      <div class="sys">// 页面监听 dsready 后 boot()；点击舞台卡片或「试」按钮观察信封</div>
+    </div>
+  </aside>
+</div>
+
+<div class="wrap" style="padding-top:0">
+  <section class="stage" style="flex:1">
+    <div class="sect-label"><span class="n">3</span> fm 兼容层全触点（标杆源 bilibili.html 反推 · 设计稿 §十四）</div>
+    <div class="card" style="max-width:100%">
+      <table class="map">
+        <tr><th>标杆源触点（FongMi 风格）</th><th>ds 桥对应</th><th class="note">说明</th></tr>
+        <tr><td>window.fm / fongmiBridge / fongmiClient（:115-116 head 首行探测）</td><td>ds.js AT_DOCUMENT_START 同步注入</td><td class="note">注入晚了整页掉浏览器降级分支；fongmiClient.isLeanback = ds.env.isTv</td></tr>
+        <tr><td>fm.req(url, opt) :1474</td><td>ds.req(url, opt)</td><td class="note">{ok,status,error,body}；body 原始串直传；timeout 秒</td></tr>
+        <tr><td>fm.cache.get/set(k,v,ns) :1605</td><td>ds.store.get/set(k,v,ns)</td><td class="note">参数序一致，落 Hive t3_store 进备份</td></tr>
+        <tr><td>fm.res(u,{headers}) :1623</td><td>ds.res → /webResource 路径</td><td class="note">同步返回；网关加 /webResource 别名=mediaProxy（gwUrl :1995 靠 indexOf('/webResource') 探测，缺了 B 站分片 403）</td></tr>
+        <tr><td>fm.play(uri,title,{pic,headers}) :2243</td><td>ds.play({url,title,pic,headers})</td><td class="note">data: MPD 先落盘 .cache/web/*.mpd 改写网关 URL</td></tr>
+        <tr><td>fm.vodInline({…episodes,mark}) :2103</td><td>ds.openVod({vod_play_url, initialEpisode})</td><td class="note">episodes 拍平 名$url#…；resolve:true → webresolve:// 哨兵；wallPic/pageUrl 忽略</td></tr>
+        <tr><td>window.__fmWebHomeInlineResolver(ep) :2011（async）</td><td>webresolve:// + __dsResolver</td><td class="note">播放期惰性解析：点集时 evaluateJavascript 回查源页，返回 {url,format,headers}；先查 __dsResolver 再查 fm 名</td></tr>
+        <tr><td>data:application/dash+xml;base64 :2233</td><td>落盘 + /file 网关 URL</td><td class="note">真 .mpd 后缀触发 Exo DASH 提示；dash → 一次性预判选核 Exo（MPV 无 DASH）</td></tr>
+        <tr><td>fm.ui.setChrome({mode:'edge'}) :2777</td><td>no-op（resolve 不拒）</td><td class="note">防页面 catch 刷 toast；安全区已由 CSS 变量提供</td></tr>
+        <tr><td>--fm-safe-* / --fm-status-bar-height / --fm-chrome-mode / --fm-web-height</td><td>--ds-safe-* 同值双注入</td><td class="note">--fm-chrome-mode 恒 'edge'；--fm-web-height=WebView 实高</td></tr>
+        <tr><td>事件 'fmsdk' / 'fmviewport'</td><td>'dsready' / 'dsviewport' 双派发</td><td class="note">ds.js 末尾同步 dispatch，早于页面 1200ms 兜底</td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="wrap" style="padding-top:0">
+  <section class="stage" style="flex:1">
+    <div class="sect-label"><span class="n">4</span> 标杆源验收（bilibili.html 零改动拷入 spider/html/ · P0 出口条件 · 设计稿 §十五）</div>
+    <div class="card" style="max-width:100%">
+      <table class="map">
+        <tr><th>#</th><th>验收项</th><th class="note">预期（硬门槛加粗）</th></tr>
+        <tr><td>1</td><td>入库与展示</td><td class="note">换源弹层 web 家族见到源</td></tr>
+        <tr><td>2</td><td>原生态识别</td><td class="note"><b>fm-native 分支命中，boot 不落 1200ms 兜底</b></td></tr>
+        <tr><td>3</td><td>首屏数据</td><td class="note"><b>推荐流 20 条真实数据（fm.req + WBI 签名走通）</b></td></tr>
+        <tr><td>4</td><td>图片防盗链</td><td class="note"><b>封面全出图（/webResource 带头代理）</b></td></tr>
+        <tr><td>5</td><td>偏好持久化</td><td class="note">cookie/画质杀进程仍在</td></tr>
+        <tr><td>6</td><td>单视频推送播放</td><td class="note"><b>详情页 + DASH 落盘 .mpd 起播（Exo），mark 预选集</b></td></tr>
+        <tr><td>7</td><td>推送全部（多集惰性）</td><td class="note"><b>200 集 vod_inline；点任意集 resolver 现解析起播；warming 去重</b></td></tr>
+        <tr><td>8</td><td>电视起播</td><td class="note">HLS/FLV + headers 注入</td></tr>
+        <tr><td>9</td><td>网关探测</td><td class="note">gwUrl 走 fm.res 分支（logcat 核对）</td></tr>
+        <tr><td>10</td><td>DASH 选核</td><td class="note">MPV 全局设置下自动一次性切 Exo（已知限制项非 blocker）</td></tr>
+        <tr><td>11</td><td>安全区</td><td class="note">顶栏不与状态栏重叠；全屏进出后仍正确</td></tr>
+        <tr><td>12</td><td>BACK/导航</td><td class="note">详情页返回 WebPane 状态保留</td></tr>
+        <tr><td>13</td><td>UiActions</td><td class="note">action t3 / webfs / web.menu 等可驱动</td></tr>
+        <tr><td>14</td><td>Windows 现状</td><td class="note">浏览全通；视频播放已知限制（恒 MPV 无 DASH）</td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ================= 原型交互 ================= */
+const $=s=>document.querySelector(s);
+
+/* ---- 卡片墙数据 ---- */
+const COVERS=[
+  ['#1a1030','#4a2a6a','🌌','星河旅人','4.2万观看 · 12:34','1080P$https://cdn/1.m3u8'],
+  ['#0d2137','#1b6aa8','🌊','深海之蓝','9812观看 · 08:21','720P$https://cdn/2.m3u8'],
+  ['#33130e','#a8441b','🌋','落日焰火','15.6万观看 · 21:07','1080P$https://cdn/3.m3u8'],
+  ['#0f2a1a','#2E9E6B','🌿','山谷回响','3341观看 · 05:44','720P$https://cdn/4.m3u8'],
+  ['#2a0f22','#c4508a','🌸','春樱信笺','8.9万观看 · 14:52','1080P$https://cdn/5.m3u8'],
+  ['#241a05','#c9a012','🌇','黄昏电台','2.1万观看 · 45:10','480P$https://cdn/6.m3u8'],
+];
+$('#grid').innerHTML=COVERS.map(([c1,c2,em,t,s,purl],i)=>`
+  <div class="t3card" onclick="openVodDemo(${i})" tabindex="0">
+    <div class="cover" style="background:linear-gradient(150deg,${c1},${c2})">
+      <span class="em">${em}</span><span class="rk">${['4K','1080P','720P','1080P','4K','720P'][i]}</span>
+    </div>
+    <div class="meta"><div class="t">${t}</div><div class="s">${s}</div>
+      <span class="via">⇄ ds.openVod</span></div>
+  </div>`).join('');
+
+function openVodDemo(i){
+  const [c1,c2,em,t,s,purl]=COVERS[i];
+  demo('ds.openVod',{vod_id:'bili_BV'+(100+i),vod_name:t,vod_play_url:purl});
+}
+
+/* ---- 视图切换 ---- */
+const shell=$('#shell');
+document.querySelectorAll('#viewsw button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#viewsw button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  const v=b.dataset.v;
+  shell.classList.toggle('fs', v==='fs');
+  document.body.classList.toggle('fs', v==='fs');
+  $('#rail').style.display = v==='tv' ? 'flex' : 'none';
+  $('#bottomnav').style.display = v==='phone' ? 'flex' : 'none';
+  $('#fsHint').classList.toggle('show', v==='fs');
+  if(v==='fs') setTimeout(()=>$('#fsHint').classList.remove('show'), 2600);
+  log('sys', `宿主切换 → ${v==='phone'?'normal（壳子底栏保留）':v==='tv'?'TV 形态（Rail 保留）':'fullscreen（路由页 /web-fs，Rail/底栏让位）'}`);
+}));
+function goFullscreen(){ document.querySelector('#viewsw [data-v=fs]').click(); }
+
+/* ---- API 清单 ---- */
+const APIS=[
+ {L:0,tag:'L0',sig:'ds.env',ret:'obj',desc:'同步只读快照：version/platform/isTv/theme/safeInsets/viewport/source/fullscreen'},
+ {L:0,tag:'L0',sig:"ds.on(evt, cb)",arg:"'dstheme'|'dsviewport'|'dsforeground'|'dsbackground'|'dsfullscreen'|'dsback'",desc:'壳子事件总线；dsready 由 ds.js 注入末尾派发',demo:()=>demo('ds.on',{evt:'dstheme'})},
+ {L:1,tag:'L1',sig:'await ds.req(url, opt)',arg:"{method,headers,data,postType,responseType,timeout,redirect}",ret:'{ok,status,headers,body}',desc:'Dart 原生栈发请求 → 免跨域；参数对齐 qjs http 契约',demo:()=>demo('ds.req',{url:'https://api.bilibili.com/x/web-interface/popular?ps=2',options:{responseType:'json'}})},
+ {L:1,tag:'L1',sig:'ds.res(url, opt)',arg:"{headers:{Referer,UA}}",ret:'代理URL(string)',desc:'mediaProxy 包装 → <img src> 防盗链图片直用',demo:()=>demo('ds.res',{url:'https://i0.hdslb.com/bfs/cover.jpg',options:{headers:{Referer:'https://www.bilibili.com/'}}})},
+ {L:2,tag:'L2',sig:'await ds.store.get(key, ns?)',ret:'string|null',desc:'Hive t3_store；key 强制 <siteKey>:: 前缀；进备份体系',demo:()=>demo('ds.store.get',{key:'watchlist',ns:'bili'})},
+ {L:2,tag:'L2',sig:'await ds.store.set(key, val, ns?)',desc:'桥 store 是唯一推荐持久化；localStorage 可用但不进备份',demo:()=>demo('ds.store.set',{key:'watchlist',val:'[123,456]',ns:'bili'})},
+ {L:3,tag:'L3',sig:'await ds.openVod(vod)',arg:"{vod_id,vod_name,vod_pic,vod_play_from,vod_play_url:'名$url#名$url',headers?}",desc:'打开壳子详情页（选集/收藏/历史全功能）→ 汇入 openVod 统一入口',demo:()=>openVodDemo(0)},
+ {L:3,tag:'L3',sig:'await ds.play(spec)',arg:"{url,title,pic,headers?,format?}",desc:'轻播放浮层（电视/单集）；一期实现=单集 openVod',demo:()=>demo('ds.play',{url:'https://cdn/live.m3u8',title:'电视间 · 星河旅人'})},
+ {L:3,tag:'L3',sig:'ds.tab(name)',arg:"'home'|'vod'|'live'|'search'|'shelf'|'profile'",desc:'切壳子 tab（switchTab 咽喉）',demo:()=>demo('ds.tab',{name:'vod'})},
+ {L:3,tag:'L3',sig:'ds.back()',desc:'等效遥控 BACK：走 PopScope 分层（桥征求→页面历史→壳子）',demo:()=>demo('ds.back',{})},
+ {L:3,tag:'L3',sig:'ds.search(kw)',desc:'跳壳子聚合搜索',demo:()=>demo('ds.search',{kw:'星河'})},
+ {L:3,tag:'L3',sig:'ds.external(url)',desc:'系统浏览器打开（页面不做内嵌跨域导航时）',demo:()=>demo('ds.external',{url:'https://www.bilibili.com'})},
+ {L:4,tag:'L4',sig:'ds.toast(msg)',desc:'壳子 SmartDialog toast（限速：防恶意源刷屏）',demo:()=>demo('ds.toast',{msg:'已加入我的书架'})},
+ {L:4,tag:'L4',sig:'await ds.clipboard.set/get(text)',desc:'剪贴板',demo:()=>demo('ds.clipboard.set',{text:'DsPlayer Web 源'}),pill:['P1','p1']},
+ {L:5,tag:'L5',sig:'await ds.fullscreen(bool)',desc:'进出全屏（路由页方案）；页面读 #fs=1 自行切换布局',demo:()=>{goFullscreen();demo('ds.fullscreen',{value:true})}},
+ {L:5,tag:'L5',sig:'ds.setTitle(str)',desc:'同步宿主标题（WebPane 浮层 / AppWebviewPage AppBar）',demo:()=>demo('ds.setTitle',{title:'哔哩星空 · 热门'})},
+ {L:6,tag:'L6',sig:'ds.currentSite() / ds.sites()',ret:'obj / list',desc:'当前源与源列表元数据（供 HTML 做源导航页）',demo:()=>demo('ds.sites',{}),pill:['P1','p1']},
+ {L:6,tag:'L6',sig:'ds.favorites / ds.history',ret:'list',desc:'只读；隐私面大，P2 观察',pill:['P2','p2']},
+];
+let curL=0;
+const layers=['L0 环境','L1 网络','L2 存储','L3 导航','L4 能力','L5 UI','L6 数据'];
+const lt=$('#layertabs');
+layers.forEach((n,i)=>{
+  const b=document.createElement('button'); b.textContent=n;
+  if(i===0)b.classList.add('on');
+  b.onclick=()=>{curL=i; lt.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); renderApi();};
+  lt.appendChild(b);
+});
+function renderApi(){
+  $('#apilist').innerHTML=APIS.filter(a=>a.L===curL).map((a,i)=>{
+    const sig=a.sig.replace(/(await |ds\.)/g,'<b style="color:var(--accent)">$1</b>');
+    const pill=a.pill?`<span class="pill ${a.pill[1]}">${a.pill[0]}</span> `:'';
+    return `<div class="api">
+      <div class="sig">${sig}</div>
+      ${a.arg?`<div class="desc">参数：<span class="sig" style="font-weight:400;color:#8A6D3B">${a.arg}</span></div>`:''}
+      ${a.ret?`<div class="desc">返回：<span class="sig" style="font-weight:400;color:var(--ok)">${a.ret}</span></div>`:''}
+      <div class="desc">${pill}${a.desc}</div>
+      ${a.demo?`<div class="row"><button class="try" data-i="${APIS.indexOf(a)}">试 一 试</button></div>`:''}
+    </div>`;
+  }).join('');
+  $('#apilist').querySelectorAll('.try').forEach(b=>b.onclick=()=>APIS[+b.dataset.i].demo());
+}
+renderApi();
+
+/* ---- 控制台：信封模拟 ---- */
+let seq=100;
+const con=$('#console');
+function log(cls,html){ const d=document.createElement('div'); d.className=cls; d.innerHTML=html; con.appendChild(d); con.scrollTop=con.scrollHeight; }
+function demo(method,args){
+  const id=++seq;
+  log('in',`→ callHandler('dsBridge')  <span class="dim">${JSON.stringify({seq:id,ns:method.split('.')[0],method,args})}</span>`);
+  const mock=MOCKS[method]||(()=>({ok:true}));
+  setTimeout(()=>{
+    const r=mock(args);
+    log(r&&r.ok===false?'er':'ok',`← {seq:${id}, ok:${r&&r.ok!==false}}  <span class="dim">${JSON.stringify(r).slice(0,120)}</span>`);
+  },260);
+}
+const MOCKS={
+  'ds.openVod':a=>({ok:true,detail:'Get.toNamed(/detail, DetailArgs) → 壳子详情页'}),
+  'ds.play':a=>({ok:true,player:'kernel_view 轻播放浮层'}),
+  'ds.req':a=>({ok:true,status:200,headers:{'content-type':'application/json'},body:'{code:0,data:[…12 items]}'}),
+  'ds.res':a=>({ok:true,url:'http://127.0.0.1:9978/mediaProxy?url=…&headers=…'}),
+  'ds.store.get':()=>({ok:true,value:null}),
+  'ds.store.set':()=>({ok:true}),
+  'ds.toast':()=>({ok:true,note:'SmartDialog.showToast · 限速 1/s'}),
+  'ds.tab':a=>({ok:true,tab:a.name}),
+  'ds.search':a=>({ok:true,route:'/search?kw='+(a&&a.kw||'')}),
+  'ds.fullscreen':a=>({ok:true,fullscreen:!!(a&&a.value)}),
+  'ds.sites':()=>({ok:true,list:'[哔哩示例[t3], 电影仓库[t4], …]'}),
+  'ds.on':()=>({ok:true,note:'dstheme 已订阅'}),
+};
+
+/* ---- 舞台卡片触发的通用演示 ---- */
+document.querySelectorAll('.t3-tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.t3-tab').forEach(x=>x.classList.remove('on')); t.classList.add('on');
+  log('dim',`   页面内部行为：切分类「${t.textContent}」（纯 HTML，不经过桥）`);
+}));
+</script>
+</body>
+</html>

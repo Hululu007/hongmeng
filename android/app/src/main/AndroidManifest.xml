@@ -1,0 +1,370 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- 内核插件可见性（Android 11+ 包可见性；targetSdk 28 下不过滤，
+         此声明为未来提升 targetSdk 的保险 + 插件整合包横幅检测用） -->
+    <queries>
+        <package android:name="com.dsplayer.plugin.mpv" />
+        <!-- Python 爬虫引擎插件（docs/plugin/PY-PLUGIN-DESIGN.md §6.1） -->
+        <package android:name="com.dsplayer.plugin.python" />
+        <!-- QJS 引擎 / Agent UI（曾漏声明，2026-09-12 补齐） -->
+        <package android:name="com.dsplayer.plugin.qjs" />
+        <package android:name="com.dsplayer.plugin.agent" />
+        <!-- 插件整合包安装器（docs/plugin/PLUGIN-BUNDLE-DESIGN.md §五） -->
+        <package android:name="com.dsplayer.plugin.bundle" />
+    </queries>
+    <!-- ============================================================
+         调试指令总线权限（2026-10-21 外部实测报告 F-01/F-02 修复）
+         ============================================================
+         背景：`com.hongmeng.DEBUG` 广播此前用两参数 registerReceiver
+         注册（targetSdk 28 下默认 exported），**设备上任何已安装应用**
+         都能投递指令，实测可执行 sandbox / factoryreset / agent_cfg，
+         以及免 UI 注入授权（`license key:<码>`）。
+
+         本轮加的两道锁：
+         ① 本权限为 **signature 级**：只有与本包同证书签名的应用才被授予。
+            registerReceiver 时把它作为 broadcastPermission 传入 ⇒ 系统
+            在投递前就拦掉第三方应用与 adb（shell 不持有该权限）。
+            自家 ServiceHostService 发广播不受影响（同签名自动授予）。
+         ② Dart 侧 `DebugAutomation._releaseAllowed` 白名单（release 只放行
+            只读诊断动作）——纵深防御，防「本签名包 / 未来新增动作」越权。
+         已知代价：**release 包的 adb 自动化不再可用**（安全优先；debug 包
+         用明文注册，开发/验收流程不受影响）。MCP 控制面不受影响（走进程内
+         通道，不经广播）。-->
+    <!-- 权限名按 applicationId 派生：release = com.hongmeng.player
+         .permission.DEBUG_BUS；debug 用明文注册不声明本权限。
+         **勿改成固定字面量**——debug/release 同签名不同包名，声明同名
+         signature 权限会让第二个包 INSTALL_FAILED_DUPLICATE_PERMISSION
+         （2026-10-21 实测）。debug 分支在代码里走明文注册，故此处只声明
+         release 用的名字；${applicationId} 由 Manifest 合并期替换。 -->
+    <permission
+        android:name="${applicationId}.permission.DEBUG_BUS"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.DEBUG_BUS" />
+
+    <!-- 网络权限：T4 源均为 HTTP 端点 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- 智能安装转发（2026-10-14）：主任务存活时 moveTaskToFront 拉回
+         （normal 级免审批；防 NEW_TASK 因空 taskAffinity 新建栈致最近
+         任务出现双 DsPlayer） -->
+    <uses-permission android:name="android.permission.REORDER_TASKS"/>
+    <!-- DLNA 投屏 SSDP 组播收发（docs/player/DLNA-CAST-DESIGN.md §8）：
+         普通权限仅声明；M-SEARCH 响应是单播，MulticastLock 加固在 P1 -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <!-- 保存封面到相册（saver_gallery）+ py 本地源目录读写
+         （/sdcard/dsplayer/spider/py，docs/plugin/PY-PLUGIN-DESIGN.md §6.2）：
+         targetSdk 28 的 legacy 视图下运行时授权即全盘读写。勿加 maxSdkVersion——
+         Android 13+ 设备上 maxSdk<设备API 会被视为「未声明」，pm grant/运行时
+         授权全部失效（真机实锤）；targetSdk≥33 的 app 系统自动忽略此权限，
+         语义由 targetSdk 自身保证 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage,UnusedPermission"/>
+    <!-- 所有文件访问：MIUI/HyperOS 上传统 WRITE/READ 被 FUSE 降级为「仅媒体」，
+         本地源目录（非媒体目录）列表需此权限（errno 13 实锤，docs/plugin/PY-PLUGIN-DESIGN.md §6.2）；
+         侧载分发无 Play 政策压力，用户经系统「所有文件访问」设置或 MIUI 权限页授权 -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage"/>
+    <!-- 插件「固化并卸载」跳系统卸载确认页（ACTION_DELETE，PyPluginBridge/
+         MainActivity 的 uninstallPluginApk）：Android 10+ 官方要求声明此权限，
+         缺失时宽松 ROM（MIUI 13）放行、严格 ROM（荣耀 Android 16）静默 finish
+         不弹页——实锤：AMG-AN00 SDK 36 上 startActivity 成功但无界面 -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
+    <!-- 后台播放前台服务（锁屏听歌保活，设置内可关） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- Android 13+ 通知权限（音乐媒体通知）：targetSdk 28 的老行为是系统建渠道后
+         首启自动弹一次授权框，用户点过「不允许」即永不重弹（重装才重置）；媒体
+         通知虽被 AOSP 豁免此权限，MagicOS 等国产 ROM 的通知管理层未必放行豁免
+         （荣耀 Android 16 无系统通知栏排查主 suspect）。声明后由运行时申请接管：
+         MusicController._publishTrack 咽喉点经 MediaNotif（com.hongmeng/media_notif
+         通道）起播时申请，每次安装只主动弹一次 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- 后台灵动岛悬浮窗（岛形胶囊形态退后台在挖孔处保留岛，docs/music/MUSIC-BALL-FUSION-DESIGN.md §七） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- 插件市场 APK 直装型（docs/plugin/PLUGIN-MARKET-DESIGN.md §6.2）：
+         经系统安装器安装市场下载的插件 APK（py 引擎等 installMode=apk 插件），
+         无静默安装面，用户在系统页手动确认 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- TV/盒子一体包（docs/ui/TV-FOCUS-NAV-DESIGN.md §八）：leanback
+         required=false 保证手机可装同一 APK（不拆 flavor）；touchscreen 同理
+         ——遥控设备无触摸屏也能安装；TV 判定运行时经 UiModeManager（MainActivity
+         isTvMode 通道） -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false"/>
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false"/>
+    <application
+        android:label="鸿蒙"
+        android:usesCleartextTraffic="true"
+        android:requestLegacyExternalStorage="true"
+        android:allowBackup="false"
+        android:hasFragileUserData="true"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/tv_banner">
+        <!-- 数据加固 G5（docs/infra/BACKUP-RESTORE-DESIGN.md §四）：
+             allowBackup=false 关闭 GMS 云备份/换机自动回灌（时点不一致的
+             回灌比丢失更迷惑，备份职责归位 app 内「备份与恢复」）；
+             hasFragileUserData=true 令 Android 10+ 卸载时弹「保留应用数据」
+             询问（与 L1 restoreIfNeeded 语义衔接：数据在 → box 非空 → 不触发恢复） -->
+        <!-- 禁用 Impeller（回 Skia）：media_kit/SurfaceTexture 外部纹理在
+             Impeller(Vulkan) 下合成黑屏（mpv 渲染正常仅合成失败，官方同款
+             配置——本内核全部 Android 用户依赖此开关），勿删 -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <!-- TV 启动器（leanback 桌面）可见，与手机 LAUNCHER 并存
+                     （一体包双入口，docs/ui/TV-FOCUS-NAV-DESIGN.md §八）；
+                     仅追加 category，am start -n 调试口令不受影响 -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+            <!-- MainActivity 仅保留 launcher 入口：外部导入（文件/深链）全部
+                 走 ImportGateActivity 独立任务（docs/ui/IMPORT-BACK-NAV-DESIGN.md），
+                 本 activity 不再直接接收任何 VIEW/SEND，避免导入请求打断
+                 正在使用的主任务 -->
+        </activity>
+        <!-- 外部导入的中转门（docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md）：
+             独立 taskAffinity 使外部 VIEW/SEND/深链永不复用主任务——正在用的
+             DsPlayer 零打扰；gate 完成/取消/返回键 finish 后 task 空自动显示
+             来源 app，不经过主壳「双击退出」。launchMode 用 standard：每个
+             intent 新建实例互不干扰——singleTask 复用实例在快速连续导入时收
+             到 onNewIntent 却不再显示窗口（竞态静默失败，模拟器实测），
+             moveTaskToBack 亦有退后台 task 被 ROM 拉不前台的缺陷（同实测），
+             standard 是两轮实测后的定稿。dsplayer://sub 订阅链接同属一次性
+             导入任务，一并在此接收。excludeFromRecents：不在最近任务留卡片 -->
+        <activity
+            android:name=".ImportGateActivity"
+            android:exported="true"
+            android:launchMode="standard"
+            android:taskAffinity="${applicationId}.importgate"
+            android:theme="@style/DsImportGateTheme"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|uiMode">
+            <!-- 原 MainActivity 的三个接收 filter 原样迁入（行为注释随迁）。
+                 octet-stream 为 QQ/网盘下载的常见 MIME；js/json/text-plain
+                 支持多格式源自动路由（docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §七），
+                 text/plain 使未知文本一律可归集 txt -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="text/x-python"/>
+                <data android:mimeType="application/x-python"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/javascript"/>
+                <data android:mimeType="text/javascript"/>
+                <data android:mimeType="application/x-javascript"/>
+                <data android:mimeType="application/json"/>
+                <!-- text/html：Web 源（spider/html/）的 .html 单文件导入；
+                     *.web.json 双后缀的 MIME 判定即 application/json 已覆盖 -->
+                <data android:mimeType="text/html"/>
+                <data android:mimeType="text/plain"/>
+                <!-- php 三变体：AOSP MimeMap 判 .php 为 x-httpd-php，
+                     部分 ROM/文件管理器给 text/x-php / application/x-php -->
+                <data android:mimeType="application/x-httpd-php"/>
+                <data android:mimeType="text/x-php"/>
+                <data android:mimeType="application/x-php"/>
+                <!-- 备份恢复 zip（BACKUP-RESTORE-DESIGN §5.5）：「用 DsPlayer
+                     打开」备份包直入恢复预览；x-zip-compressed 为部分文件
+                     管理器对 zip 的变体 MIME -->
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+            </intent-filter>
+            <!-- 鸿蒙插件包文件关联（规格单第七节，2026-12-01 地基批）：
+                 .exe 站点包与 .idjplugin 两路，照凡人现行双路写法登记到
+                 本导入门（DS 的外部导入统一走 ImportGate，不挂 MainActivity）：
+                 ①MIME 路（自定义/常见可执行 MIME）②扩展名路（*/* +
+                 pathPattern 多级转义，防老坑匹配不到）。命中后由
+                 ImportGateActivity.pluginKindOf 按内容嗅探分发（FXPK 魔数 /
+                 JSON manifest 骨架，不信后缀不信 MIME），转发主任务交
+                 Dart 侧 intake——装载器与 idj 区段是后续批次，本批只保证
+                 关联达得到、.idjplugin 不再被 .json 规则吞成普通配置。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <!-- 凡人同格式 .exe 包的自定义 MIME（仓库 fanren-apk-plugins 沿用） -->
+                <data android:mimeType="application/x-fanren-exe"/>
+                <data android:mimeType="application/x-msdownload"/>
+                <data android:mimeType="application/vnd.microsoft.portable-executable"/>
+                <data android:mimeType="application/x-idjplugin"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.exe"/>
+                <data android:pathPattern=".*\\..*\\.exe"/>
+                <data android:pathPattern=".*\\..*\\..*\\.exe"/>
+                <data android:pathPattern=".*\\.idjplugin"/>
+                <data android:pathPattern=".*\\..*\\.idjplugin"/>
+                <data android:pathPattern=".*\\..*\\..*\\.idjplugin"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <!-- */*：分享方（QQ/MT/网盘）对 py 文件的 MIME 不统一
+                     （text/plain、octet-stream、*/* 都有），精确枚举会从
+                     分享菜单消失；接收后按 .py 扩展名守卫 -->
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <!-- 多选批量分享（MT 管理器多选源文件→分享）：SEND_MULTIPLE 带
+                 EXTRA_STREAM URI 列表，缺此 filter 多选分享目标列表选不到
+                 DsPlayer（用户实锤）；混合类型逐文件走 autoRoute 归位 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <!-- dsplayer://sub?lang=xx&name=xx&url=xx 订阅导入深链：
+                 校验 → 确认 → 下载 → 落盘 sdcard/dsplayer 对应 lang 目录
+                 （json/jx 专属，其余 spider/<lang>）；完成即终结回来源。
+                 open 版沿用 dsplayer://sub（与 1.0 同 scheme）。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="dsplayer" android:host="sub"/>
+            </intent-filter>
+        </activity>
+        <!-- Web 源多开挂机窗口（docs/web/WEB-WINDOW-DESIGN.md）：独立
+             taskAffinity 裂栈=最近任务独立卡片（ImportGate 同机制但保留
+             卡片）；FLAG_ACTIVITY_MULTIPLE_TASK 多开多卡；configChanges
+             全家桶防旋转销毁 WebView 重载页面（挂机大忌）；仅内部启动 -->
+        <activity
+            android:name=".WebWindowActivity"
+            android:exported="false"
+            android:launchMode="standard"
+            android:taskAffinity="${applicationId}.webwin"
+            android:theme="@style/NormalTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <service
+            android:name=".BackgroundPlayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
+        <!-- 用户自定义服务前台承载（docs/plugin/SERVICES-DESIGN.md §四）：
+             keepAlive 服务进程句柄挂常驻通知，app 划掉后台子进程存活 -->
+        <service
+            android:name=".ServiceHostService"
+            android:exported="false"/>
+        <!-- audio_service（docs/music/MUSIC-PLAYER-DESIGN.md §八）：音乐前台服务 +
+             媒体按钮接收器（耳机线控/蓝牙控键经 MediaSession 分发回 Dart）。
+             MainActivity 同步继承 AudioServiceActivity -->
+        <service
+            android:name="com.ryanheise.audioservice.AudioService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true"
+            tools:ignore="Instantiatable">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService"/>
+            </intent-filter>
+        </service>
+        <receiver
+            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+            android:exported="true"
+            tools:ignore="Instantiatable">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON"/>
+            </intent-filter>
+        </receiver>
+        <!-- SAF 挂载服务：把应用私有 files/cache/外部 files 暴露给系统
+             文件选择器与 MT 管理器等（「添加存储」→ 选 DsPlayer），免 root
+             管理应用内文件。MANAGE_DOCUMENTS 为 signature 权限，第三方只能
+             经 DocumentsUI 授权 URI 访问；authorities 带包名防 debug/release
+             双包冲突（DsDocumentsProvider） -->
+        <provider
+            android:name=".DsDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER"/>
+            </intent-filter>
+        </provider>
+        <!-- 插件市场 APK 直装通道（docs/plugin/PLUGIN-MARKET-DESIGN.md §6.2）：
+             把 cache 目录共享给系统安装器（FileProvider），authorities 带
+             applicationId 防 debug/release 双包冲突 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <!-- QJS 引擎进程隔离（docs/plugin/QJS-PROCESS-ISOLATION-DESIGN.md §二方案 B）：
+             dr2/cat 源执行迁入 :qjs 子进程——so 段错误（华为实锤 SIGSEGV/SIGABRT）
+             只死引擎进程、不带崩壳子；主进程经 Binder DeathRecipient 感知并自动重绑。
+             exported=false（同 app 绑定，无暴露面）。引擎代码随本体 APK 分发，
+             plugin_qjs 仍是纯 so 载体（dlopen 路径不变） -->
+        <service
+            android:name=".qjs.QjsEngineService"
+            android:process=":qjs"
+            android:exported="false"/>
+        <!-- 桌面小部件「八卦胶片卷」：胶片环 12 帧步进旋转（动态图标的
+             桌面形态），点按打开 MainActivity。exported=true 是
+             AppWidget 接收器的系统要求（桌面进程要能投递更新广播）。 -->
+        <receiver
+            android:name=".widget.ReelWidgetProvider"
+            android:exported="true"
+            android:label="鸿蒙·胶片卷">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/reel_widget_info"/>
+        </receiver>
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>

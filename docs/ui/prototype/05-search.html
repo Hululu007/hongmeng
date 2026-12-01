@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 05 · 搜索 / 收藏 / 历史</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  .sbox { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 0 var(--space-3); height: 40px; border-radius: var(--r-full); background: var(--bg-surface); border: 1px solid var(--border); }
+  .sbox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--text-1); }
+  .sbox input::placeholder { color: var(--text-3); }
+  .sbox .clr { width: 18px; height: 18px; border-radius: 50%; background: var(--bg-hover); color: var(--text-3); display: grid; place-items: center; cursor: pointer; }
+  mark { background: transparent; color: var(--primary); font-weight: 700; }
+  .hot { font-size: 13px; padding: 6px 12px; border-radius: var(--r-full); background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-2); cursor: pointer; }
+  .hot:hover { border-color: var(--primary); color: var(--primary); }
+  .hot-flow { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); }
+  .hiscard { margin: 0 var(--space-4) var(--space-4); padding: var(--space-3) var(--space-3) var(--space-4); background: var(--bg-surface); border-radius: var(--r-3); border: var(--card-border); box-shadow: var(--shadow-card); }
+  .hiscard .hh { display: flex; align-items: center; padding: 0 var(--space-1) var(--space-2); }
+  .hiscard .hh b { font-size: 13.5px; }
+  .hiscard .hh .clr-all { margin-left: auto; font-size: 11.5px; color: var(--text-3); display: flex; align-items: center; gap: 3px; cursor: pointer; }
+  .srcgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; padding: 0 var(--space-5) var(--space-3); }
+  .srcgrid .sg { display: flex; align-items: center; gap: var(--space-2); padding: 8px 0; font-size: 13px; cursor: pointer; }
+  .srcgrid .sg .ck { width: 18px; height: 18px; border-radius: 5px; border: 1.6px solid var(--border); display: grid; place-items: center; color: transparent; flex: 0 0 18px; }
+  .srcgrid .sg.on .ck { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+  .note-line { padding: 0 var(--space-4) var(--space-3); font-size: 11px; color: var(--text-3); line-height: 1.7; }
+</style>
+</head>
+<body>
+
+<!-- ============ A · 搜索（首屏：搜索历史 + 热搜 / 结果态：源侧栏 + 结果） ============ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="sbox" style="flex:1">
+        <span class="ic-slot" data-ic="search" data-sz="18" style="color:var(--text-3)"></span>
+        <input id="sInputA" placeholder="请输入内容搜索">
+        <div class="clr hidden" id="sClearA"><span data-ic="close" data-sz="12"></span></div>
+      </div>
+      <div class="ic-btn" data-ic="funnel" data-sheet="sheet-src" title="指定搜索源"></div>
+      <div class="ic-btn" data-sheet="sheet-layout" data-layout-trigger="#resListA" data-icon-size="20" title="结果布局">
+        <span class="ic-slot"><span data-ic="grid" data-sz="20"></span></span>
+      </div>
+    </div>
+
+    <!-- 首屏 -->
+    <div class="scroll" id="hotViewA">
+      <div class="hiscard">
+        <div class="hh"><b>搜索历史</b><span class="clr-all"><span data-ic="trash" data-sz="13"></span>清空</span></div>
+        <div class="hot-flow" style="padding:0">
+          <span class="hot" data-fill="庆余年">庆余年</span>
+          <span class="hot" data-fill="沙丘">沙丘</span>
+          <span class="hot" data-fill="张若昀">张若昀</span>
+          <span class="hot" data-fill="繁花 沪语">繁花 沪语</span>
+        </div>
+      </div>
+
+      <div class="section-head" style="padding-top:0">
+        <div class="h" style="font-size:15px">热搜</div>
+        <div class="trail" style="cursor:pointer" data-sheet="sheet-hotlayout">
+          <div class="ic-btn" style="width:26px;height:26px" data-layout-trigger="#hotList" data-icon-size="17" title="热搜布局">
+            <span class="ic-slot"><span data-ic="rows" data-sz="17"></span></span>
+          </div>
+        </div>
+      </div>
+      <div data-vod-list data-layout="list" data-set="hot" id="hotList"></div>
+
+      <div class="section-head"><div class="h" style="font-size:15px">热搜 · 兜底态</div><div class="sub">首页源取不到推荐时</div></div>
+      <div class="hot-flow">
+        <span class="hot">庆余年</span><span class="hot">沙丘</span><span class="hot">繁花</span><span class="hot">三体</span>
+        <span class="hot">狂飙</span><span class="hot">长风渡</span><span class="hot">漫长的季节</span><span class="hot">与凤行</span>
+      </div>
+    </div>
+
+    <!-- 结果态：源侧栏 + 结果区 -->
+    <div class="sres hidden" id="resViewA">
+      <div class="side">
+        <div class="prog" id="sideProg">已搜 <b>6/6</b><br>6 个源 · <b>24</b> 个结果</div>
+        <div class="slist">
+          <div class="si on"><span data-ic="menu" data-sz="14"></span><span class="nm">全部</span><span class="n">24</span></div>
+          <div class="si"><span style="width:14px"></span><span class="nm">T4 影视</span><span class="n">12</span></div>
+          <div class="si"><span style="width:14px"></span><span class="nm">PY 聚合</span><span class="n">6</span></div>
+          <div class="si"><span style="width:14px"></span><span class="nm">QJS 源</span><span class="n">4</span></div>
+          <div class="si"><span style="width:14px"></span><span class="nm">DR3 规则源</span><span class="n">2</span></div>
+          <div class="si"><span style="width:14px"></span><span class="nm">老潘影视</span><span class="spin"></span></div>
+          <div class="si"><span style="width:14px"></span><span class="nm">七味影视</span><span class="fail">失败</span></div>
+        </div>
+      </div>
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+        <div class="scroll" id="resScroll">
+          <div class="note-line" style="padding-top:var(--space-3)">聚合视图：卡片副标题显示所属源名；<b>聚合不触底翻页</b>，切到单源才有。</div>
+          <div data-vod-list data-layout="grid" data-keyword="庆余年" data-set="search" id="resListA"></div>
+          <div style="text-align:center;font-size:11px;color:var(--text-3);padding:0 0 20px">单源视图才有触底加载 · 聚合视图无 footer</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单源视图三态 -->
+    <div class="scroll hidden" id="oneViewA">
+      <div class="note-line" style="padding-top:var(--space-3)">单源视图（点侧栏某个源）：卡片<b>不显示源名</b>，三态如下 ——</div>
+      <div class="error-retry">
+        <div class="t">加载失败：连接超时（老潘影视）</div>
+        <span class="pill solid">重试</span>
+      </div>
+      <div class="empty-state"><span class="ic-slot" data-ic="search" data-sz="42"></span><div class="t">无结果</div></div>
+      <div class="note-line" style="text-align:center">（另有「搜索中」态：居中转圈）</div>
+    </div>
+
+    <!-- 弹层：指定搜索源（多选） -->
+    <div class="sheet-mask hidden" id="sheet-src">
+      <div class="sheet" style="max-height:78%">
+        <div class="handle"></div>
+        <div class="sp-head"><b>指定搜索源</b><span class="sp-count t3 fs-11">勾选后需重新搜索生效</span></div>
+        <div class="sp-toolbar" style="gap:var(--space-2)">
+          <div class="sp-search"><span class="ic-slot" data-ic="search" data-sz="17"></span><input placeholder="过滤源名"></div>
+          <span class="pill" style="height:32px;font-size:12px" id="selAll">全选</span>
+          <span class="pill" style="height:32px;font-size:12px" id="selNone">全不选</span>
+        </div>
+        <div class="srcgrid">
+          <div class="sg on"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">DS音乐</span></div>
+          <div class="sg on"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">T4 影视</span></div>
+          <div class="sg on"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">PY 聚合</span></div>
+          <div class="sg"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">QJS 源</span></div>
+          <div class="sg"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">DR3 规则源</span></div>
+          <div class="sg"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">老潘影视</span></div>
+          <div class="sg"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">七味影视</span></div>
+          <div class="sg"><span class="ck" data-ic="check" data-sz="13"></span><span class="nm">黑米影视</span></div>
+        </div>
+        <div class="row" style="min-height:44px;border-top:1px solid var(--border)"><div class="fl"><div class="t">只搜默认源</div></div><div class="switch"></div></div>
+        <div class="note-line" style="padding:var(--space-2) var(--space-5) 0">当前只搜索：T4 影视</div>
+      </div>
+    </div>
+
+    <div class="sheet-mask hidden" id="sheet-layout">
+      <div class="sheet" data-layout-picker data-target="#resListA" data-current="grid" style="max-height:78%"></div>
+    </div>
+    <div class="sheet-mask hidden" id="sheet-hotlayout">
+      <div class="sheet" data-layout-picker data-target="#hotList" data-current="list"
+           data-extra="tag:标签云:label" style="max-height:84%"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ B · 我的收藏 ============ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">我的收藏</div>
+      <div class="spacer"></div>
+      <div class="ic-btn" data-sheet="sheet-favlayout" data-layout-trigger="#favList" data-icon-size="20" title="卡片布局">
+        <span class="ic-slot"><span data-ic="grid" data-sz="20"></span></span>
+      </div>
+      <div class="ic-btn" data-ic="trash" data-sheet="dlg-favclear" title="清空收藏"></div>
+    </div>
+    <div class="note-line">清空钮<b>仅收藏非空时显示</b>（二次确认）；卡片<b>长按单项删除</b>（无确认、无撤销）；副标题=源名（列表档为「源名 · 备注 · M/D」）。</div>
+
+    <div class="scroll" id="favView">
+      <div data-vod-list data-layout="grid" data-set="fav" id="favList"></div>
+    </div>
+    <div class="scroll hidden" id="favEmpty">
+      <div class="empty-state"><span class="ic-slot" data-ic="folder" data-sz="42"></span><div class="t">暂无收藏</div></div>
+    </div>
+
+    <div class="sheet-mask hidden" id="sheet-favlayout">
+      <div class="sheet" data-layout-picker data-target="#favList" data-current="grid" style="max-height:78%"></div>
+    </div>
+    <div class="dialog-mask hidden" id="dlg-favclear">
+      <div class="dialog">
+        <div class="dt">清空收藏</div>
+        <div class="dd">确定清空全部收藏？清空后不可恢复。</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>确定</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ C · 观看历史（push 路由：无底部导航） ============ -->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="appbar">
+      <div class="ic-btn" data-ic="back"></div>
+      <div class="title">观看历史</div>
+      <div class="spacer"></div>
+      <div class="ic-btn" data-sheet="sheet-histlayout" data-layout-trigger="#histList" data-icon-size="20" title="卡片布局">
+        <span class="ic-slot"><span data-ic="grid" data-sz="20"></span></span>
+      </div>
+      <div class="ic-btn" data-ic="trash" data-sheet="dlg-histclear" title="清空历史"></div>
+    </div>
+    <div class="note-line">push 路由（<b>无底栏</b>）；<b>无分组、无分类 chips</b>（按 time 倒序平铺）。
+      进度：网格档=封面左上 <code>EP12 · 71%</code> 角标；列表档=卡下 3px 进度条 + 「源名 · 第 12 集 · 32:10 · 9/21」。</div>
+
+    <div class="scroll" id="histView">
+      <div data-vod-list data-layout="grid" data-set="history" id="histList"></div>
+    </div>
+    <div class="scroll hidden" id="histEmpty">
+      <div class="empty-state"><span class="ic-slot" data-ic="history" data-sz="42"></span><div class="t">暂无观看记录</div></div>
+    </div>
+
+    <div class="sheet-mask hidden" id="sheet-histlayout">
+      <div class="sheet" data-layout-picker data-target="#histList" data-current="grid" style="max-height:78%"></div>
+    </div>
+    <div class="dialog-mask hidden" id="dlg-histclear">
+      <div class="dialog">
+        <div class="dt">清空历史</div>
+        <div class="dd">确定清空全部观看历史？清空后不可恢复。</div>
+        <div class="da"><span class="pill" data-close>取消</span><span class="pill solid" data-close>确定</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>05 · 搜索 / 收藏 / 历史</h1>
+  <p class="t2">本页按代码（<code>search_page.dart</code> / <code>favorite_page.dart</code> / <code>history_page.dart</code>）逐条重画。上一版有四处硬伤：源侧栏被换成了一枚 chip、收藏页整屏没画、历史页自造了分组与分类 chips、<b>三个弹层还挂错了手机框</b>（从搜索屏点开会弹在历史屏上）。</p>
+
+  <h2>这一版补回 / 纠正的（对照 <a href="UI-POLISH-PROTOTYPE-AUDIT.md">核对表</a>）</h2>
+  <ul>
+    <li><b>源侧栏</b>（最大缺口）：左 150dp（桌面 220）——顶部「已搜 6/6 · 6 个源 · 24 个结果」，首项「全部」，各源条目带结果数 / 搜索中转圈 / 失败红字，选中左竖线；已完成且 0 结果的源自动隐藏。</li>
+    <li><b>收藏页</b>（整屏缺失）：返回 + 「我的收藏」+ 布局（<code>favCardLayout</code>）+ 清空（非空才显示，二次确认）+ 空态「暂无收藏」+ 长按单项删除。</li>
+    <li><b>历史页</b>：删掉自造的「今天/昨天」分组与 5 个分类 chips（代码无 <code>kind</code> 字段，电视/音乐根本不写历史）、删掉底部导航栏（push 路由）；进度改为真实口径。</li>
+    <li><b>源选择语义</b>：不是换源弹层——2 列勾选网格 + 全选/全不选 + 过滤 + 底部「只搜默认源」+「当前只搜索：X」。</li>
+    <li><b>搜索历史</b>回到首屏内联卡（代码形态），去掉我自造的 AppBar 历史图标 + 弹层。</li>
+    <li><b>热搜</b>补兜底态（首页源取不到推荐时的内置热词）；默认 list 档（与 <code>Pref</code> 默认一致）；副标题=所属源名。</li>
+    <li><b>关键词高亮</b>只在 list / text 两档（对齐 <code>VodCardListItem.titleSpans</code> 与 <code>VodCardTextItem</code>），网格族不高亮。</li>
+    <li><b>修掉弹层挂错框的 bug</b>：每屏各自持有自己的弹层。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li>搜索框输入 → 结果态（含源侧栏）；清空 → 回首屏；点历史词 / 热搜词 → 回填。</li>
+    <li>点侧栏「全部」→ 聚合视图；点其他源 → 单源三态（重试 / 无结果）。</li>
+    <li>三页各自的布局键独立：结果 <code>searchResultLayout</code>、收藏 <code>favCardLayout</code>、历史 <code>historyCardLayout</code>，热搜 8 档（含标签云）用 <code>hotSearchLayout</code>。</li>
+    <li>清空 → 二次确认弹层；源选择里可全选 / 全不选 / 逐条勾选。</li>
+  </ul>
+
+  <h2>本页仍与代码有差、按「改进项」保留的</h2>
+  <ul>
+    <li>历史词<b>长按删除</b>（2026-09-21 已接 UI）：<code>TagChipFlow</code> 加可选 <code>onLongPress</code>，搜索历史卡传入 → 长按词条即删并 toast「已删除」；不用行内 ✕（历史词最多 20 个，逐个挂删除钮会把卡片弄脏）。热搜档复用同一组件但不传长按，行为不变。</li>
+    <li>侧栏把「失败」源也列了出来（代码里失败源自 0 结果起会隐藏），原型为演示三态而保留。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/search/search_page.dart</code> · <code>search_source_sheet.dart</code></li>
+    <li><code>lib/pages/favorite/favorite_page.dart</code> · <code>lib/pages/history/history_page.dart</code></li>
+    <li><code>lib/pages/common/states.dart</code>（EmptyState / ErrorRetry）· <code>confirm.dart</code>（二次确认）</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script src="layouts.js"></script>
+<script>
+  const input = document.getElementById('sInputA');
+  const resView = document.getElementById('resViewA');
+  const hotView = document.getElementById('hotViewA');
+  const oneView = document.getElementById('oneViewA');
+  function showResults(on) {
+    resView.classList.toggle('hidden', !on);
+    hotView.classList.toggle('hidden', on);
+    oneView.classList.add('hidden');
+    document.getElementById('sClearA').classList.toggle('hidden', !on);
+  }
+  input.addEventListener('input', () => showResults(!!input.value.trim()));
+  document.getElementById('sClearA').onclick = () => { input.value = ''; showResults(false); };
+  document.querySelectorAll('[data-fill]').forEach(el => el.onclick = () => { input.value = el.dataset.fill; showResults(true); });
+
+  // 侧栏：全部=聚合视图，其他源=单源三态
+  document.querySelectorAll('.side .si').forEach(si => {
+    si.onclick = () => {
+      document.querySelectorAll('.side .si').forEach(x => x.classList.remove('on'));
+      si.classList.add('on');
+      const isAll = si.querySelector('.nm').textContent === '全部';
+      resView.classList.toggle('hidden', !isAll);
+      oneView.classList.toggle('hidden', isAll);
+    };
+  });
+  // 源选择
+  document.querySelectorAll('.srcgrid .sg').forEach(sg => sg.onclick = (e) => { e.stopPropagation(); sg.classList.toggle('on'); });
+  document.getElementById('selAll').onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.srcgrid .sg').forEach(s => s.classList.add('on')); };
+  document.getElementById('selNone').onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.srcgrid .sg').forEach(s => s.classList.remove('on')); };
+</script>
+</body>
+</html>

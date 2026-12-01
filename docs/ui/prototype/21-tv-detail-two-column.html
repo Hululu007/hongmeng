@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 21 · TV 详情页布局（v2 主流对齐版）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     TV 详情页布局原型 v2（第 21 屏组，主流对齐版）
+     框体 960×540 = TV 逻辑视口（Rail 76 + 内容 884），1:1 设计稿。
+     v2 修订（用户意见）：①要素与竖屏完全一致不缺项 ②布局对齐市面
+     主流——FongMi/TV leanback 骨架：左上视频小窗 + 右元数据列 +
+     下方全宽线路/选集区 + 全屏切换。
+     ============================================================ */
+  body { align-items: flex-start; }
+  .wrap { width: 100%; max-width: 1400px; }
+
+  .hero {
+    padding: 34px 32px; border-radius: 26px; color: #fff; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #2b2b31 0%, #46281e 58%, #7a1c0a 100%);
+    box-shadow: 0 22px 54px rgba(22, 22, 26, .26);
+  }
+  .hero .eyebrow { font-size: 12px; letter-spacing: .32em; text-transform: uppercase; opacity: .82; }
+  .hero h1 { font-size: 38px; margin: 10px 0 10px; letter-spacing: -.03em; line-height: 1.08; }
+  .hero p { max-width: 800px; margin: 0; font-size: 14px; line-height: 1.8; opacity: .9; }
+  .hero .meta { display: flex; gap: 9px; margin-top: 20px; flex-wrap: wrap; }
+  .hero .meta span { font-size: 12px; padding: 5px 13px; border-radius: 999px; background: rgba(255, 255, 255, .15); }
+
+  .rules { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 22px; }
+  .rule { background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    border-radius: 16px; padding: 16px 18px; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
+  .rule h4 { margin: 0 0 8px; font-size: 12.5px; letter-spacing: .06em; color: var(--primary); font-weight: 700; }
+  .rule ul { margin: 0; padding-left: 17px; }
+  .rule li { margin: 5px 0; }
+  .rule b { color: var(--text-1); }
+  .rule code, .notes code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    background: rgba(22, 22, 26, .06); padding: 1px 5px; border-radius: 5px; }
+  [data-theme='night'] .rule code, [data-theme='night'] .notes code { background: rgba(255, 255, 255, .1); }
+
+  .stage { display: flex; gap: 22px; align-items: flex-start; margin-top: 26px; }
+  .tv { width: 960px; height: 540px; flex: 0 0 960px; position: relative; overflow: hidden;
+    display: flex; background: var(--bg-app); color: var(--text-1); border-radius: 12px;
+    box-shadow: 0 22px 50px rgba(22, 22, 26, .28), 0 0 0 8px #17171b, 0 0 0 9px #35353c; }
+  .stage .notes { width: 340px; flex: 0 0 340px; max-height: 540px; }
+  .notes .no { font-size: 11px; letter-spacing: .18em; color: var(--primary); font-weight: 700; }
+  .notes h1 { font-size: 22px; margin: 6px 0 10px; letter-spacing: -.01em; }
+  .notes h2 { font-size: 12.5px; margin: 14px 0 6px; color: var(--primary); letter-spacing: .06em; }
+  .notes ul { margin: 0; padding-left: 17px; font-size: 12.5px; line-height: 1.78; color: var(--text-2); }
+  .notes li { margin: 4px 0; }
+  .notes b { color: var(--text-1); }
+
+  .rail { flex: 0 0 76px; background: var(--bg-surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; padding: 10px 0; }
+  .ritem { width: 64px; height: 54px; border-radius: 12px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; color: var(--text-2); position: relative; font-size: 10px; }
+  .ritem.on { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+  .ritem.on::before { content: ''; position: absolute; left: -7px; top: 14px; bottom: 14px;
+    width: 3px; border-radius: 2px; background: var(--primary); }
+
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* 上区：左视频小窗 + 右元数据列 */
+  .top { display: flex; gap: 16px; padding: 12px 16px 10px; height: 255px; flex: 0 0 255px; }
+  .vwin { flex: 0 0 400px; height: 225px; border-radius: 8px; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 55% 40%, #3a3340 0%, #1c1922 60%, #0b0b0c 100%); }
+  .vwin .vtitle { position: absolute; left: 52px; top: 12px; font-size: 13px; font-weight: 700;
+    color: rgba(255,255,255,.92); text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .vwin .backbtn { position: absolute; left: 10px; top: 10px; width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(22,22,26,.55); display: grid; place-items: center; color: #fff; }
+  .vwin .ptime { position: absolute; left: 12px; bottom: 22px; font-size: 11px;
+    color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
+  .vwin .ptrack { position: absolute; left: 12px; right: 12px; bottom: 40px; height: 3px;
+    border-radius: 2px; background: rgba(255,255,255,.24); }
+  .vwin .ptrack i { position: absolute; inset: 0 auto 0 0; width: 34%; border-radius: 2px;
+    background: var(--primary); display: block; }
+  .vwin .artwork { position: absolute; inset: 0; background: linear-gradient(150deg, #cfbca2, #8d7a62);
+    opacity: .8; }
+  .vwin .hint { position: absolute; right: 10px; bottom: 10px; font-size: 10.5px;
+    color: rgba(255,255,255,.6); }
+  .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .mrow1 { display: flex; align-items: center; gap: 10px; }
+  .mtitle { font-size: 20px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fav { color: var(--gold, #d4a017); display: inline-flex; }
+  .mrow { display: flex; gap: 7px; flex-wrap: nowrap; overflow: hidden; }
+  .mtag { font-size: 11px; padding: 2px 9px; border-radius: 6px; background: var(--bg-hover);
+    color: var(--text-2); white-space: nowrap; }
+  .mline { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mline b { color: var(--text-3); font-weight: 600; margin-right: 6px; }
+  .btns { display: flex; gap: 8px; margin-top: auto; flex-wrap: nowrap; }
+  .mbtn { height: 32px; padding: 0 13px; border-radius: 999px; display: inline-flex; align-items: center;
+    gap: 5px; font-size: 12px; font-weight: 700; background: var(--bg-surface); border: 1px solid var(--border);
+    color: var(--text-1); font-weight: 600; white-space: nowrap; }
+  .mbtn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .mbtn.act { border-color: var(--primary); color: var(--primary); }
+  /* 下区：全宽 EpisodeBoard */
+  .board { flex: 1; min-height: 0; padding: 4px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .linechips { display: flex; gap: 8px; align-items: center; height: 32px; }
+  .lchip { height: 30px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-2); font-size: 12.5px; white-space: nowrap; }
+  .lchip.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  .epbadge { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text-2);
+    background: var(--bg-hover); padding: 5px 10px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+  .tools { display: flex; align-items: center; gap: 12px; height: 26px; font-size: 12px; color: var(--text-3); }
+  .tools .t { display: inline-flex; align-items: center; gap: 5px; }
+  .epgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, 1fr);
+    grid-auto-rows: 38px; gap: 8px; align-content: start; overflow: hidden; }
+  .ep { border-radius: 8px; display: grid; place-items: center; font-size: 12.5px; background: var(--bg-surface);
+    border: 1px solid var(--border); color: var(--text-2); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
+  .ep.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+  .focus { position: relative; z-index: 4; }
+  .focus::after { content: ''; position: absolute; inset: -7px; border: 2px solid var(--primary);
+    border-radius: 14px; box-shadow: 0 0 0 5px var(--primary-soft); pointer-events: none; }
+  .fbadge { position: absolute; top: -17px; left: -5px; z-index: 6; background: var(--primary); color: var(--primary-ink);
+    font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; }
+  .ph1 { background: linear-gradient(150deg, #cfbca2, #8d7a62); }
+  .fullnote { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
+  .fullnote .fv { width: 100%; height: 100%; background: radial-gradient(circle at 50% 45%, #3a3340 0%, #14111a 70%); position: relative; }
+  .fv .ftitle { position: absolute; left: 24px; top: 16px; font-size: 14px; font-weight: 700; color: rgba(255,255,255,.92); }
+  .fv .fbar { position: absolute; left: 24px; right: 24px; bottom: 64px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.24); }
+  .fv .fbar i { position: absolute; inset: 0 auto 0 0; width: 34%; background: var(--primary); border-radius: 2px; display: block; }
+  .fv .fbtns { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 26px;
+    color: rgba(255,255,255,.9); font-size: 12px; }
+  .fv .fbtns span { display: inline-flex; align-items: center; gap: 6px; }
+  .fv .fcur { position: absolute; right: 24px; bottom: 74px; color: rgba(255,255,255,.85); font-size: 12px;
+    font-variant-numeric: tabular-nums; }
+  .dim { color: var(--text-3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="hero">
+    <div class="eyebrow">DsPlayer · TV Detail Layout Prototype (v2)</div>
+    <h1>TV 详情页布局原型（主流对齐版）</h1>
+    <p>横屏详情对齐市面主流（FongMi/TV leanback 同款骨架）：<strong>左上视频小窗（400×225）+ 右侧元数据列 + 下方全宽线路/选集区</strong>，点视频小窗进全屏播放（盖住详情），返回恢复小窗。<strong>内容要素与竖屏完全一致不缺项</strong>（导演/演员行补齐）。取代 v1 草案（左大播放器/右选集）。</p>
+    <div class="meta">
+      <span>2 屏 · 详情态 / 全屏态</span>
+      <span>960×540dp（1080p @density 2.0）</span>
+      <span>视频小窗 400×225 16:9</span>
+      <span>焦点：小窗 → 元数据 → 线路/选集</span>
+      <span>设计文档 TV-DETAIL-TWO-COLUMN-DESIGN.md</span>
+    </div>
+  </section>
+
+  <div class="rules">
+    <div class="rule">
+      <h4>要素清单（与竖屏逐项一致）</h4>
+      <ul>
+        <li><b>播放器区</b>（kernel/阅读视图/音乐接管/解析态）→ 左上视频小窗 400×225，海报作 artwork。</li>
+        <li><b>元数据列</b>：片名+收藏心 / tags（源·年份·地区·类型）/ <b>导演行 / 演员行（补齐）</b> / 简介 2 行（点击弹全量）。</li>
+        <li><b>按钮排</b>：简介弹窗 / 换源（site_chip 迁入）/ 下载 / 链接 / 续播开关——与视频窗底边对齐。</li>
+        <li><b>下区全宽</b>：EpisodeBoard 原组件（线路 chips 行 + 工具行[集数徽标/布局/倒序] + 选集网格分页）。</li>
+      </ul>
+    </div>
+    <div class="rule">
+      <h4>交互与返回（4 条）</h4>
+      <ul>
+        <li><b>进页焦点落视频小窗</b>（FongMi 同款）；小窗 OK=进全屏播放，↓ 移焦线路行，→ 移焦元数据列。</li>
+        <li><b>全屏态</b>：←→ 快进快退、OK 播放暂停、↓ 呼控制条、返回键退全屏恢复小窗+焦点。</li>
+        <li><b>换集不离开详情</b>：右列/下区选集 OK 后视频小窗内原位切集播放。</li>
+        <li><b>竖屏模式逐像素不变</b>（纵排布局仅横屏形态替换）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= 屏 A：详情态 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <div class="rail">
+        <div class="ritem"><i class="ic" data-ic="home" data-sz="22"></i><span>首页</span></div>
+        <div class="ritem on"><i class="ic" data-ic="movie" data-sz="22"></i><span>点播</span></div>
+        <div class="ritem"><i class="ic" data-ic="live" data-sz="22"></i><span>电视</span></div>
+        <div class="ritem"><i class="ic" data-ic="menu_book" data-sz="22"></i><span>书架</span></div>
+        <div class="ritem"><i class="ic" data-ic="person" data-sz="22"></i><span>我的</span></div>
+        <div class="ritem"><i class="ic" data-ic="history" data-sz="22"></i><span>历史</span></div>
+        <div class="ritem"><i class="ic" data-ic="cog" data-sz="22"></i><span>设置</span></div>
+      </div>
+      <div class="content">
+        <div class="top">
+          <div class="vwin">
+            <div class="artwork"></div>
+            <span class="vtitle">神通者 · 第106话 避雨区</span>
+            <div class="backbtn"><i class="ic" data-ic="back" data-sz="16"></i></div>
+            <div class="ptrack"><i></i></div>
+            <span class="ptime">00:12:36 / 24:00</span>
+            <span class="hint">OK 全屏 · ↓ 选集</span>
+          </div>
+          <div class="meta">
+            <div class="mrow1">
+              <span class="mtitle">神通者</span>
+              <span class="fav"><i class="ic" data-ic="heart_fill" data-sz="18"></i></span>
+            </div>
+            <div class="mrow">
+              <span class="mtag">番茄小说</span><span class="mtag">2024</span><span class="mtag">大陆</span>
+              <span class="mtag">玄幻</span><span class="mtag">连载中</span>
+            </div>
+            <div class="mline"><b>导演</b>温泉水</div>
+            <div class="mline"><b>演员</b>心然 / 于文华 / 耕耕 / 根小八 / 蒿宇哲 / 余雷 …</div>
+            <div class="mline" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
+              世间生灵，体生异骨，可铭刻承载诸多灵妙之法，执掌伟力，化火引风，吞日摘星，镇魔囚神。此为，神通骨。</div>
+            <div class="btns">
+              <span class="mbtn primary"><i class="ic" data-ic="play" data-sz="13"></i>立即播放</span>
+              <span class="mbtn"><i class="ic" data-ic="file" data-sz="13"></i>简介</span>
+              <span class="mbtn"><i class="ic" data-ic="swap" data-sz="13"></i>换源</span>
+              <span class="mbtn"><i class="ic" data-ic="download" data-sz="13"></i>下载</span>
+              <span class="mbtn"><i class="ic" data-ic="link" data-sz="13"></i>链接</span>
+              <span class="mbtn act"><i class="ic" data-ic="next" data-sz="13"></i>续播</span>
+            </div>
+          </div>
+        </div>
+        <div class="board">
+          <div class="linechips">
+            <span class="lchip on">番茄小说</span>
+            <span class="lchip">九洲VOI</span>
+            <span class="lchip">Folk小说</span>
+            <span class="lchip">阅读站</span>
+            <span class="lchip">速读站</span>
+            <span class="epbadge">106 / 107</span>
+          </div>
+          <div class="tools">
+            <span class="t"><i class="ic" data-ic="grid" data-sz="12"></i>网格布局</span>
+            <span class="t"><i class="ic" data-ic="swap" data-sz="12"></i>倒序</span>
+            <span class="t">1-50</span>
+            <span class="t dim">51-100</span>
+            <span class="t dim">101-107</span>
+          </div>
+          <div class="epgrid" id="epgrid"></div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="no">A · 详情态（默认）</div>
+      <h1>小窗 + 元数据 + 选集区</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>上区 255dp：视频小窗 400×225（16:9）+ 右元数据列（片名/收藏/tags/导演/演员/简介/按钮排）。</li>
+        <li>下区全宽：EpisodeBoard（线路 chips 行 + 工具行 + 选集网格 6 列分页）。</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>进页焦点落视频小窗；OK=全屏播放、↓=线路行、→=元数据列。</li>
+        <li><b>换集不离开详情</b>：选集 OK 后小窗内原位切集播放。</li>
+        <li>无海报流时小窗显示海报 artwork（FongMi setDefaultArtwork 同款）。</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li><code>detail_page.dart</code> 横屏分支：Row[小窗 400×225, 元数据列] + Expanded(EpisodeBoard)</li>
+        <li>返回钮 <code>detail.back</code> 浮层小窗左上</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= 屏 B：全屏态 ================= -->
+  <section class="stage">
+    <div class="tv">
+      <div class="fullnote">
+        <div class="fv">
+          <span class="ftitle">神通者 · 第106话 避雨区</span>
+          <div class="fv" style="position:absolute;inset:0;background:transparent"></div>
+          <span class="fcur">00:12:36 / 24:00 · 1.0x</span>
+          <div class="fbar"><i></i></div>
+          <div class="fbtns">
+            <span><i class="ic" data-ic="prev" data-sz="14"></i>上一集</span>
+            <span><i class="ic" data-ic="pause" data-sz="16"></i>暂停</span>
+            <span><i class="ic" data-ic="next" data-sz="14"></i>下一集</span>
+            <span><i class="ic" data-ic="ratio" data-sz="14"></i>比例</span>
+            <span><i class="ic" data-ic="speed" data-sz="14"></i>倍速</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="no">B · 全屏态（点视频小窗进入）</div>
+      <h1>全屏盖住详情页</h1>
+      <h2>结构</h2>
+      <ul>
+        <li>播放器 LayoutParams 换全屏盖住详情（FongMi enterFullscreen 同款），退出恢复 400×225 小窗 + 焦点。</li>
+        <li>全屏内键位：←→ 快进快退、OK 播放/暂停、↓ 呼控制条、返回键退全屏。</li>
+      </ul>
+      <h2>TV 要点</h2>
+      <ul>
+        <li>进入路径：详情态 OK 点小窗 / 「立即播放」自动播放。</li>
+        <li>退出路径：返回键逐级收控制条 → 退全屏恢复小窗 + 进屏前焦点。</li>
+      </ul>
+      <h2>代码映射</h2>
+      <ul>
+        <li>复用既有 kernel 全屏机制（onFullscreenRequest → 全屏路由）</li>
+        <li>焦点记忆/恢复同 FongMi mFocus1 模式</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+<script src="proto.js"></script>
+<script>
+/* 选集网格：第101-150 章（当前 106 高亮），6 列×3 行可见 + 滚动 */
+const ep = document.getElementById('epgrid');
+for (let i = 101; i <= 150; i++) {
+  const d = document.createElement('div');
+  d.className = 'ep' + (i === 106 ? ' on focus' : '');
+  d.style.position = 'relative';
+  d.textContent = '第' + i + '章';
+  if (i === 106) d.insertAdjacentHTML('afterbegin', '<span class="fbadge" style="position:absolute;top:-16px;left:4px">焦点</span>');
+  ep.appendChild(d);
+}
+</script>
+</body>
+</html>

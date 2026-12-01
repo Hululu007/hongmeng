@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DsPlayer 手机推送</title>
+<style>
+/* ============================================================
+   DsPlayer 手机推送面板（SaaS 移动控制台风格）
+   与网关控制台（assets/web/gateway/index.html）同一设计系统；
+   纯静态伺服（PushRouter），零外部依赖，DIY 美化直接改本文件。
+   JS 契约：/action POST（do=search|push|setting）、/ping 探测、
+   ?tab=N 直达；id=conn/kw/url/cfgName/cfgUrl/toast。
+   ============================================================ */
+:root{
+  --bg:#F7F6F2;--card:#FFFFFF;--card2:#FCFBF8;--border:#E7E3DA;--border2:#DDD8CC;
+  --t1:#1F1E24;--t2:#6B6860;--t3:#A29D92;
+  --pri:#FF512F;--pri2:#F09819;--pri-soft:rgba(255,81,47,.08);--pri-line:rgba(255,81,47,.35);
+  --ok:#1F9D55;--ok-soft:rgba(31,157,85,.1);
+  --grid:rgba(34,34,38,.032);
+  --shadow:0 1px 2px rgba(31,30,36,.04),0 2px 8px rgba(31,30,36,.05);
+  --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#121216;--card:#1A1A21;--card2:#1F1F27;--border:#2A2A33;--border2:#35353F;
+    --t1:#ECEBE8;--t2:#9B978E;--t3:#6A675F;
+    --pri:#FF6A47;--pri2:#F0A029;--pri-soft:rgba(255,106,71,.13);--pri-line:rgba(255,106,71,.4);
+    --ok:#3ECF8E;--ok-soft:rgba(62,207,142,.12);
+    --grid:rgba(255,255,255,.035);
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.25); }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; background: var(--bg); color: var(--t1);
+  font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:30px 30px;
+  mask-image:radial-gradient(ellipse 100% 60% at 50% 0%,#000 30%,transparent 100%);
+  -webkit-mask-image:radial-gradient(ellipse 100% 60% at 50% 0%,#000 30%,transparent 100%)}
+.wrap { position:relative;z-index:1; max-width: 480px; margin: 0 auto;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+
+/* ---------- 品牌头 ---------- */
+.hero { display: flex; align-items: center; gap: 11px; padding: 20px 2px 14px; }
+.logo { width: 42px; height: 42px; flex: 0 0 auto; border-radius: 12px;
+  background: linear-gradient(135deg, var(--pri), var(--pri2)); color: #fff;
+  display: grid; place-items: center; font-weight: 800; font-size: 15px;
+  box-shadow: 0 3px 10px rgba(255,81,47,.35), inset 0 1px 0 rgba(255,255,255,.28); }
+.hero h1 { font-size: 17px; margin: 0; letter-spacing: .01em; }
+.hero .sub { font-size: 11px; color: var(--t3); letter-spacing: .04em; }
+.home { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; color: var(--t2); border: 1px solid var(--border); border-radius: 999px;
+  padding: 5px 12px; background: var(--card); box-shadow: var(--shadow); }
+.home:hover { color: var(--pri); border-color: var(--pri-line); }
+.home svg { width: 12px; height: 12px; }
+
+/* ---------- 连接状态 pill ---------- */
+.conn { display: inline-flex; align-items: center; gap: 6px; margin: 0 2px 14px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+  padding: 5px 13px; font-size: 11.5px; color: var(--t2); box-shadow: var(--shadow);
+  word-break: break-all; }
+.conn::before { content: ""; width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%;
+  background: var(--t3); transition: background .25s; }
+.conn.ok::before { background: var(--ok); animation: pulse 2.2s ease-out infinite; }
+.conn.bad::before { background: var(--pri); }
+@keyframes pulse { 0%{box-shadow:0 0 0 0 var(--ok-soft)} 60%{box-shadow:0 0 0 7px transparent} 100%{box-shadow:0 0 0 0 transparent} }
+
+/* ---------- 分段 tab ---------- */
+.tabs { display: flex; gap: 4px; margin: 0 0 14px; background: var(--card2);
+  border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+.tabs button { flex: 1; height: 36px; border-radius: 9px; border: none;
+  background: transparent; color: var(--t3); font-size: 14px; font-weight: 600;
+  font-family: inherit; cursor: pointer; transition: background .18s, color .18s, box-shadow .18s; }
+.tabs button.on { background: var(--card); color: var(--pri); box-shadow: var(--shadow); }
+
+/* ---------- 面板卡片 ---------- */
+.panel { display: none; flex-direction: column; gap: 11px; }
+.panel.on { display: flex; animation: rise .35s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes rise { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 15px;
+  padding: 17px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 11px; }
+.card .head { display: flex; align-items: center; gap: 9px; }
+.card .ic { width: 30px; height: 30px; border-radius: 9px; background: var(--pri-soft);
+  color: var(--pri); display: grid; place-items: center; flex: 0 0 auto; }
+.card .ic svg { width: 15px; height: 15px; }
+.card .head b { font-size: 14.5px; }
+.card .head .tag { margin-left: auto; font-size: 9.5px; font-family: var(--mono);
+  color: var(--t3); border: 1px solid var(--border); border-radius: 5px;
+  padding: 1px 6px; letter-spacing: .06em; }
+input, textarea { width: 100%; padding: 12px 13px; border-radius: 11px;
+  border: 1px solid var(--border); background: var(--card2); color: var(--t1);
+  font-size: 15px; font-family: inherit; outline: none;
+  transition: border-color .15s, box-shadow .15s; }
+input:focus, textarea:focus { border-color: var(--pri-line);
+  box-shadow: 0 0 0 3px var(--pri-soft); }
+textarea { resize: vertical; min-height: 76px; }
+.go { height: 45px; border-radius: 11px; border: none; cursor: pointer;
+  background: linear-gradient(135deg, var(--pri), var(--pri2)); color: #fff;
+  font-size: 15px; font-weight: 700; font-family: inherit;
+  box-shadow: 0 2px 8px rgba(255,81,47,.3), inset 0 1px 0 rgba(255,255,255,.25);
+  transition: transform .12s, filter .15s; }
+.go:hover { filter: brightness(1.05); }
+.go:active { transform: scale(.97); }
+.note { position: relative; font-size: 12px; color: var(--t3); line-height: 1.7;
+  padding-left: 11px; }
+.note::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px;
+  width: 2px; border-radius: 2px; background: var(--pri-line); opacity: .55; }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%);
+  background: rgba(15,15,20,.88); color: #fff; padding: 9px 18px; border-radius: 999px;
+  font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none;
+  max-width: 86%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.toast.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="logo">DS</div>
+    <div><h1>DsPlayer 手机推送</h1><div class="sub">REMOTE PUSH CONSOLE</div></div>
+    <a class="home" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>网关控制台</a>
+  </div>
+  <div class="conn" id="conn">正在连接电视…</div>
+
+  <div class="tabs">
+    <button data-tab="0" class="on">搜索</button>
+    <button data-tab="1">推送</button>
+    <button data-tab="2">设定</button>
+    <button data-tab="3">输入</button>
+  </div>
+
+  <div class="panel on" id="p0">
+    <div class="card">
+      <div class="head">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
+        <b>电视上搜索</b><span class="tag">SEARCH</span>
+      </div>
+      <input id="kw" placeholder="输入影视关键词，如：庆余年" enterkeyhint="search">
+      <button class="go" data-do="search">在电视上搜索</button>
+      <div class="note">电视端会立即拉起搜索页并自动搜索；中文关键词由手机输入，无需遥控器打字。</div>
+    </div>
+  </div>
+
+  <div class="panel" id="p1">
+    <div class="card">
+      <div class="head">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3l-9 9"/><path d="M15 3h6v6"/></svg></span>
+        <b>推送到电视播放</b><span class="tag">PUSH</span>
+      </div>
+      <textarea id="url" placeholder="粘贴视频链接 http(s)://… / 网盘分享 / 页面链接" enterkeyhint="send"></textarea>
+      <button class="go" data-do="push">推送到电视播放</button>
+      <div class="note">直链 / m3u8 / 网盘分享 / 待嗅探页面链接均可，电视端经 push_agent 源解析播放。</div>
+    </div>
+  </div>
+
+  <div class="panel" id="p2">
+    <div class="card">
+      <div class="head">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
+        <b>添加电视接口</b><span class="tag">CONFIG</span>
+      </div>
+      <input id="cfgName" placeholder="接口名称（可选）">
+      <input id="cfgUrl" placeholder="接口地址，如 https://…/api.php/provide/vod">
+      <button class="go" data-do="setting">填到电视的添加接口表单</button>
+      <div class="note">电视端会打开「手动添加源」表单并自动填入名称与地址，确认后保存即可。</div>
+    </div>
+  </div>
+
+  <div class="panel" id="p3">
+    <div class="card">
+      <div class="head">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 15h8"/></svg></span>
+        <b>远程输入</b><span class="tag">INPUT</span>
+      </div>
+      <input id="txt" placeholder="在这打字，回车直接发送" enterkeyhint="send" autocomplete="off">
+      <button class="go" data-do="input">输入到电视</button>
+      <div class="note">文本会插到电视端<b>当前焦点输入框</b>的光标处——先在电视上点开搜索 / 接口等输入框再发送；回车即发。</div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ?tab=N 直达面板（FongMi 同款参数名）
+const tabParam = new URLSearchParams(location.search).get('tab');
+const TABS = document.querySelectorAll('.tabs button');
+const PANELS = document.querySelectorAll('.panel');
+function selectTab(i) {
+  TABS.forEach((b, j) => b.classList.toggle('on', j === i));
+  PANELS.forEach((p, j) => p.classList.toggle('on', j === i));
+}
+TABS.forEach(b => b.addEventListener('click', () => selectTab(+b.dataset.tab)));
+if (tabParam !== null && tabParam >= 0 && tabParam < TABS.length) selectTab(+tabParam);
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function doAction(kv) {
+  const body = new URLSearchParams(kv);
+  try {
+    const res = await fetch('/action', { method: 'POST', body });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409) { toast('电视端没有焦点输入框，请先在电视上点开一个'); return false; }
+    if (res.status === 501) { toast('电视端暂不支持该操作'); return false; }
+    if (res.status === 202) { toast('电视端尚未就绪，请稍后再试'); return false; }
+    if (!res.ok) { toast('推送失败：' + (data.msg || res.status)); return false; }
+    return true;
+  } catch (e) {
+    setConn('连接失败：请确认手机与电视在同一网络', 'bad');
+    toast('连接失败，请检查网络');
+    return false;
+  }
+}
+
+document.querySelectorAll('.go').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const what = btn.dataset.do;
+    let kv, okText;
+    if (what === 'search') {
+      const word = document.getElementById('kw').value.trim();
+      if (!word) return toast('请输入关键词');
+      kv = { do: 'search', word }; okText = '已在电视上搜索：' + word;
+    } else if (what === 'push') {
+      const url = document.getElementById('url').value.trim();
+      if (!url) return toast('请粘贴链接');
+      kv = { do: 'push', url }; okText = '已推送到电视';
+    } else if (what === 'input') {
+      const text = document.getElementById('txt').value;
+      if (!text) return toast('请输入文字');
+      kv = { do: 'input', text }; okText = '已输入到电视';
+    } else {
+      const text = document.getElementById('cfgUrl').value.trim();
+      if (!text) return toast('请填写接口地址');
+      kv = { do: 'setting', name: document.getElementById('cfgName').value.trim(), text };
+      okText = '已发送到电视';
+    }
+    if (await doAction(kv)) {
+      toast(okText);
+      if (what === 'search') document.getElementById('kw').value = '';
+      if (what === 'push') document.getElementById('url').value = '';
+      if (what === 'input') document.getElementById('txt').value = '';
+    }
+  });
+});
+// 输入框回车直发
+document.getElementById('kw').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.querySelector('[data-do="search"]').click();
+});
+document.getElementById('txt').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.querySelector('[data-do="input"]').click();
+});
+
+// 连接探测：网关 /ping（状态点随结果变色）
+const connEl = document.getElementById('conn');
+function setConn(text, cls) {
+  connEl.textContent = text;
+  connEl.classList.remove('ok', 'bad');
+  if (cls) connEl.classList.add(cls);
+}
+fetch('/ping').then(r => r.ok && setConn('已连接 ' + location.host + ' · 电视端「DsPlayer」', 'ok'))
+  .catch(() => setConn('连接失败：请确认手机与电视在同一网络', 'bad'));
+</script>
+</body>
+</html>

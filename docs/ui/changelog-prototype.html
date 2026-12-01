@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<!-- 状态：已实施 ｜ 最后更新：2026-09-17 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer 更新日志 ·「我的」入口 + 版本倒序阅读页 原型（亮色）</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:#eef0f3; color:#16161A;
+    display:flex; flex-direction:column; align-items:center; gap:22px; padding:28px 16px 64px;
+  }
+  h1 { font-size:19px; font-weight:600; color:#16161A; text-align:center; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:#9B9EA6; margin-top:6px; }
+
+  .row { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .cap { font-size:12.5px; color:#5C5F66; }
+  .cap b { color:#E23E2B; }
+
+  /* ===== 手机壳 ===== */
+  .phone {
+    width:360px; height:680px; max-width:96vw; border-radius:28px;
+    background:#F7F6F3; border:1px solid #E5E3DE; position:relative; overflow:hidden;
+    box-shadow:0 24px 60px rgba(22,22,26,.14);
+    display:flex; flex-direction:column;
+  }
+  .statusbar {
+    height:30px; flex:none; display:flex; align-items:center; justify-content:space-between;
+    padding:0 18px; font-size:11.5px; font-weight:600; color:#16161A;
+  }
+  .statusbar .right { display:flex; gap:5px; align-items:center; opacity:.75; }
+  .pill-nav { width:110px; height:4px; border-radius:2px; background:#D9D6D0; margin:7px auto; flex:none; }
+
+  /* ===== 屏1 · 我的页 ===== */
+  .page { flex:1; display:flex; flex-direction:column; padding:4px 12px 0; min-height:0; }
+  .hero {
+    border-radius:18px; padding:15px 15px 9px; color:#fff; position:relative; overflow:hidden;
+    background:linear-gradient(135deg,#E23E2B,#B92E1F);
+    box-shadow:0 10px 26px rgba(226,62,43,.30);
+  }
+  .hero .spot { position:absolute; border-radius:50%; background:rgba(255,255,255,.13); }
+  .hero .s1 { width:150px; height:150px; right:-42px; top:-48px; }
+  .hero .s2 { width:104px; height:104px; right:34px; bottom:-56px; background:rgba(255,255,255,.08); }
+  .hero-top { display:flex; gap:11px; align-items:center; position:relative; }
+  .avatar { width:46px; height:46px; border-radius:50%; border:1.5px solid rgba(255,255,255,.5);
+    display:flex; align-items:center; justify-content:center; flex:none;
+    background:rgba(255,255,255,.16); font-size:20px; }
+  .hero-name { font-size:16px; font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:7px; }
+  .ver { font-size:9.5px; font-weight:600; padding:1.5px 7px; border-radius:999px;
+    background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.35); }
+  .hero-site { font-size:10.5px; opacity:.8; margin-top:3px; display:flex; align-items:center; gap:5px; }
+  .dot { width:5px; height:5px; border-radius:50%; background:#7CFFB2; box-shadow:0 0 5px rgba(124,255,178,.7); }
+  .hero-div { height:1px; background:rgba(255,255,255,.22); margin:11px 0 3px; position:relative; }
+  .stats { display:flex; position:relative; }
+  .stat { flex:1; text-align:center; padding:5px 0; }
+  .stat b { font-size:16px; font-weight:700; display:block; }
+  .stat span { font-size:9.5px; letter-spacing:1px; opacity:.82; }
+  .spacer { flex:1; }
+  .menu { background:#fff; border:1px solid #E5E3DE; border-radius:16px; padding:9px 0 2px; }
+  .menu-label { font-size:10px; font-weight:500; letter-spacing:2px; color:#9B9EA6; padding:2px 16px 6px; }
+  .mrow { display:flex; align-items:center; gap:11px; padding:0 16px; height:47px; border-top:1px solid #EFEDEA; }
+  .mrow:first-of-type { border-top:none; }
+  .mbox { width:29px; height:29px; border-radius:9px; background:#F1EFEA; flex:none;
+    display:flex; align-items:center; justify-content:center; }
+  .mbox svg { width:15px; height:15px; stroke:#5C5F66; }
+  .mtext { flex:1; min-width:0; }
+  .mtitle { font-size:13.5px; color:#16161A; }
+  .msub { font-size:10.5px; color:#9B9EA6; margin-top:1.5px; }
+  .chev { width:14px; height:14px; stroke:#B9B6AF; flex:none; }
+  .mrow.em { height:52px; }
+  .mrow.em .mbox { background:rgba(226,62,43,.12); }
+  .mrow.em .mbox svg { stroke:#E23E2B; }
+  .mrow.em .mtitle { color:#E23E2B; font-weight:600; }
+  /* 本次新增行 */
+  .mrow.new { background:linear-gradient(90deg,rgba(226,62,43,.055),rgba(226,62,43,0)); }
+  .mrow.new .mtitle { font-weight:600; }
+  .new-badge { font-size:9px; font-weight:700; color:#E23E2B; border:1px solid rgba(226,62,43,.4);
+    border-radius:999px; padding:1px 6px; }
+  .navbar { flex:none; display:flex; border-top:1px solid #E5E3DE; background:#FDFCFA; padding:6px 4px 2px; }
+  .ntab { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; color:#9B9EA6; }
+  .ntab svg { width:19px; height:19px; stroke:#9B9EA6; }
+  .ntab span { font-size:9.5px; }
+  .ntab.on { color:#E23E2B; }
+  .ntab.on svg { stroke:#E23E2B; }
+
+  /* ===== 屏2 · 更新日志阅读页 ===== */
+  .appbar { flex:none; height:48px; display:flex; align-items:center; padding:0 8px; position:relative; }
+  .back { width:36px; height:36px; display:flex; align-items:center; justify-content:center; }
+  .back svg { width:19px; height:19px; stroke:#16161A; }
+  .appbar .title { font-size:16px; font-weight:600; margin-left:-4px; }
+  .doc { flex:1; min-height:0; overflow-y:auto; padding:2px 14px 10px; }
+  .doc::-webkit-scrollbar { width:0; }
+  .lead { text-align:center; font-size:11.5px; color:#9B9EA6; margin:2px 0 10px; }
+  .vercard { background:#fff; border:1px solid #E5E3DE; border-radius:14px; padding:12px 14px 10px; margin-bottom:10px; }
+  .vhead { display:flex; align-items:center; gap:8px; margin-bottom:2px; }
+  .vnum { font-size:15px; font-weight:700; color:#16161A; }
+  .vdate { font-size:10.5px; color:#9B9EA6; }
+  .vcur { font-size:10px; font-weight:600; color:#E23E2B; background:rgba(226,62,43,.10);
+    border-radius:999px; padding:1.5px 8px; }
+  .vtheme { font-size:11.5px; color:#5C5F66; margin:2px 0 8px; }
+  .vdiv { height:1px; background:#EFEDEA; margin-bottom:8px; }
+  .sec { font-size:12.5px; font-weight:600; color:#E23E2B; margin:9px 0 5px; }
+  .sub { font-size:12px; font-weight:600; color:#16161A; margin:7px 0 4px; }
+  .li { font-size:12.5px; line-height:1.65; color:#5C5F66; padding-left:13px; position:relative; margin-bottom:3px; }
+  .li::before { content:""; position:absolute; left:2px; top:8px; width:4px; height:4px; border-radius:50%; background:#C9C6BF; }
+  code { font-family:ui-monospace,Consolas,monospace; font-size:11px; background:#F1EFEA;
+    border-radius:4px; padding:1px 4px; color:#B92E1F; }
+  .tail-note { text-align:center; font-size:11px; color:#9B9EA6; margin:4px 0 8px; }
+</style>
+</head>
+<body>
+
+<h1>DsPlayer 更新日志 ·「我的」入口 + 版本倒序阅读页原型<small>「放映手册」亮色令牌 ｜ 数据源 = docs/changelog/ 仓库档案直挂资产（零拷贝）｜ 设计细节见 docs/ui/CHANGELOG-VIEWER-DESIGN.md</small></h1>
+
+<div class="row">
+
+  <!-- ═══════════ 屏 1 ·「我的」页（新增入口行） ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>12:00</span><span class="right">◔ ⚡ 85</span></div>
+      <div class="page">
+        <div class="hero">
+          <div class="spot s1"></div><div class="spot s2"></div>
+          <div class="hero-top">
+            <div class="avatar">🎬</div>
+            <div>
+              <div class="hero-name">DsPlayer <span class="ver">v0.4.1</span></div>
+              <div class="hero-site"><span class="dot"></span>金牌影院(PY)</div>
+            </div>
+          </div>
+          <div class="hero-div"></div>
+          <div class="stats">
+            <div class="stat"><b>6</b><span>收藏</span></div>
+            <div class="stat"><b>2</b><span>历史</span></div>
+            <div class="stat"><b>311</b><span>源</span></div>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="menu">
+          <div class="menu-label">更 多</div>
+          <div class="mrow">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M8 9l-4 3 4 3m8-6l4 3-4 3m-3-9l-2 12"/></svg></div>
+            <div class="mtext"><div class="mtitle">Py 源管理</div></div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="mrow">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 7h14M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m3 0l-1 13a2 2 0 01-2 2H8a2 2 0 01-2-2L5 7"/></svg></div>
+            <div class="mtext"><div class="mtitle">清理图片缓存</div></div>
+            <span class="msub" style="font-size:11px;">195.6 MB</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="mrow">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+            <div class="mtext">
+              <div class="mtitle">免责声明</div>
+              <div class="msub">使用前请阅读完整条款</div>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <!-- ★ 本设计新增行：免责声明下方 -->
+          <div class="mrow new">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 19V5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></div>
+            <div class="mtext">
+              <div class="mtitle">更新日志 <span class="new-badge">NEW</span></div>
+              <div class="msub">查看版本演进与功能更新</div>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="mrow em">
+            <div class="mbox"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12a7 7 0 00.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5A7 7 0 0019 12z"/></svg></div>
+            <div class="mtext"><div class="mtitle">设置</div></div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="navbar">
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>首页</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg><span>点播</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 3l4 4 4-4"/></svg><span>电视</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 5a2 2 0 012-2h5v18H6a2 2 0 01-2-2z"/><path d="M20 5a2 2 0 00-2-2h-5v18h5a2 2 0 002-2z"/></svg><span>书架</span></div>
+        <div class="ntab"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg><span>搜索</span></div>
+        <div class="ntab on"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0114 0"/></svg><span>我的</span></div>
+      </div>
+      <div class="pill-nav"></div>
+    </div>
+    <div class="cap">屏 1 ·「我的」页 —「更 多」组 <b>更新日志</b> 行（免责声明下方、设置上方，双行同款）</div>
+  </div>
+
+  <!-- ═══════════ 屏 2 · 更新日志阅读页 ═══════════ -->
+  <div class="col">
+    <div class="phone">
+      <div class="statusbar"><span>12:00</span><span class="right">◔ ⚡ 85</span></div>
+      <div class="appbar">
+        <div class="back"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></div>
+        <div class="title">更新日志</div>
+      </div>
+      <div class="doc">
+        <div class="lead">共 15 个版本 · 数据随应用内置</div>
+
+        <!-- 版本块：当前版 -->
+        <div class="vercard">
+          <div class="vhead"><span class="vnum">v0.4.1</span><span class="vdate">2026-09-16</span><span class="vcur">当前</span></div>
+          <div class="vtheme">服务表单路径插入 + 插件中心 UI 重构 + WebView 组件统一</div>
+          <div class="vdiv"></div>
+          <div class="sec">新功能</div>
+          <div class="sub">服务表单路径插入</div>
+          <div class="li">添加/编辑服务表单新增「选择文件/选择目录」按钮：拉起系统选择器（SAF），确认后自动回填物理路径</div>
+          <div class="li">防呆：含空格路径插入启动参数硬拦（<code>exec</code> 参数按空白分词直传，空格会断裂）</div>
+          <div class="sub">首页换源入口</div>
+          <div class="li">首页右上角源名区可点击，唤起首页换源弹窗，只定首页源不动当前播放</div>
+          <div class="sub">插件中心 UI 重构</div>
+          <div class="li">AppBar 动作位重排：授权管理升级为唯一填充图标钮 → 导入 → 重新检测 → 本地网关</div>
+          <div class="sec">重构</div>
+          <div class="li">AppWebviewPage 统一 WebView 组件：Basic 认证 / 刷新 / 进度条 / 错误页 / 网页历史返回全收敛</div>
+          <div class="sec">已知限制</div>
+          <div class="li">路径插入的文件选择器初始目录为 <code>primary:dsplayer</code>，部分系统选择器返回的树 URI 仅 externalstorage 形态可解码</div>
+        </div>
+
+        <!-- 版本块：历史版 -->
+        <div class="vercard">
+          <div class="vhead"><span class="vnum">v0.4.0</span><span class="vdate">2026-09-16</span></div>
+          <div class="vtheme">服务 Demo 引导（一键创建 node/php 探针服务）+「打开 Web」通用按钮</div>
+          <div class="vdiv"></div>
+          <div class="sec">新功能</div>
+          <div class="sub">服务 Demo 引导</div>
+          <div class="li">服务页空态/菜单一键创建演示服务：node 探针（内存/计数 JSON）与 php 探针（PHPINFO 摘要）</div>
+          <div class="li">「打开 Web」通用按钮：检测服务 HTTP 端口后经统一 WebView 组件打开</div>
+        </div>
+
+        <!-- 版本块：更早（滚动示意） -->
+        <div class="vercard">
+          <div class="vhead"><span class="vnum">v0.3.10</span><span class="vdate">2026-09-16</span></div>
+          <div class="vtheme">插件中心「服务」Tab（用户自定义进程服务 + 运行时插件）</div>
+          <div class="vdiv"></div>
+          <div class="sec">新功能</div>
+          <div class="li">服务 Tab 化：本地网关 / 授权管理 / 服务列表三区归属，小白友好两段式表单</div>
+        </div>
+
+        <div class="tail-note">—— 已展示全部版本 ——</div>
+      </div>
+      <div class="pill-nav"></div>
+    </div>
+    <div class="cap">屏 2 · 阅读页 — 版本<b>倒序卡片块</b>，「当前」徽标只标运行版；正文 Markdown 渲染（区域可真实拖动滚动）</div>
+  </div>
+</div>
+
+</body>
+</html>

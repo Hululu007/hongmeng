@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<!-- 状态：设计稿 ｜ 最后更新：2026-09-16 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DsPlayer 换源弹层升级 · 布局面板/刷新/源数量 原型（亮色）</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:#eef1f6; color:#1a2233;
+    display:flex; flex-direction:column; align-items:center; gap:20px; padding:28px 16px 64px;
+  }
+  h1 { font-size:19px; font-weight:600; color:#1a2233; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:#7a8496; margin-top:6px; }
+
+  /* ===== 手机壳（亮色：白底 + 淡灰卡片模拟被模糊的内容背景）===== */
+  .phone {
+    width:360px; height:640px; max-width:96vw; border-radius:26px;
+    background:#f7f9fc;
+    border:1px solid #dde3ec; position:relative; overflow:hidden;
+    box-shadow:0 24px 60px rgba(26,40,66,.16);
+    display:flex; align-items:flex-end;
+  }
+  .bg-sim { position:absolute; inset:0; display:flex; gap:8px; padding:14px; align-items:flex-start; flex-wrap:wrap; opacity:.55; filter:blur(3px); }
+  .bg-card { width:104px; height:150px; border-radius:10px; background:linear-gradient(160deg,#dbe4f0,#eef1f6); }
+  .bg-card:nth-child(2){ background:linear-gradient(160deg,#e8ddf0,#eef1f6);}
+  .bg-card:nth-child(3){ background:linear-gradient(160deg,#d8ecdf,#eef1f6);}
+
+  /* ===== 换源弹层（亮色玻璃：白色半透明 + 毛玻璃）===== */
+  .sheet {
+    position:relative; width:100%; height:82%; border-radius:16px 16px 0 0;
+    background:rgba(255,255,255,.94); border-top:1px solid #e6eaf1;
+    display:flex; flex-direction:column; padding:10px 14px 12px;
+    backdrop-filter: blur(14px);
+    box-shadow:0 -8px 32px rgba(26,40,66,.10);
+  }
+  .drag { width:36px; height:4px; border-radius:2px; background:#d5dbe5; margin:0 auto 8px; }
+  .sheet-title-row { display:flex; align-items:center; margin-bottom:10px; }
+  .sheet-title { font-size:15px; font-weight:600; color:#1a2233; }
+  .count { margin-left:auto; font-size:11px; color:#8b93a3; }
+  .count b { color:#1677ff; font-weight:600; }
+
+  .search-row { display:flex; gap:6px; align-items:center; margin-bottom:10px; }
+  .search-box {
+    flex:1; display:flex; align-items:center; gap:8px;
+    background:#f2f4f8; border:1px solid #e2e7ee;
+    border-radius:10px; padding:8px 12px;
+  }
+  .search-box svg { flex:none; opacity:.6; }
+  .search-box input {
+    flex:1; background:none; border:none; outline:none; color:#1a2233; font-size:13px; min-width:0;
+  }
+  .search-box input::placeholder { color:#a3abb9; }
+  .icon-btn {
+    width:36px; height:36px; border-radius:10px; border:1px solid #e2e7ee;
+    background:#fff; color:#5b6472; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; transition:all .15s; flex:none;
+  }
+  .icon-btn:hover { background:#f2f6ff; border-color:#b8d3ff; color:#1677ff; }
+  .icon-btn:active { transform:scale(.93); }
+  .icon-btn.spinning svg { animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .tag-row { display:flex; gap:6px; overflow:hidden; margin-bottom:8px; height:26px; align-items:center; }
+  .pill {
+    flex:none; font-size:11px; padding:3px 10px; border-radius:999px;
+    border:1px solid #dde3ec; color:#5b6472; cursor:pointer; transition:all .15s;
+    background:#fff;
+  }
+  .pill.sel { background:rgba(22,119,255,.10); border-color:rgba(22,119,255,.55); color:#1677ff; }
+
+  .list { flex:1; overflow-y:auto; margin:0 -4px; padding:0 4px; }
+  .site-row {
+    display:flex; align-items:center; gap:10px; padding:7px 8px; border-radius:10px; cursor:pointer;
+    transition:background .12s; border:1px solid transparent;
+  }
+  .site-row:hover { background:#f2f4f8; }
+  .site-row.cur { background:rgba(22,119,255,.08); border-color:rgba(22,119,255,.55); }
+  .avatar {
+    width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:700; color:#fff; flex:none;
+  }
+  .site-name { font-size:13px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#2a3345; }
+  .site-row.cur .site-name { color:#1677ff; font-weight:600; }
+  .cur-badge { font-size:10px; color:#1677ff; background:rgba(22,119,255,.10); padding:2px 7px; border-radius:6px; flex:none; }
+
+  .empty { text-align:center; color:#a3abb9; font-size:13px; padding:40px 0; }
+  .empty small { display:block; margin-top:6px; font-size:11px; }
+
+  /* ===== 底部布局选择面板（亮色：白面板）===== */
+  .panel-mask {
+    position:absolute; inset:0; background:rgba(15,23,42,.28); opacity:0; pointer-events:none; transition:opacity .2s;
+    border-radius:26px; z-index:5;
+  }
+  .panel-mask.show { opacity:1; pointer-events:auto; }
+  .layout-panel {
+    position:absolute; left:10px; right:10px; bottom:10px; z-index:6;
+    background:#fff; border:1px solid #e2e7ee; border-radius:16px;
+    padding:6px 0 8px; transform:translateY(110%); transition:transform .25s cubic-bezier(.2,.8,.25,1);
+    box-shadow:0 -12px 40px rgba(26,40,66,.18);
+  }
+  .layout-panel.show { transform:translateY(0); }
+  .layout-panel .lp-title { font-size:11px; color:#8b93a3; padding:6px 18px 8px; letter-spacing:1px; }
+  .lp-item {
+    display:flex; align-items:center; gap:14px; padding:11px 18px; cursor:pointer; font-size:14px;
+    transition:background .12s; color:#2a3345;
+  }
+  .lp-item:hover { background:#f5f7fa; }
+  .lp-item.sel { color:#1677ff; }
+  .lp-item .lp-check { margin-left:auto; opacity:0; color:#1677ff; }
+  .lp-item.sel .lp-check { opacity:1; }
+
+  /* ===== toast（M3 亮色惯例：snackbar 反色深底）===== */
+  .toast {
+    position:absolute; bottom:88px; left:50%; transform:translateX(-50%) translateY(8px);
+    background:#333c4d; color:#f2f4f8;
+    font-size:12px; padding:9px 16px; border-radius:10px; opacity:0; transition:all .25s; pointer-events:none;
+    white-space:nowrap; z-index:20; box-shadow:0 6px 20px rgba(26,40,66,.28);
+  }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast b { color:#7cb8ff; }
+
+  .note { font-size:12px; color:#7a8496; max-width:420px; line-height:1.8; text-align:center; }
+  .note b { color:#3d4560; }
+</style>
+</head>
+<body>
+  <h1>换源弹层升级原型（亮色） <small>布局盒子面板化 · 刷新源列表 · 源数量统计 —— 点搜索框右侧「▦」体验布局面板，点「↻」体验刷新与数量联动</small></h1>
+
+  <div class="phone" id="phone">
+    <div class="bg-sim"><div class="bg-card"></div><div class="bg-card"></div><div class="bg-card"></div></div>
+
+    <div class="sheet">
+      <div class="drag"></div>
+
+      <!-- 标题行 + 统计 -->
+      <div class="sheet-title-row">
+        <div class="sheet-title">选择片源</div>
+        <div class="count" id="countText">共 <b>12</b> 个源</div>
+      </div>
+
+      <!-- 搜索行：搜索框 + 刷新 + 布局盒子 -->
+      <div class="search-row">
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7a8496" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="kw" placeholder="搜索源..." oninput="render()">
+        </div>
+        <div class="icon-btn" id="refreshBtn" title="刷新源列表" onclick="doRefresh()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></svg>
+        </div>
+        <div class="icon-btn" id="layoutBtn" title="切换布局" onclick="openLayoutPanel()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></svg>
+        </div>
+      </div>
+
+      <!-- tag 行 -->
+      <div class="tag-row" id="tagRow"></div>
+
+      <!-- 源列表 -->
+      <div class="list" id="list"></div>
+    </div>
+
+    <!-- 布局面板 -->
+    <div class="panel-mask" id="panelMask" onclick="closeLayoutPanel()"></div>
+    <div class="layout-panel" id="layoutPanel">
+      <div class="lp-title">布局</div>
+      <div class="lp-item" data-l="list"   onclick="pickLayout('list')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        列表 <span class="lp-check">✓</span>
+      </div>
+      <div class="lp-item" data-l="grid"   onclick="pickLayout('grid')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></svg>
+        网格 3 列 <span class="lp-check">✓</span>
+      </div>
+      <div class="lp-item" data-l="compact" onclick="pickLayout('compact')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="5" rx="1.2"/><rect x="9.5" y="3" width="5" height="5" rx="1.2"/><rect x="16" y="3" width="5" height="5" rx="1.2"/><rect x="3" y="9.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="16" y="9.5" width="5" height="5" rx="1.2"/><rect x="3" y="16" width="5" height="5" rx="1.2"/><rect x="9.5" y="16" width="5" height="5" rx="1.2"/><rect x="16" y="16" width="5" height="5" rx="1.2"/></svg>
+        紧凑 4 列 <span class="lp-check">✓</span>
+      </div>
+      <div class="lp-item" data-l="icons"  onclick="pickLayout('icons')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/></svg>
+        纯图标 5 列 <span class="lp-check">✓</span>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div class="note">
+    <b>交互说明</b>：①「▦」打开布局面板，四档带对勾一次选中（替代旧循环切换）；②「↻」模拟刷新（转圈 1.2s 后随机 ±2~4 个源，toast 播报增减，列表与统计联动）；③统计常驻标题右侧，筛选/输入后追加「· 匹配 M」。
+  </div>
+
+<script>
+  // ===== 模拟数据（对齐截图：hipy 动漫源）=====
+  const SITES = [
+    { n:'剧透社[盘](hipy)', c:'#e5484d', ch:'剧' },
+    { n:'4KVM(hipy)',       c:'#1677ff', ch:'4' },
+    { n:'森林动漫[AF](hipy)', c:'#e5484d', ch:'森' },
+    { n:'OMOfun[AG⁺](hipy)', c:'#1677ff', ch:'O' },
+    { n:'拾光视频[Hs](hipy)', c:'#30a46c', ch:'拾' },
+    { n:'月亮影视[AS](hipy)', c:'#e5484d', ch:'月' },
+    { n:'即看影视[AS](hipy)', c:'#30a46c', ch:'即' },
+    { n:'看客联盟[AS](hipy)', c:'#f5a623', ch:'看' },
+    { n:'2k动漫[AS](hipy)',  c:'#1677ff', ch:'2' },
+    { n:'番喜[ATV⁹](hipy)',  c:'#30a46c', ch:'番' },
+    { n:'紫云[AV⁷](hipy)',   c:'#1677ff', ch:'紫' },
+    { n:'剧永久[AV⁹](hipy)', c:'#e5484d', ch:'剧' },
+  ];
+  const TAGS = ['全部','[AFX]','[AF]','[AG⁺]','[AS]','[ATV⁹]','[AV⁷]','[Hs]','hipy'];
+  let curKey = SITES[0].n, tag = '全部', layout = 'list', refreshing = false;
+
+  const $ = id => document.getElementById(id);
+
+  // ===== tag 行 =====
+  function renderTags(){
+    $('tagRow').innerHTML = TAGS.map(t =>
+      `<span class="pill ${t===tag?'sel':''}" onclick="setTag('${t}')">${t}</span>`).join('');
+  }
+  function setTag(t){ tag = t; renderTags(); render(); }
+
+  // ===== 过滤 =====
+  function filtered(){
+    const kw = $('kw').value.trim().toLowerCase();
+    return SITES.filter(s =>
+      (tag==='全部' || s.n.includes(tag)) &&
+      (!kw || s.n.toLowerCase().includes(kw)));
+  }
+
+  // ===== 统计 + 列表 =====
+  function render(){
+    const arr = filtered();
+    const total = SITES.length;
+    const screened = (tag!=='全部' || $('kw').value.trim());
+    $('countText').innerHTML = screened
+      ? `共 <b>${total}</b> 个源 · 匹配 <b>${arr.length}</b>`
+      : `共 <b>${total}</b> 个源`;
+    if (!arr.length){
+      $('list').innerHTML = total
+        ? `<div class="empty">没有匹配的源</div>`
+        : `<div class="empty">暂无片源<small>点右上角刷新试试</small></div>`;
+      return;
+    }
+    if (layout==='grid' || layout==='compact' || layout==='icons'){
+      // 网格族演示：简化为多列小卡（原型重点在面板，布局渲染从简）
+      const cols = layout==='grid'?3 : layout==='compact'?4 : 5;
+      $('list').innerHTML = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:8px;padding-top:2px">` +
+        arr.map(s => `<div class="site-row ${s.n===curKey?'cur':''}" style="flex-direction:column;padding:10px 4px;border:1px solid ${s.n===curKey?'rgba(22,119,255,.55)':'#e2e7ee'};background:#fff" onclick="pick('${s.n}')">
+          <div class="avatar" style="background:${s.c};margin-bottom:5px">${layout==='icons'?'':s.ch}</div>
+          ${layout!=='icons'?`<div class="site-name" style="font-size:10px;text-align:center;white-space:normal">${s.n}</div>`:''}
+        </div>`).join('') + `</div>`;
+      return;
+    }
+    $('list').innerHTML = arr.map(s => `<div class="site-row ${s.n===curKey?'cur':''}" onclick="pick('${s.n}')">
+      <div class="avatar" style="background:${s.c}">${s.ch}</div>
+      <div class="site-name">${s.n}</div>
+      ${s.n===curKey?'<span class="cur-badge">当前使用</span>':''}
+    </div>`).join('');
+  }
+  function pick(n){ curKey = n; render(); showToast(`已切换到「${n.replace(/\[.*?\]/g,'')}」`); }
+
+  // ===== 刷新演示：1.2s 转圈后随机增减，联动统计与 toast =====
+  function doRefresh(){
+    if (refreshing) return;
+    refreshing = true;
+    $('refreshBtn').classList.add('spinning');
+    setTimeout(() => {
+      const delta = [3,4,2,-2,-3,-4][Math.floor(Math.random()*6)];
+      if (delta > 0) {
+        for (let i=0;i<delta;i++) SITES.push({ n:'新源 '+String.fromCharCode(65+Math.floor(Math.random()*26))+Math.floor(Math.random()*90+10)+'(hipy)', c:'#8b5cf6', ch:'新' });
+      } else {
+        SITES.splice(6, -delta);
+      }
+      refreshing = false;
+      $('refreshBtn').classList.remove('spinning');
+      render();
+      showToast(delta>0 ? `已刷新，新增 <b>${delta}</b> 个源` : delta<0 ? `已刷新，减少 <b>${-delta}</b> 个源` : `已刷新，共 ${SITES.length} 个源`);
+    }, 1200);
+  }
+
+  // ===== 布局面板 =====
+  function openLayoutPanel(){
+    document.querySelectorAll('.lp-item').forEach(el => el.classList.toggle('sel', el.dataset.l===layout));
+    $('panelMask').classList.add('show'); $('layoutPanel').classList.add('show');
+  }
+  function closeLayoutPanel(){
+    $('panelMask').classList.remove('show'); $('layoutPanel').classList.remove('show');
+  }
+  function pickLayout(l){
+    layout = l; closeLayoutPanel(); render();
+    const name = { list:'列表', grid:'网格', compact:'紧凑', icons:'纯图标' }[l];
+    showToast(`已切换「${name}」布局`);
+  }
+
+  // ===== toast =====
+  let toastTimer;
+  function showToast(html){
+    const t = $('toast'); t.innerHTML = html; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  renderTags(); render();
+</script>
+</body>
+</html>

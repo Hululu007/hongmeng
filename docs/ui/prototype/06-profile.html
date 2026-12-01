@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DsPlayer 原型 06 · 我的</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     06 我的 —— 1:1 对齐 lib/pages/profile/profile_page.dart
+     四区块：Hero 品牌卡 / 快捷宫格 / 主题卡 / 底部菜单组
+     页面无 AppBar（底栏 Shell tab），三段控件无图标。
+     ============================================================ */
+
+  /* —— Hero 品牌卡（_buildHero）—— */
+  .hero-card {
+    margin: 6px 12px 0; padding: 16px 16px 8px;
+    border-radius: 18px; position: relative; overflow: hidden; color: #fff;
+    /* 渐变 primary → lerp(primary, black, .15)（日场）；夜场 .22 —— color-mix 近似 */
+    background: linear-gradient(135deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 85%, #000) 100%);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--primary) 28%, transparent);
+    transition: background var(--slow) var(--ease-out), box-shadow var(--slow);
+  }
+  /* 装饰光斑：右上 170/α.14 + 右下 120/α.08（代码 _lightSpot，被圆角裁切） */
+  .spot { position: absolute; border-radius: 50%; background: #fff; pointer-events: none; }
+  .spot-a { width: 170px; height: 170px; right: -46px; top: -52px; opacity: .14; }
+  .spot-b { width: 120px; height: 120px; right: 36px; bottom: -64px; opacity: .08; }
+  .hero-top { display: flex; align-items: center; gap: 12px; position: relative; z-index: 1; }
+  /* 应用图标：52 圆形图片（1.5px 白描边 + 内嵌 45 圆形图）——非字母方块 */
+  .app-icon {
+    width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%; padding: 2.5px;
+    border: 1.5px solid rgba(255, 255, 255, .5);
+    display: grid; place-items: center;
+  }
+  /* 原型取不到 assets/images/app_icon.png，用同尺寸圆形占位（青绿底 + 白播放键） */
+  .app-icon .img {
+    width: 100%; height: 100%; border-radius: 50%; overflow: hidden;
+    background: radial-gradient(circle at 34% 28%, #6fd3c4 0%, #1f8f86 58%, #14706a 100%);
+    display: grid; place-items: center;
+  }
+  .hero-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .app-name { font-size: 17px; font-weight: 700; letter-spacing: .5px; }
+  .ver-pill {
+    font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: var(--r-full);
+    background: rgba(255, 255, 255, .2); border: 1px solid rgba(255, 255, 255, .35);
+    white-space: nowrap;
+  }
+  .src-status { display: flex; align-items: center; font-size: 11.5px; font-weight: 500; color: rgba(255,255,255,.78); margin-top: 3px; }
+  /* 「在线」语义绿：固定色不随主题（代码 _statusGreen） */
+  .green-dot { width: 6px; height: 6px; flex: 0 0 6px; margin-right: 5px; border-radius: 50%; background: #7CFFB2; box-shadow: 0 0 6px rgba(124, 255, 178, .6); }
+  .hero-div { height: 1px; background: rgba(255, 255, 255, .22); margin-top: 14px; position: relative; z-index: 1; }
+  .hero-stats { display: flex; position: relative; z-index: 1; }
+  .hero-stats .st { flex: 1; text-align: center; padding: 6px 0; border-radius: 10px; cursor: pointer; transition: background var(--fast) var(--ease-out); }
+  .hero-stats .st:hover { background: rgba(255, 255, 255, .12); }
+  .hero-stats .st b { display: block; font-size: 17px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .hero-stats .st span { font-size: 10.5px; letter-spacing: 1px; color: rgba(255,255,255,.78); }
+  /* 副行只有「源」格有（在线X 手动Y 本地Z） */
+  .hero-stats .st em { display: block; font-size: 9px; font-style: normal; color: rgba(255,255,255,.66); }
+
+  /* —— 快捷宫格（_buildQuickGrid）：四格等分，间距 10 —— */
+  .quick { display: flex; gap: 10px; margin: 12px 12px 0; }
+  .q {
+    flex: 1; min-width: 0; padding: 12px 4px 10px; border-radius: 14px;
+    background: var(--bg-surface); border: var(--card-border); box-shadow: var(--shadow-card);
+    display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer;
+    transition: transform var(--fast) var(--ease-out);
+  }
+  .q:hover { transform: translateY(-2px); }
+  .q:active { transform: scale(.97); }
+  .q .qi { width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); display: grid; place-items: center; }
+  .q span { font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* —— 主题卡（_buildThemeCard）—— */
+  .theme-card { margin: 12px 12px 0; border-radius: 16px; padding: 10px 14px 12px; }
+  .theme-head { display: flex; align-items: center; gap: 7px; }
+  .theme-head .th-ic { width: 24px; height: 24px; border-radius: 8px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); display: grid; place-items: center; }
+  .theme-head .th-t { font-size: 13.5px; font-weight: 700; }
+  .theme-head .th-more { margin-left: auto; font-size: 11px; color: var(--primary); cursor: pointer; padding: 3px 4px; border-radius: 6px; }
+  .theme-head .th-more:hover { background: var(--primary-soft); }
+  .segmented { display: flex; gap: 4px; padding: 4px; background: var(--bg-hover); border-radius: var(--r-2); margin: 8px 0 0; height: 36px; }
+  .seg { flex: 1; text-align: center; padding: 8px 0; font-size: 12px; border-radius: 9px; color: var(--text-2); cursor: pointer; transition: all var(--fast) var(--ease-out); }
+  .seg.active, .seg.on { background: var(--bg-surface); color: var(--primary); font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  /* 「主题色」标签行 + 动态取色提示 */
+  .swatch-label { display: flex; align-items: center; margin: 9px 0 5px; font-size: 11.5px; color: var(--text-2); }
+  .swatch-label .dyn-hint { margin-left: auto; font-size: 10px; color: var(--text-2); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  .swatch-label .dyn-hint:hover { background: var(--bg-hover); }
+  .swatch-row { display: flex; align-items: center; gap: 2px; }
+  .swatch-band { flex: 1; min-width: 0; display: flex; gap: 9px; padding: 4px 0; overflow-x: auto; scrollbar-width: none; }
+  .swatch-band::-webkit-scrollbar { display: none; }
+  /* 动态取色生效：整条色带 IgnorePointer + 0.38 透明（「›」不受影响，代码如此） */
+  .swatch-band.dim { pointer-events: none; opacity: .38; }
+  .sw-dot { width: 35px; height: 35px; flex: 0 0 35px; border-radius: 50%; cursor: pointer; position: relative; box-sizing: border-box; border: 2px solid transparent; transition: transform var(--fast) var(--ease-back); }
+  .sw-dot:hover { transform: scale(1.08); }
+  .sw-dot.on { border-color: var(--text-1); }
+  /* 选中徽标：右下角对勾丸（15 圆 / 9 号勾） */
+  .sw-check, .pk-check {
+    position: absolute; right: -2px; bottom: -2px; width: 15px; height: 15px; border-radius: 50%;
+    background: var(--text-1); border: 1.5px solid var(--bg-surface); color: var(--bg-surface);
+    display: none; place-items: center; font-size: 9px; line-height: 1;
+  }
+  .sw-dot.on .sw-check, .pk-dot.on .pk-check { display: grid; }
+  /* 「›」30 圆钮：弹 7×4 全量色板 */
+  .more-colors { width: 30px; height: 30px; flex: 0 0 30px; margin-bottom: 4px; border-radius: 50%; background: var(--bg-hover); border: 1px solid var(--border); color: var(--text-2); display: grid; place-items: center; cursor: pointer; transition: background var(--fast) var(--ease-out); }
+  .more-colors:hover { background: var(--primary-soft); color: var(--primary); }
+
+  /* —— 色板 Dialog（_showColorPickerDialog）—— */
+  .dialog.dlg-color { max-width: 320px; padding: 13px 16px 17px; border-radius: 24px; }
+  .dlg-head { display: flex; align-items: center; gap: 7px; }
+  .dlg-head .dlg-ic { width: 24px; height: 24px; border-radius: 8px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); display: grid; place-items: center; }
+  .dlg-head .dlg-t { font-size: 13.5px; font-weight: 700; }
+  .dlg-head .dlg-x { margin-left: auto; width: 23px; height: 23px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-2); cursor: pointer; }
+  .dlg-head .dlg-x:hover { background: var(--bg-hover); }
+  .picker-grid { display: grid; grid-template-columns: repeat(7, 1fr); column-gap: 8px; row-gap: 12px; margin-top: 12px; }
+  .pk-cell { position: relative; aspect-ratio: 1; padding: 3px; cursor: pointer; }
+  .pk-dot { display: block; width: 100%; height: 100%; border-radius: 50%; box-sizing: border-box; border: 2px solid transparent; position: relative; transition: transform var(--fast) var(--ease-back); }
+  .pk-cell:hover .pk-dot { transform: scale(1.06); }
+  .pk-dot.on { border-color: var(--text-1); }
+  .pk-check { width: 14px; height: 14px; font-size: 8.5px; }
+
+  /* —— 菜单组（_buildMenuGroup）：卡高 288，行高 52 / 62（双行）/ 56（设置）—— */
+  .rows.profile-rows { margin: 12px 12px 0; border-radius: 16px; }
+  .profile-rows .row { padding: 0 16px; height: 52px; }
+  .profile-rows .row.two { height: 62px; }
+  .profile-rows .row.strong { height: 56px; }
+  /* 代码分隔线是通栏 1px（outlineVariant），非 56 内缩 */
+  .profile-rows .row + .row::before { left: 0; }
+  .profile-rows .row.strong .ric { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+  .profile-rows .row.strong .rt { color: var(--primary); font-weight: 600; }
+  .profile-rows .row .rt { font-size: 14px; }
+  .profile-rows .row .rs { font-size: 11px; color: var(--text-3); }
+  .profile-rows .row .rv { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ 屏 1：主态（已配源 · 动态取色关） ══════════ -->
+<div class="phone" data-profile data-state="normal">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <!-- 无 AppBar：「我的」是 Shell 底栏 tab（ProfilePage 直接 Scaffold(body: SafeArea)） -->
+    <div class="scroll reveal">
+
+      <!-- Hero：应用图标 52 圆 / 名称 + 版本胶囊 / 源状态行 / 三格统计 -->
+      <div class="hero-card">
+        <span class="spot spot-a"></span><span class="spot spot-b"></span>
+        <div class="hero-top">
+          <div class="app-icon"><span class="img"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M8.4 5.6v12.8L19 12z"/></svg></span></div>
+          <div style="flex:1;min-width:0">
+            <div class="hero-name">
+              <span class="app-name">DsPlayer</span>
+              <span class="ver-pill">v0.4.7</span>
+            </div>
+            <!-- 有源：绿点 + 源名（无延迟 ms） -->
+            <div class="src-status"><span class="green-dot"></span>T4 影视</div>
+          </div>
+        </div>
+        <div class="hero-div"></div>
+        <div class="hero-stats">
+          <div class="st"><b>86</b><span>收藏</span></div>
+          <div class="st"><b>128</b><span>历史</span></div>
+          <div class="st"><b>14</b><span>源</span><em>在线6 手动3 本地5</em></div>
+        </div>
+      </div>
+
+      <!-- 快捷宫格：history / download_outlined / music_note_outlined / extension_outlined -->
+      <div class="quick">
+        <div class="q"><span class="qi"><i class="ic" data-ic="history" data-glyph="history" data-sz="21"></i></span><span>观看历史</span></div>
+        <div class="q"><span class="qi"><i class="ic" data-ic="download" data-glyph="download_outlined" data-sz="21"></i></span><span>离线下载</span></div>
+        <div class="q"><span class="qi" data-glyph="music_note_outlined"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 18.4V6.8l9.2-2.4V16.4"/><ellipse cx="7.2" cy="18.4" rx="2.4" ry="2"/><ellipse cx="16.4" cy="16.4" rx="2.4" ry="2"/></svg></span><span>音乐库</span></div>
+        <div class="q"><span class="qi" data-glyph="extension_outlined"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7a2.1 2.1 0 0 1 4.2 0h3.3a1.6 1.6 0 0 1 1.6 1.6v1.7a2.1 2.1 0 0 1 0 2.6v1.7a1.6 1.6 0 0 1-1.6 1.6h-3.3a2.1 2.1 0 0 1-4.2 0H6.7a1.6 1.6 0 0 1-1.6-1.6v-1.7a2.1 2.1 0 0 0 0-2.6V8.6A1.6 1.6 0 0 1 6.7 7z"/></svg></span><span>插件中心</span></div>
+      </div>
+
+      <!-- 主题卡：主题模式三段（无图标）+ 主题色标签行 + 28 色色带 + › -->
+      <div class="card theme-card">
+        <div class="theme-head">
+          <span class="th-ic"><i class="ic" data-ic="palette" data-sz="14"></i></span>
+          <span class="th-t">主题</span>
+          <span class="th-more">更多外观设置 ›</span>
+        </div>
+        <div class="segmented">
+          <div class="seg on" data-mode="light">亮色</div>
+          <div class="seg" data-mode="dark">暗色</div>
+          <div class="seg" data-mode="system">跟随系统</div>
+        </div>
+        <div class="swatch-label"><span>主题色</span></div>
+        <div class="swatch-row">
+          <div class="swatch-band" data-band></div>
+          <div class="more-colors" data-picker-open title="全部主题色"><i class="ic" data-ic="chev_right" data-sz="16"></i></div>
+        </div>
+      </div>
+
+      <!-- 菜单组：Py 源管理（无副标题）/ 清理图片缓存（trailing 只有体积）/ 免责声明 / 更新日志 / 设置 -->
+      <div class="rows profile-rows">
+        <div class="row"><div class="ric"><i class="ic" data-ic="folder" data-sz="16"></i></div><div class="rtx"><div class="rt">Py 源管理</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row"><div class="ric"><i class="ic" data-ic="image" data-sz="16"></i></div><div class="rtx"><div class="rt">清理图片缓存</div></div><span class="rv" data-cache-size>412.0 MB</span><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row two"><div class="ric"><i class="ic" data-ic="shield" data-sz="16"></i></div><div class="rtx"><div class="rt">免责声明</div><div class="rs">使用前请阅读完整条款</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row two"><div class="ric"><i class="ic" data-ic="receipt" data-sz="16"></i></div><div class="rtx"><div class="rt">更新日志</div><div class="rs">查看版本演进与功能更新</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row strong"><div class="ric"><i class="ic" data-ic="cog" data-sz="16"></i></div><div class="rtx"><div class="rt">设置</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+      </div>
+      <div style="height:8px"></div>
+    </div>
+
+    <div class="navbar">
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+
+    <!-- 7×4 全量色板 Dialog（点遮罩/✕ 关闭，点色即应用） -->
+    <div class="dialog-mask hidden" data-picker-mask>
+      <div class="dialog dlg-color">
+        <div class="dlg-head">
+          <span class="dlg-ic"><i class="ic" data-ic="palette" data-sz="14"></i></span>
+          <span class="dlg-t">主题色</span>
+          <span class="dlg-x" data-picker-close><i class="ic" data-ic="close" data-sz="15"></i></span>
+        </div>
+        <div class="picker-grid" data-picker></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 屏 2：空态（未配置源）+ 动态取色生效（色带禁用） ══════════ -->
+<div class="phone" data-profile data-state="empty-dynamic">
+  <div class="statusbar"><span>9:41</span><span class="sb-right"><span style="font-size:11px">5G</span><span style="font-size:11px">100%</span></span></div>
+  <div class="screen">
+    <div class="scroll reveal">
+
+      <div class="hero-card">
+        <span class="spot spot-a"></span><span class="spot spot-b"></span>
+        <div class="hero-top">
+          <div class="app-icon"><span class="img"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M8.4 5.6v12.8L19 12z"/></svg></span></div>
+          <div style="flex:1;min-width:0">
+            <div class="hero-name">
+              <span class="app-name">DsPlayer</span>
+              <span class="ver-pill">v0.4.7</span>
+            </div>
+            <!-- 无源：无绿点 + 引导文案 -->
+            <div class="src-status">未配置源 · 在源管理中添加</div>
+          </div>
+        </div>
+        <div class="hero-div"></div>
+        <div class="hero-stats">
+          <div class="st"><b>0</b><span>收藏</span></div>
+          <div class="st"><b>0</b><span>历史</span></div>
+          <div class="st"><b>0</b><span>源</span><em>在线0 手动0 本地0</em></div>
+        </div>
+      </div>
+
+      <div class="quick">
+        <div class="q"><span class="qi"><i class="ic" data-ic="history" data-glyph="history" data-sz="21"></i></span><span>观看历史</span></div>
+        <div class="q"><span class="qi"><i class="ic" data-ic="download" data-glyph="download_outlined" data-sz="21"></i></span><span>离线下载</span></div>
+        <div class="q"><span class="qi" data-glyph="music_note_outlined"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 18.4V6.8l9.2-2.4V16.4"/><ellipse cx="7.2" cy="18.4" rx="2.4" ry="2"/><ellipse cx="16.4" cy="16.4" rx="2.4" ry="2"/></svg></span><span>音乐库</span></div>
+        <div class="q"><span class="qi" data-glyph="extension_outlined"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7a2.1 2.1 0 0 1 4.2 0h3.3a1.6 1.6 0 0 1 1.6 1.6v1.7a2.1 2.1 0 0 1 0 2.6v1.7a1.6 1.6 0 0 1-1.6 1.6h-3.3a2.1 2.1 0 0 1-4.2 0H6.7a1.6 1.6 0 0 1-1.6-1.6v-1.7a2.1 2.1 0 0 0 0-2.6V8.6A1.6 1.6 0 0 1 6.7 7z"/></svg></span><span>插件中心</span></div>
+      </div>
+
+      <div class="card theme-card">
+        <div class="theme-head">
+          <span class="th-ic"><i class="ic" data-ic="palette" data-sz="14"></i></span>
+          <span class="th-t">主题</span>
+          <span class="th-more">更多外观设置 ›</span>
+        </div>
+        <div class="segmented">
+          <div class="seg on" data-mode="light">亮色</div>
+          <div class="seg" data-mode="dark">暗色</div>
+          <div class="seg" data-mode="system">跟随系统</div>
+        </div>
+        <!-- 动态取色生效：提示去外观页关闭 + 色带 IgnorePointer / 0.38 -->
+        <div class="swatch-label"><span>主题色</span><span class="dyn-hint">动态取色中 · 点此去外观页关闭</span></div>
+        <div class="swatch-row">
+          <div class="swatch-band dim" data-band data-ignore-pointer="1"></div>
+          <div class="more-colors" data-picker-open title="全部主题色"><i class="ic" data-ic="chev_right" data-sz="16"></i></div>
+        </div>
+      </div>
+
+      <div class="rows profile-rows">
+        <div class="row"><div class="ric"><i class="ic" data-ic="folder" data-sz="16"></i></div><div class="rtx"><div class="rt">Py 源管理</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row"><div class="ric"><i class="ic" data-ic="image" data-sz="16"></i></div><div class="rtx"><div class="rt">清理图片缓存</div></div><span class="rv" data-cache-size>暂无缓存</span><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row two"><div class="ric"><i class="ic" data-ic="shield" data-sz="16"></i></div><div class="rtx"><div class="rt">免责声明</div><div class="rs">使用前请阅读完整条款</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row two"><div class="ric"><i class="ic" data-ic="receipt" data-sz="16"></i></div><div class="rtx"><div class="rt">更新日志</div><div class="rs">查看版本演进与功能更新</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+        <div class="row strong"><div class="ric"><i class="ic" data-ic="cog" data-sz="16"></i></div><div class="rtx"><div class="rt">设置</div></div><i class="ic" data-ic="chev_right" data-sz="16" style="color:var(--text-3)"></i></div>
+      </div>
+      <div style="height:8px"></div>
+    </div>
+
+    <div class="navbar">
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="home" data-sz="21"></i><span>首页</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="movie" data-sz="21"></i><span>点播</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="live" data-sz="21"></i><span>电视</span></div>
+      <div class="nav-item"><span class="pill"></span><i class="ic" data-ic="book" data-sz="21"></i><span>书架</span></div>
+      <div class="nav-item active"><span class="pill"></span><i class="ic" data-ic="person" data-sz="21"></i><span>我的</span></div>
+    </div>
+
+    <div class="dialog-mask hidden" data-picker-mask>
+      <div class="dialog dlg-color">
+        <div class="dlg-head">
+          <span class="dlg-ic"><i class="ic" data-ic="palette" data-sz="14"></i></span>
+          <span class="dlg-t">主题色</span>
+          <span class="dlg-x" data-picker-close><i class="ic" data-ic="close" data-sz="15"></i></span>
+        </div>
+        <div class="picker-grid" data-picker></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h1>06 · 我的</h1>
+  <p class="t2">这一页承担品牌表达。核心是那张<b>朱红渐变品牌卡</b>——全站唯一的大面积主色面；主题卡是唯一能<b>当场换肤</b>的地方（点色即改，与线上同一套 <code>Pref</code> 键）。本稿按 <code>UI-POLISH-PROTOTYPE-AUDIT.md §三·06</code> 逐条与代码对齐。</p>
+
+  <h2>这一屏改了什么</h2>
+  <ul>
+    <li><b>删自造 AppBar</b>（标题「我的」+ 扫码 + 设置两个图标）：「我的」是 Shell 底栏 tab，<code>ProfilePage</code> 直接 <code>Scaffold(body: SafeArea)</code>，<b>页面没有 AppBar</b>，内容从状态栏下起排。</li>
+    <li><b>删三段控件的 sun / moon / auto 图标</b>：代码 <code>SegmentedButton</code> 只有文字（亮色 / 暗色 / 跟随系统），无 icon、<code>showSelectedIcon:false</code> 无选中对勾。</li>
+    <li><b>应用图标改 52px 圆形</b>：旧稿是圆角玻璃方块 + 字母 D；代码是圆形应用图标图片（52 圆 + 1.5px 半透明白描边 + 内嵌 45px 圆形 <code>app_icon.png</code>）。</li>
+    <li><b>源状态行按两态画</b>：有源 = <span class="kbd">#7CFFB2</span> 绿点 + 源名（<b>不再写「在线 128ms」</b>）；无源 = 「未配置源 · 在源管理中添加」<b>且不画绿点</b>（第二屏）。</li>
+    <li><b>统计三格对齐</b>：标签「接口源」→ <b>「源」</b>；删掉收藏 / 历史两格的副行（「点播 + 电视」「上限 500」均为自造），<b>只有「源」格</b>有副行「在线6 手动3 本地5」；数字口径 <code>&gt;999 → 999+</code>。顺带删掉三格之间的竖直分隔线（代码 <code>_buildStats</code> 是三个 Expanded 直排，无分隔件）。</li>
+    <li><b>快捷宫格图标按代码</b>：history / download_outlined / <b>music_note_outlined</b>（旧稿 play）/ <b>extension_outlined</b>（旧稿 sparkle）。后两个字形不在 <code>proto.js</code> 共享图标集内，本页就地用同规格（24 栅格 / 1.9 描边 / currentColor）内联 SVG 补齐，未动共享文件。</li>
+    <li><b>主题卡补全</b>：加「<b>主题色</b>」标签行；色带 24 → <b>28 色</b>（= <code>colorThemeTypes</code> 全量：16 纯色 + 12 渐变，渐变项真画渐变、seed 取首色）；右侧补 <b>30px「›」圆钮</b> → 打开 <b>7×4 全量色板 Dialog</b>（与色带同一份色表、同一选中态、点色即应用）；选中态按代码 = 2px 描边 + 右下角对勾丸。</li>
+    <li><b>补动态取色生效态</b>（第二屏）：整条色带 <code>IgnorePointer</code> + 0.38 透明，标签行右侧出「动态取色中 · 点此去外观页关闭」；「›」不受影响（代码里它包在 IgnorePointer 之外）。</li>
+    <li><b>菜单行文案按代码</b>：Py 源管理<b>无副标题</b>；清理图片缓存 trailing <b>只有体积</b>（「412.0 MB」/「暂无缓存」，删掉「1,286 张」与「清理」按钮，点行本身走二次确认）；免责声明副标题固定为「使用前请阅读完整条款」（<b>不回显已读</b>）；更新日志副标题「查看版本演进与功能更新」（<b>不回显版本 / 篇数</b>）；设置行删副标题，56 高。行高对代码三档：52 / 62（双行）/ 56。</li>
+    <li><b>品牌卡参数按代码</b>：圆角 18、内边距 16/16/16/8、渐变 <code>primary → lerp(primary,black,.15)</code>、投影 <code>blur 26 / y 10 / α.28</code>、两级白色光斑（170/α.14、120/α.08）、1px 分隔线（white .22）、统计数字 17/w700 + 标签 10.5/字距 1。</li>
+  </ul>
+
+  <h2>可交互点</h2>
+  <ul>
+    <li><b>点色带任意色点 → 整站主色实时变更</b>（品牌卡渐变、宫格图标底、导航高亮、设置强调行全部跟着走），并把选中点滚进可视区（<code>index*44-120</code>，与代码同公式）。</li>
+    <li><b>色带 / 色板的改动全局生效并持久</b>：两处都走共享外观状态 <code>DS.appearance.setColor()</code>（写 localStorage + 立即落到 <code>documentElement</code> 与所有 <code>.phone</code>），与「<b>设置 → 外观 → 主题色</b>」是<b>同一份状态</b>——在这页选中的色，换到设置页仍是它；刷新、跨页都保持，也可用 <code>?tc=N</code> 临时覆盖。色表本身也直接取 <code>DS.palette</code>（本页不再自带一份）。</li>
+    <li><b>点「›」→ 7×4 全量色板 Dialog</b>：28 色齐全，点色<b>即应用</b>（对话框不关，同代码 <code>setDialogState</code>）；点遮罩或 ✕ 关闭。</li>
+    <li>亮色 / 暗色 / 跟随系统三段可点，暗色会真的切到夜场令牌；「更多外观设置 ›」可点（跳外观 tab 的示意）。</li>
+    <li>菜单行、宫格、统计口、色点都有 hover / 按压反馈。</li>
+  </ul>
+
+  <h2>仍待实施 / 与代码的差异</h2>
+  <ul>
+    <li><b>默认主色已与代码一致</b>：<code>Pref.customColor</code> 默认 16「落日焰火」<code>#FF512F</code>（2026-09-21 拍板，见 <code>changelog/v0.4.7.md</code>）；<code>tokens.css</code> 的 <code>--primary</code> 与色带选中项都取自共享外观状态（<code>DS.appearance.get().tc</code> = 默认 16；<code>tokens.css</code> 的静态值只作脚本未跑时的兜底），影院红 <code>#E23E2B</code> 保留为面板索引 0。</li>
+    <li><b>应用图标为占位</b>：原型取不到 <code>assets/images/app_icon.png</code>，用同尺寸圆形占位（青绿底 + 白播放键）；形态（52 圆 / 1.5 描边 / 内部 45 圆图）与代码一致。</li>
+    <li><b>设置行的「浅底」是 tokens 的 <code>.row.strong</code> 增强</b>：代码只靠「图标 12% 主色底 + 主色 600 字重 + 56 高」区分，行本身无底色；如需 1:1 去掉该类即可。</li>
+    <li><b>缓存体积是运行期异步取</b>（<code>FutureBuilder + T4ImageCache.totalSize()</code>，&lt;1MB 时显示 KB），两屏分别写死「412.0 MB」与「暂无缓存」两个代表态。</li>
+    <li><b>Hero 毛玻璃形态未画</b>：背景图 / 玻璃质感开启时代码走 <code>AppBackground.glassBar</code>（文字回 onSurface、不画光斑），属外观页开关的衍生态，本稿只画默认渐变态。</li>
+    <li><b>本页代码没有 Switch 开关</b>——交互只有三段、色带、色板、菜单跳转，原型未自造开关控件。</li>
+  </ul>
+
+  <h2>对应 Flutter 侧</h2>
+  <ul>
+    <li><code>lib/pages/profile/profile_page.dart</code> — 四区块：<code>_buildHero</code> / <code>_buildQuickGrid</code> / <code>_buildThemeCard</code> / <code>_buildMenuGroup</code>（+ <code>_showColorPickerDialog</code> 7×4 色板）</li>
+    <li><code>lib/models/common/theme/theme_color_type.dart</code> — <code>colorThemeTypes</code> 28 色（16 纯色 + 12 渐变），色带 / 色板同一份</li>
+    <li><code>lib/utils/storage_pref.dart</code> — <code>themeMode</code> 默认亮色、<code>customColor</code> 默认 16、<code>dynamicColor</code> 默认关</li>
+    <li><code>lib/main.dart</code> — <code>MyApp.dynamicColorActive</code>（色带禁用态判定）</li>
+    <li><code>lib/utils/app_colors.dart</code> — <code>resolvePrimary</code> 夜场提亮（原型以 color-mix 近似）</li>
+  </ul>
+</div>
+
+<script src="proto.js"></script>
+<script>
+  // 色表：直接用共享外观状态的 DS.palette（与 proto.js 的 PALETTE 同源 =
+  // lib/models/common/theme/theme_color_type.dart 的 colorThemeTypes 28 色）。
+  // 本页不再自带 THEMES 数组：旧数组 [seed, 次色, 名称] 逐项值与 DS.palette 一致，
+  // 但字段序不同，两份数据一旦分叉就会「点色带改的不是全局那一份」，故单源化。
+  const PALETTE = () => DS.palette;                       // [[hex, 名称, 渐变第二档|null], …]
+  const bgOf = c => c[2] ? `linear-gradient(135deg, ${c[0]}, ${c[2]})` : c[0];
+  const currentTc = () => DS.appearance.get().tc;
+
+  function renderBand(phone, sel) {
+    const band = phone.querySelector('[data-band]');
+    band.innerHTML = PALETTE().map((c, i) =>
+      `<div class="sw-dot${i === sel ? ' on' : ''}" data-theme-index="${i}" title="${c[1]}"
+            style="background:${bgOf(c)}"><span class="sw-check">✓</span></div>`).join('');
+    band.querySelectorAll('.sw-dot').forEach(d =>
+      d.onclick = () => applyColor(+d.dataset.themeIndex));
+    // 选中项滚进可视区（代码 _applyColor 同公式：index*44-120）
+    band.scrollLeft = Math.max(0, sel * 44 - 120);
+  }
+
+  function renderPicker(phone, sel) {
+    const grid = phone.querySelector('[data-picker]');
+    grid.innerHTML = PALETTE().map((c, i) =>
+      `<div class="pk-cell" data-theme-index="${i}" title="${c[1]}">
+         <span class="pk-dot${i === sel ? ' on' : ''}" style="background:${bgOf(c)}"><span class="pk-check">✓</span></span>
+       </div>`).join('');
+    grid.querySelectorAll('.pk-cell').forEach(c =>
+      c.onclick = () => applyColor(+c.dataset.themeIndex));
+  }
+
+  // 换肤 = 写全局外观状态（等价代码 customColor + applyThemeColor + forceAppUpdate）：
+  // DS.appearance.setColor → localStorage 持久 + 立刻 apply 到 documentElement 与所有 .phone，
+  // 不再是只改本屏 --primary 的旧写法（那正是本页此前的 bug）。
+  function applyColor(i) {
+    DS.appearance.setColor(i);   // 选中态重画交给下面的 setColor 钩子
+  }
+
+  // 按全局状态重画两屏的色带 + 色板（本页不持有任何本地选中值）
+  function paintSelection() {
+    const sel = currentTc();
+    document.querySelectorAll('.phone[data-profile]').forEach(phone => {
+      phone.dataset.sel = String(sel);   // 仅作镜像标记，读数一律以 DS.appearance 为准
+      renderBand(phone, sel);
+      renderPicker(phone, sel);
+    });
+  }
+
+  // 状态还可能被别处改（右上角「外观」浮钮 / 其面板里的「恢复默认」）——色带/色板以状态为
+  // 唯一真相，故给 DS.appearance 的写方法套一层「改完就按状态回填选中态」。
+  // 只在本页生效：proto.js 文件不动，包的是共享对象的运行时方法。
+  ['setColor', 'setBg', 'reset'].forEach(k => {
+    const orig = DS.appearance[k].bind(DS.appearance);
+    DS.appearance[k] = function () {
+      const r = orig.apply(null, arguments);
+      paintSelection();
+      return r;
+    };
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    paintSelection();                    // 选中项 = DS.appearance.get().tc（不再写死 16）
+    document.querySelectorAll('.phone[data-profile]').forEach(phone => {
+      const mask = phone.querySelector('[data-picker-mask]');
+      phone.querySelector('[data-picker-open]').onclick = () => mask.classList.remove('hidden');
+      phone.querySelector('[data-picker-close]').onclick = () => mask.classList.add('hidden');
+      mask.onclick = e => { if (e.target === mask) mask.classList.add('hidden'); };
+
+      // 主题模式三段（proto.js wire() 也绑了高亮，这里在其后重绑以带上真实换主题）
+      // 注意：tokens.css 的夜场选择器是 [data-theme='night']，映射 light→day / dark→night，
+      // 「跟随系统」在原型里保持当前主题不动（真机由系统决定）
+      phone.querySelectorAll('.seg').forEach(s => s.onclick = () => {
+        phone.querySelectorAll('.seg').forEach(x => x.classList.remove('on'));
+        s.classList.add('on');
+        if (s.dataset.mode === 'light') DS.applyTheme('day');
+        else if (s.dataset.mode === 'dark') DS.applyTheme('night');
+      });
+    });
+  });
+</script>
+</body>
+</html>

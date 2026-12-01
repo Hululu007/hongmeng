@@ -1,0 +1,542 @@
+import 'dart:io';
+
+import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'package:ds_player/services/site/detail_enrich_service.dart'
+    show avCodeKeyOf;
+
+import 'actress_generic_db.dart';
+import 'actress_library_version.dart';
+import 'actress_models.dart';
+
+/// 演员库工作库（鸿蒙规格单第八节）：只有导入落槽的这一份库
+/// 会被激活——私有槽文件 `女优库.db`（应用文档目录）；外部文件
+/// 只是导入来源，永不原地读。库只读消费：内容变更只经换库文件
+/// （重新导入顶替），本层没有任何同步/写库功能。
+///
+/// 结构分流：完整库（videos + video_category/video_tag 副表）
+/// 与瘦身库（videos 行内 category/tags 两列）同口径出数，查询
+/// 层按 [ActressDbShape] 探明的结构拼 SQL，页面无感。
+///
+/// 查询函数全部走可注入的 [ActressQueryFn]（生产绑 sqflite
+/// rawQuery，测试绑假实现），SQL 拼装与行映射可独立验证；
+/// 真 SQLite 执行待工具链/真机验（见 REPORT_ACTRESS 未验清单）。
+
+/// 查询函数形态（sqflite rawQuery 同形状）。
+typedef ActressQueryFn = Future<List<Map<String, Object?>>> Function(
+  String sql, [
+  List<Object?>? arguments,
+]);
+
+/// sqflite 连接 → 查询函数。
+ActressQueryFn actressQueryFnOf(Database db) =>
+    (sql, [args]) => db.rawQuery(sql, args);
+
+/// 库结构探明结果（开库时探一次、随连接缓存）。
+class ActressDbShape {
+  const ActressDbShape({
+    required this.slim,
+    required this.tables,
+    required this.videoColumns,
+    required this.actressColumns,
+  });
+
+  /// 瘦身结构（行内 category/tags、无副表）。
+  final bool slim;
+
+  /// 全部表名集。
+  final Set<String> tables;
+
+  /// videos 表列名集（小写）。
+  final Set<String> videoColumns;
+
+  /// actresses 表列名集（小写）。
+  final Set<String> actressColumns;
+
+  bool get hasVideoCategory => tables.contains('video_category');
+  bool get hasVideoTag => tables.contains('video_tag');
+  bool get hasPubdate => videoColumns.contains('vod_pubdate');
+  bool get hasContent => videoColumns.contains('vod_content');
+  bool get hasScore => videoColumns.contains('score');
+
+  /// 剧照列（瘦身库把剧照留在行内；列名各批不一，宽容探）。
+  String? get stillsColumn {
+    for (final c in const [
+      'stills',
+      'vod_stills',
+      'preview_images',
+      'previews',
+      'images',
+    ]) {
+      if (videoColumns.contains(c)) return c;
+    }
+    return null;
+  }
+}
+
+String _ident(String name) => '"${name.replaceAll('"', '""')}"';
+
+String _text(Object? v) => v?.toString().trim() ?? '';
+
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+
+/// 探结构：表清单 + videos/actresses 列 + 瘦身判定（schema_meta
+/// 标记优先、结构特征兜底，与 isSlimLibraryDb 同口径）。
+Future<ActressDbShape> probeActressDbShape(ActressQueryFn q) async {
+  final tableRows = await q(
+    "SELECT name FROM sqlite_master WHERE type='table'",
+  );
+  final tables = {for (final r in tableRows) _text(r['name']).toLowerCase()};
+  Future<Set<String>> columnsOf(String table) async {
+    if (!tables.contains(table)) return const {};
+    final rows = await q('PRAGMA table_info(${_ident(table)})');
+    return {for (final r in rows) _text(r['name']).toLowerCase()};
+  }
+
+  final videoColumns = await columnsOf('videos');
+  final actressColumns = await columnsOf('actresses');
+  var slim = false;
+  final info = await readActressLibraryVersion((sql) => q(sql));
+  if (info.format.isNotEmpty) {
+    slim = isSlimActressFormat(info.format);
+  } else {
+    slim = videoColumns.contains('category') &&
+        videoColumns.contains('tags') &&
+        !tables.contains('video_category');
+  }
+  return ActressDbShape(
+    slim: slim,
+    tables: tables,
+    videoColumns: videoColumns,
+    actressColumns: actressColumns,
+  );
+}
+
+/// 库计数：作品/演员/播放地址三项，全是真入库行数（页头口径：
+/// 名单计数只数真入库的，不掺在线数）。
+Future<ActressCounts> actressCounts(ActressQueryFn q) async {
+  Future<int> count(String sql) async {
+    final rows = await q(sql);
+    return rows.isEmpty ? 0 : _int(rows.first.values.first);
+  }
+
+  return ActressCounts(
+    videos: await count('SELECT COUNT(*) FROM videos'),
+    actresses: await count('SELECT COUNT(*) FROM actresses'),
+    playUrls: await count('SELECT COUNT(*) FROM video_play_urls'),
+  );
+}
+
+/// 名单分页：同名演员显示层合并（2026-11-27 全线口径：数取该
+/// 名字下全部关联之和——合并行 works = 各 cate_id 作品数合计，
+/// 不相加重复计数以外的口径与凡人汇总表一致到「按名字归并」；
+/// 头像取第一条 http(s) 头像）。排序：作品数多在前、同数按名。
+Future<List<ActressPerson>> actressRoster(
+  ActressQueryFn q, {
+  int offset = 0,
+  int limit = 60,
+  String query = '',
+}) async {
+  final where = query.trim().isEmpty ? '' : 'WHERE a.name LIKE ?';
+  final rows = await q(
+    'SELECT a.name AS name, '
+    '(SELECT av.avatar FROM actresses av '
+    "WHERE av.name = a.name AND av.avatar LIKE 'http%' LIMIT 1) AS avatar, "
+    '(SELECT COUNT(*) FROM video_actress va '
+    'WHERE va.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name)) '
+    'AS works '
+    'FROM actresses a $where GROUP BY a.name '
+    'ORDER BY works DESC, a.name ASC LIMIT ? OFFSET ?',
+    [
+      if (query.trim().isNotEmpty) '%${query.trim()}%',
+      limit,
+      offset,
+    ],
+  );
+  return [
+    for (final r in rows)
+      ActressPerson(
+        name: _text(r['name']),
+        avatar: _text(r['avatar']),
+        works: _int(r['works']),
+      ),
+  ];
+}
+
+/// 分类清单（名 + 作品数，数多在前）：完整库走 video_category
+/// 副表（空时退 videos.type_name），瘦身库走行内 category 列。
+Future<List<({String name, int count})>> actressCategories(
+  ActressQueryFn q,
+  ActressDbShape shape,
+) async {
+  Future<List<({String name, int count})>> byColumn(
+    String table,
+    String column,
+  ) async {
+    final rows = await q(
+      'SELECT ${_ident(column)} AS name, COUNT(*) AS c FROM ${_ident(table)} '
+      'GROUP BY 1 ORDER BY c DESC LIMIT 300',
+    );
+    return [
+      for (final r in rows)
+        if (_text(r['name']).isNotEmpty)
+          (name: _text(r['name']), count: _int(r['c'])),
+    ];
+  }
+
+  if (shape.slim) {
+    if (shape.videoColumns.contains('category')) {
+      return byColumn('videos', 'category');
+    }
+    return const [];
+  }
+  if (shape.hasVideoCategory) {
+    final out = await byColumn('video_category', 'main_category');
+    if (out.isNotEmpty) return out;
+  }
+  if (shape.videoColumns.contains('type_name')) {
+    return byColumn('videos', 'type_name');
+  }
+  return const [];
+}
+
+/// 标签清单（名 + 作品数）：完整库走 video_tag 副表；瘦身库
+/// 行内 tags 是打包串，SQL 聚合不了——抽样 5000 行在 Dart 侧
+/// 拆分计数（标签云是导航辅助，抽样口径足够且诚实）。
+Future<List<({String name, int count})>> actressTags(
+  ActressQueryFn q,
+  ActressDbShape shape, {
+  int limit = 200,
+}) async {
+  if (!shape.slim && shape.hasVideoTag) {
+    final rows = await q(
+      'SELECT tag_name AS name, COUNT(*) AS c FROM video_tag '
+      'GROUP BY 1 ORDER BY c DESC LIMIT ?',
+      [limit],
+    );
+    return [
+      for (final r in rows)
+        if (_text(r['name']).isNotEmpty)
+          (name: _text(r['name']), count: _int(r['c'])),
+    ];
+  }
+  if (shape.slim && shape.videoColumns.contains('tags')) {
+    final rows = await q(
+      "SELECT tags FROM videos WHERE tags IS NOT NULL AND tags <> '' "
+      'LIMIT 5000',
+    );
+    final counts = <String, int>{};
+    for (final r in rows) {
+      for (final tag in splitActressTags(_text(r['tags']))) {
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    final out = [
+      for (final e in counts.entries) (name: e.key, count: e.value),
+    ]..sort((a, b) => b.count.compareTo(a.count));
+    return out.take(limit).toList();
+  }
+  return const [];
+}
+
+/// 标签串拆分（瘦身库行内 tags 的打包分隔符宽容集）。
+List<String> splitActressTags(String raw) {
+  final out = <String>[];
+  for (final part in raw.split(RegExp(r'[,，、/;；|#]+'))) {
+    final tag = part.trim();
+    if (tag.isNotEmpty && !out.contains(tag)) out.add(tag);
+  }
+  return out;
+}
+
+/// 作品分页（分类/标签/演员/搜索四种过滤可叠加其一，页面每次
+/// 只给一种）：排序有发行日期列时按日期倒序，否则按 vod_id。
+Future<List<ActressWork>> actressWorks(
+  ActressQueryFn q,
+  ActressDbShape shape, {
+  String category = '',
+  String tag = '',
+  String actressName = '',
+  String search = '',
+  int offset = 0,
+  int limit = 60,
+}) async {
+  final clauses = <String>[];
+  final args = <Object?>[];
+  if (category.isNotEmpty) {
+    if (shape.slim && shape.videoColumns.contains('category')) {
+      clauses.add('v.category = ?');
+      args.add(category);
+    } else if (shape.hasVideoCategory) {
+      clauses.add(
+        'v.vod_id IN (SELECT vod_id FROM video_category '
+        'WHERE main_category = ?)',
+      );
+      args.add(category);
+    } else if (shape.videoColumns.contains('type_name')) {
+      clauses.add('v.type_name = ?');
+      args.add(category);
+    }
+  }
+  if (tag.isNotEmpty) {
+    if (!shape.slim && shape.hasVideoTag) {
+      clauses.add(
+        'v.vod_id IN (SELECT vod_id FROM video_tag WHERE tag_name = ?)',
+      );
+      args.add(tag);
+    } else if (shape.slim && shape.videoColumns.contains('tags')) {
+      clauses.add('v.tags LIKE ?');
+      args.add('%$tag%');
+    }
+  }
+  if (actressName.isNotEmpty) {
+    clauses.add(
+      'v.vod_id IN (SELECT va.vod_id FROM video_actress va '
+      'JOIN actresses a ON a.cate_id = va.cate_id WHERE a.name = ?)',
+    );
+    args.add(actressName);
+  }
+  final keyword = search.trim();
+  if (keyword.isNotEmpty) {
+    final like = '%$keyword%';
+    final key = avCodeKeyOf(keyword);
+    clauses.add('(v.title LIKE ? OR v.vod_id LIKE ? OR v.vod_id LIKE ?)');
+    args.addAll([like, like, '%$key%']);
+  }
+  final select = <String>[
+    'v.vod_id AS vod_id',
+    'v.title AS title',
+    'v.pic_url AS pic_url',
+    if (shape.videoColumns.contains('vod_remarks'))
+      'v.vod_remarks AS vod_remarks',
+    if (shape.hasPubdate) 'v.vod_pubdate AS vod_pubdate',
+    if (shape.videoColumns.contains('vod_year')) 'v.vod_year AS vod_year',
+    if (shape.videoColumns.contains('type_name'))
+      'v.type_name AS type_name',
+    if (shape.slim && shape.videoColumns.contains('category'))
+      'v.category AS category',
+  ];
+  final rows = await q(
+    'SELECT ${select.join(', ')} FROM videos v '
+    '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
+    'ORDER BY ${shape.hasPubdate ? 'v.vod_pubdate DESC, ' : ''}v.vod_id ASC '
+    'LIMIT ? OFFSET ?',
+    [...args, limit, offset],
+  );
+  return [
+    for (final r in rows)
+      ActressWork(
+        vodId: _text(r['vod_id']),
+        title: _text(r['title']),
+        picUrl: resolveCoverUrl(r['pic_url']),
+        remarks: _text(r['vod_remarks']),
+        pubdate: _text(r['vod_pubdate']),
+        year: _text(r['vod_year']),
+        category: _text(r['category']).isNotEmpty
+            ? _text(r['category'])
+            : _text(r['type_name']),
+      ),
+  ];
+}
+
+/// 作品详情：库行全字段 + 播放线 + 磁力 + 演员 + 分类/标签/剧照。
+/// 查无此作品返回 null。
+Future<
+  ({
+    ActressWork work,
+    List<ActressPlayLine> lines,
+    List<ActressMagnet> magnets,
+  })?
+>
+actressWorkDetail(
+  ActressQueryFn q,
+  ActressDbShape shape,
+  String vodId,
+) async {
+  final rows = await q('SELECT * FROM videos WHERE vod_id = ?', [vodId]);
+  if (rows.isEmpty) return null;
+  final row = rows.first;
+  String col(String name) =>
+      shape.videoColumns.contains(name) ? _text(row[name]) : '';
+
+  // 演员（关联表 → actresses）。
+  var actresses = <ActressPerson>[];
+  if (shape.tables.contains('video_actress')) {
+    final people = await q(
+      'SELECT a.cate_id AS cate_id, a.name AS name, a.avatar AS avatar '
+      'FROM video_actress va JOIN actresses a ON a.cate_id = va.cate_id '
+      'WHERE va.vod_id = ? ORDER BY a.name',
+      [vodId],
+    );
+    actresses = [
+      for (final r in people)
+        ActressPerson(
+          name: _text(r['name']),
+          avatar: _text(r['avatar']),
+          cateId: _text(r['cate_id']),
+        ),
+    ];
+  }
+  // 分类：副表优先，其次瘦身行内列，再次 type_name。
+  var category = '';
+  if (shape.hasVideoCategory) {
+    final cats = await q(
+      'SELECT main_category FROM video_category WHERE vod_id = ?',
+      [vodId],
+    );
+    if (cats.isNotEmpty) category = _text(cats.first['main_category']);
+  }
+  if (category.isEmpty && shape.slim) category = col('category');
+  if (category.isEmpty) category = col('type_name');
+  // 标签：副表或瘦身行内串。
+  var tags = <String>[];
+  if (!shape.slim && shape.hasVideoTag) {
+    final tagRows = await q(
+      'SELECT tag_name FROM video_tag WHERE vod_id = ? ORDER BY tag_name',
+      [vodId],
+    );
+    tags = [for (final r in tagRows) _text(r['tag_name'])];
+  } else if (shape.slim) {
+    tags = splitActressTags(col('tags'));
+  }
+  // 剧照：行内剧照列（打包串拆分，只留 http 地址）。
+  var stills = <String>[];
+  final stillsCol = shape.stillsColumn;
+  if (stillsCol != null) {
+    stills = [
+      for (final part in col(stillsCol).split(RegExp(r'[,\n#|]+')))
+        if (part.trim().startsWith('http')) part.trim(),
+    ];
+  }
+  // 播放线与磁力：副表逐行 + 行内 m3u8_url + vod_play_url 拆集。
+  final lines = <ActressPlayLine>[];
+  final magnets = <ActressMagnet>[];
+  void addRaw(String label, String rawUrl) {
+    final url = rawUrl.trim();
+    if (url.isEmpty) return;
+    if (url.toLowerCase().startsWith('magnet:')) {
+      if (!magnets.any((m) => m.url == url)) {
+        magnets.add(ActressMagnet(url: url, source: '本地库'));
+      }
+      return;
+    }
+    final extracted = extractPlayUrl(url);
+    if (extracted.isEmpty) return;
+    if (lines.any((l) => l.url == extracted)) return;
+    lines.add(
+      ActressPlayLine(label: label, url: extracted, source: '本地库'),
+    );
+  }
+
+  if (shape.tables.contains('video_play_urls')) {
+    final urlRows = await q(
+      'SELECT play_url, play_from FROM video_play_urls '
+      'WHERE vod_id = ? ORDER BY play_from, play_url',
+      [vodId],
+    );
+    for (final r in urlRows) {
+      final from = _text(r['play_from']);
+      addRaw(from.isEmpty ? '本地库' : from, _text(r['play_url']));
+    }
+  }
+  addRaw('本地库', col('m3u8_url'));
+  if (shape.videoColumns.contains('vod_play_url')) {
+    for (final ep in splitActressPlayField(col('vod_play_url'))) {
+      addRaw(ep.displayName, ep.url);
+    }
+  }
+  final work = ActressWork(
+    vodId: vodId,
+    title: _text(row['title']),
+    picUrl: resolveCoverUrl(row['pic_url']),
+    remarks: col('vod_remarks'),
+    pubdate: col('vod_pubdate'),
+    year: col('vod_year'),
+    area: col('vod_area'),
+    content: col('vod_content'),
+    category: category,
+    tags: tags,
+    actresses: actresses,
+    stills: stills,
+  );
+  return (work: work, lines: lines, magnets: magnets);
+}
+
+/// 工作库持有者：私有槽路径 + 只读连接 + 结构缓存 + 变更信号。
+class ActressLibraryDb {
+  ActressLibraryDb._();
+
+  static final ActressLibraryDb instance = ActressLibraryDb._();
+
+  /// 测试接缝：非 null 时用注入的文档目录代替 path_provider。
+  static Future<Directory> Function()? debugDocumentsProvider;
+
+  /// 槽文件名（与凡人工作库同名，双边通用口径）。
+  static const String slotFileName = '女优库.db';
+
+  Database? _db;
+  ActressDbShape? _shape;
+
+  /// 变更信号（导入换库/卸载后自增，页面 Obx 据此重拉）。
+  final revision = 0.obs;
+
+  Future<Directory> _documentsDir() {
+    final provider = debugDocumentsProvider;
+    if (provider != null) return provider();
+    return getApplicationDocumentsDirectory();
+  }
+
+  /// 私有槽绝对路径。
+  Future<String> slotPath() async {
+    final dir = await _documentsDir();
+    return '${dir.path}/$slotFileName';
+  }
+
+  /// 槽里有没有库文件（页面空态判定）。
+  Future<bool> hasDbFile() async {
+    try {
+      final file = File(await slotPath());
+      return await file.exists() && await file.length() > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 打开只读连接（已开直接返回）；槽里没库/打开失败返回 null，
+  /// 页面按「还没导入数据库」空态处理，不抛错。
+  Future<Database?> open() async {
+    final existing = _db;
+    if (existing != null) return existing;
+    try {
+      final path = await slotPath();
+      final file = File(path);
+      if (!await file.exists() || await file.length() == 0) return null;
+      final db = await openDatabase(path, readOnly: true, singleInstance: false);
+      _shape = await probeActressDbShape(actressQueryFnOf(db));
+      _db = db;
+      return db;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 已探明的结构（open 成功后才有）。
+  ActressDbShape? get shape => _shape;
+
+  Future<void> close() async {
+    try {
+      await _db?.close();
+    } catch (_) {}
+    _db = null;
+    _shape = null;
+  }
+
+  /// 换库后重读：关旧连接、清结构缓存、发变更信号（下次 open
+  /// 重新探新库结构）。
+  Future<void> reload() async {
+    await close();
+    revision.value++;
+  }
+}

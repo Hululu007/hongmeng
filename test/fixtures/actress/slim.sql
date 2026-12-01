@@ -1,0 +1,16 @@
+CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT);
+INSERT INTO schema_meta (key, value) VALUES ('format', 'actress_library_slim');
+INSERT INTO schema_meta (key, value) VALUES ('library_version', 'slim3-test');
+CREATE TABLE videos (vod_id TEXT PRIMARY KEY, title TEXT, pic_url TEXT, m3u8_url TEXT, vod_remarks TEXT, vod_pubdate TEXT, vod_area TEXT, vod_year TEXT, vod_content TEXT, vod_play_from TEXT, vod_play_url TEXT, type_name TEXT, category TEXT, tags TEXT, created_at TEXT);
+CREATE TABLE actresses (cate_id TEXT PRIMARY KEY, name TEXT, avatar TEXT, created_at TEXT, sex TEXT, roster_id TEXT, claimed INTEGER);
+CREATE TABLE video_actress (vod_id TEXT, cate_id TEXT, PRIMARY KEY (vod_id, cate_id));
+CREATE TABLE video_play_urls (vod_id TEXT, play_url TEXT, play_from TEXT, PRIMARY KEY (vod_id, play_url));
+INSERT INTO actresses (cate_id, name, avatar) VALUES ('a1', '测试演员甲', 'https://img.example/a1.jpg');
+INSERT INTO actresses (cate_id, name, avatar) VALUES ('a2', '测试演员乙', 'https://img.example/a2.jpg');
+INSERT INTO videos (vod_id, title, pic_url, category, tags) VALUES ('SSIS-123', 'SSIS-123 测试作品甲', 'https://img.example/v1.jpg', '测试分类', '标签一,标签二');
+INSERT INTO videos (vod_id, title, pic_url, category, tags) VALUES ('ABF-001', 'ABF-001 测试作品乙', 'https://img.example/v2.jpg', '测试分类', '标签二');
+INSERT INTO video_actress (vod_id, cate_id) VALUES ('SSIS-123', 'a1');
+INSERT INTO video_actress (vod_id, cate_id) VALUES ('ABF-001', 'a2');
+INSERT INTO video_play_urls (vod_id, play_url, play_from) VALUES ('SSIS-123', 'https://cdn.example/ssis123.m3u8', '主线');
+INSERT INTO video_play_urls (vod_id, play_url, play_from) VALUES ('ABF-001', 'https://cdn.example/abf001.m3u8', '主线');
+COMMIT;
