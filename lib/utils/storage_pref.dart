@@ -1736,6 +1736,18 @@ abstract final class Pref {
   static set musicSleepMode(int v) =>
       _setting.put(SettingBoxKey.musicSleepMode, v);
 
+  /// 番茄听书音色选择表（bookId → toneId，跨重启持久化）
+  static Map<String, String> get fanqieToneSelections {
+    final raw = _setting.get(SettingBoxKey.fanqieToneSelections);
+    if (raw is Map) {
+      return raw.map((k, v) => MapEntry(k.toString(), v.toString()));
+    }
+    return {};
+  }
+
+  static void saveFanqieToneSelections(Map<String, String> map) =>
+      _setting.put(SettingBoxKey.fanqieToneSelections, map);
+
   /// 音乐悬浮球位置（相对比例 [dx, dy]）
   static List<double>? get musicFabPos {
     final v = _setting.get(SettingBoxKey.musicFabPos);

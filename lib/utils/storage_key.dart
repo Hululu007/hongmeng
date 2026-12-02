@@ -455,6 +455,9 @@ abstract final class SettingBoxKey {
 
   /// 音乐/听书定时关闭模式（MusicSleepMode index）
   static const String musicSleepMode = 'musicSleepMode';
+
+  /// 番茄听书音色选择表（bookId → toneId）
+  static const String fanqieToneSelections = 'fanqieToneSelections';
   /// 悬浮球位置（相对比例 [dx, dy]，参照日志悬浮钮）
   static const String musicFabPos = 'musicFabPos';
   /// 后台灵动岛悬浮窗（岛形胶囊形态退后台保留岛，需悬浮窗授权）
