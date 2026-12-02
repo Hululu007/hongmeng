@@ -12,6 +12,7 @@ import 'dart:math' show max;
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/browser/browser_chrome.dart';
+import 'package:ds_player/services/fanqie/home_auto_refresh_gate.dart';
 import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/app_background.dart';
@@ -365,11 +366,19 @@ class ShellController extends GetxController {
   }
 
   /// tab 切换语义咽喉（Rail/底栏/自动化 nav 同入口）。
-  /// 鸿蒙口径：首页已换番茄（FanqieHomePage，Riverpod 供流自带
-  /// 加载/重试/下拉刷新），DS 原 HomeController 的切回补拉钩子
-  /// 随旧首页一并退役，本方法只做下标切换。
+  /// 鸿蒙口径：首页已换番茄（FanqieHomePage，Riverpod 供流），
+  /// DS 原 HomeController 的切回补拉钩子不复活原形——番茄首页常驻
+  /// 保活、靠 HomeForegroundSignal 感知切回：本方法在改下标之外
+  /// 把「切到哪/从哪来」单向写给信号，首页订阅后过节流门静默刷新
+  /// （凡人口径的切回自动刷新，见 FanqieHomePage._maybeAutoRefresh）。
   void switchTab(int i) {
+    final homeIndex = tabIndexOf('nav.home');
+    final wasHome = index.value == homeIndex;
     index.value = i;
+    HomeForegroundSignal.onShellTabChanged(
+      toHome: i == homeIndex,
+      wasHome: wasHome,
+    );
   }
 }
 

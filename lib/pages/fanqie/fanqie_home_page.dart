@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/fanqie/home_cell.dart';
 import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
+import '../../services/fanqie/home_auto_refresh_gate.dart';
 import 'fanqie_open.dart';
 import 'fanqie_search_page.dart';
 import 'home_provider.dart';
@@ -42,8 +43,13 @@ class FanqieHomePage extends ConsumerStatefulWidget {
   ConsumerState<FanqieHomePage> createState() => _FanqieHomePageState();
 }
 
-class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
+class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
+    with WidgetsBindingObserver {
   final ScrollController _scroll = ScrollController();
+
+  /// 自动刷新节流门（凡人口径，5 分钟）：页面创建时落定（构造即记
+  /// 一次「刚刷过」——首载就是这一刷，紧接着的切回/回前台不叠加）。
+  final HomeAutoRefreshGate _autoRefreshGate = HomeAutoRefreshGate();
 
   @override
   void initState() {
@@ -54,18 +60,26 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
           SmartDialog.showToast('完整榜单页随二期接入'),
       loadBoard: _loadRankPreview,
     );
-    // 自动刷新（凡人口径，2026-12-02 用户报「首页没有自动刷新」补回）：
-    // 凡人 HomePage 在 initState 首帧后调一次 load()，鸿蒙移植时漏掉
-    // 这一句——冷启/进程重启后首页只剩旧快照（或空态），必须手点
-    // 刷新钮才换。触发口径与凡人逐项一致：
-    // - 触发点只有「页面创建」（冷启、进程被系统杀后重启进首页）；
-    //   壳是 LazyIndexedStack 保活、本页一进程只建一次，所以切到
-    //   别的页签再回来不重拉、App 从后台回前台（进程未死）也不刷；
+    // 自动刷新（凡人口径，2026-12-02 用户两度报「首页要自动刷新」）：
+    // 三个触发点——
+    // ① 页面创建（冷启、进程被系统杀后重启进首页）：首帧后 load()；
+    // ② 从别的页签切回首页：壳 switchTab 写 HomeForegroundSignal，
+    //    本页订阅事件戳触发（壳是 LazyIndexedStack 保活、本页一进程
+    //    只建一次，initState 不重跑，没有这条信号切回永不刷新）；
+    // ③ App 从后台回前台（进程未死）：didChangeAppLifecycleState 的
+    //    resumed 触发，且首页页签正选中、上层没有路由盖着才算数。
+    // ②③ 都先过节流门（5 分钟，跳过不重置计时），再走
+    // load(silent:)：快照/现内容先留屏、新数据到了整页换，失败
+    // 静默不弹错。退出走 moveTaskToBack、进程常驻，「重开 App」
+    // 多数不是冷启——②③ 才是日常真正命中的自动刷新。
     // - load() 本身是 stale-while-revalidate：本地快照（3 天 TTL）
     //   先顶上、网络回包换第一页，不清屏；
     // - 已选页签不动（load 只作用于 state.tabIndex）、滚动位置
     //   不重置（页面 ScrollController 与 load 解耦）；
-    // - 手动刷新钮（右上角）与下拉刷新保持原样（manualRefresh）。
+    // - 手动刷新（下拉/右上角钮/错误重试）走 _manualRefresh：
+    //   必刷，且完成时重置节流计时。
+    WidgetsBinding.instance.addObserver(this);
+    HomeForegroundSignal.returnStamp.addListener(_onReturnedHome);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(homeProvider.notifier).load();
     });
@@ -73,9 +87,36 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    HomeForegroundSignal.returnStamp.removeListener(_onReturnedHome);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _maybeAutoRefresh();
+  }
+
+  void _onReturnedHome() => _maybeAutoRefresh();
+
+  /// 自动刷新判断（切回首页/回前台共用）：首页没在台前（停在别的
+  /// 页签退后台再回来）、上面盖着二级路由、节流窗没满——任一命中
+  /// 直接跳过。
+  void _maybeAutoRefresh() {
+    if (!mounted) return;
+    if (!HomeForegroundSignal.homeSelected.value) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    if (!_autoRefreshGate.tryClaim()) return;
+    unawaited(ref.read(homeProvider.notifier).load(silent: true));
+  }
+
+  /// 手动刷新：必刷整页，完成时重置自动刷新节流计时（凡人
+  /// markRefreshed 口径——刚手刷过，切回/回前台不立刻再刷一次）。
+  Future<void> _manualRefresh() async {
+    await ref.read(homeProvider.notifier).load(manualRefresh: true);
+    _autoRefreshGate.markRefreshed();
   }
 
   void _onScroll() {
@@ -122,7 +163,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
           count: HomeNotifier.tabs.length,
           onSelect: notifier.selectTab,
           child: RefreshIndicator(
-            onRefresh: () => notifier.load(manualRefresh: true),
+            onRefresh: _manualRefresh,
             child: CustomScrollView(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -130,8 +171,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
                 SliverToBoxAdapter(
                   child: HomeHero(
                     onSearch: _openSearch,
-                    onRefresh: () =>
-                        unawaited(notifier.load(manualRefresh: true)),
+                    onRefresh: () => unawaited(_manualRefresh()),
                     brandSubtitle: tabLabel == '全部' ? '推荐' : tabLabel,
                   ),
                 ),
@@ -153,7 +193,6 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
   }
 
   List<Widget> _contentSlivers(HomeState state) {
-    final notifier = ref.read(homeProvider.notifier);
     if (state.isLoading && state.items.isEmpty && state.cells.isEmpty) {
       return const [
         SliverToBoxAdapter(child: HomeSkeleton()),
@@ -166,7 +205,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
             headline: '加载失败',
             message: '番茄服务暂时连不上',
             detail: state.error!,
-            onRetry: () => notifier.load(manualRefresh: true),
+            onRetry: () => _manualRefresh(),
           ),
         ),
       ];
@@ -196,7 +235,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
             title: '暂无内容',
             message: '这个分类暂时没有拉到内容，下拉刷新再试',
             actionLabel: '刷新',
-            onRefresh: () => notifier.load(manualRefresh: true),
+            onRefresh: () => _manualRefresh(),
           ),
         ),
       );
