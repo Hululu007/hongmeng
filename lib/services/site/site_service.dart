@@ -603,6 +603,31 @@ class SiteController extends GetxController {
     if (m.remove(key) != null) GStorage.site.put(_pyZoneProbedKey, m);
   }
 
+  /// 智能识别落账（key → SourceKindDetection.toJson 结果）：识别器
+  /// （source_kind_detector）的结论持久化一笔，供站点详情/健康账与
+  /// AI 一键修复批按「源种×内容区」分道消费。与 pyZoneProbed 同为
+  /// site box 侧账、互不覆盖；门面只增不改。
+  static const _detectedKindKey = 'detectedKinds';
+
+  Map<String, dynamic> _detectedKindRaw() {
+    final raw = GStorage.site.get(_detectedKindKey);
+    return raw is Map ? Map<String, dynamic>.from(raw) : {};
+  }
+
+  /// 已落账的识别结果（从未识别过 = null）
+  Map<String, dynamic>? detectedKindOf(String key) {
+    final rec = _detectedKindRaw()[key];
+    return rec is Map ? Map<String, dynamic>.from(rec) : null;
+  }
+
+  /// 记一笔识别结果（同 key 以最新结论覆盖）
+  void recordDetectedKind(String key, Map<String, dynamic> json) {
+    if (key.isEmpty) return;
+    final m = _detectedKindRaw();
+    m[key] = json;
+    GStorage.site.put(_detectedKindKey, m);
+  }
+
   // 旧版配置 URL 列表（迁移后清空，保留字段兼容旧数据读取）
   final configUrls = <String>[].obs;
 

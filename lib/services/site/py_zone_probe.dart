@@ -1,13 +1,21 @@
+import 'dart:convert' show utf8;
+import 'dart:io';
+
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/services/site/source_kind_detector.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/site_zone.dart';
 
 /// 裸 py 源自动判区（鸿蒙「py 导入分区域」批，规格单第三之一节；
 /// 用户 2026-12-01 18:17 点名）：py 文件大众化、谁都能写、没有清单
 /// 可声明类型，导入后按三段判据补判区域——
-/// ① 名称标签 [书][听][画][漫] 先判（与 guessSourceKind/siteCategoryOf
+/// ⓪ 文件内容静态信号（SourceKindDetector：@header 类型声明 /
+/// novel:// / pics:// 协议头字面量 / 听书语义词——内容实证最硬，
+/// 先于名签，见 zoneFromStaticContent）；
+/// ① 名称标签 [书][听][画][漫] 判（与 guessSourceKind/siteCategoryOf
 /// 同口径，[听] 为 siteCategoryOf 扩展兜底）；
 /// ② 探活探测：实拉首页/分类 → 抽样一条详情 → 走 play 解析看协议头
 /// （novel://→小说、pics://→漫画、音频直链形态→听书、普通可播直链
@@ -16,7 +24,7 @@ import 'package:ds_player/utils/site_zone.dart';
 ///
 /// 判定优先级（落行口径，见 SiteController.pyZoneEffectiveCategory）：
 /// 手动改区覆盖 > 文件头/配置声明（非影视，扫描已直写不进本服务） >
-/// 名称标签 > 探活 > 影视。本服务只辖「无声明」的裸 py 源：py-local
+/// 内容静态信号 > 名称标签 > 探活 > 影视。本服务只辖「无声明」的裸 py 源：py-local
 /// （打开方式/SAF/扫描）与 manual_ 手动添加的 py-online；接口 profile
 /// 的 py-online 由配置『类型』字段声明、profile 刷新整体覆盖，不在此
 /// 写回（见 REPORT_PYZONE 边界）。
@@ -30,6 +38,53 @@ abstract final class PyZoneProbe {
 
   /// 测试注入：替换 T4Client 构造（假引擎回包），生产置 null
   static T4Client Function(T4Site site)? debugClientFactory;
+
+  /// 测试注入：替换本地 py 文件内容读取，生产置 null
+  static Future<String?> Function(T4Site site)? debugContentReader;
+
+  /// 段⓪：文件内容静态信号判区（纯函数）：识别器认 py 且给出区信号
+  /// （@header 类型声明 / novel:// / pics:// 字面量 / 听书语义）才
+  /// 采信；识别器无区信号 = null（不抢运行时探活对影视的判定）。
+  static SiteZone? zoneFromStaticContent(String content) {
+    if (content.trim().isEmpty) return null;
+    final d = SourceKindDetector.detectFromText(content);
+    if (d.engine != SpiderEngineKind.py) return null;
+    return siteZoneOfToken(d.zone);
+  }
+
+  /// 段⓪执行体：读本地文件内容 → 静态判区；顺手把识别结论落账
+  /// （recordDetectedKind，供详情/健康账与一键修复批消费）。读不到
+  /// 内容（在线源/文件缺失）= null，绝不抛。
+  static Future<SiteZone?> _zoneFromContent(
+    T4Site site,
+    SiteController controller,
+  ) async {
+    try {
+      final reader = debugContentReader ?? _readLocalContent;
+      final content = await reader(site);
+      if (content == null || content.trim().isEmpty) return null;
+      final d = SourceKindDetector.detectFromText(content);
+      if (d.engine == SpiderEngineKind.py) {
+        controller.recordDetectedKind(site.key, d.toJson());
+      }
+      if (d.engine != SpiderEngineKind.py) return null;
+      return siteZoneOfToken(d.zone);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 生产内容读取：仅 py-local 站（key 走 PySourceStore 路径表）；
+  /// 只读前 512KB（静态信号都在头部，与识别器文本上限同口径）。
+  static Future<String?> _readLocalContent(T4Site site) async {
+    if (!site.key.startsWith(PySourceStore.localKeyPrefix)) return null;
+    final f = File(PySourceStore.localSourcePath(site.key));
+    if (!await f.exists()) return null;
+    final bytes = await f.readAsBytes();
+    final cap =
+        bytes.length > 512 * 1024 ? bytes.sublist(0, 512 * 1024) : bytes;
+    return utf8.decode(cap, allowMalformed: true);
+  }
 
   /// 段①：名称标签判区（无标签 = null）。源名含 (PY) 等后缀不影响
   /// contains 判定。
@@ -213,7 +268,8 @@ abstract final class PyZoneProbe {
     SiteController controller,
   ) async {
     try {
-      var zone = zoneFromNameTag(site.name);
+      var zone = await _zoneFromContent(site, controller);
+      zone ??= zoneFromNameTag(site.name);
       zone ??= await probeSite(site);
       controller.recordPyProbedZone(
         site.key,
@@ -238,6 +294,7 @@ abstract final class PyZoneProbe {
   /// 测试钩子：清注入
   static void debugReset() {
     debugClientFactory = null;
+    debugContentReader = null;
     _inflight.clear();
   }
 }
