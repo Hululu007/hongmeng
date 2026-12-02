@@ -6,7 +6,8 @@
 /// - `source_admin_tools.dart`  源配置管理（控制类）
 /// - `media_tools.dart`         收藏/历史/电视/音乐/书架/当前播放（只读）
 /// - `system_tools.dart`        市场/服务/设置/日志/备份/投屏/作业（混合）
-/// - `dev_tools.dart`           本地源文件读写 + dr3 试跑（源开发）
+/// - `dev_tools.dart`           本地源文件读写 + dr3/py 试跑（源开发）
+/// - `rule_tools.dart`          海阔/legado 规则写工具（规则类源）
 /// - `sandbox_tools.dart`       实验室 Linux 沙盒
 /// - `control_tools.dart`       壳子自动化动作/语义点击/状态/截图
 ///

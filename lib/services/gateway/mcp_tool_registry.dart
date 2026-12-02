@@ -19,6 +19,7 @@ import 'package:ds_player/services/gateway/mcp_tools/control_tools.dart';
 import 'package:ds_player/services/gateway/mcp_tools/dev_tools.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
 import 'package:ds_player/services/gateway/mcp_tools/media_tools.dart';
+import 'package:ds_player/services/gateway/mcp_tools/rule_tools.dart';
 import 'package:ds_player/services/gateway/mcp_tools/sandbox_tools.dart';
 import 'package:ds_player/services/gateway/mcp_tools/source_admin_tools.dart';
 import 'package:ds_player/services/gateway/mcp_tools/source_query_tools.dart';
@@ -40,7 +41,7 @@ abstract final class McpToolRegistry {
   static bool _gated(McpToolDef t) => !t.control || Pref.mcpControlEnabled;
 
   /// 全部工具（未门控，按域分组顺序即 tools/list 顺序）：
-  /// 源查询 → 源管理 → 媒体库 → 系统运维 → 源开发 → 沙盒 → 壳子控制。
+  /// 源查询 → 源管理 → 媒体库 → 系统运维 → 源开发 → 规则写 → 沙盒 → 壳子控制。
   /// **只读域在前**：客户端/AI 先看到「能看什么」，再看到「能改什么」。
   static final List<McpToolDef> tools = [
     ...sourceQueryTools,
@@ -48,6 +49,7 @@ abstract final class McpToolRegistry {
     ...mediaTools,
     ...systemTools,
     ...devTools,
+    ...ruleTools,
     ...sandboxTools,
     ...controlTools,
   ];
