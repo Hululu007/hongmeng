@@ -53,10 +53,12 @@ class HikerImportedRule {
   /// 规则文件相对名（hiker_rules/<id>.json）。
   final String file;
 
-  /// 来源：'import' 裸 JSON 直导 / 'fxp' .exe 包安装。
+  /// 来源：'import' 裸 JSON 直导 / 'fxp' .exe 规则包安装 /
+  /// 'module' 海阔模块包带入（由 HikerModuleManager 按模块账对账）。
   final String origin;
 
-  /// fxp 来源的包 pluginId（origin='fxp' 时非空）。
+  /// 包来源的 pluginId（origin='fxp'/'module' 时非空；module 时
+  /// 为模块包 pluginId，一包多条规则共用同一值）。
   final String pluginId;
 
   /// 成人标记（透视锁定集口径）。
@@ -164,8 +166,10 @@ class HikerStore {
       'fxp_${hikerRuleIdFor('fxp', pluginId)}';
 
   /// 登记一条规则（裸导入与 fxp 安装共用）：写规则文件、记账、
-  /// 对账进站表。同 id 覆盖更新；fxp 来源先摘同 pluginId 的旧行
-  /// （换包改规则不留双行）。
+  /// 对账进站表。同 id 覆盖更新；fxp 载荷来源先摘同 pluginId 的旧行
+  /// （一包一规则、换包改规则不留双行）。module 来源（海阔模块包）
+  /// 一包可带多条规则、同 pluginId 共存——只按 id 覆盖，批量摘除由
+  /// 模块管理器按账对账走 removeBySiteKey，不经此处的整包摘除。
   Future<HikerImportedRule> installRule(
     String ruleJsonText, {
     required String origin,
@@ -191,7 +195,11 @@ class HikerStore {
     var rows = await readAccount();
     rows = [
       for (final r in rows)
-        if (r.id != id && !(pluginId.isNotEmpty && r.pluginId == pluginId)) r,
+        if (r.id != id &&
+            !(origin == 'fxp' &&
+                pluginId.isNotEmpty &&
+                r.pluginId == pluginId))
+          r,
     ]..add(row);
     await _writeAccount(rows);
     await _applyRowsToSites(rows);
