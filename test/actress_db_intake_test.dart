@@ -207,12 +207,12 @@ void main() {
       final byDefault = await captureSql();
       final byExplicit = await captureSql(sort: ActressRosterSort.worksDesc);
       expect(byDefault, byExplicit);
-      expect(byDefault, contains('ORDER BY works DESC, a.name ASC'));
+      expect(byDefault, contains('ORDER BY works DESC, name ASC'));
     });
 
     test('nameAsc：只按姓名序，不带作品数', () async {
       final sql = await captureSql(sort: ActressRosterSort.nameAsc);
-      expect(sql, contains('ORDER BY a.name ASC LIMIT'));
+      expect(sql, contains('ORDER BY name ASC LIMIT'));
       expect(sql, isNot(contains('works DESC')));
     });
   });

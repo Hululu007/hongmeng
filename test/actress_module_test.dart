@@ -406,9 +406,10 @@ void main() {
 
     ActressQueryFn fakeQ = (sql, [args]) async {
       // 名单聚合分支必须排在 COUNT 分支之前：名单 SQL 内嵌
-      // COUNT(*) 子查询，先命中计数分支会把整张名单吞成一行
-      // （Run 3 CI 实败，2026-12-02 接手批调整分支序）。
-      if (sql.contains('GROUP BY a.name')) {
+      // COUNT(*) 聚合，先命中计数分支会把整张名单吞成一行
+      // （Run 3 CI 实败，2026-12-02 接手批调整分支序；路由键
+      // 2026-12-02 DB 优化批随名单改预聚合形态换 SUM(c.cnt)）。
+      if (sql.contains('SUM(c.cnt)')) {
         return [
           {'name': '测试演员甲', 'avatar': 'https://img.example/a1.jpg', 'works': 3},
           {'name': '测试演员乙', 'avatar': '', 'works': 1},
