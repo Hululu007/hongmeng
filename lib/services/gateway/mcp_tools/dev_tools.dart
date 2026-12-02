@@ -15,11 +15,71 @@ import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/drpy3/drpy3_service.dart';
 import 'package:ds_player/services/gateway/mcp_jobs.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
+import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/pages/web/web_host_controller.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:get/get.dart';
+
+/// spider 相对路径 → 本地源同步种类（write_source/delete_source 写后
+/// 分发用，与 local_sources_sync 工具的 kind 口径一致）。不在表内的
+/// 路径（源树根散文件等）返回 null＝不触发同步。
+String? sourceSyncKindForPath(String path) {
+  final p = path.replaceAll('\\', '/');
+  if (p.startsWith('dr3/')) return 'dr3';
+  if (p.startsWith('dr2/')) return 'dr2';
+  if (p.startsWith('js/')) return 'qjs';
+  if (p.startsWith('hipy/')) return 'py';
+  if (p.startsWith('html/')) return 'web';
+  return null;
+}
+
+/// 写/删源文件后的入库同步：按路径种类调 SiteController 对应扫描，
+/// 让改好的源免重装、免重启直接生效。py 走 force 跳过 15s 节流（刚
+/// 写完的文件必须立刻重登记；引擎侧另有 mtime 指纹重载兜底）。qjs
+/// 另逐出该源 worker——syncQjsLocalSources 只刷站行，worker 内的
+/// 模块/字节码缓存不失效，不逐出则改完的 JS 下次调用仍跑旧码（与
+/// drpy3 的 Drpy3SpiderClient.invalidate 同理）。返回是否同步成功。
+Future<bool> syncLocalSourceAfterWrite(String path) async {
+  final kind = sourceSyncKindForPath(path);
+  if (kind == null || !Get.isRegistered<SiteController>()) return false;
+  try {
+    final c = SiteController.to;
+    if (kind == 'dr3') {
+      await c.syncDrpy3LocalSources();
+    } else if (kind == 'dr2') {
+      await c.syncDr2LocalSources();
+    } else if (kind == 'qjs') {
+      await c.syncQjsLocalSources();
+      _unloadQjsWorkerForPath(path);
+    } else if (kind == 'py') {
+      await c.syncPyLocalSources(force: true);
+    } else if (kind == 'web') {
+      await c.syncWebLocalSources();
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// 逐出某本地 JS 源的 worker（键规则与 QjsSourceStore 一致：
+/// local_js_<文件名去 .js 后缀>）。无 worker 时为空操作。
+void _unloadQjsWorkerForPath(String path) {
+  try {
+    var stem = path.replaceAll('\\', '/').split('/').last;
+    if (stem.toLowerCase().endsWith('.js')) {
+      stem = stem.substring(0, stem.length - 3);
+    }
+    final key = 'local_js_$stem';
+    if (QjsBackend.useIpc && !QjsBackend.ipcUnavailable) {
+      QjsIpcSession.instance.unload(key);
+    } else {
+      QjsRunnerPool.instance.unload(key);
+    }
+  } catch (_) {}
+}
 
 /// 源开发工具表
 final List<McpToolDef> devTools = [
@@ -45,9 +105,11 @@ final List<McpToolDef> devTools = [
   McpToolDef(
     name: 'write_source',
     title: '写本地源文件',
-    desc: '写入/更新本地源文件（spider 树内，如 dr3/我的源.js）。写入 dr3/ '
-        '后自动扫描入库——壳子「设置-源管理」立即可见（懒装载：切到该源才'
-        '真正加载）。返回 {written, bytes, siteSynced}',
+    desc: '写入/更新本地源文件（spider 树内，如 dr3/我的源.js）。写后按'
+        '目录种类自动扫描入库（dr3/dr2/js/hipy/html 全种类）——壳子'
+        '「设置-源管理」立即可见、免重装免重启（懒装载：切到该源才真正'
+        '加载；js 另逐出旧 worker、py 引擎按文件指纹重载，改完即生效）。'
+        '返回 {written, bytes, siteSynced, syncKind}',
     inputSchema: mcpSchema(const {
       'path': {'type': 'string', 'description': 'spider 相对路径'},
       'content': {'type': 'string', 'description': '文件全文'},
@@ -61,17 +123,12 @@ final List<McpToolDef> devTools = [
       final f = File(McpSourcePaths.resolve(path));
       f.parent.createSync(recursive: true);
       f.writeAsStringSync(content, flush: true);
-      var synced = false;
-      if (path.startsWith('dr3/') && Get.isRegistered<SiteController>()) {
-        try {
-          await SiteController.to.syncDrpy3LocalSources();
-          synced = true;
-        } catch (_) {}
-      }
+      final synced = await syncLocalSourceAfterWrite(path);
       return {
         'written': f.path,
         'bytes': content.length,
         'siteSynced': synced,
+        'syncKind': sourceSyncKindForPath(path),
       };
     }),
   ),
@@ -79,7 +136,8 @@ final List<McpToolDef> devTools = [
     name: 'delete_source',
     title: '删本地源文件',
     desc: '删除 spider 源树内的一个源文件（仅文件，不递归目录）。'
-        '**直接删除不进回收站，不可恢复**。删除 dr3/ 内文件后自动扫描入库',
+        '**直接删除不进回收站，不可恢复**。删除后按目录种类自动扫描'
+        '入库（dr3/dr2/js/hipy/html 全种类）',
     inputSchema: mcpSchema(const {
       'path': {'type': 'string', 'description': 'spider 相对路径'},
     }, required: ['path']),
@@ -90,14 +148,12 @@ final List<McpToolDef> devTools = [
       final f = File(McpSourcePaths.resolve(path));
       if (!f.existsSync()) throw StateError('文件不存在: $path');
       f.deleteSync();
-      var synced = false;
-      if (path.startsWith('dr3/') && Get.isRegistered<SiteController>()) {
-        try {
-          await SiteController.to.syncDrpy3LocalSources();
-          synced = true;
-        } catch (_) {}
-      }
-      return {'deleted': f.path, 'siteSynced': synced};
+      final synced = await syncLocalSourceAfterWrite(path);
+      return {
+        'deleted': f.path,
+        'siteSynced': synced,
+        'syncKind': sourceSyncKindForPath(path),
+      };
     }),
   ),
   McpToolDef(
