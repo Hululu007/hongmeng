@@ -579,7 +579,11 @@ object JarBridge {
     ): String {
         val spider = spiderFor(context, siteId, configId, jarPath, className, ext)
         val type = spider.javaClass
-        fun text(value: Any?): String = value as? String ?: ""
+        // 蜘蛛方法回非 String（JSONObject/Map/Number）时旧写法静默吞空，
+        // 上层拿到空串当「无数据」（2026-12-02 播放诊断 G5）；改 toString
+        // 兜底——JSONObject/Map 的 toString 即 JSON 文本，Dart 侧可解析。
+        fun text(value: Any?): String =
+            value as? String ?: value?.toString() ?: ""
         return try {
             when (method) {
                 "homeContent" -> text(
