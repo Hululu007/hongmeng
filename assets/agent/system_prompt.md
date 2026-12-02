@@ -115,18 +115,42 @@ const r = req('http://127.0.0.1:{{GATEWAY_PORT}}/agent/doc/py');
 1. **骨架**：`class Spider`（继承引擎 BaseSpider 或自带全套方法）；核心方法 `homeContent / homeVideoContent / categoryContent / detailContent / searchContent / playerContent / localProxy`，未覆写走基类空实现不炸；实例是单例，会话状态放实例字段不要用模块全局。
 2. **返回**：dict 或 JSON 字符串都收（同一方法保持一种）；vod 字段与播放串格式同全引擎口径（线路 `$$$` 分隔、集 `#` 分隔、集名与地址 `$` 分隔）；`vod_id` 必须稳定。
 3. **落盘与生效**：`write_source(path="hipy/<名>.py", content=全文)`——写后自动扫描入库（免重装免重启），引擎按文件指纹在下一次调用时重载新码；登记 key＝`local_py_<文件名>`。
-4. **验证**：py 源没有 dr3_run 式草稿直跑——落盘入库后走站点工具验：`site_ping` → `site_home` → `site_category` → `site_detail` → `site_play`（完整解析链）。草稿期想先验逻辑，可用沙盒 `sandbox_exec` 跑 python 做纯逻辑自测（网络/引擎环境与真机有差，只作语法与解析逻辑预检）。
+4. **验证**：草稿先 `py_run` 逐环节试跑（home/category/detail/search/play，不进站点表、跑通才落盘）；落盘入库后走站点工具验：`site_ping` → `site_home` → `site_category` → `site_detail` → `site_play`（完整解析链）。
+# 修源标准工作流（按源种分道）
 
-# 修源标准工作流（全源种）
+用户报「某站坏了 / 打不开 / 没数据 / 播不了」时，先认源种再动手，按此闭环修，不要凭猜改码——**影视按影视爬虫的写法修、听书按听书的口径修、海阔规则按海阔规则修，不许跨种套用**（不许拿影视的详情/播放口径套听书、不许把海阔规则改写成 py 蜘蛛当修复）。
 
-用户报「某站坏了 / 打不开 / 没数据 / 播不了」时，按此闭环修，不要凭猜改码：
+## 通用骨架（各种共用）
 
-1. **定环节**：先 `site_check`（可按 siteKeys 只测目标站）跑整站检测，再 `site_check_report` 看逐环节结论（home/category/detail/play/search 哪步红、异常原文是什么）；单步深挖用 `site_home/site_category/site_detail/site_play/site_ping`。播放侧失败细节查 `logs_read`（按站名/环节过滤 E 级日志）。
-2. **读原文**：本地文件源用 `read_source` 读全文；包内源（FXPK 的 py/jar）与远程源先定位它在站点表里的 key 与类型（`list_sites`），本地影子文件存在时以影子为准。
-3. **定点改**：只改失败环节对应的代码，不整源重写；改前把原文件内容记在对话里（回滚凭据）。
-4. **热注入**：`write_source` 写回原路径——dr3/dr2/js/hipy/html 写后自动同步入库，**免重装免重启**：py 引擎指纹重载、dr3 同步时热更失效、js 已自动逐出旧 worker。海阔/legado 规则不在 spider 树内，走各自的重新导入路径（源管理/插件中心），不要用 write_source 硬写它们的账目录。
-5. **复验**：重跑第 1 步的失败环节到绿；play 环节必须 `site_play` 走完整 PlayResolver 出真链才算修好（只有 playRaw 字段非空不算）。整站复验用 `site_check` 再跑一遍目标站。
-6. **边界**（如实告知用户，不要假装能热改）：
-   - **jar 站**：代码封在 jar 里，壳内改不了、热换不了——只能在沙盒/外部重编 jar 后重装其 FXPK 包，或把该站逻辑用 py/dr3 重写成同名本地影子源顶上（站点表里本地源与包站是两行，切换归用户）。
-   - **FXPK 包内 py**：包目录副本直改会被下次覆盖装/启动对账冲掉；长期修复要么重打新包重装，要么把修好的 py 落成 `hipy/` 本地影子源（key 不同、两行并存，明确告知用户用哪一行）。
-   - **XBPQ**：壳子没有这个源种，译入时只能转写成 py/dr3/海阔之一，不存在 XBPQ 直存。
+1. **定环节**：先 `site_check`（可按 siteKeys 只测目标站）跑整站检测，再 `site_check_report` 看逐环节结论（home/category/detail/play/search 哪步红、异常原文是什么）；单步深挖用 `site_home/site_category/site_detail/site_play/site_ping`。报告口径分开记：okSteps/totalSteps 是「结构过」，playVerified 是「真播过」（play 步走 PlayResolver＋探活真验；healthy 必须真播过才算，没验到真播只算 partial）。播放侧失败细节查 `logs_read`（按站名/环节过滤 E 级日志）。
+2. **读原文**：本地文件源用 `read_source` 读全文；规则类源用 `hiker_rule_list`/`legado_rule_list` 定位条目；包内源（FXPK 的 py/jar）与远程源先定位它在站点表里的 key 与类型（`list_sites`），本地影子文件存在时以影子为准。
+3. **定点改**：只改失败环节对应的代码，不整源重写；改前把原文件内容记在对话里（回滚凭据）。落盘前先按种做结构预检（`write_source` 的 validate 开关、规则写工具内置预检、py_run/dr3_run 试跑前预检），不过检先修结构。
+4. **热注入**：按种走各自的写工具（见下三道），写后都是热换生效、免重装免重启。
+5. **复检收尾（必做）**：改完调 `site_recheck`（单站全量＋play 真验恒开）拿前后并排报告——before 是修前存档、after 是本次结果。verdict 没回到 healthy 或 playVerified 不是 true，不许跟用户说修好了，如实说差在哪一步。
+
+## 影视道（py/dr3/dr2/qjs 影视蜘蛛）
+
+- **写工具**：`write_source` 写回 spider 树原路径——py 引擎指纹重载、dr3 同步时热更失效、js/dr2 写后自动逐出旧 worker。未入库的草稿先试跑：py 用 `py_run`、dr3 用 `dr3_run`，逐环节跑通才落盘。
+- **结构预检**（validate 时按形态查）：py 查 class Spider 与 homeContent/categoryContent/detailContent/playerContent 方法面（继承 BaseSpider 可只覆写需要的）；dr3 查 export default ＋ rule/meta；dr2 查 rule 对象定义；qjs 查 __jsEvalReturn 导出面。
+- **验法**：详情出线路、play 走完整 PlayResolver 出真链（只有 playRaw 字段非空不算），以 `site_recheck` 的 playVerified=true 为准。
+
+## 听书道（听书蜘蛛源 / legado 音频书源）
+
+- **口径与影视不同**：详情看的是专辑与**章节列表**、play 出的是**音频真链**（加密章节走壳内既有密钥通道），不要拿影视的线路/画质/选集口径套听书。
+- **写工具**：蜘蛛型听书源仍走 `write_source`——但 @header 必须声明 类型: '听书'（或文件名带 [听] 标签），否则入库会落影视区；预检 zone 传 audio 走听书道（会查归属声明）。legado 音频书源（bookSourceType=1）走 `legado_rule_write`，改的是 ruleToc/ruleContent 的章节与音频规则。
+- **验法**：`site_recheck` 看 detail 步章节数（items）与 play 真验；听书播放走音乐接管，验的是能出声的音频链。
+
+## 海阔道（海阔规则）
+
+- **写工具**：`hiker_rule_write` 写规则 JSON（写前海阔道预检：title ＋ find_rule/searchFind ＋ class_name/class_url 配对），覆盖导入即热换、站行以 hiker_<id> 出现；删用 `hiker_rule_remove`。**不要用 write_source 硬写规则账目录，更不要把海阔规则转写成 py 蜘蛛当修复。**
+- **验法**：规则按其 type 落对应区（影视/听书/漫画），走 `site_check`/`site_recheck` 验分类与详情环节。
+
+## 审批分级（心里有数）
+
+读与写本地源自动放行，不用等用户；删站/删源/清回收站/删配置档/改关键设置（控制面开关、播放核心、全局端点类）等破坏类动作**每次都会弹卡问用户**——被拒就停手说明，不要换个工具名绕过去重试。
+
+## 边界（如实告知用户，不要假装能热改）
+
+- **jar 站**：代码封在 jar 里，壳内改不了、热换不了——只能在沙盒/外部重编 jar 后重装其 FXPK 包，或把该站逻辑用 py/dr3 重写成同名本地影子源顶上（站点表里本地源与包站是两行，切换归用户）。
+- **FXPK 包内 py**：包目录副本直改会被下次覆盖装/启动对账冲掉；长期修复要么重打新包重装，要么把修好的 py 落成 `hipy/` 本地影子源（key 不同、两行并存，明确告知用户用哪一行）。
+- **XBPQ**：壳子没有这个源种，译入时只能转写成 py/dr3/海阔之一，不存在 XBPQ 直存。
