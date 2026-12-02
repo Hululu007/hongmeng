@@ -1,6 +1,7 @@
 /// 番茄条目点击分发（首页/搜索共用）。
 ///
-/// 小说/漫画 → DS 详情页（番茄虚拟站接既有阅读/漫画链）；
+/// 小说 → 番茄小说详情页（凡人 DetailPage 形态，起读经 detail
+/// 路由 autoReader）；漫画 → DS 详情页（番茄虚拟站接既有漫画链）；
 /// 听书 → 番茄听书详情页（凡人口径：书详情＋点章经音乐链
 /// 起播＋胶囊承接，2026-12-02 换面，原借道 DS 通用视频详情
 /// 页的形态已退役）；播放类（短剧/漫剧/影视）→ 番茄短剧
@@ -18,6 +19,7 @@ import '../../services/fanqie/fanqie_sites.dart';
 import '../detail/detail_controller.dart' show DetailArgs;
 import 'fanqie_audio_detail_page.dart';
 import 'fanqie_drama_detail_page.dart';
+import 'fanqie_novel_detail_page.dart';
 
 void openFanqieItem(BuildContext context, MediaItem item) {
   // 短剧/漫剧/影视：进番茄短剧详情页（seriesId 口径与凡人
@@ -38,6 +40,20 @@ void openFanqieItem(BuildContext context, MediaItem item) {
   if (item.kind == 'audio') {
     Get.to<void>(
       () => FanqieAudioDetailPage(
+        bookId: item.id,
+        title: item.title,
+        cover: item.cover,
+      ),
+    );
+    return;
+  }
+  // 小说：进番茄小说详情页（凡人 DetailPage 形态：页头/简介/
+  // 目录/书评/书架丸，2026-12-02 移植批；起读经 detail 路由
+  // autoReader 直进阅读器。漫画全屏形态与小说阅读路由不同构，
+  // 仍走下方 DS 详情链）。
+  if (item.kind == 'book') {
+    Get.to<void>(
+      () => FanqieNovelDetailPage(
         bookId: item.id,
         title: item.title,
         cover: item.cover,
