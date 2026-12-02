@@ -8,8 +8,11 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('双层结构：底层 + 旋转环层各一张图', (tester) async {
+    // Center 收拢约束（与真机落点同口径：关于页/ListView 场景须 Center
+    // 收拢，见 about_tab 注释）；直接作 home 会吃满幅 tight 约束，
+    // getSize 拿到的是画布宽而非组件声明尺寸（CI 实败 800 vs 90）。
     await tester.pumpWidget(
-      const MaterialApp(home: ReelIcon(size: 90)),
+      const MaterialApp(home: Center(child: ReelIcon(size: 90))),
     );
     final images = tester.widgetList<Image>(find.byType(Image)).toList();
     expect(images.length, 2);
