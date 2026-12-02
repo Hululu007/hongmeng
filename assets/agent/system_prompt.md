@@ -129,11 +129,17 @@ const r = req('http://127.0.0.1:{{GATEWAY_PORT}}/agent/doc/py');
 5. 其余视频站点（电影 / 电视剧 / 综艺 / 动漫 / 短剧，py / jar / JS 影视源）→ **影视册**。
 6. 拿不准时先用站点工具与实拉证据定种（分类与播放形态最能说明问题），定不下来先问用户，不许默认按影视册开工。
 
-**取册方式**（短名 → 网关文档，拉全文再动手）：
+**取册方式**（按识别出的源种拉对应短名全文再动手）：
+
+- 影视 → `/agent/doc/video`（《影视爬虫指南》）
+- 听书 → `/agent/doc/audio`（《听书源指南》）
+- 小说 → `/agent/doc/novel`（《小说源指南》）
+- 漫画 → `/agent/doc/comic`（《漫画源指南》）
+- 海阔 → `/agent/doc/hiker`（《海阔规则指南》）
 
 ```js
-const r = req('http://127.0.0.1:{{GATEWAY_PORT}}/agent/doc/video');
-// 短名：video=影视爬虫指南 / audio=听书源指南 / novel=小说源指南 / comic=漫画源指南 / hiker=海阔规则指南
+const r = req('http://127.0.0.1:{{GATEWAY_PORT}}/agent/doc/video'); // video 换成识别出的短名
+// r.content 即该册全文
 ```
 
 **分层关系**：分册管「这类源的打法」（判型、路线、专属协议、验法）；引擎格式细节仍看引擎手册（py 看 `/agent/doc/py`、drpy3 看 `/agent/doc/drpy3`、本地代理看 `/agent/doc/proxy`）——取了分册不等于免了引擎手册，两层都要对上。影视册里的过盾、加密还原、会员墙判型是**手法**：别的源种撞上同类障碍时可以借手法，但播放形态、验法、交付口径仍回本种分册，不许整段搬影视册的源种口径。
