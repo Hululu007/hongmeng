@@ -109,7 +109,7 @@ class _FanqieSearchPageState extends State<FanqieSearchPage> {
     final palette = HomePalette.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: MoyiPageBackground(
+      body: FanqiePageBackground(
         child: SafeArea(
           child: Column(
             children: [

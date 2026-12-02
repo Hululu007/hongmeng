@@ -117,6 +117,30 @@ class HomePalette {
       : (dark ? const Color(0x99FFFFFF) : const Color(0x66000000));
 }
 
+/// 番茄页背景（主题跟随，2026-12-02 真机首验修复）：随当前外观明暗走，
+/// 不再无条件铺魔蚁深紫渐变。
+///
+/// 断点实证（v2026.12.1 真机截图）：首页/搜索页无条件包
+/// [MoyiPageBackground]（写死深紫渐变），而页内页签、标题、卡片文字
+/// 全部按 [HomePalette] 的环境明暗取值——浅色外观下就成了「深紫底 +
+/// 浅色档墨字（#262522/#706C66）」，字看不见、且整页与底栏及其余
+/// DS 页面（浅色）不协调。凡人原版靠强制深色 Theme 把整页钉在深色，
+/// 鸿蒙口径是用户选定的主题驱动全应用：故背景跟随明暗——深色走
+/// 魔蚁深紫渐变（与深色画布同系），浅色走 [HomePalette.canvas]
+/// （背景图启用时为透明、透出 DS 全局背景层，与其余页面同底）。
+class FanqiePageBackground extends StatelessWidget {
+  const FanqiePageBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    if (palette.dark) return MoyiPageBackground(child: child);
+    return ColoredBox(color: palette.canvas, child: child);
+  }
+}
+
 /// 底部弹层（bottom sheet）的底色。
 ///
 /// 深色 / OLED 下换成比画布高一档的 surface：barrier 的黑色叠在纯黑画布

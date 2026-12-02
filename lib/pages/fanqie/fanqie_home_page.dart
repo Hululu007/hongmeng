@@ -100,7 +100,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
         state.tabIndex >= 0 && state.tabIndex < HomeNotifier.tabs.length
         ? HomeNotifier.tabs[state.tabIndex]
         : '';
-    return MoyiPageBackground(
+    return FanqiePageBackground(
       child: SafeArea(
         bottom: false,
         child: TabSwipeArea(
