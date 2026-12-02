@@ -136,9 +136,32 @@ class ActressOnlineBundle {
   bool get playable => lines.any((l) => !l.isMagnet);
 }
 
+/// 集是否为「网页播放」形态（纯函数）：蜘蛛抽不到真流时发的
+/// 兜底集——集名就叫「网页播放」，或地址是 http 详情页形态
+/// （路径带 /v/ 段或 .html 结尾、且无任何媒体后缀）。这类集
+/// 不是直链，收线时改判站内线走源站 playRaw 解析（见
+/// [ActressPlayLine.webPage]）。
+bool actressEpisodeIsWebPage(String name, String url) {
+  if (name.trim() == '网页播放') return true;
+  final text = url.trim().toLowerCase();
+  if (!text.startsWith('http://') && !text.startsWith('https://')) {
+    return false;
+  }
+  final uri = Uri.tryParse(text);
+  if (uri == null) return false;
+  final path = uri.path.toLowerCase();
+  const mediaSuffixes = [
+    '.m3u8', '.m3u', '.mp4', '.mpd', '.flv', '.mkv', '.ts',
+    '.mov', '.webm', '.mp3', '.aac',
+  ];
+  if (mediaSuffixes.any(path.endsWith)) return false;
+  return path.contains('/v/') || path.endsWith('.html');
+}
+
 /// T4 详情的播放字段拆线（纯函数）：playFrom/playUrl 按 $$$
 /// 分线路、# 分集、$ 分名与址；磁力址单列 magnets，http 与站
 /// 内址都进 lines（站内址带 flag、由播放页经 playRaw 解析）。
+/// 「网页播放」形态的集改判站内线（webPage 标记），不作直链。
 ({List<ActressPlayLine> lines, List<ActressMagnet> magnets})
 parseActressT4Play(T4Vod vod, String sourceName) {
   final lines = <ActressPlayLine>[];
@@ -176,6 +199,7 @@ parseActressT4Play(T4Vod vod, String sourceName) {
           url: url,
           source: sourceName,
           flag: flag,
+          webPage: actressEpisodeIsWebPage(name, url),
         ),
       );
     }

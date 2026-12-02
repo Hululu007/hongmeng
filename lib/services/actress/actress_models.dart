@@ -109,6 +109,7 @@ class ActressPlayLine {
     required this.url,
     required this.source,
     this.flag = '',
+    this.webPage = false,
   });
 
   /// 展示名（集名/线路名）。
@@ -124,9 +125,15 @@ class ActressPlayLine {
   /// 站内线的 play flag（T4Client.playRaw 用；本地直链为空）。
   final String flag;
 
-  /// 是否可直接交给播放器（http(s) 地址）。
+  /// 网页播放形态：url 虽是 http 地址，但指向详情/播放网页
+  /// （蜘蛛抽不到真流时发的兜底集），不是媒体直链——必须经
+  /// 来源站 playRaw 解析出真流，解析不出就剔除，绝不许把网页
+  /// 地址当直链塞给播放器内核。
+  final bool webPage;
+
+  /// 是否可直接交给播放器（http(s) 媒体直链；网页形态不算）。
   bool get isDirect =>
-      url.startsWith('http://') || url.startsWith('https://');
+      !webPage && (url.startsWith('http://') || url.startsWith('https://'));
 
   /// 是否磁力（走 115 离线接线口，不进播放器）。
   bool get isMagnet => url.trim().toLowerCase().startsWith('magnet:');
