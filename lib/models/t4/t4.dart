@@ -338,6 +338,16 @@ class T4Vod {
   factory T4Vod.fromJson(dynamic raw) {
     final json = raw is Map ? raw : const <String, dynamic>{};
     String s(String key) => json[key]?.toString() ?? '';
+    // 线路字段数组形态归一（2026-12-02 播放诊断 G7）：个别蜘蛛把
+    // vod_play_from/vod_play_url 回成 List，直接 toString 会拼成
+    // [a, b] 垃圾串；按 $$$ 分隔拼回标准字符串形态再走 _parseLines。
+    String sj(String key) {
+      final v = json[key];
+      if (v is List) {
+        return v.map((e) => e?.toString() ?? '').join('\$\$\$');
+      }
+      return v?.toString() ?? '';
+    }
     return T4Vod(
       vodId: s('vod_id'),
       vodName: s('vod_name'),
@@ -351,8 +361,8 @@ class T4Vod {
       director: s('vod_director'),
       vodClass: s('vod_class'),
       score: s('vod_score'),
-      playFrom: s('vod_play_from'),
-      playUrl: s('vod_play_url'),
+      playFrom: sj('vod_play_from'),
+      playUrl: sj('vod_play_url'),
       vodTag: s('vod_tag'),
     );
   }
@@ -410,9 +420,17 @@ class T4Vod {
   late final List<T4PlayLine> lines = _parseLines();
 
   List<T4PlayLine> _parseLines() {
-    if (playFrom.isEmpty || playUrl.isEmpty) return const [];
-    final froms = playFrom.split('\$\$\$');
+    if (playUrl.isEmpty) return const [];
     final urlGroups = playUrl.split('\$\$\$');
+    // 只给 play_url、不给 play_from 的蜘蛛（2026-12-02 播放诊断 G3）：
+    // 旧逻辑要求两者同时非空，这类 detail 线路恒空、详情页报「没有
+    // 可播放的线路」；play_from 缺失时按组数合成线路名兜底。
+    final froms = playFrom.isEmpty
+        ? [
+            for (var i = 0; i < urlGroups.length; i++)
+              urlGroups.length == 1 ? '默认线路' : '线路${i + 1}',
+          ]
+        : playFrom.split('\$\$\$');
     final lines = <T4PlayLine>[];
     for (var i = 0; i < froms.length; i++) {
       final episodes = <T4Episode>[];
@@ -432,6 +450,9 @@ class T4Vod {
           episodes.add(T4Episode(name: name, url: url));
         }
       }
+      // 空集线路不展示（播放诊断 G7）：组缺失或组内全空时 episodes
+      // 为空，展示出来是点开必空的假线路
+      if (episodes.isEmpty) continue;
       lines.add(T4PlayLine(name: froms[i].trim(), episodes: episodes));
     }
     return lines;
