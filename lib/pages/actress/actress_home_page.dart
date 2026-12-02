@@ -36,6 +36,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
   final _service = ActressOnlineService();
   var _segment = 0;
   var _loading = true;
+  var _loadFailed = false;
   var _hasDb = false;
   ActressCounts? _counts;
   var _roster = <ActressPerson>[];
@@ -51,7 +52,29 @@ class _ActressHomePageState extends State<ActressHomePage> {
     unawaited(_load());
   }
 
+  /// 整体收口：读库抛错或卡住都落失败态，不许无限转圈。
   Future<void> _load() async {
+    try {
+      await _loadInner().timeout(const Duration(seconds: 25));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
+    }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
+  }
+
+  Future<void> _loadInner() async {
     _onlineSites = _service.onlineSitesInOrder();
     _hasDb = await ActressLibraryDb.instance.hasDbFile();
     if (_hasDb) {
@@ -71,7 +94,10 @@ class _ActressHomePageState extends State<ActressHomePage> {
       }
     }
     if (!mounted) return;
-    setState(() => _loading = false);
+    setState(() {
+      _loading = false;
+      _loadFailed = false;
+    });
     // 在线分类懒拉（第一个站先行，其余点开段时按需）；
     // 在线段被设置关掉时不预拉。
     if (_onlineSites.isNotEmpty && ActressPrefs.onlineEnabled.value) {
@@ -120,6 +146,13 @@ class _ActressHomePageState extends State<ActressHomePage> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? ActressEmptyState(
+              icon: Icons.cloud_off_outlined,
+              message: '加载失败，网络或数据库读取出错',
+              actionText: '重试',
+              onAction: _retryLoad,
+            )
           : Column(
               children: [
                 if (manager != null && manager.descriptor.value == null)

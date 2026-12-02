@@ -60,6 +60,7 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
   var _autoOfflineTried = false;
   var _autoOfflineNote = '';
   var _loading = true;
+  var _loadFailed = false;
   var _enriching = false;
   var _enrichSource = '';
 
@@ -73,27 +74,17 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
 
   Future<void> _load() async {
     if (_isLocal) {
-      final db = await ActressLibraryDb.instance.open();
-      final shape = ActressLibraryDb.instance.shape;
-      if (db != null && shape != null) {
-        final detail = await actressWorkDetail(
-          actressQueryFnOf(db),
-          shape,
-          widget.localVodId!,
-        );
-        if (!mounted) return;
-        if (detail != null) {
+      // 本地支整体收口：查询抛错或卡住都落失败态，不许无限转圈。
+      try {
+        await _loadLocal().timeout(const Duration(seconds: 25));
+      } catch (_) {
+        if (mounted) {
           setState(() {
-            _work = detail.work;
-            _lines = detail.lines;
-            _magnets = detail.magnets;
             _loading = false;
+            _loadFailed = true;
           });
-          unawaited(_enrichOnline());
-          return;
         }
       }
-      if (mounted) setState(() => _loading = false);
       return;
     }
     // 在线作品：先用列表带的信息出画，再拉详情补线/剧照/磁力。
@@ -115,7 +106,9 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
     }
     // 无站作品（JavDB 卡）：走 JavDB 详情补剧照/磁力。
     try {
-      final detail = await _service.javdb.workDetail(initial.vodId);
+      final detail = await _service.javdb
+          .workDetail(initial.vodId)
+          .timeout(const Duration(seconds: 25));
       if (!mounted) return;
       setState(() {
         _work = _work?.copyWith(
@@ -135,6 +128,39 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
     } catch (_) {
       // JavDB 兜底取不到就只显示已有信息，不报错打断看页。
     }
+  }
+
+  /// 本地作品读库（_load 的本地支，超时/失败由 _load 收口）。
+  Future<void> _loadLocal() async {
+    final db = await ActressLibraryDb.instance.open();
+    final shape = ActressLibraryDb.instance.shape;
+    if (db != null && shape != null) {
+      final detail = await actressWorkDetail(
+        actressQueryFnOf(db),
+        shape,
+        widget.localVodId!,
+      );
+      if (!mounted) return;
+      if (detail != null) {
+        setState(() {
+          _work = detail.work;
+          _lines = detail.lines;
+          _magnets = detail.magnets;
+          _loading = false;
+        });
+        unawaited(_enrichOnline());
+        return;
+      }
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   /// 在线补全（本地作品）：按番号问主链（1wk → 模块源 →
@@ -256,6 +282,17 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
       return Scaffold(
         appBar: AppBar(title: const Text('作品详情')),
         body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_loadFailed) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('作品详情')),
+        body: ActressEmptyState(
+          icon: Icons.cloud_off_outlined,
+          message: '加载失败，网络或数据库读取出错',
+          actionText: '重试',
+          onAction: _retryLoad,
+        ),
       );
     }
     if (work == null) {

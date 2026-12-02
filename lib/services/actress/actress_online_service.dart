@@ -215,6 +215,8 @@ class ActressOnlineService {
     ActressClientFactory? clientFactory,
     JavdbWebClient? javdb,
     ActressPlayProbe? probe,
+    this.siteTimeout = const Duration(seconds: 20),
+    this.chainBudget = const Duration(seconds: 45),
   }) : _clientFactory = clientFactory ?? ((site) => T4Client(site)),
        _javdb = javdb ?? JavdbWebClient(),
        _probe = probe ?? defaultActressPlayProbe;
@@ -222,6 +224,12 @@ class ActressOnlineService {
   final ActressClientFactory _clientFactory;
   final JavdbWebClient _javdb;
   final ActressPlayProbe _probe;
+
+  /// 单站取数超时（一站卡死不许拖住整条链，超时按无结果续行）。
+  final Duration siteTimeout;
+
+  /// 按番号取数整链总预算（站点段＋JavDB 兜底合计）。
+  final Duration chainBudget;
 
   JavdbWebClient get javdb => _javdb;
 
@@ -262,10 +270,18 @@ class ActressOnlineService {
   }) async {
     final wanted = code.trim();
     if (wanted.isEmpty) return const ActressOnlineBundle();
+    final deadline = DateTime.now().add(chainBudget);
+    Duration remaining() => deadline.difference(DateTime.now());
     ActressOnlineBundle? infoOnly;
     for (final site in sites ?? onlineSitesInOrder()) {
+      final budget = remaining();
+      if (budget <= Duration.zero) break;
+      final limit = budget < siteTimeout ? budget : siteTimeout;
       try {
-        final bundle = await _fetchFromSite(site, wanted);
+        final bundle = await _fetchFromSite(site, wanted).timeout(
+          limit,
+          onTimeout: () => null,
+        );
         if (bundle == null) continue;
         if (bundle.playable || bundle.magnets.isNotEmpty) return bundle;
         infoOnly ??= bundle;
@@ -275,39 +291,48 @@ class ActressOnlineService {
       }
     }
     if (infoOnly != null) return infoOnly;
-    // JavDB 兜底（网页路）：搜索 → 番号命中卡 → 详情。
+    // JavDB 兜底只许花剩下的预算，超时按无果收口（不许无限等）。
+    final budget = remaining();
+    if (budget <= Duration.zero) return const ActressOnlineBundle();
     try {
-      final cards = await _javdb.searchWorks(wanted);
-      if (cards.isEmpty) return const ActressOnlineBundle();
-      JavdbWebMovie? hit;
-      for (final card in cards) {
-        if (card.number.isNotEmpty && avCodesMatch(card.number, wanted)) {
-          hit = card;
-          break;
-        }
-      }
-      hit ??= cards.first;
-      final detail = await _javdb.workDetail(hit.id);
-      return ActressOnlineBundle(
-        work: ActressWork(
-          vodId: hit.id,
-          title: detail.title.isNotEmpty ? detail.title : hit.title,
-          picUrl: detail.coverUrl.isNotEmpty
-              ? detail.coverUrl
-              : hit.coverUrl,
-          pubdate: detail.dateText,
-          actresses: [
-            for (final a in detail.actresses) ActressPerson(name: a.name),
-          ],
-          stills: detail.stills,
-          score: detail.scoreText,
-        ),
-        magnets: detail.magnets,
-        sourceUsed: 'JavDB',
+      return await _fetchFromJavdb(wanted).timeout(
+        budget,
+        onTimeout: () => const ActressOnlineBundle(),
       );
     } catch (_) {
       return const ActressOnlineBundle();
     }
+  }
+
+  /// JavDB 网页兜底：搜索 → 番号命中卡 → 详情（信息+磁力，
+  /// 无播放线）。
+  Future<ActressOnlineBundle> _fetchFromJavdb(String wanted) async {
+    final cards = await _javdb.searchWorks(wanted);
+    if (cards.isEmpty) return const ActressOnlineBundle();
+    JavdbWebMovie? hit;
+    for (final card in cards) {
+      if (card.number.isNotEmpty && avCodesMatch(card.number, wanted)) {
+        hit = card;
+        break;
+      }
+    }
+    hit ??= cards.first;
+    final detail = await _javdb.workDetail(hit.id);
+    return ActressOnlineBundle(
+      work: ActressWork(
+        vodId: hit.id,
+        title: detail.title.isNotEmpty ? detail.title : hit.title,
+        picUrl: detail.coverUrl.isNotEmpty ? detail.coverUrl : hit.coverUrl,
+        pubdate: detail.dateText,
+        actresses: [
+          for (final a in detail.actresses) ActressPerson(name: a.name),
+        ],
+        stills: detail.stills,
+        score: detail.scoreText,
+      ),
+      magnets: detail.magnets,
+      sourceUsed: 'JavDB',
+    );
   }
 
   /// 单源取数：搜索 → 命中 → 详情拆线。无命中返回 null。
@@ -346,7 +371,9 @@ class ActressOnlineService {
     String vodId,
   ) async {
     try {
-      final detail = await _clientFactory(site).detail(vodId);
+      final detail = await _clientFactory(site)
+          .detail(vodId)
+          .timeout(siteTimeout, onTimeout: () => null);
       if (detail == null) return null;
       final play = parseActressT4Play(detail, site.name);
       return ActressOnlineBundle(

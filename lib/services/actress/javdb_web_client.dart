@@ -293,10 +293,9 @@ class JavdbWebClient {
       final response = await request.close().timeout(
         const Duration(seconds: 25),
       );
-      final bytes = await response.fold<List<int>>(
-        <int>[],
-        (acc, chunk) => acc..addAll(chunk),
-      );
+      final bytes = await response
+          .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk))
+          .timeout(const Duration(seconds: 25));
       return utf8.decode(bytes, allowMalformed: true);
     } finally {
       client.close(force: true);
