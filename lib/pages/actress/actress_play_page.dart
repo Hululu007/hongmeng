@@ -138,7 +138,7 @@ class _ActressPlayPageState extends State<ActressPlayPage> {
     if (!mounted || seq != _seq) return;
     setState(() {
       _resolving = false;
-      _failed = '暂无可播线路：这部作品的线路都连不上，换个时间再试。';
+      _failed = '暂无可播线路：这部作品的线路都打不开';
     });
   }
 

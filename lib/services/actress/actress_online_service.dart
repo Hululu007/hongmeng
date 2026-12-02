@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 
+import 'package:ds_player/http/browser_ua.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/detail_enrich_service.dart'
     show avCodesMatch, extractDetailAvCode;
@@ -36,38 +37,76 @@ typedef ActressClientFactory = T4Client Function(T4Site site);
 /// 播放线探活：true 活、false 死、null 验不出（不拦播放）。
 typedef ActressPlayProbe = Future<bool?> Function(String url);
 
-/// 默认探活：GET 带 Range 只取头部，4 秒超时；状态码 ≥400 判
-/// 死，2xx/3xx 判活，异常/超时算验不出。m3u8 地址在 200 时多
-/// 读一口正文，没有 #EXT 标记判死（防把 404 页/劫持页当活链）。
-/// 磁力不探活（回 null）。
+/// 探活判定（三档，纯函数）：探针只许对「确证死亡」下死刑——
+/// 404/410、或 2xx 回的却是 HTML 拦截页；封锁类状态（401/403/
+/// 451 地区限制/5xx）一律判验不出（null），交给播放器实试，
+/// 不许再出现「403/451 被判死 → 单线作品全灭」的误杀（诊断
+/// 报告第一节：whos.tv 线覆盖母库约 66%，NACT-147 地址实证
+/// 活着却被旧口径判死）。[headText] 是响应体首块文本（≤4KB）。
+bool? actressProbeVerdict({
+  required int statusCode,
+  required String url,
+  String headText = '',
+  String contentType = '',
+}) {
+  if (statusCode == 404 || statusCode == 410) return false;
+  if (statusCode == 401 ||
+      statusCode == 403 ||
+      statusCode == 451 ||
+      statusCode >= 500) {
+    return null;
+  }
+  if (statusCode >= 400) return null;
+  final head = headText.trimLeft().toLowerCase();
+  final looksHtml =
+      contentType.toLowerCase().contains('text/html') ||
+      head.startsWith('<!doctype') ||
+      head.startsWith('<html');
+  if (looksHtml) return false;
+  if (url.contains('.m3u8')) {
+    if (headText.contains('#EXTM3U')) return true;
+    // 读到首块却不是清单也不是 HTML：不敢定死，交播放器实试。
+    return null;
+  }
+  // 直链文件：206（Range 命中）或 200 非 HTML 都算活。
+  return true;
+}
+
+/// 默认探活（对齐凡人演员库先例口径）：GET 带浏览器 UA 与
+/// Range 只取首块（≤4KB）即断，8 秒超时；判定走
+/// [actressProbeVerdict] 三档。磁力不探活（回 null）。
 Future<bool?> defaultActressPlayProbe(String url) async {
   final text = url.trim();
   if (!text.startsWith('http://') && !text.startsWith('https://')) {
     return null;
   }
   final client = HttpClient();
-  client.connectionTimeout = const Duration(seconds: 4);
+  client.connectionTimeout = const Duration(seconds: 8);
   try {
     final request = await client
         .getUrl(Uri.parse(text))
-        .timeout(const Duration(seconds: 4));
+        .timeout(const Duration(seconds: 8));
+    request.headers.set(HttpHeaders.userAgentHeader, BrowserUa.mob);
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-2047');
     final response = await request.close().timeout(
-      const Duration(seconds: 4),
+      const Duration(seconds: 8),
     );
-    if (response.statusCode >= 400) {
-      await response.drain<void>().catchError((_) {});
-      return false;
+    var headText = '';
+    if (response.statusCode < 400) {
+      final chunk = await response.first.timeout(
+        const Duration(seconds: 8),
+      );
+      headText = utf8.decode(
+        chunk.take(4096).toList(),
+        allowMalformed: true,
+      );
     }
-    if (text.contains('.m3u8')) {
-      final bytes = await response
-          .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk))
-          .timeout(const Duration(seconds: 4));
-      final head = utf8.decode(bytes.take(512).toList(), allowMalformed: true);
-      return head.contains('#EXT');
-    }
-    await response.drain<void>().catchError((_) {});
-    return true;
+    return actressProbeVerdict(
+      statusCode: response.statusCode,
+      url: text,
+      headText: headText,
+      contentType: response.headers.contentType?.toString() ?? '',
+    );
   } catch (_) {
     return null;
   } finally {

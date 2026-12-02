@@ -221,7 +221,7 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
     SmartDialog.dismiss();
     if (!mounted) return;
     if (alive == null) {
-      SmartDialog.showToast('暂无可播线路：线路都验不活，换个时间再试');
+      SmartDialog.showToast('暂无可播线路：这部作品的线路已失效');
       return;
     }
     final index = _lines.indexOf(alive);
