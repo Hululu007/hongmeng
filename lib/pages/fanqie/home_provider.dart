@@ -289,10 +289,18 @@ class HomeNotifier extends Notifier<HomeState> {
   /// at that card and the network response is appended after it, so the video
   /// on screen never flips to a different one (official landing-cache flow,
   /// `Se` → `sf(listOf(cache))` + `Te` → `uf` append).
-  Future<void> load({bool manualRefresh = false}) async {
+  ///
+  /// [silent] 是自动刷新（切回首页/回前台、节流门放行时）专用：成功
+  /// 与手动同路整页换；失败只记日志——不写错误面、不动 `hasMore`，
+  /// 已在屏的内容（快照或上一轮结果）原样留着（凡人 silent 口径）。
+  Future<void> load({bool manualRefresh = false, bool silent = false}) async {
     final tabIndex = state.tabIndex;
     final generation = ++_generation;
-    final feed = _feedFor(tabIndex)..reset();
+    final feed = _feedFor(tabIndex);
+    // reset() 会把 hasMore 拨回 true；silent 失败要按刷新前的值还原，
+    // 先记下来。
+    final previousHasMore = feed.hasMore;
+    feed.reset();
     // 短剧区随机显示：每次 load（新打开 / 下拉刷新 / 错误重试）新起一轮
     // 洗牌随机源，本轮内（含后续 loadMore 追加）沿用同一个。
     if (shuffleOnLoad) _shuffleRandom = _newShuffleRandom();
@@ -431,6 +439,17 @@ class HomeNotifier extends Notifier<HomeState> {
       if (!ref.mounted ||
           generation != _generation ||
           state.tabIndex != tabIndex) {
+        return;
+      }
+      if (silent) {
+        // 自动刷新失败：只收加载态，错误不落 state、hasMore 还原成
+        // 刷新前的值——用户无感，下一次触发或手动刷新再试。
+        AppLog.d('home', '自动刷新失败（静默）tab=$tabIndex：$error');
+        state = state.copyWith(
+          isLoading: false,
+          isLoadMore: false,
+          hasMore: previousHasMore,
+        );
         return;
       }
       feed.hasMore = false;
