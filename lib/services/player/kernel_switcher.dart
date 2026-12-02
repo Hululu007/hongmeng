@@ -33,10 +33,33 @@ abstract final class KernelSwitcher {
   static Future<String?> Function() ijkLoadCheck =
       KernelBridgeManager.ensureBridgeLoaded;
 
+  /// 「目标即实际在播内核」的收口判定（2026-12-02 切核修复）：
+  /// 实际在播内核与 `Pref.playerKernel` 经常不一致——起播时
+  /// KernelFactory 守卫回退、静默降级 D2/D3（persistPref=false）都会让
+  /// 会话内核偏离设置值。此时用户点选的恰是实际在播的那个内核：
+  /// 不是无事发生，而是把该选择落为默认（[persistPref] 时写回 Pref
+  /// 并提示），宿主据 true 直接返回，不再走切换流程。返回 false =
+  /// 目标与实际不同，宿主继续走 [switchKernel] 真切换。
+  static bool settleIfCurrent({
+    required KernelId actual,
+    required KernelId target,
+    bool persistPref = true,
+  }) {
+    if (target != actual) return false;
+    if (persistPref && Pref.playerKernel != target) {
+      Pref.playerKernel = target;
+      notify('已切换为${target.label}内核');
+    }
+    return true;
+  }
+
   static Future<void> switchKernel({
     required PlayerKernel current,
     required KernelId target,
-    /// 当前内核键（宿主传 `Pref.playerKernel`；参数化以便单测注入）
+    /// 当前内核键：**必须是实际在播内核**（宿主用 `kernelIdOf(current)`
+    /// 取），禁止传 `Pref.playerKernel`——两者不一致时按 Pref 判定会让
+    /// 「点选实际需要的内核」被早退成静默无操作、失败回滚还会按 Pref
+    /// 复活错内核（2026-12-02 切核修复定案）；参数化以便单测注入
     required KernelId currentKey,
     required Future<void> Function(PlayerKernel fresh) resume,
     Future<PlayerKernel> Function(KernelId kernelId) create =
