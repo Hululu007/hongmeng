@@ -30,6 +30,7 @@ import 'package:ds_player/services/music/music_media_handler.dart';
 import 'package:ds_player/pages/music/music_overlay_host.dart';
 import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/player/audio_session.dart';
+import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/automation/desktop_tray.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
@@ -538,6 +539,12 @@ Future<void> _bootstrap() async {
   }
   // 番茄账号登录态恢复（加密盒读回内存；未登录时静默）。
   unawaited(FanqieAccountService.instance.restore());
+
+  // MPV 内核内置预置（bytevc2 真解码开箱即播）：启动即幂等释放随包的
+  // 1.0.5 内核到 files 插件目录，不等完成、不挡启动；失败只记日志，
+  // 就绪判定（byteVc2DecodeReadiness / ensureMpvLoaded）消费前会再
+  // await 一次收敛。
+  unawaited(MpvBuiltinKernel.ensure());
 
   // Riverpod 只供番茄首页/短剧 Notifier（与 GetX 共存，V2 报告口径）。
   runApp(const ProviderScope(child: MyApp()));

@@ -3,7 +3,7 @@ import 'dart:ffi' show DynamicLibrary;
 import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path_provider/path_provider.dart';
 
@@ -512,5 +512,120 @@ abstract final class KernelPluginManager {
       pending = failed;
     }
     return pending.isEmpty;
+  }
+}
+
+/// 内置预置判定输出（[MpvBuiltinKernel.decide] 的纯函数结果，契约测试直测）。
+enum MpvPresetAction {
+  /// files 未装 → 释放预置件
+  install,
+
+  /// files 已装但版本低于预置（或无版本）→ 覆写升级
+  upgrade,
+
+  /// 非 arm64 进程 → 不释放（bytevc2 解码库只有 arm64 版）
+  skipAbi,
+
+  /// 已满足（files 版本 ≥ 预置，或 APK 侧已有带解码库的 MPV）→ 不写盘
+  skipSatisfied,
+}
+
+/// MPV 内核内置预置（bytevc2 真解码开箱即播，货架对账结论见发版报告）：
+/// 官方「MPV 播放内核」1.0.5 的 arm64 四件 so（libmpv 内嵌 ffmpeg 编了
+/// --enable-decoder=bytevc2 且 DT_NEEDED 直链 libbyteVC2dec.so）裁成预置
+/// zip 随本体打包，启动时经 [PluginCenter.installFromFile]——与市场
+/// import 安装完全同路——幂等释放到 files 插件目录，新装用户不去市场
+/// 也能播 bytevc2，且 MPV 整体（CENC 等）一并开箱可用。
+///
+/// 语义要点：
+/// - 仅 arm64 释放（解码库无其他架构版，官方亦然）；
+/// - APK 侧已有带解码库的 MPV 时不写 files，不重复占盘；
+/// - 版本下限自愈：files 被旧包覆盖/被清后，下次启动自动升回预置版；
+/// - 停用走既有 [Pref.pluginMpvEnabled] 开关，预置只管落盘不与之对抗；
+/// - 失败不缓存：本次失败下次调用可重试；全程吞错只记日志，绝不挡启动。
+abstract final class MpvBuiltinKernel {
+  /// 预置内核版本（= 资产内 plugin.json 的 pluginVersion，双处须同步）
+  static const String presetVersion = '1.0.5';
+
+  /// 预置件资产路径（pubspec 已声明 assets/plugins/ 整目录）
+  static const String assetPath = 'assets/plugins/mpv_kernel_preset.zip';
+
+  static bool _done = false;
+  static Future<void>? _inflight;
+
+  /// 纯判定：事实 → 动作（不碰 IO，契约测试直测全矩阵）。
+  /// [filesVersion] 空串 = 无版本元数据，视为最旧。
+  static MpvPresetAction decide({
+    required String? processAbi,
+    required bool filesInstalled,
+    required String filesVersion,
+    required bool apkHasDecoder,
+  }) {
+    if (processAbi != 'arm64-v8a') return MpvPresetAction.skipAbi;
+    if (apkHasDecoder) return MpvPresetAction.skipSatisfied;
+    if (!filesInstalled) return MpvPresetAction.install;
+    if (filesVersion.isNotEmpty &&
+        PluginCenter.compareVersions(filesVersion, presetVersion) >= 0) {
+      return MpvPresetAction.skipSatisfied;
+    }
+    return MpvPresetAction.upgrade;
+  }
+
+  /// 幂等确保预置就位：已完成直接返回；进行中共享同一 Future；
+  /// 失败清缓存，下次调用可重试。调用方可不 await（启动挂点）或
+  /// await（就绪判定消费前收敛）。
+  static Future<void> ensure() {
+    if (_done) return Future.value();
+    return _inflight ??= _run().whenComplete(() => _inflight = null);
+  }
+
+  static Future<void> _run() async {
+    try {
+      if (!Platform.isAndroid) {
+        _done = true;
+        return;
+      }
+      final abi = DeviceAbis.processAbi();
+      final filesInstalled = await PluginCenter.detectFilesInstall();
+      var filesVersion = '';
+      if (filesInstalled) {
+        filesVersion = (await PluginCenter.filesMeta()).pluginVersion;
+      }
+      // APK 侧解码库探针：以 libbyteVC2dec.so 为存在性 lib 查原生库目录
+      final apkDir = await KernelPluginManager.queryNativeLibDirOf(
+        KernelPluginManager.pluginPackage,
+        lib: 'libbyteVC2dec.so',
+      );
+      final action = decide(
+        processAbi: abi,
+        filesInstalled: filesInstalled,
+        filesVersion: filesVersion,
+        apkHasDecoder: apkDir != null,
+      );
+      if (action == MpvPresetAction.skipAbi ||
+          action == MpvPresetAction.skipSatisfied) {
+        _done = true;
+        return;
+      }
+      final data = await rootBundle.load(assetPath);
+      final tmp = await getTemporaryDirectory();
+      final file = File('${tmp.path}/mpv_kernel_preset.zip');
+      await file.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+      final r = await PluginCenter.installFromFile(file.path);
+      KernelPluginManager.invalidateInfo();
+      _done = true;
+      if (kDebugMode) {
+        debugPrint(
+          '[plugin] MPV 内置预置完成：${action.name} → v${r.version}'
+          '（${r.installed} 个 so）',
+        );
+      }
+    } catch (e) {
+      // 失败不缓存（_done 保持 false），下次 ensure 可重试
+      debugPrint('[plugin] MPV 内置预置失败（不挡启动/播放）：$e');
+    }
   }
 }
