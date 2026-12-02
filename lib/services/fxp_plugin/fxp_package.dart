@@ -58,12 +58,15 @@ const String fxpHikerDir = 'assets/stations/hiker';
 /// 与海阔同为「非站行载荷」扩展，但模块是**多文件**形态——清单
 /// module.json + py/*.py 源 + data/*.json 数据同目录分发；头部须带
 /// module 声明（{"module": {"id": "actress", ...}}），id 决定壳里
-/// 哪套预埋页面被激活。本批只认 actress 一个模块 id，未知 id 拒装
-/// 整包（壳里没有对应页面，装了也是死模块，不如当场说清）。
+/// 哪套预埋页面被激活。未知 id 拒装整包（壳里没有对应页面，装了
+/// 也是死模块，不如当场说清）。
 const String fxpModuleDir = 'assets/stations/module';
 
-/// 本批壳内预埋页面认领的模块 id 集（演员库模块批）。
-const Set<String> fxpKnownModuleIds = {'actress'};
+/// 壳内预埋页面认领的模块 id 集：actress = 演员库（演员库模块批）；
+/// hiker = 海阔小程序（海阔模块批，用户 2026-12-02 裁定按模块口径
+/// 与演员库同格扩例）。两模块的清单格式与管理器各走各的解析器
+/// （见装载器模块段按 moduleId 分流），本集合只管「认不认」。
+const Set<String> fxpKnownModuleIds = {'actress', 'hiker'};
 
 /// 直播站行 kind 词表（规格单第五节）：liveM3u = m3u 地址或包内 m3u
 /// 载荷；livePlatform = 平台地址。两者都只认 lives 地址形态，校验见
@@ -144,8 +147,8 @@ class FxpManifest {
   final Map<String, String> filesSha256;
 
   /// 模块 id（头部 module 声明）：非空 = 本包是模块包，壳内对应
-  /// 预埋页面由模块管理器按此 id 激活（演员库批只认 'actress'）。
-  /// 纯站点/海阔包为空。
+  /// 预埋页面由模块管理器按此 id 激活（认领集见 fxpKnownModuleIds：
+  /// actress 演员库 / hiker 海阔小程序）。纯站点/海阔规则包为空。
   final String moduleId;
 
   /// 模块载荷文件名表（相对 [fxpModuleDir]，可带子路径如
@@ -363,7 +366,8 @@ FxpManifest parseFxpManifest(Map<String, dynamic> decoded) {
       throw const FormatException('模块包缺少 module.id 声明');
     }
     if (!fxpKnownModuleIds.contains(moduleId)) {
-      throw FormatException('暂不支持的模块：$moduleId（本版本只认演员库模块）');
+      throw FormatException(
+          '暂不支持的模块：$moduleId（本版本只认 ${fxpKnownModuleIds.join('/')} 模块）');
     }
     if (moduleFiles.isEmpty) {
       throw const FormatException('模块包没有任何模块载荷');
