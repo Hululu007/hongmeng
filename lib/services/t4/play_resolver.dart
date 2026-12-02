@@ -278,7 +278,12 @@ class PlayResolver {
       );
     }
 
-    // 其他：当直链
+    // 其他：当直链。url 为空时只有 playUrl 本身是媒体直链才兜底直用；
+    // 否则是蜘蛛没给出播放地址（2026-12-02 播放诊断 G6）——明确失败，
+    // 不再拿集 id/页址冒充直链让播放器空转到超时（resolve 出口会记日志）。
+    if (url.isEmpty && !_mediaSuffixRe.hasMatch(playUrl)) {
+      throw const FormatException('站点未返回播放地址：playerContent 未给出 url');
+    }
     return applyPlayRewrites(
       T4PlayResult(
         type: PlayType.direct,
@@ -580,11 +585,34 @@ class PlayResolver {
     Map<String, dynamic>? map;
     if (raw is Map) {
       map = Map<String, dynamic>.from(raw);
-    } else if (raw is String && raw.startsWith('{')) {
-      try {
-        map = JsonUtils.parseMap(raw);
-      } catch (_) {
-        return null;
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      final text = raw.trim();
+      if (text.startsWith('{')) {
+        try {
+          map = JsonUtils.parseMap(text);
+        } catch (_) {
+          return null;
+        }
+      } else {
+        // 非 JSON 字符串兜底（2026-12-02 播放诊断 G2）：个别 jar 蜘蛛把
+        // header 经辅助方法拼成「Key: Value」逐行字符串，旧逻辑只认 Map
+        // 与 JSON 串、整段静默丢弃，源站因缺 Referer/UA 回 403 播不了
+        // （与凡人线帝皇影视同病型）。逐行拆 K:V；一行都拆不出时记日志
+        // 留痕，不再静默。
+        final parsed = <String, dynamic>{};
+        for (final line in text.split(RegExp(r'[\r\n]+'))) {
+          final idx = line.indexOf(':');
+          if (idx <= 0) continue;
+          final key = line.substring(0, idx).trim();
+          if (!RegExp(r'^[\w-]+$').hasMatch(key)) continue;
+          parsed[key] = line.substring(idx + 1).trim();
+        }
+        if (parsed.isNotEmpty) {
+          map = parsed;
+        } else {
+          LogBus.instance.log(LogLevel.warn, 'play',
+              '字符串 header 无法解析，已忽略：${LogBus.redact(text)}');
+        }
       }
     }
     return map?.map((k, v) => MapEntry(k, v?.toString() ?? ''));
