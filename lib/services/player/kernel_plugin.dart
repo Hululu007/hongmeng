@@ -178,6 +178,72 @@ abstract final class KernelPluginManager {
     }
   }
 
+  /// ByteVC2 解码 so 跨包加载（bytevc2 插件 APK，com.dsplayer.plugin
+  /// .bytevc2）：原生侧幂等 System.load libbyteVC2dec.so + libbytevc2exo.so
+  /// （ByteVc2DecoderLoader，官方 1.2.7 同款 loadByteVc2Decoder 通道）。
+  /// 返回 true = 两库已进本进程（Exo 扩展渲染器的库来源）；false = 未装
+  /// 插件/非 arm64/签名不可信/停用开关。**不得据此判定 bytevc2 不可播**：
+  /// MPV/IJK 内核的解码走各自插件内嵌的同名库，不经本通道（短剧分流门
+  /// 看 [byteVc2DecodeReadiness]）。失败不缓存——装插件后下次调用即生效，
+  /// 无需重启。
+  static Future<bool> ensureByteVc2Loaded() async {
+    if (!Platform.isAndroid || !Pref.pluginBytevc2Enabled) return false;
+    try {
+      return await _channel.invokeMethod<bool>('loadByteVc2Decoder') ?? false;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[plugin] loadByteVc2Decoder failed: $e');
+      return false;
+    }
+  }
+
+  /// bytevc2 编码内容的解码就绪判定（短剧页 bytevc2 分流的门）：
+  /// 真解码在 MPV 内核内完成——市场「MPV 播放内核」1.0.5 的 arm64 库目录
+  /// 内嵌 libbyteVC2dec.so（libmpv 的 DT_NEEDED 直接含它、内嵌 ffmpeg
+  /// 配置含 --enable-decoder=bytevc2，货架对账实证）。本判定 = MPV 可用
+  /// （与 [mpvAvailability] 同口径双路探测）＋ 其库目录内确有解码库——
+  /// 出货 Release 页自带的 MPV 包（1.0.2）无解码库，只看「MPV 可用」会
+  /// 误判就绪。ready=false 时 reason 是可直接上屏的中文引导。
+  static Future<({bool ready, String? reason})> byteVc2DecodeReadiness() async {
+    if (!Platform.isAndroid) {
+      return (
+        ready: false,
+        reason: '这一集是 bytevc2 编码，解码插件仅支持 Android（arm64）设备',
+      );
+    }
+    final abi = DeviceAbis.processAbi();
+    if (abi != null && abi != 'arm64-v8a') {
+      return (
+        ready: false,
+        reason: '这一集是 bytevc2 编码，解码库只有 arm64 版，当前设备架构（$abi）暂不支持',
+      );
+    }
+    final avail = await mpvAvailability();
+    if (!avail.usable) {
+      return (
+        ready: false,
+        reason: '这一集是 bytevc2 编码，需要 MPV 内核解码。请到插件中心 → 市场 → '
+            '「环境」安装「MPV 播放内核」1.0.5（内含 bytevc2 解码库）后重试',
+      );
+    }
+    String? libDir;
+    if (avail.fromFiles) {
+      libDir = (await PluginCenter.filesPluginDir()).path;
+    } else {
+      libDir = (await mpvPluginInfo())?.libDir;
+    }
+    if (libDir == null || libDir.isEmpty) {
+      return (ready: false, reason: 'MPV 内核库目录不可用，请重新安装「MPV 播放内核」后重试');
+    }
+    if (!File('$libDir/libbyteVC2dec.so').existsSync()) {
+      return (
+        ready: false,
+        reason: '已装的 MPV 内核不带 bytevc2 解码库。请到插件中心 → 市场 → '
+            '「环境」把「MPV 播放内核」更新到 1.0.5（内含解码库）后重试',
+      );
+    }
+    return (ready: true, reason: null);
+  }
+
   /// MPV 可用性单点判定（内核面板/设置页统一消费，禁止各自再查）。
   /// 判定序与 [ensureMpvLoaded] 完全一致：桌面探 mpv-win 市场插件 →
   /// ABI 门控 → 停用开关 → files 目录安装 → APK 安装；[reason] 不可用时

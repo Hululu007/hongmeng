@@ -1212,6 +1212,10 @@ abstract final class Pref {
   static bool get pluginFfmpegEnabled =>
       _setting.get(SettingBoxKey.pluginFfmpegEnabled, defaultValue: true);
 
+  /// ByteVC2 软解插件开关（停用后不加载 bytevc2 插件的解码库），默认开
+  static bool get pluginBytevc2Enabled =>
+      _setting.get(SettingBoxKey.pluginBytevc2Enabled, defaultValue: true);
+
   /// Python 爬虫插件启用开关（停用后 py 源入口置灰、引擎不绑定），默认开
   static bool get pyPluginEnabled =>
       _setting.get(SettingBoxKey.pyPluginEnabled, defaultValue: true);

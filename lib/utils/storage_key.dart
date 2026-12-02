@@ -418,6 +418,9 @@ abstract final class SettingBoxKey {
   // FFmpeg 软解插件开关（停用后 Exo 不加载 ffmpeg so，硬解不支持格式不再
   // 软解兜底；默认开）
   static const String pluginFfmpegEnabled = 'pluginFfmpegEnabled';
+  // ByteVC2 软解插件开关（停用后宿主不跨包加载 bytevc2 插件的解码库；
+  // 默认开）
+  static const String pluginBytevc2Enabled = 'pluginBytevc2Enabled';
   /// 预解析下一集直链（切集免解析等待，仅直链源生效；默认开保持现状）
   static const String preloadNextEpisode = 'preloadNextEpisode';
 

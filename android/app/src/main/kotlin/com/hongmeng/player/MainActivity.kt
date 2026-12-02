@@ -32,6 +32,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.hongmeng.player.qjs.QjsEngineBridge
+import com.hongmeng.player.kernel_bridge.ByteVc2DecoderLoader
 import com.hongmeng.player.kernel_bridge.FfmpegDecoderLoader
 import com.hongmeng.player.kernel_bridge.KernelBridgeHost
 
@@ -700,6 +701,14 @@ class MainActivity : AudioServiceActivity() {
                         // DefaultRenderersFactory 自动挂 FfmpegAudio/VideoRenderer；
                         // 失败（未装插件/ABI 不符）→ false，Exo 回落官方 MediaCodec 路径
                         result.success(FfmpegDecoderLoader.ensureLoaded(this))
+                    }
+                    "loadByteVc2Decoder" -> {
+                        // ByteVC2 软解 so 跨包加载（bytevc2 插件 APK，
+                        // ByteVc2DecoderLoader，官方 1.2.7 同款通道）：
+                        // 成功 → 两库已进本进程（Exo 扩展渲染器消费点）；
+                        // 失败（未装插件/非 arm64/签名不可信）→ false，
+                        // 调用方回落 MPV 内核内嵌解码库路线
+                        result.success(ByteVc2DecoderLoader.ensureLoaded(this))
                     }
                     "queryApkSourceDir" -> {
                         // 资源型插件（plugin_agent 等，无 so 载体）探测：
