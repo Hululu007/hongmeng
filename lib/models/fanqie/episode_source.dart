@@ -1,10 +1,13 @@
 /// 短剧/漫剧单集播放源（`/api/v1/videos/{itemId}` 回包的 Dart 形态）。
 ///
-/// 回包由 fqapi_core 组装：`video_url` 是编码门（丢 bytevc2、无解码器
-/// 的档不进表）与画质排序后的主地址，`variants` 是全量兼容档
-/// （高→低），每档带自己的 `key_hex`（CENC 内容密钥，未加密为空串）。
-/// 全档都是 bytevc2 时引擎直接回业务错误「该视频暂不支持播放」，
-/// 不会走到本模型——那是转码器缺件的缺口，见修复报告。
+/// 回包由 fqapi_core 组装：`video_url` 是画质排序后的主地址（可解码
+/// 档永远优先、bytevc2 永不顶替），`variants` 是全量兼容档（高→低），
+/// 每档带自己的 `key_hex`（CENC 内容密钥，未加密为空串）。
+/// 全档都是 bytevc2 时引擎走救援路径出源并在回包打标：顶层
+/// `codec="bytevc2"`、档位行带 `codec` 字段——本模型据此分流到带
+/// 解码库的 MPV 内核路线（官方真解码路线：市场「MPV 播放内核」
+/// 1.0.5 内嵌 libbyteVC2dec.so）。编码（codec）与加密（key_hex）
+/// 是正交两轴，见 [dramaSourceNeedsMpv]。
 library;
 
 import '../../services/fanqie/api_client.dart';
@@ -20,14 +23,21 @@ class EpisodeVariant {
   /// 竖边分辨率（官方 `quality_height`，缺失时回退 height）。
   final int height;
 
+  /// 编码标记（引擎行内 `codec`）：`bytevc2` = 须走解码插件路线；
+  /// 空串 = 常规可解码档。
+  final String codec;
+
   const EpisodeVariant({
     required this.name,
     required this.url,
     this.keyHex = '',
     this.height = 0,
+    this.codec = '',
   });
 
   bool get isEncrypted => keyHex.isNotEmpty;
+
+  bool get isBytevc2 => codec == 'bytevc2';
 }
 
 /// 一集的可播源：主地址 + 全部档位。
@@ -43,14 +53,21 @@ class EpisodeSource {
   /// 服务端分集方向（官方 `VideoInfo.vertical`）；null = 回包没给。
   final bool? vertical;
 
+  /// 主档编码标记（引擎顶层 `codec`）：`bytevc2` = 全档 bytevc2、经
+  /// 引擎救援路径出源，须走解码插件路线；空串 = 常规可解码主档。
+  final String codec;
+
   const EpisodeSource({
     required this.url,
     this.keyHex = '',
     this.variants = const [],
     this.vertical,
+    this.codec = '',
   });
 
   bool get isEncrypted => keyHex.isNotEmpty;
+
+  bool get isBytevc2 => codec == 'bytevc2';
 
   /// 以某个档位为主地址的副本（清晰度切换用）。
   EpisodeSource withVariant(EpisodeVariant variant) => EpisodeSource(
@@ -58,6 +75,7 @@ class EpisodeSource {
     keyHex: variant.keyHex,
     variants: variants,
     vertical: vertical,
+    codec: variant.codec,
   );
 
   /// 解析取流回包（信封 `{code, data}` 或裸 map 都认，与凡人
@@ -90,6 +108,7 @@ class EpisodeSource {
             url: vUrl,
             keyHex: '${row['key_hex'] ?? ''}'.trim(),
             height: _asInt(row['quality_height']) ?? _asInt(row['height']) ?? 0,
+            codec: '${row['codec'] ?? ''}'.trim(),
           ),
         );
       }
@@ -99,6 +118,7 @@ class EpisodeSource {
       keyHex: '${data['key_hex'] ?? ''}'.trim(),
       variants: List.unmodifiable(variants),
       vertical: data['vertical'] is bool ? data['vertical'] as bool : null,
+      codec: '${data['codec'] ?? ''}'.trim(),
     );
   }
 
@@ -109,3 +129,18 @@ class EpisodeSource {
     return null;
   }
 }
+
+/// 短剧分流判定（纯函数，契约测试覆盖四象限）：编码与加密正交——
+///
+/// | 加密(CENC) | bytevc2 | 路线 |
+/// |---|---|---|
+/// | 否 | 否 | 用户设置选的内核（缺省 Exo） |
+/// | 是 | 否 | MPV（lavf 经 decryptionKey 解密） |
+/// | 否 | 是 | MPV（内核插件内嵌 libbyteVC2dec 解码，播前过就绪判定） |
+/// | 是 | 是 | MPV 一肩挑（密钥照传 decryptionKey、解码靠内嵌库） |
+bool dramaSourceNeedsMpv(EpisodeSource source) =>
+    source.isEncrypted || source.isBytevc2;
+
+/// 档位版分流判定（清晰度切换用，口径同 [dramaSourceNeedsMpv]）。
+bool dramaVariantNeedsMpv(EpisodeVariant variant) =>
+    variant.isEncrypted || variant.isBytevc2;
