@@ -273,6 +273,32 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+              // 渐变罩弱化（点播对齐凡人批笔4）：封面背景自上而下
+              // 渐隐到页面底色——头部区还透得出封面氛围，往下到
+              // 选集/相关推荐区背景收干净，内容不再与花纹打架
+              // （凡人详情「封面作背景＋渐变罩」形态；模糊底图保留）
+              if (c.vod.vodPic.isNotEmpty)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          (Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.black
+                                  : cs.surface)
+                              .withValues(alpha: 0.55),
+                          Theme.of(context).brightness == Brightness.dark
+                              ? Colors.black
+                              : cs.surface,
+                        ],
+                        stops: const [0.3, 0.62, 0.88],
+                      ),
+                    ),
+                  ),
+                ),
               SafeArea(
                 child: isLandscapeUiForm
                     // 横屏两列布局（TV-DETAIL-TWO-COLUMN-DESIGN.md）：
@@ -670,6 +696,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
         child: _header(c),
       );
+      // 相关推荐表同在同步段读（点播对齐凡人批笔4）：空表整区不
+      // 渲染；非视频源控制器侧恒空表，此处不另判 kind
+      final related = c.relatedVods.toList();
       return LayoutBuilder(
         builder: (context, cons) {
           Widget board() => EpisodeBoard(
@@ -690,6 +719,7 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                   header,
                   const SizedBox(height: 12),
                   SizedBox(height: 260, child: board()),
+                  if (related.isNotEmpty) _relatedStrip(c, related),
                 ],
               ),
             );
@@ -711,11 +741,92 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                 const Expanded(child: EmptyState('暂无选集'))
               else
                 Expanded(child: board()),
+              // 页尾相关推荐（点播对齐凡人批笔4）：选集板下方常驻
+              // 横滑条，空表不占位
+              if (related.isNotEmpty) _relatedStrip(c, related),
             ],
           );
         },
       );
     });
+  }
+
+  /// 相关推荐条（点播对齐凡人批笔4）：标题 + 横滑海报小卡
+  /// （5:7 封面 + 两行片名 + 备注行）。数据是同站同分类/首页的
+  /// 真实返回（DetailController.relatedVods），空表整区不渲染。
+  /// 点卡走 controller 原地换片（先停播再换数据，不堆新路由）。
+  Widget _relatedStrip(DetailController c, List<T4Vod> related) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 10, 12, 6),
+          child: Text(
+            '相关推荐',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+        SizedBox(
+          height: 134,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: related.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => _relatedCard(c, related[i]),
+          ),
+        ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
+  Widget _relatedCard(DetailController c, T4Vod v) {
+    final cs = Theme.of(context).colorScheme;
+    return DsFocusable(
+      showBadge: false,
+      borderRadius: 8,
+      onActivate: () => c.openRelatedVod(v),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => c.openRelatedVod(v),
+        child: SizedBox(
+          width: 68,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: AspectRatio(
+                  aspectRatio: 5 / 7,
+                  child: v.vodPic.isEmpty
+                      ? ColoredBox(
+                          color: cs.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.movie_outlined,
+                            size: 20,
+                            color: cs.outline,
+                          ),
+                        )
+                      : T4Image(v.vodPic),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                stripNameHtml(v.vodName),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.35,
+                  color: AppColors.text1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// TV/横屏详情体（原型 03 dwrap）：左海报列（150×210 + 海报下按钮排）+

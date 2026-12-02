@@ -9,6 +9,7 @@ import 'package:ds_player/pages/shared/zone_site_picker.dart';
 import 'package:ds_player/utils/site_zone.dart';
 import 'package:ds_player/pages/shell/shell_page.dart' show ShellController;
 import 'package:ds_player/pages/detail/widgets/detail_dialogs.dart';
+import 'package:ds_player/pages/detail/related_vods.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart' show FixAdService;
 import 'package:ds_player/services/player/fast_play_service.dart' show FastPlayService;
 import 'package:ds_player/utils/json_utils.dart';
@@ -183,6 +184,11 @@ class DetailController extends GetxController {
   /// 详情取数代次：_fetchDetail 每轮递增，补全链的迟到结果按代次
   /// 丢弃（换源/换片后旧补全不许写回新片，照火蚁 generation 守卫）
   int _detailGen = 0;
+
+  /// 相关推荐（点播对齐凡人批笔4）：同站同分类/首页的真实返回，
+  /// 详情出画后后台拉取（口径见 related_vods.dart）；空表 = 页面
+  /// 整区不渲染。仅视频类源填充，小说/听书/漫画源恒空。
+  final relatedVods = <T4Vod>[].obs;
 
   final playing = false.obs;
   final resolving = false.obs;
@@ -517,6 +523,8 @@ class DetailController extends GetxController {
       // 多线路补全（火蚁取数口径）：本站详情已出画，补全在后台跑，
       // 不挡首屏、不挡起播（起播编排在下方照常走），补到后局部刷新
       unawaited(_enrichDetailMeta(gen));
+      // 相关推荐（点播对齐凡人批笔4）：同为后台增益链，不挡首屏
+      unawaited(_loadRelatedVods(gen));
       // freshStart 一次性消费：**先取局部再重置**（2026-09-23 无限续播实锤：
       // 原先重置在历史恢复判断之前，!_freshStart 恒 true，续播下一部的
       // 「恒第 1 集 0 秒」语义完全失效——每部都恢复到历史集+片尾进度，
@@ -620,6 +628,33 @@ class DetailController extends GetxController {
       enrichRevision.value++;
     } catch (_) {
       // 补全失败静默：详情页照常显示本站数据
+    }
+  }
+
+  /// 相关推荐取数（点播对齐凡人批笔4）：同站同分类优先——
+  /// vodClass 与本站分类名对位命中则拉该分类第一页，未命中/
+  /// 分类页为空回落首页列表（凡人同款回落序）。只用本站真实
+  /// 返回，失败/为空即空表（页面整区不渲染）；代次+关页守卫
+  /// 同补全链。仅视频类源拉取（小说/听书/漫画详情不挂视频推荐）。
+  Future<void> _loadRelatedVods(int gen) async {
+    if (resolveSourceKind(site) != SourceKind.video) return;
+    final baseSite = site;
+    final baseVod = vod;
+    try {
+      final home = await client.home();
+      if (home == null || _closed || gen != _detailGen) return;
+      var pool = home.list;
+      final cat = relatedCategoryOf(home.classes, baseVod.vodClass);
+      if (cat != null) {
+        final page = await client.category(tid: cat.typeId);
+        if (_closed || gen != _detailGen) return;
+        if (page.list.isNotEmpty) pool = page.list;
+      }
+      if (site.key != baseSite.key || vod.vodId != baseVod.vodId) return;
+      relatedVods.value = pickRelatedVods(pool, baseVod.vodId);
+    } catch (_) {
+      // 推荐是增益项：失败静默清表，详情主体不受影响
+      if (!_closed && gen == _detailGen) relatedVods.clear();
     }
   }
 
@@ -2569,10 +2604,12 @@ class DetailController extends GetxController {
   /// （Get.put 覆盖旧实例不 onClose、旧 route dispose 又会 delete 新实例，
   /// 实锤返回卡顿与显示旧详情，2026-09-22）——详情页常驻单例换数据，
   /// 内核单例 setDataSource 换流，无路由/内核重建开销
-  void _playNextVod(T4Vod next) {
-    // 全新开始：无视下一部的历史集数/进度，恒第 1 集 0 秒（用户拍板）
-    _freshStart = true;
-    debugPrint('[DSDEBUG] vod-hop: freshStart=true next=${next.vodId} '
+  void _playNextVod(T4Vod next, {bool freshStart = true}) {
+    // 全新开始：无视下一部的历史集数/进度，恒第 1 集 0 秒（用户拍板，
+    // 自动续播专用）；相关推荐点开传 false——保留新片自己的历史
+    // 续播语义（用户主动点开 ≠ 自动续播）
+    _freshStart = freshStart;
+    debugPrint('[DSDEBUG] vod-hop: freshStart=$freshStart next=${next.vodId} '
         'name=${next.vodName}');
     _entryVodId = next.vodId; // 入口 id 随片更新（下一跳查表用）
     // 清弹幕状态：防旧片残留渲染
@@ -2582,6 +2619,16 @@ class DetailController extends GetxController {
     danmakuCandidates.clear();
     HistoryService.to.revive(site.key, next.vodId);
     _resetForReloading(next);
+  }
+
+  /// 相关推荐点开（点播对齐凡人批笔4）：原地换片——停播/清缓存/
+  /// 重拉详情走 _playNextVod 的共用重置链（不堆新路由，凡人
+  /// 「点卡先停播」由重置链的 player.pause 保证）；与自动续播的
+  /// 区别只在 freshStart=false（保留新片历史续播）。推荐表先清，
+  /// 新片详情落地后由 _fetchDetail 的钩子重拉。
+  void openRelatedVod(T4Vod next) {
+    relatedVods.clear();
+    _playNextVod(next, freshStart: false);
   }
 
   /// 续播开关（海报下按钮行，todo9#3）：翻转并持久化。来源列表快照为空
