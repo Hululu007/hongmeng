@@ -463,6 +463,18 @@ abstract final class SettingBoxKey {
   static const String musicRepeatMode = 'musicRepeatMode';
   /// 音乐随机开关（与四档循环叠加，UI 显示「随机」）
   static const String musicShuffle = 'musicShuffle';
+
+  /// 音乐/听书倍速（double，凡人听书播放器口径 0.5–3.0）
+  static const String musicRate = 'musicRate';
+
+  /// 音乐/听书定时关闭模式（MusicSleepMode index）
+  static const String musicSleepMode = 'musicSleepMode';
+
+  /// 番茄听书音色选择表（bookId → toneId）
+  static const String fanqieToneSelections = 'fanqieToneSelections';
+
+  /// 番茄首页继续阅读行已关闭（凡人口径：可关、持久化）
+  static const String homeReadingRowClosed = 'homeReadingRowClosed';
   /// 悬浮球位置（相对比例 [dx, dy]，参照日志悬浮钮）
   static const String musicFabPos = 'musicFabPos';
   /// 后台灵动岛悬浮窗（岛形胶囊形态退后台保留岛，需悬浮窗授权）
@@ -615,6 +627,11 @@ abstract final class SiteBoxKey {
   /// 全局嗅探规则（`List<Map>`：hosts/include/exclude/script，
   /// 按域名匹配不绑源，FongMi RuleConfig 对齐，2026-10-12）
   static const String sniffGlobalRules = 'sniffGlobalRules';
+}
+
+  /// 区域浏览面当前源账（JSON `{zoneName: siteKey}`，小说/听书/漫画
+  /// 各记一个；与点播全局当前源分开，见 ZoneCurrentSiteStore）
+  static const String zoneCurrentSiteKeys = 'zoneCurrentSiteKeys';
 }
 
 abstract final class VideoBoxKey {

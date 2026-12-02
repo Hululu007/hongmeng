@@ -22,6 +22,7 @@ import 'package:ds_player/services/agent/agent_transcript.dart';
 import 'package:ds_player/services/agent/llm_client.dart';
 import 'package:ds_player/services/agent/sse_parser.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:collection/collection.dart';
 import 'package:get/get.dart';
 
 /// 生成中待发消息（插话 steering=true；排队 steering=false）

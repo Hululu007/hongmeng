@@ -35,7 +35,7 @@ class ReadingResumeEntry {
   final int episodeIndex;
 
   MediaItem toMediaItem() =>
-      MediaItem(id: bookId, title: title, cover: cover, kind: kind);
+      MediaItem(id: bookId, title: title, cover: cover, author: '', badge: '', ep: '', kind: kind);
 }
 
 /// 从按时间倒序的历史条目里挑最近一条「在读」的番茄小说/漫画。

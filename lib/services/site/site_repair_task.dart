@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -14,7 +15,6 @@ import 'package:ds_player/services/drpy3/drpy3_source_store.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
 import 'package:ds_player/services/legado/legado_store.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
-import 'package:ds_player/services/qjs_plugin/qjs_engine.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_source_store.dart';
@@ -314,7 +314,7 @@ class SiteRepairTask {
   // ── 备份 ─────────────────────────────────────────────────────
 
   Future<Directory> _backupRoot() async {
-    final dir = Directory('${appSupportDirPath()}/site_repair_backups');
+    final dir = Directory('${appSupportDirPath}/site_repair_backups');
     await dir.create(recursive: true);
     return dir;
   }
@@ -586,7 +586,7 @@ final buf = StringBuffer();
 final runtime = AgentRuntime(
 client: LlmClient(
 baseUrl: Pref.agentBaseUrl,
-apiKey: <redacted>
+apiKey: Pref.agentApiKey,
 model: Pref.agentModel,
 ),
 maxLoops: Pref.agentMaxLoops,
@@ -840,7 +840,7 @@ Future<void> removeShadowSite(String shadowStem) async {
 Future<String?> readRuleText(T4Site site, RepairSubstrate substrate) async {
   try {
     if (substrate == RepairSubstrate.hikerRule) {
-      final store = HikerStore();
+      final store = HikerStore.instance;
       final rows = await store.readAccount();
       final row = rows.where((r) => r.siteKey == site.key).firstOrNull;
       if (row == null) return null;
@@ -849,11 +849,11 @@ Future<String?> readRuleText(T4Site site, RepairSubstrate substrate) async {
       return await f.exists() ? f.readAsString() : null;
     }
     if (substrate == RepairSubstrate.legadoRule) {
-      final store = LegadoStore();
+      final store = LegadoStore.instance;
       final rows = await store.readAccount();
       final row = rows.where((r) => r.siteKey == site.key).firstOrNull;
       if (row == null) return null;
-      final f = File('${appSupportDirPath()}/imported_legado/${row.file}');
+      final f = File('${appSupportDirPath}/imported_legado/${row.file}');
       return await f.exists() ? f.readAsString() : null;
     }
     return null;
@@ -872,11 +872,11 @@ Future<bool> installRuleText(
 ) async {
   try {
     if (substrate == RepairSubstrate.hikerRule) {
-      final row = await HikerStore().installRule(text, origin: 'import');
+      final row = await HikerStore.instance.installRule(text, origin: 'import');
       return row.siteKey == site.key;
     }
     if (substrate == RepairSubstrate.legadoRule) {
-      final outcome = await LegadoStore().importFromJsonText(text);
+      final outcome = await LegadoStore.instance.importFromJsonText(text);
       return outcome.added.any((r) => r.siteKey == site.key) ||
           outcome.updated.any((r) => r.siteKey == site.key);
     }

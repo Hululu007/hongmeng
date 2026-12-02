@@ -85,7 +85,7 @@ Future<SiteVerifyResult> verifySiteChain(
   // category：第一个分类能出条目（分类全空时回退用首页推荐流取详情）
   T4Vod? firstVod;
   try {
-    final tid = homeData.classes.first.id;
+    final tid = homeData.classes.first.typeId;
     final page = await runStep(
       'category',
       () => client.category(tid: tid, pg: 1),

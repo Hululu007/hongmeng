@@ -86,8 +86,8 @@ class FfmpegAudioTap extends AudioTap {
   final String ffmpegPath;
 
   Process? _process;
-  StreamSubscription<Uint8List>? _outSub;
-  StreamSubscription<Uint8List>? _errSub;
+  StreamSubscription<List<int>>? _outSub;
+  StreamSubscription<List<int>>? _errSub;
   bool _stopping = false;
   bool _errored = false;
 
@@ -131,7 +131,8 @@ class FfmpegAudioTap extends AudioTap {
         if (_stopping || _errored) return;
         final cb = onPcm;
         if (cb == null) return;
-        cb(chunk, _baseSample + _emittedSamples);
+        cb(chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
+            _baseSample + _emittedSamples);
         _emittedSamples += chunk.length ~/ 2;
       },
       onError: (_) => _fail('音频旁路读取中断'),

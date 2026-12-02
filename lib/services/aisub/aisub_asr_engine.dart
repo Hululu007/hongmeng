@@ -192,17 +192,18 @@ class SherpaOnnxAsrEngine extends AsrEngine {
   Pointer<_RecognizerConfig>? _config;
 
   late final _CreateRecognizerNative _createRecognizer;
-  late final _DestroyRecognizerNative _destroyRecognizer;
+  late final void Function(Pointer<Void>) _destroyRecognizer;
   late final _CreateStreamNative _createStream;
-  late final _DestroyStreamNative _destroyStream;
-  late final _AcceptWaveformNative _acceptWaveform;
-  late final _IsReadyNative _isReady;
-  late final _DecodeNative _decode;
+  late final void Function(Pointer<Void>) _destroyStream;
+  late final void Function(Pointer<Void>, double, Pointer<Float>, int)
+      _acceptWaveform;
+  late final int Function(Pointer<Void>, Pointer<Void>) _isReady;
+  late final void Function(Pointer<Void>, Pointer<Void>) _decode;
   late final _GetResultNative _getResult;
-  late final _DestroyResultNative _destroyResult;
-  late final _IsEndpointNative _isEndpoint;
-  late final _ResetStreamNative _resetStream;
-  late final _InputFinishedNative _inputFinished;
+  late final void Function(Pointer<_Result>) _destroyResult;
+  late final int Function(Pointer<Void>, Pointer<Void>) _isEndpoint;
+  late final void Function(Pointer<Void>, Pointer<Void>) _resetStream;
+  late final void Function(Pointer<Void>) _inputFinished;
 
   bool _running = false;
   bool _errored = false;

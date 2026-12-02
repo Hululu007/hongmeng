@@ -135,8 +135,13 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
       FavoriteService.to.isFav(FanqieSites.audioKey, widget.bookId);
 
   void _toggleShelf() {
-    final tuple = FanqieSites.tupleFor(FanqieSites.audioKey);
-    if (tuple == null) return;
+    final site = FanqieSites.audio();
+    final tuple = SiteTuple(
+      key: site.key,
+      api: site.api,
+      ext: site.ext,
+      sourceType: site.sourceType,
+    );
     FavoriteService.to.toggle(
       tuple,
       T4Vod(
@@ -152,7 +157,7 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
         vodId: widget.bookId,
         vodName: _detail.title.isEmpty ? widget.title : _detail.title,
         vodPic: _detail.cover.isEmpty ? widget.cover : _detail.cover,
-        author: _detail.author,
+        author: _detail.author.name,
         sourceKind: 'audio',
       );
     } else {

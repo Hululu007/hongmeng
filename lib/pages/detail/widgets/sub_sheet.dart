@@ -317,7 +317,8 @@ Widget _subList(
             'sheet.sub.ai.page': () {
               final ctx = _panelCtx ?? context;
               Navigator.of(ctx).pop();
-              Get.to(() => const AisubModulePage());
+              Navigator.of(ctx).push(MaterialPageRoute(
+                  builder: (_) => const AisubModulePage()));
             },
             'sheet.sub.ai.generate': () => _generateAiSub(c),
           },
@@ -431,7 +432,8 @@ Widget _subList(
                     style: TextStyle(fontSize: 14)),
                 onTap: () {
                   Navigator.of(context).pop();
-                  Get.to(() => const AisubModulePage());
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const AisubModulePage()));
                 },
               ),
               ListTile(
