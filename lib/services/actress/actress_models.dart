@@ -139,6 +139,32 @@ class ActressPlayLine {
   bool get isMagnet => url.trim().toLowerCase().startsWith('magnet:');
 }
 
+/// 集是否为「网页播放」形态（纯函数）：蜘蛛抽不到真流时发的
+/// 兜底集——集名就叫「网页播放」，或地址是 http 详情页形态
+/// （路径带 /v/ 段或 .html 结尾、且无任何媒体后缀）。这类集
+/// 不是直链，收线时改判站内线走源站 playRaw 解析（见
+/// [ActressPlayLine.webPage]）。本地库/挂载库构造线与在线线
+/// 共用这一口径（DB 优化批把本地线也接上：此前本地线不打标、
+/// 网页地址被当直链塞内核、探活误判「线路已失效」）。函数原
+/// 在 actress_online_service，2026-12-02 迁到模型本家供查询
+/// 层共用，online_service 以 export 保旧引用路径。
+bool actressEpisodeIsWebPage(String name, String url) {
+  if (name.trim() == '网页播放') return true;
+  final text = url.trim().toLowerCase();
+  if (!text.startsWith('http://') && !text.startsWith('https://')) {
+    return false;
+  }
+  final uri = Uri.tryParse(text);
+  if (uri == null) return false;
+  final path = uri.path.toLowerCase();
+  const mediaSuffixes = [
+    '.m3u8', '.m3u', '.mp4', '.mpd', '.flv', '.mkv', '.ts',
+    '.mov', '.webm', '.mp3', '.aac',
+  ];
+  if (mediaSuffixes.any(path.endsWith)) return false;
+  return path.contains('/v/') || path.endsWith('.html');
+}
+
 /// 一条磁力（详情页磁力区一行）。
 class ActressMagnet {
   const ActressMagnet({

@@ -142,9 +142,12 @@ class _ActressPlayerHostState extends State<ActressPlayerHost> {
       i++;
     }
     if (!mounted || seq != _seq) return;
+    // 全灭文案：含网页形态库内线时说清是网页地址解不出，
+    // 不冒充「线路已失效」（DB 优化批诚实口径）。
+    final notice = actressWebFormLineNotice(widget.lines);
     setState(() {
       _resolving = false;
-      _failed = '暂无可播线路：这部作品的线路都打不开';
+      _failed = notice != null ? '暂无可播线路：$notice' : '暂无可播线路：这部作品的线路都打不开';
     });
   }
 

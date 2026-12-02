@@ -533,7 +533,16 @@ actressWorkDetail(
     if (extracted.isEmpty) return;
     if (lines.any((l) => l.url == extracted)) return;
     lines.add(
-      ActressPlayLine(label: label, url: extracted, source: '本地库'),
+      ActressPlayLine(
+        label: label,
+        url: extracted,
+        source: '本地库',
+        // 网页形态判与在线线同口径（DB 优化批补缺环）：库里
+        // 存的若是详情页地址而非媒体直链，打 webPage 标——
+        // 播放时按 label 来源名回源解析、解不出走诚实文案，
+        // 不再把网页地址当直链塞内核/被探活误判已失效。
+        webPage: actressEpisodeIsWebPage(label, extracted),
+      ),
     );
   }
 

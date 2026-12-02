@@ -243,6 +243,8 @@ class _ActressMountedDetailPageState extends State<ActressMountedDetailPage> {
             label: ep.displayName,
             url: ep.url,
             source: '挂载库',
+            // 网页形态判与本地/在线线同口径（DB 优化批）。
+            webPage: actressEpisodeIsWebPage(ep.displayName, ep.url),
           ),
     ];
     if (lines.isEmpty) {

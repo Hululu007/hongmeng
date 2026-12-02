@@ -16,6 +16,10 @@ import 'actress_module_manager.dart';
 import 'javdb_web_client.dart';
 import 'mounted_library.dart';
 
+/// actressEpisodeIsWebPage 已迁到 actress_models（见该文件），
+/// export 保旧引用路径。
+export 'actress_models.dart' show actressEpisodeIsWebPage;
+
 /// 演员库在线取数主链（鸿蒙规格单第八节，用户 19:23 定版）：
 /// **主走 1wk 网站、JavDB 只兜底**——分类/名单/作品信息/剧照/
 /// 磁力关联先问 1wk（经 1wk 站的蜘蛛链取数：站点表里认出 1wk
@@ -114,6 +118,22 @@ Future<bool?> defaultActressPlayProbe(String url) async {
   }
 }
 
+/// 线是否出自本地/挂载库（库内自带线）：这类线的 source 是
+/// 库标记（本地库/挂载库）、不是站名，网页形态时没有在线源
+/// 天然认领，只能按 label 记的来源名回源解析（见
+/// ActressOnlineService.resolveLineUrl 的库内线分支）。
+bool actressLineIsLocalLibrary(ActressPlayLine line) =>
+    line.source == '本地库' || line.source == '挂载库';
+
+/// 播放全灭文案的诚实补充（纯函数）：线里含网页形态的库内
+/// 线时，全灭多半不是「线路已失效」，而是库里存的本来就是
+/// 网页地址、本地库无法解析——返回区分文案；不含这种线返
+/// 回 null，调用方沿用各自原有文案。
+String? actressWebFormLineNotice(List<ActressPlayLine> lines) =>
+    lines.any((l) => l.webPage && actressLineIsLocalLibrary(l))
+    ? '本地库里的地址是网页、不是视频文件，无法直接播放'
+    : null;
+
 /// 一次按番号取数的汇总（任一源的产出统一成这个形态）。
 class ActressOnlineBundle {
   const ActressOnlineBundle({
@@ -136,27 +156,10 @@ class ActressOnlineBundle {
   bool get playable => lines.any((l) => !l.isMagnet);
 }
 
-/// 集是否为「网页播放」形态（纯函数）：蜘蛛抽不到真流时发的
-/// 兜底集——集名就叫「网页播放」，或地址是 http 详情页形态
-/// （路径带 /v/ 段或 .html 结尾、且无任何媒体后缀）。这类集
-/// 不是直链，收线时改判站内线走源站 playRaw 解析（见
-/// [ActressPlayLine.webPage]）。
-bool actressEpisodeIsWebPage(String name, String url) {
-  if (name.trim() == '网页播放') return true;
-  final text = url.trim().toLowerCase();
-  if (!text.startsWith('http://') && !text.startsWith('https://')) {
-    return false;
-  }
-  final uri = Uri.tryParse(text);
-  if (uri == null) return false;
-  final path = uri.path.toLowerCase();
-  const mediaSuffixes = [
-    '.m3u8', '.m3u', '.mp4', '.mpd', '.flv', '.mkv', '.ts',
-    '.mov', '.webm', '.mp3', '.aac',
-  ];
-  if (mediaSuffixes.any(path.endsWith)) return false;
-  return path.contains('/v/') || path.endsWith('.html');
-}
+/// 集是否为「网页播放」形态的判定函数 actressEpisodeIsWebPage
+/// 已迁到 actress_models（ActressPlayLine 本家，本地库构造线
+/// 也要共用同一口径）；文件头 export 保住旧引用路径（页面与
+/// 既有测试零改动）。
 
 /// T4 详情的播放字段拆线（纯函数）：playFrom/playUrl 按 $$$
 /// 分线路、# 分集、$ 分名与址；磁力址单列 magnets，http 与站
@@ -519,18 +522,33 @@ class ActressOnlineService {
   /// 经 playRaw 把站内线解析成直链（播放页起播前一步）：直链
   /// 原样返回；站内址按 line 所属源建 client 解析（源按
   /// source 名在在线源序里认领，认不出按 1wk 兜底试）。
+  /// 网页形态的库内线是例外（DB 优化批补的缺环）：source 是
+  /// 库标记不是站名，只能按 label（库里记的 play_from 来源
+  /// 名）认领来源站；认领不到绝不退首站乱试（拿别家 playRaw
+  /// 解这个网页地址必然失败、白等一轮），直接判解不出，文
+  /// 案走 [actressWebFormLineNotice] 说清。
   Future<String?> resolveLineUrl(ActressPlayLine line) async {
     if (line.isDirect) return line.url;
     final sites = onlineSitesInOrder();
     T4Site? site;
-    for (final s in sites) {
-      if (s.name == line.source) {
-        site = s;
-        break;
+    if (line.webPage && actressLineIsLocalLibrary(line)) {
+      for (final s in sites) {
+        if (s.name == line.label) {
+          site = s;
+          break;
+        }
       }
+      if (site == null) return null;
+    } else {
+      for (final s in sites) {
+        if (s.name == line.source) {
+          site = s;
+          break;
+        }
+      }
+      site ??= sites.isEmpty ? null : sites.first;
+      if (site == null) return null;
     }
-    site ??= sites.isEmpty ? null : sites.first;
-    if (site == null) return null;
     try {
       final raw = await _clientFactory(site).playRaw(
         playUrl: line.url,
