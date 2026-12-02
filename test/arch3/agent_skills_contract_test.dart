@@ -110,7 +110,7 @@ void main() {
 
     test('路由节位于修源标准工作流之前', () {
       final routeIdx = prompt.indexOf('技能分册（按源种取册）');
-      final flowIdx = prompt.indexOf('# 修源标准工作流（全源种）');
+      final flowIdx = prompt.indexOf('# 修源标准工作流（按源种分道）');
       expect(routeIdx, greaterThanOrEqualTo(0));
       expect(flowIdx, greaterThan(routeIdx));
     });

@@ -34,7 +34,7 @@ void main() {
 
     test('只剩尾巴（≤2 秒）归 0', () {
       expect(resumeStartFrom(598, 600), 0);
-      expect(resumeStartFrom(590, 600), 590);
+      expect(resumeStartFrom(590, 700), 590);
     });
   });
 

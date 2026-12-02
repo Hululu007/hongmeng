@@ -83,14 +83,14 @@ class AiSubTranslator {
   /// 未译）。一条编号都解析不出 → 全 null（整批按失败处理）。
   static List<String?> parseBatchReply(String reply, int expected) {
     final out = List<String?>.filled(expected, null);
-    final pattern = RegExp(r'^\s*\[?(\d+)\]?\s*[.、:：)）]\s*(.+)$');
+    final pattern = RegExp(r'^\s*(?:\[(\d+)\]|(\d+)\s*[.、:：)）])\s*(.+)$');
     var hits = 0;
     for ( final rawLine in reply.split('\n')) {
       final m = pattern.firstMatch(rawLine.trim());
       if (m == null) continue;
-      final idx = int.tryParse(m.group(1)!);
+      final idx = int.tryParse(m.group(1) ?? m.group(2) ?? '');
       if (idx == null || idx < 1 || idx > expected) continue;
-      final text = m.group(2)!.trim();
+      final text = m.group(3)!.trim();
       if (text.isEmpty) continue;
       out[idx - 1] = text;
       hits++;

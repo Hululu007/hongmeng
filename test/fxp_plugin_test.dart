@@ -226,7 +226,7 @@ void main() {
       expect(parsed.manifest.filesSha256, isEmpty);
     });
 
-    test('idj 载荷拒装给中文原因', () {
+    test('idj 载荷格式层放行（四区支持批口径：idj 为合法载荷）', () {
       final bytes = buildPkg(
         stations: [stationRow()],
         payloads: [
@@ -234,11 +234,10 @@ void main() {
           (type: 'py', name: 'demo.py', bytes: utf8.encode('# x')),
         ],
       );
-      expect(
-        () => parseFxpPackage(bytes),
-        throwsA(isA<FormatException>()
-            .having((e) => e.message, 'message', contains('JS 载荷'))),
-      );
+      final parsed = parseFxpPackage(bytes);
+      expect(parsed.files['assets/stations/idj/a.idjplugin'],
+          utf8.encode('{}'));
+      expect(parsed.files['assets/stations/py/demo.py'], utf8.encode('# x'));
     });
 
     test('站行引用包内不存在的 py 文件：安装层交叉核对拒装', () async {

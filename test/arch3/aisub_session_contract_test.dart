@@ -21,6 +21,7 @@ import 'package:ds_player/services/subtitle/external_sub_controller.dart';
 import 'package:ds_player/services/subtitle/sub_entry.dart';
 import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
+import 'package:hive_ce/hive.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   _FakePathProviderPlatform(this.root);
@@ -155,6 +156,7 @@ void main() {
   });
 
   tearDownAll(() async {
+    await Hive.close();
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 

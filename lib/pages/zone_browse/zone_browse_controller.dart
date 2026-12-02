@@ -92,7 +92,7 @@ class ZoneBrowseController extends PagedController<T4Vod> {
       if (res == null || (res.classes.isEmpty && res.list.isEmpty)) {
         throw StateError('服务未就绪（home 空）');
       }
-      classes.value = res.classes;
+      classes.assignAll(res.classes);
       _homeList = res.list;
       resetBootHeal();
       await reload();

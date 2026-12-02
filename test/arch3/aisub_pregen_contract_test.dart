@@ -19,6 +19,7 @@ import 'package:ds_player/services/aisub/aisub_pregen.dart';
 import 'package:ds_player/services/aisub/aisub_segmenter.dart';
 import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
+import 'package:hive_ce/hive.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   _FakePathProviderPlatform(this.root);
@@ -123,6 +124,7 @@ void main() {
   });
 
   tearDownAll(() async {
+    await Hive.close();
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 

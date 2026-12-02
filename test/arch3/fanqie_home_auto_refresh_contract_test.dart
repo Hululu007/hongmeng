@@ -15,7 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ds_player/models/fanqie/home_cell.dart';
 import 'package:ds_player/models/fanqie/homepage_page.dart';
 import 'package:ds_player/models/fanqie/media_item.dart';
-import 'package:ds_player/models/fanqie/media_item_search.dart';
 import 'package:ds_player/pages/fanqie/home_provider.dart';
 import 'package:ds_player/services/fanqie/home_auto_refresh_gate.dart';
 import 'package:ds_player/services/fanqie/home_feed_cache.dart';

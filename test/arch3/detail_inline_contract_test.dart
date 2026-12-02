@@ -10,8 +10,11 @@
 /// 时错误文案直达会话 error、不让内核空转。
 library;
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 
 import 'package:ds_player/models/fanqie/episode_source.dart';
 import 'package:ds_player/models/fanqie/media_item.dart';
@@ -20,6 +23,7 @@ import 'package:ds_player/pages/fanqie/fanqie_drama_session.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
 import 'package:ds_player/plugin/player_kernel/models/data_source.dart';
 import 'package:ds_player/services/fanqie/drama_history.dart';
+import 'package:ds_player/utils/storage.dart';
 
 import '../helpers/fake_player_kernel.dart';
 
@@ -120,6 +124,18 @@ FanqieDramaSession _session({
 }
 
 void main() {
+  // PlayerKernel 构造读 Pref（桌面音量记忆）→ 先备 GStorage
+  // （同 zone_browse 契约口径：临时目录初始化、收尾关盒）。
+  late Directory temp;
+  setUpAll(() async {
+    temp = await Directory.systemTemp.createTemp('detail_inline_test');
+    await GStorage.init(dir: temp.path);
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    await temp.delete(recursive: true);
+  });
+
   group('内联起播参数传递', () {
     test('明文集：地址原样进 setDataSource、备核不带 needMpv', () async {
       final kernel = _RecordingKernel();

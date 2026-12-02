@@ -15,12 +15,14 @@ ActressWork _work(
   String pic = '',
   String score = '',
   String pubdate = '',
+  List<ActressPerson> actresses = const [],
 }) => ActressWork(
   vodId: vodId,
   title: title,
   picUrl: pic,
   score: score,
   pubdate: pubdate,
+  actresses: actresses,
 );
 
 void main() {
@@ -252,12 +254,16 @@ void main() {
   group('组三 全组合并回归（作品/演员/分类/统计四面一致）', () {
     test('同一样本四面口径互不打架', () {
       final localWorks = [
-        _work('1', 'ABP-123 甲作', pic: 'lp'),
-        _work('2', 'SOLO-001 本地独有'),
+        _work('1', 'ABP-123 甲作',
+            pic: 'lp', actresses: const [ActressPerson(name: '甲')]),
+        _work('2', 'SOLO-001 本地独有',
+            actresses: const [ActressPerson(name: '乙')]),
       ];
       final onlineWorks = [
-        (work: _work('9', 'abp-123 甲作（在线）', pic: 'op'), site: null),
-        (work: _work('10', 'ONL-777 在线独有'), site: null),
+        (work: _work('9', 'abp-123 甲作（在线）',
+            pic: 'op', actresses: const [ActressPerson(name: '甲')]), site: null),
+        (work: _work('10', 'ONL-777 在线独有',
+            actresses: const [ActressPerson(name: '丙')]), site: null),
       ];
       final works = mergeActressWorks(
         local: localWorks,

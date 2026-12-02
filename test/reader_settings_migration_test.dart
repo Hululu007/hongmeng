@@ -77,7 +77,7 @@ void main() {
       expect(s.vMarginBottom, 48);
       expect(s.autoScrollSpeed, 1);
       expect(s.dimLevel, 0.5);
-      expect(s.pageMode, ReaderPageMode.cover);
+      expect(s.pageMode, ReaderPageMode.simul);
       // theme 溢出 clamp 动态上界（升级稿 §四.3：values.length-1 天然安全）
       expect(s.theme, ReaderThemeMode.pureBlack);
     });

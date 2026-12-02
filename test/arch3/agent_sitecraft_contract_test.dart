@@ -48,7 +48,7 @@ void main() {
       expect(devTools.contains('syncPyLocalSources(force: true)'), isTrue);
       expect(devTools.contains('QjsIpcSession.instance.unload'), isTrue);
       expect(devTools.contains('QjsRunnerPool.instance.unload'), isTrue);
-      expect(devTools.contains("'local_js_\$stem'"), isTrue);
+      expect(devTools.contains("keyPrefix = 'local_js_'"), isTrue);
     });
 
     test('网关文档表注册 py 指南', () {
