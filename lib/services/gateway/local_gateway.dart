@@ -329,6 +329,7 @@ class LocalGateway {
   static const _agentDocs = <String, String>{
     'drpy3': 'assets/agent/drpy3-源写作指南.md',
     'proxy': 'assets/agent/源本地代理指南.md',
+    'py': 'assets/agent/py-源写作指南.md',
   };
 
   Future<void> _handleAgentDoc(HttpRequest req) async {
