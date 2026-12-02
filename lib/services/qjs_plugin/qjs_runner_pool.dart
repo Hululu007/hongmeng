@@ -186,7 +186,7 @@ class QjsRunnerPool {
     if (injected != null) return injected;
     final libPath = await QjsPluginManager.instance.resolveLibPath();
     if (libPath == null) {
-      throw QjsException('QJS 引擎不可用（未安装 plugin_qjs）');
+      throw QjsException('QJS 引擎不可用：未安装 QJS 引擎插件。请到「插件中心 → 市场 → 环境」安装『QJS 爬虫引擎』后重试');
     }
     return QjsSpawnConfig(
       libPath: libPath,
@@ -482,7 +482,7 @@ class QjsRunnerPool {
       } else {
         final resolved = await QjsPluginManager.instance.resolveLibPath();
         if (resolved == null) {
-          throw QjsException('QJS 引擎不可用（未安装 plugin_qjs）');
+          throw QjsException('QJS 引擎不可用：未安装 QJS 引擎插件。请到「插件中心 → 市场 → 环境」安装『QJS 爬虫引擎』后重试');
         }
         libPath = resolved;
         cacheDir = await QjsPluginManager.instance.cacheDirFor('__agent__');
