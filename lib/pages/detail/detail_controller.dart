@@ -37,6 +37,7 @@ import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/music/music_track.dart' show musicAudioExtOf;
 import 'package:ds_player/services/history_service.dart';
+import 'package:ds_player/services/resume_policy.dart';
 import 'package:ds_player/services/media/traffic_stat.dart';
 import 'package:ds_player/services/media/net_speed.dart';
 import 'package:ds_player/services/player/kernel_factory.dart';
@@ -556,7 +557,12 @@ class DetailController extends GetxController {
               .clamp(0, eps.isEmpty ? 0 : eps.length - 1);
         }
         episodeIndex.value = idx;
-        pos = history['position'] as int? ?? 0;
+        // 续播清尾（火蚁口径）：已看 ≥95% 或剩余 ≤2s 视为看完，
+        // 断点归零从头播——不再 seek 到近片尾停住
+        pos = resumeStartFrom(
+          history['position'] as int? ?? 0,
+          history['duration'] as int? ?? 0,
+        );
       } else if (!freshStart && _mergeMode) {
         // 无历史：默认选中被点条目（miss 回退第 1 条）
         final eps = lines.first.episodes;
@@ -2656,13 +2662,19 @@ class DetailController extends GetxController {
 
   void _record([int? seconds]) {
     final plPlayer = player;
+    final rawPos = seconds ?? plPlayer?.position.value ?? 0;
+    final rawDur = plPlayer?.duration.value;
+    // 续播清尾（火蚁口径）：已看完（≥95%）落库即归零，下次从头播；
+    // 恢复点另有 resumeStartFrom 兜底（存量旧记录同享清尾）
+    final effectivePos =
+        rawDur != null && resumeIsFinished(rawPos, rawDur) ? 0 : rawPos;
     HistoryService.to.record(
       tuple: SiteTuple(key: site.key, api: site.api, ext: site.ext, sourceType: site.sourceType),
       vod: vod,
       lineIndex: lineIndex.value,
       episodeIndex: episodeIndex.value,
-      positionSeconds: seconds ?? plPlayer?.position.value ?? 0,
-      durationSeconds: plPlayer?.duration.value,
+      positionSeconds: effectivePos,
+      durationSeconds: rawDur,
       headSkip: _headSkip,
       tailSkip: _tailSkip,
       mergeVodId: _currentMergeVodId,
