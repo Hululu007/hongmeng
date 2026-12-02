@@ -30,6 +30,7 @@ import '../../utils/site_zone.dart';
 import '../shared/zone_source_sheet.dart';
 import '../zone_browse/zone_browse_controller.dart';
 import '../zone_browse/zone_browse_page.dart';
+import 'fanqie_category_page.dart';
 import 'fanqie_open.dart';
 import 'fanqie_rank_page.dart';
 import 'fanqie_search_page.dart';
@@ -261,6 +262,12 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
     );
   }
 
+  void _openCategory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const FanqieCategoryPage()),
+    );
+  }
+
   /// 卡片分发见 fanqie_open.dart（与搜索页共用同一口径）。
   void _openItem(MediaItem item) => openFanqieItem(context, item);
 
@@ -290,6 +297,8 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
                   child: HomeHero(
                     onSearch: _openSearch,
                     onRefresh: () => unawaited(_manualRefresh()),
+                    // 分类圆钮（凡人品牌行同位）：槽位一期已备、本批接真页
+                    onCategory: _openCategory,
                     brandSubtitle: tabLabel == '全部' ? '推荐' : tabLabel,
                   ),
                 ),

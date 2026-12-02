@@ -76,6 +76,50 @@ class CategoryTile {
   }
 }
 
+/// A display group on the category page: one dimension and its tiles.
+class CategoryTileGroup {
+  const CategoryTileGroup({required this.name, required this.tiles});
+
+  final String name;
+  final List<CategoryTile> tiles;
+}
+
+/// Groups [front]'s tiles by dimension for the category page
+/// （官方形态：左栏维度＋右侧按维度分组的瓦片）。[dimValue] 为
+/// 全部维度（首项，value '0'）或空时返回全部分组（按 dims 顺序、
+/// 空组剔除）；指定维度时只返回该组。维度表外的瓦片在全部态
+/// 下归入末尾的未分组组、指定维度态下不显。
+List<CategoryTileGroup> categoryTileGroups(
+  CategoryFront front,
+  String dimValue,
+) {
+  final showAll = dimValue.isEmpty || dimValue == '0';
+  final groups = <CategoryTileGroup>[];
+  final known = <String>{};
+  for (final dim in front.dims) {
+    if (dim.value == '0') continue; // 全部是聚合项、不是分组
+    known.add(dim.value);
+    if (!showAll && dim.value != dimValue) continue;
+    final tiles = [
+      for (final t in front.tiles)
+        if (t.dim == dim.value) t,
+    ];
+    if (tiles.isNotEmpty) {
+      groups.add(CategoryTileGroup(name: dim.name, tiles: tiles));
+    }
+  }
+  if (showAll) {
+    final rest = [
+      for (final t in front.tiles)
+        if (!known.contains(t.dim)) t,
+    ];
+    if (rest.isNotEmpty) {
+      groups.add(CategoryTileGroup(name: '更多', tiles: rest));
+    }
+  }
+  return groups;
+}
+
 /// One fetch: the channels, the dimensions and this channel's tiles.
 class CategoryFront {
   const CategoryFront({

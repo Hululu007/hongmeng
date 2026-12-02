@@ -18,7 +18,11 @@ import 'widgets/home_moyi_card.dart';
 import 'widgets/home_shelf.dart';
 
 class FanqieSearchPage extends StatefulWidget {
-  const FanqieSearchPage({super.key});
+  const FanqieSearchPage({super.key, this.initialQuery = ''});
+
+  /// 初始搜索词（分类页瓦片点按带入：凡人分类页老行为——图书
+  /// 频道瓦片进图书搜索）；非空时进页即提交一次搜索。
+  final String initialQuery;
 
   @override
   State<FanqieSearchPage> createState() => _FanqieSearchPageState();
@@ -39,6 +43,13 @@ class _FanqieSearchPageState extends State<FanqieSearchPage> {
   void initState() {
     super.initState();
     unawaited(_loadHot());
+    final q = widget.initialQuery.trim();
+    if (q.isNotEmpty) {
+      _controller.text = q;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_search(q));
+      });
+    }
   }
 
   @override
