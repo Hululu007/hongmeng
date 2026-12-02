@@ -884,7 +884,7 @@ class DsBridge {
     await store.ready;
     switch (method) {
       case 'list':
-        return netdisksPayload(store.accounts, store.hasPass);
+        return netdisksPayload(store.accounts, store.passIds);
       case 'add':
         // 页面形态：单对象入参 {ndType, url, user, pass, name}。
         // ok=账号已建；连通性单独走 test 子对象（页面据此提示

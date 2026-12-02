@@ -14,6 +14,7 @@ library;
 
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:ds_player/services/drive/cloud_credential_store.dart';
 import 'package:ds_player/services/drive/cloud_drive_factory.dart';
 import 'package:ds_player/utils/json_utils.dart';
@@ -109,6 +110,9 @@ class NetdiskStore extends GetxService {
   }
 
   bool hasPass(String id) => _passIds.contains(id);
+
+  /// 有密码的账号 id 集只读视图（桥 list 组装 passMasked 投影用）。
+  Set<String> get passIds => Set.unmodifiable(_passIds);
 
   NetdiskAccount? byId(String id) =>
       accounts.firstWhereOrNull((a) => a.id == id);
