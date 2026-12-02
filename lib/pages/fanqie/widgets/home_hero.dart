@@ -111,8 +111,16 @@ class HomeHero extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ShaderMask(
-                      shaderCallback: (rect) => const LinearGradient(
-                        colors: [moyiGold, Colors.white],
+                      // 渐变末端随明暗走：深色金→白；浅色若仍渐到白，
+                      // 品牌字右半会溶进浅底看不见（2026-12-02 真机首验
+                      // 修复），改深金→金。
+                      shaderCallback: (rect) => LinearGradient(
+                        colors: palette.dark
+                            ? const [moyiGold, Colors.white]
+                            : const [
+                                HomePalette.accentStrong,
+                                HomePalette.accent,
+                              ],
                       ).createShader(rect),
                       child: const Text(
                         HomeHero.brandName,
@@ -222,7 +230,11 @@ class HomeHero extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: palette.searchBar.withValues(alpha: 0.7),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            border: Border.all(
+              color: palette.dark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : palette.line,
+            ),
           ),
           child: Icon(icon, size: 18, color: palette.ink),
         ),

@@ -35,14 +35,20 @@ class HomeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
     // eink 下 palette.ink = 黑、palette.canvas = 白，下面两行自然得到
-    // 黑底白字 / 白底黑字；非 eink 走魔蚁深底：选中魔蚁紫底白字、未选中
-    // 深紫半透明底 + 白 70% 字。
+    // 黑底白字 / 白底黑字；非 eink 按明暗分：深色走魔蚁深底（选中魔蚁紫
+    // 底白字、未选中深紫半透明底 + 白 70% 字）；浅色下未选中改 soft 底 +
+    // ink 字——原深底口径的白 70% 字落在浅底上看不见（2026-12-02 真机
+    // 首验修复，页面背景已随主题跟随）。
     final background = palette.eink
         ? (selected ? palette.ink : palette.soft)
-        : (selected ? moyiPurple : moyiDarkCardFill);
+        : (selected
+              ? moyiPurple
+              : (palette.dark ? moyiDarkCardFill : palette.soft));
     final foreground = palette.eink
         ? (selected ? palette.canvas : palette.ink)
-        : (selected ? Colors.white : moyiBodyOnDark);
+        : (selected
+              ? Colors.white
+              : (palette.dark ? moyiBodyOnDark : palette.ink));
     final side = palette.eink && !selected
         ? const BorderSide(color: Colors.black)
         : BorderSide.none;

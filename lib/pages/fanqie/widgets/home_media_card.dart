@@ -245,7 +245,10 @@ class HomeMediaCard extends StatelessWidget {
                   fontSize: 15,
                   height: 1.35,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
+                  // 标题在封面下方的页面底上，不在封面里：必须走
+                  // palette——写死白字在浅色外观下看不见（2026-12-02
+                  // 真机首验修复）。
+                  color: palette.ink,
                 ),
               ),
             ),
@@ -258,7 +261,7 @@ class HomeMediaCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11,
                   height: 1.3,
-                  color: moyiMutedOnDark,
+                  color: palette.muted,
                 ),
               ),
             ],
