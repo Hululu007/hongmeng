@@ -23,7 +23,7 @@ import 'actress_db_manage_page.dart';
 ///   同一条统一分发流程（runActressDbIntakeFlow）、管理进
 ///   同一个管理页、权限行与管理页同口径；
 /// - 显示与在线区：底栏显隐写 ModuleVisibility 同一本账（与
-///   设置→外观的开关互通）、在线段开关与名单排序写
+///   设置→外观的开关互通）、在线参与合并开关与名单排序写
 ///   ActressPrefs（主页/名单页读同一处）。
 class ActressSettingsPage extends StatefulWidget {
   const ActressSettingsPage({super.key});
@@ -204,8 +204,8 @@ class _ActressSettingsPageState extends State<ActressSettingsPage>
                       ),
                       SwitchListTile(
                         secondary: const Icon(Icons.cloud_outlined),
-                        title: const Text('在线源'),
-                        subtitle: const Text('关掉后主页「在线」段停用，本地库不受影响'),
+                        title: const Text('在线内容参与合并'),
+                        subtitle: const Text('关掉后只展示本地库内容，在线源不参与合并'),
                         value: _onlineEnabled,
                         onChanged: _onOnlineEnabledChanged,
                       ),

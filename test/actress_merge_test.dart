@@ -220,6 +220,35 @@ void main() {
     });
   });
 
+  group('组二 在线开关关＝合并层纯本地（页面传空在线输入）', () {
+    test('作品：只有本地行、标记全是本地', () {
+      final merged = mergeActressWorks(
+        local: [_work('1', 'ABP-123 甲'), _work('2', 'XYZ-009 乙')],
+        online: const [],
+      );
+      expect(merged.length, 2);
+      expect(
+        merged.every((m) => m.marks.length == 1 && m.hasLocal),
+        isTrue,
+      );
+    });
+
+    test('演员与分类：计数全本地、无在线痕迹', () {
+      final people = mergeActressPeople(
+        local: const [ActressPerson(name: '甲', works: 3)],
+        online: const [],
+      );
+      expect(people.single.person.works, 3);
+      expect(people.single.hasOnline, isFalse);
+      final cats = mergeActressCategories(
+        local: const [(name: '有码', count: 5)],
+        onlineNames: const [],
+      );
+      expect(cats.single.hasOnline, isFalse);
+      expect(cats.single.localCount, 5);
+    });
+  });
+
   group('组四 收藏账纯函数（切换/身份键/快照往返）', () {
     ActressFavoriteEntry entry({
       required String id,

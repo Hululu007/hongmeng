@@ -20,7 +20,9 @@ enum ActressRosterSort {
 /// （那张账在 actress_module_manager.dart，本文件只管演员库
 /// 自有设置项，不重复收口）。
 abstract final class ActressPrefs {
-  /// 在线段开关：关后主页「在线」段停用（本地库不受影响）。
+  /// 在线内容参与合并开关（键 actressOnlineEnabled 不变，
+  /// 2026-12-02 合并批改口径）：开＝在线源参与名单/分类/作品/
+  /// 搜索的合并展示；关＝合并层跳过在线源、纯本地。
   static final RxBool onlineEnabled = RxBool(
     GStorage.setting.get(SettingBoxKey.actressOnlineEnabled) != false,
   );
