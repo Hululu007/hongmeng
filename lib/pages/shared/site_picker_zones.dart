@@ -69,3 +69,24 @@ bool pickerZonesActive(
   bool Function(T4Site site) isPlugin,
 ) =>
     scoped.any(isPlugin);
+
+/// 收藏筛选 tag（用户 2026-12-02「站点收藏添加」）：tag 行里的
+/// 伪 tag（不是站名 [xx] 标签、也不是家族 tag），排在「全部」之后。
+/// 作用域内无收藏站时不出现在 tag 行（同固定家族 tag 的无命中
+/// 隐藏口径：点了只会出空态的 tag 没有存在价值）。
+const String kSitePickerFavoriteTag = '收藏';
+
+/// 收藏筛选（纯函数）：从 [sites] 取收藏站，按 [favoriteKeys]
+/// 表序（= 收藏时间倒序，SiteController.favoriteSiteKeys 口径）
+/// 排列；收藏账里的死条目（key 不在 [sites]，如站点已卸载）自动
+/// 不显，同 key 重新装回即按原位复现。
+List<T4Site> favoritePickerSites(
+  List<T4Site> sites,
+  List<String> favoriteKeys,
+) {
+  final byKey = {for (final s in sites) s.key: s};
+  return [
+    for (final k in favoriteKeys)
+      if (byKey[k] != null) byKey[k]!,
+  ];
+}

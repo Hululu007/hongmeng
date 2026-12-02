@@ -5,6 +5,7 @@ import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/shared/site_picker_zones.dart';
+import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/pages/shared/site_thumb_image.dart';
 import 'package:ds_player/services/site/site_thumb_service.dart';
 
@@ -38,6 +39,7 @@ class SitePickerListArea extends StatelessWidget {
     required this.onShowActions,
     required this.emptyText,
     this.thumbService,
+    this.favoriteKeys = const [],
   });
 
   /// 当前过滤（tag/关键词）后的插件区名单。
@@ -62,6 +64,10 @@ class SitePickerListArea extends StatelessWidget {
   final String emptyText;
 
   final SiteThumbService? thumbService;
+
+  /// 收藏 key 表（弹层 Obx 同步段快照后传入）：命中的卡在封面
+  /// 左上角打星标（当前源角标在右上，互不遮挡）。
+  final List<String> favoriteKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -242,6 +248,16 @@ class SitePickerListArea extends StatelessWidget {
                             Icons.check_circle,
                             size: 16,
                             color: cs.primary,
+                          ),
+                        ),
+                      if (favoriteKeys.contains(s.key))
+                        Positioned(
+                          left: 4,
+                          top: 4,
+                          child: Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: AppColors.warning,
                           ),
                         ),
                     ],

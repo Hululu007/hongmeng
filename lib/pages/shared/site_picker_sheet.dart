@@ -12,6 +12,7 @@ import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
+import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/site_family.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 // material_ui fork 的 Theme 是独立 InheritedWidget：flutter/material 的
@@ -173,6 +174,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
       'site.tag_all': _showTagSheet,
       'site.zone_plugin': () => _goZone(kSitePickerZonePlugin),
       'site.zone_import': () => _goZone(kSitePickerZoneImport),
+      'site.tag_favorite': () => _selectTag(kSitePickerFavoriteTag),
       for (final t in kSitePickerFixedTags) 'site.tag.$t': () => _selectTag(t),
       for (final s in SiteController.to.activeSites)
         'site.pick.${s.key}': () => _pick(s),
@@ -422,6 +424,10 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     final scoped = _scopedSites();
     return [
       '全部',
+      // 收藏伪 tag（站点收藏批）：作用域内有收藏站才出现——无命中
+      // 隐藏，同固定家族 tag 口径（点了只会出空态的 tag 不存在）
+      if (scoped.any((s) => SiteController.to.isSiteFavorite(s.key)))
+        kSitePickerFavoriteTag,
       ...tags,
       ...kSitePickerFixedTags.where(
         (t) => scoped.any((s) => matchSiteFamilyTag(s, t)),
@@ -438,9 +444,11 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     // tag 已不在当前 tag 表（源增删/作用域收窄后残留的旧记忆）→ 视同
     // 「全部」不过滤
     if (tag.isNotEmpty && tag != '全部' && _tags.contains(tag)) {
-      result = kSitePickerFixedTags.contains(tag)
-          ? result.where((s) => matchSiteFamilyTag(s, tag)).toList()
-          : result.where((s) => s.name.contains(tag)).toList();
+      result = tag == kSitePickerFavoriteTag
+          ? favoritePickerSites(result, SiteController.to.favoriteSiteKeys)
+          : kSitePickerFixedTags.contains(tag)
+              ? result.where((s) => matchSiteFamilyTag(s, tag)).toList()
+              : result.where((s) => s.name.contains(tag)).toList();
     }
     if (_keyword.isNotEmpty) {
       final kw = _keyword.toLowerCase();
@@ -739,6 +747,10 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
             Expanded(
               child: Obx(() {
                 final all = _scopedSites();
+                // 收藏表同步段快照：注册 Obx 依赖（收藏态变更即重建）
+                // + 给惰性 itemBuilder 提供普通 List 读（布局阶段读
+                // Rx 不注册依赖，见 AGENTS.md 响应式纪律）
+                final favKeys = SiteController.to.favoriteSiteKeys.toList();
                 final sites = _filtered(all);
                 final currentKey =
                     widget.currentSiteKey ??
@@ -760,6 +772,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                     pluginListController: _pluginListCtrl,
                     importListController: _importListCtrl,
                     currentKey: currentKey,
+                    favoriteKeys: favKeys,
                     onPick: _pick,
                     onShowActions: (s) => showSiteActionsSheet(context, s),
                     emptyText:
@@ -819,6 +832,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                       context,
                       sites[i],
                       currentKey == sites[i].key,
+                      favKeys.contains(sites[i].key),
                     ),
                   ),
                   'compact' => GridView.builder(
@@ -836,6 +850,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                       context,
                       sites[i],
                       currentKey == sites[i].key,
+                      favKeys.contains(sites[i].key),
                     ),
                   ),
                   'icons' => GridView.builder(
@@ -853,6 +868,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                       context,
                       sites[i],
                       currentKey == sites[i].key,
+                      favKeys.contains(sites[i].key),
                     ),
                   ),
                   _ => ListView.separated(
@@ -911,6 +927,15 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                                       ),
                                     ),
                                   ),
+                                  if (favKeys.contains(s.key))
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: Icon(
+                                        Icons.star_rounded,
+                                        size: 16,
+                                        color: AppColors.warning,
+                                      ),
+                                    ),
                                   if (isCurrent)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -948,7 +973,12 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     );
   }
 
-  Widget _gridItem(BuildContext context, T4Site s, bool isCurrent) {
+  Widget _gridItem(
+    BuildContext context,
+    T4Site s,
+    bool isCurrent,
+    bool isFavorite,
+  ) {
     final cs = Theme.of(context).colorScheme;
     // TV：网格项（DsFocusable 焦点视觉 + OK 换源）
     return DsFocusable(
@@ -1018,6 +1048,16 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                       color: cs.primary,
                     ),
                   ),
+                if (isFavorite)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 16,
+                      color: AppColors.warning,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1027,7 +1067,12 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
   }
 
   /// 紧凑 4 列：34 方形圆角小图标 + 单行小字名（当前源描边 + 角标同网格）
-  Widget _compactItem(BuildContext context, T4Site s, bool isCurrent) {
+  Widget _compactItem(
+    BuildContext context,
+    T4Site s,
+    bool isCurrent,
+    bool isFavorite,
+  ) {
     final cs = Theme.of(context).colorScheme;
     // TV：紧凑项（DsFocusable 焦点视觉 + OK 换源）
     return DsFocusable(
@@ -1095,6 +1140,16 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                       color: cs.primary,
                     ),
                   ),
+                if (isFavorite)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 14,
+                      color: AppColors.warning,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1105,7 +1160,12 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
 
   /// 纯图标 5 列：42 圆形图标无文字（最快视觉扫描），长按 Tooltip 显名；
   /// 当前源右上角标
-  Widget _iconItem(BuildContext context, T4Site s, bool isCurrent) {
+  Widget _iconItem(
+    BuildContext context,
+    T4Site s,
+    bool isCurrent,
+    bool isFavorite,
+  ) {
     final cs = Theme.of(context).colorScheme;
     // TV：图标项（DsFocusable 焦点视觉 + OK 换源）
     return DsFocusable(
@@ -1147,6 +1207,16 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                         Icons.check_circle,
                         size: 15,
                         color: cs.primary,
+                      ),
+                    ),
+                  if (isFavorite)
+                    Positioned(
+                      left: 2,
+                      top: 2,
+                      child: Icon(
+                        Icons.star_rounded,
+                        size: 13,
+                        color: AppColors.warning,
                       ),
                     ),
                 ],

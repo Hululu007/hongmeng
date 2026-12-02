@@ -1,6 +1,7 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -60,6 +61,30 @@ Future<void> showSiteActionsSheet(BuildContext context, T4Site s) {
               ),
             ),
             const Divider(height: 1),
+            // 站点收藏（用户 2026-12-02 令）：收藏后在选站弹层 tag 行
+            // 「收藏」里集中查看，条目上带星标；只管展示排序，不动
+            // 站点启停状态。
+            Obx(() {
+              final fav = SiteController.to.isSiteFavorite(s.key);
+              return ListTile(
+                leading: Icon(
+                  fav ? Icons.star_rounded : Icons.star_outline_rounded,
+                  color: fav ? AppColors.warning : null,
+                ),
+                title: Text(fav ? '取消收藏' : '收藏站点'),
+                subtitle: const Text(
+                  '在选站列表「收藏」筛选里集中查看',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () {
+                  final now = SiteController.to.toggleSiteFavorite(s.key);
+                  Get.back<void>();
+                  SmartDialog.showToast(
+                    now ? '已收藏「${s.name}」' : '已取消收藏「${s.name}」',
+                  );
+                },
+              );
+            }),
             ListTile(
               leading: const Icon(Icons.link),
               title: const Text('复制链接'),
