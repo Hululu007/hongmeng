@@ -16,6 +16,8 @@ import 'package:ds_player/services/agent/agent_chat_models.dart';
 import 'package:ds_player/services/agent/agent_chat_store.dart';
 import 'package:ds_player/services/agent/agent_prompt_presets.dart';
 import 'package:ds_player/services/agent/agent_runtime.dart';
+import 'package:ds_player/services/agent/agent_tool_tier.dart';
+import 'package:ds_player/services/gateway/mcp_tool_registry.dart';
 import 'package:ds_player/services/agent/agent_transcript.dart';
 import 'package:ds_player/services/agent/llm_client.dart';
 import 'package:ds_player/services/agent/sse_parser.dart';
@@ -39,10 +41,14 @@ class AgentPendingMessage {
 
 /// 一次待审批的工具调用（审批卡渲染源；completer 由卡上按钮完成）
 class AgentApprovalRequest {
-  AgentApprovalRequest(this.name, this.args);
+  AgentApprovalRequest(this.name, this.args, {this.tier});
 
   final String name;
   final Map<String, dynamic> args;
+
+  /// 审批分级标注（agent_tool_tier.agentTierLabel；破坏类弹卡时
+  /// 明示「恒需确认」，其余级为 null 不打扰）
+  final String? tier;
   final Completer<bool> completer = Completer<bool>();
 }
 
@@ -216,8 +222,22 @@ class AgentChatController extends GetxController {
 
   Future<bool> _approve(
       AgentChatSession session, String name, Map<String, dynamic> args) async {
-    if (session.autoAllowTools) return true;
-    final req = AgentApprovalRequest(name, args);
+    // 审批分级（agent_tool_tier）：只读与写本地源自动放行；一般写跟随
+    // 会话自动允许；破坏类恒弹卡——自动允许开着也弹，「本对话都允许」
+    // 只置会话标记、本级每次仍逐次确认（resolveApproval 不豁免本级，
+    // 因为分级判定在标记检查之前）。
+    final def = McpToolRegistry.byName(name);
+    final tier = agentToolTierOf(
+      name,
+      readOnly: def?.readOnly ?? false,
+      destructive: def?.destructive ?? false,
+      args: args,
+    );
+    if (!agentTierNeedsApproval(tier,
+        autoAllowTools: session.autoAllowTools)) {
+      return true;
+    }
+    final req = AgentApprovalRequest(name, args, tier: agentTierLabel(tier));
     approval.value = req;
     tick.value++;
     final ok = await req.completer.future;

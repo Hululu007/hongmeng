@@ -167,6 +167,13 @@ class AgentApprovalCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (request.tier != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(request.tier!,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.error)),
+              ),
             if (request.args.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
