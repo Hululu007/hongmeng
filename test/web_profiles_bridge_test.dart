@@ -116,6 +116,36 @@ void main() {
       expect(r['error'].toString(), contains('配置档不存在'));
     });
 
+    test('apply 纯手动档 → 切换成功、data.ok=true（不触网）', () async {
+      final r = await call(bridge(), 'apply', {'id': 'manual_1'});
+      expect(r['ok'], true);
+      final data = r['data'] as Map<String, dynamic>;
+      expect(data['ok'], true);
+      expect(data['activeProfileId'], 'manual_1');
+      expect(data['siteCount'], isA<int>());
+    });
+
+    test('apply 拉取必失败档 → 不抛错、data.ok=false（官方页契约）', () async {
+      // 127.0.0.1:9 拒连：离线必失败且立即返回，refreshProfile 失败
+      // 不覆盖源集，桥面回 ok:false 而非抛错（页面据此提示保留原源集）。
+      final c = SiteController.to;
+      c.profiles.assignAll([
+        SourceProfile(id: 'manual_1', name: '档一', enabled: true),
+        SourceProfile(
+          id: 'dead_1',
+          name: '死档',
+          url: 'http://127.0.0.1:9/cfg.json',
+        ),
+      ]);
+      c.activeProfileId.value = 'manual_1';
+      final r = await call(bridge(), 'apply', {'id': 'dead_1'});
+      expect(r['ok'], true);
+      final data = r['data'] as Map<String, dynamic>;
+      expect(data['ok'], false);
+      expect(data['activeProfileId'], 'dead_1');
+      expect(data['siteCount'], isA<int>());
+    });
+
     test('remove 非启用档 → 计数回落', () async {
       final r = await call(bridge(), 'remove', {'id': 'manual_2'});
       expect(r['ok'], true);

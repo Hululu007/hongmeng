@@ -779,6 +779,9 @@ class DsBridge {
   // 与 MCP profile 工具同一套实现（SiteController 配置档）：方法语义与
   // 返回字段逐字对齐 profiles_list / profile_add / profile_activate /
   // profile_refresh / profile_remove（mcp_tools/source_admin_tools.dart）。
+  // 例外一处：apply 的「切换 + 刷新 + ok 回报」按官方 1.2.7 配置助手页
+  // 契约补齐（逆向对账，见 REPORT_DS_OFFICIAL_RE §一），MCP 工具本身
+  // 只切换不刷新——桥面以页面契约为准。
 
   /// 配置档条目 → 桥面字段（纯函数，单测直入）。catpaw：基线
   /// SourceProfile 无 kind 归一字段，恒 false（页面据此打「接口」标，
@@ -832,8 +835,17 @@ class DsBridge {
         if (c.profiles.every((p) => p.id != id)) {
           throw '配置档不存在: $id';
         }
+        final target = c.profiles.firstWhere((p) => p.id == id);
         await c.activateProfile(id);
+        // 官方 1.2.7 逆向对账修正（REPORT_DS_OFFICIAL_RE §一）：配置助手
+        // 页契约里 apply = 切换 + 刷新，刷新失败不抛错、回 ok:false，
+        // 页面据此提示「已切换，但接口刷新失败（保留原源集）」——与
+        // refreshProfile「失败不覆盖既有源集」的语义同构。我方 MCP
+        // profile_activate 只切换不刷新，桥面以页面契约为准补此一环。
+        // 纯手动档（url 为空）无可拉取，视为刷新成功、不发请求。
+        final ok = target.url.isEmpty ? true : await c.refreshProfile(id);
         return {
+          'ok': ok,
           'activeProfileId': c.activeProfileId.value,
           'siteCount': c.sites.length,
         };
