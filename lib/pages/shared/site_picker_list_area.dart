@@ -5,8 +5,8 @@ import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/shared/site_picker_zones.dart';
-import 'package:ds_player/pages/shared/site_repair_chip.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/pages/shared/site_repair_chip.dart';
 import 'package:ds_player/pages/shared/site_thumb_image.dart';
 import 'package:ds_player/services/site/site_thumb_service.dart';
 
@@ -25,6 +25,11 @@ import 'package:ds_player/services/site/site_thumb_service.dart';
 /// icons）形态允许同改——分区启用时两区统一透视卡（V3 定版：
 /// 列表区形态 = 两区翻页 × 透视卡）；分区不成立（无插件站）时
 /// 本组件根本不挂载，弹层回原四布局零回归。
+///
+/// 导入区首格是「+」导入瓦片（用户 2026-12-02 令，凡人口径）：
+/// 宿主传 [onImportTap] 才出，点开共用导入面板；导入区为空时
+/// 瓦片独立成格、不被空态文案顶掉。瓦片占格口径（可见性/项数/
+/// 下标偏移）全在 site_picker_zones 的纯函数里，弹层定位同源。
 class SitePickerListArea extends StatelessWidget {
   const SitePickerListArea({
     super.key,
@@ -41,6 +46,7 @@ class SitePickerListArea extends StatelessWidget {
     required this.emptyText,
     this.thumbService,
     this.favoriteKeys = const [],
+    this.onImportTap,
   });
 
   /// 当前过滤（tag/关键词）后的插件区名单。
@@ -70,6 +76,9 @@ class SitePickerListArea extends StatelessWidget {
   /// 左上角打星标（当前源角标在右上，互不遮挡）。
   final List<String> favoriteKeys;
 
+  /// 导入区「+」瓦片点按（null = 不出瓦片，导入区回落原空态/网格）。
+  final VoidCallback? onImportTap;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -87,6 +96,7 @@ class SitePickerListArea extends StatelessWidget {
                 excluding: zoneIndex != kSitePickerZonePlugin,
                 child: _zoneGrid(
                   context,
+                  kSitePickerZonePlugin,
                   pluginSites,
                   pluginListController,
                 ),
@@ -95,6 +105,7 @@ class SitePickerListArea extends StatelessWidget {
                 excluding: zoneIndex != kSitePickerZoneImport,
                 child: _zoneGrid(
                   context,
+                  kSitePickerZoneImport,
                   importSites,
                   importListController,
                 ),
@@ -163,11 +174,18 @@ class SitePickerListArea extends StatelessWidget {
 
   Widget _zoneGrid(
     BuildContext context,
+    int zone,
     List<T4Site> sites,
     ScrollController controller,
   ) {
     final cs = Theme.of(context).colorScheme;
-    if (sites.isEmpty) {
+    final showTile = pickerImportTileVisible(
+      zone: zone,
+      hasImportAction: onImportTap != null,
+    );
+    // 导入区为空但有瓦片时不走空态文案：瓦片独立成格（空区正是
+    // 用户要点「+」导入的场景）；其余空区沿原空态。
+    if (sites.isEmpty && !showTile) {
       return Center(
         child: Text(
           emptyText,
@@ -187,10 +205,80 @@ class SitePickerListArea extends StatelessWidget {
             mainAxisExtent:
                 sitePickerPerspectiveCardExtent(constraints.maxWidth),
           ),
-          itemCount: sites.length,
-          itemBuilder: (context, i) => _perspectiveCard(context, sites[i]),
+          itemCount: pickerZoneGridItemCount(
+            zone: zone,
+            siteCount: sites.length,
+            hasImportAction: onImportTap != null,
+          ),
+          itemBuilder: (context, i) {
+            if (showTile && i == 0) return _importTile(context);
+            return _perspectiveCard(context, sites[showTile ? i - 1 : i]);
+          },
         );
       },
+    );
+  }
+
+  /// 导入区首格「+」瓦片：与透视卡同格同高（16:9 区大「+」、
+  /// 站名区「导入源」），点开共用导入面板（宿主经 onImportTap
+  /// 注入 showSiteImportPanel）。描边用主题色淡线与普通站卡区分，
+  /// 不抢当前源高亮的实线语义。
+  Widget _importTile(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return DsFocusable(
+      showBadge: false,
+      borderRadius: 12,
+      onActivate: () => onImportTap?.call(),
+      child: Material(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => onImportTap?.call(),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: cs.primary.withValues(alpha: 0.45),
+                width: 1,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Center(
+                    child: Icon(Icons.add, size: 40, color: cs.primary),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Text(
+                        '导入源',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.2,
+                          color: cs.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

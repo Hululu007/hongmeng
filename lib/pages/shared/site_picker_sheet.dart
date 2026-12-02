@@ -5,6 +5,7 @@ import 'package:ds_player/pages/shared/site_actions_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_scope.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/common/widgets/pill_button.dart';
+import 'package:ds_player/pages/shared/site_import_panel.dart';
 import 'package:ds_player/pages/shared/site_layout_sheet.dart';
 import 'package:ds_player/pages/shared/site_picker_list_area.dart';
 import 'package:ds_player/pages/shared/site_repair_chip.dart';
@@ -206,6 +207,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
       'site.zone_plugin': () => _goZone(kSitePickerZonePlugin),
       'site.zone_import': () => _goZone(kSitePickerZoneImport),
       'site.tag_favorite': () => _selectTag(kSitePickerFavoriteTag),
+      'site.import_open': _openImportPanel,
       for (final t in kSitePickerFixedTags) 'site.tag.$t': () => _selectTag(t),
       for (final s in SiteController.to.activeSites)
         'site.pick.${s.key}': () => _pick(s),
@@ -224,6 +226,12 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     _searchCtrl.dispose();
     super.dispose();
   }
+
+  /// 打开共用导入面板（用户 2026-12-02 令）：标题行导入钮与导入
+  /// 区「+」瓦片共用同一入口，面板聚合各条导入路
+  /// （site_import_panel 的注册表）。导入成功后站点账是 Rx，
+  /// 本弹层 Obx 自动带出新站，不必手动刷新。
+  Future<void> _openImportPanel() => showSiteImportPanel(context);
 
   /// 自动化切区（site.zone_plugin / site.zone_import）：与指示条
   /// 点按、手势滑动同路（PageView.animateToPage 280ms 横滑）；
@@ -307,7 +315,15 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
       _locatedCurrent = true;
       final pos = ctrl.position;
       final stride = sitePickerPerspectiveStride(_contentWidth);
-      final row = idx ~/ kSitePickerPerspectivePerRow;
+      // 导入区首格是「+」瓦片：行号按网格下标推（区内序号 + 1），
+      // 与列表区渲染同口径（pickerZoneGridIndexOf），否则当前源
+      // 在导入区时定位偏一行
+      final gridIdx = pickerZoneGridIndexOf(
+        zone: zone,
+        siteIndex: idx,
+        hasImportAction: true,
+      );
+      final row = gridIdx ~/ kSitePickerPerspectivePerRow;
       ctrl.jumpTo(
         (row * stride - (pos.viewportDimension - stride) / 2).clamp(
           0.0,
@@ -694,9 +710,20 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                     ),
                   ),
                 ),
-                // 刷新 + 布局盒子两个按钮（刷新在前：先有数据再看形态，
+                // 导入 + 刷新 + 布局盒子三个按钮（导入在最前：没源时
+                // 先导入再谈刷新/形态；刷新次之、布局最后，
                 // docs/ui/SITE-PICKER-UPGRADE-DESIGN.md §2.3；40×40 规格见 §2.5）
                 const SizedBox(width: 4),
+                IconButton(
+                  tooltip: '导入源',
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.add, size: 22),
+                  onPressed: _openImportPanel,
+                ),
                 IconButton(
                   tooltip: '刷新源列表',
                   onPressed: _refreshing ? null : _doRefresh,
@@ -813,6 +840,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                     favoriteKeys: favKeys,
                     onPick: _pick,
                     onShowActions: (s) => showSiteActionsSheet(context, s),
+                    onImportTap: _openImportPanel,
                     emptyText:
                         (_keyword.isNotEmpty ||
                             (_tag.isNotEmpty && _tag != '全部'))

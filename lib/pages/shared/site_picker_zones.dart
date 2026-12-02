@@ -90,3 +90,39 @@ List<T4Site> favoritePickerSites(
       if (byKey[k] != null) byKey[k]!,
   ];
 }
+
+/// 导入区「+」瓦片是否出现（用户 2026-12-02 令：导入区加凡人那种
+/// 「+」号导入源）：只在导入区出、且宿主接了导入动作
+/// （hasImportAction）时才出——插件区永不出。瓦片是导入区的固定
+/// 首格，站点瓦片全体排在它之后；导入区为空时瓦片独立成格，
+/// 不被空态文案顶掉（空区正是用户要点「+」的场景）。
+bool pickerImportTileVisible({
+  required int zone,
+  required bool hasImportAction,
+}) =>
+    zone == kSitePickerZoneImport && hasImportAction;
+
+/// 分区网格项数 = 站点数 +（瓦片可见时 1）。列表区渲染与弹层
+/// 定位共用本口径，改瓦片位置必须同步两处。
+int pickerZoneGridItemCount({
+  required int zone,
+  required int siteCount,
+  required bool hasImportAction,
+}) =>
+    siteCount +
+    (pickerImportTileVisible(zone: zone, hasImportAction: hasImportAction)
+        ? 1
+        : 0);
+
+/// 某站在网格中的下标：瓦片占首格时导入区站点全体后移一格。
+/// 弹层 _locateCurrent 按行定位当前源时用——不走本函数推行号，
+/// 瓦片落码后当前源定位会偏一行。
+int pickerZoneGridIndexOf({
+  required int zone,
+  required int siteIndex,
+  required bool hasImportAction,
+}) =>
+    siteIndex +
+    (pickerImportTileVisible(zone: zone, hasImportAction: hasImportAction)
+        ? 1
+        : 0);
