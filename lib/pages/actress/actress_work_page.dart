@@ -511,9 +511,17 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
       if (work.score.isNotEmpty) ('评分', work.score),
     ];
     if (rows.isEmpty && work.tags.isEmpty) return const SizedBox.shrink();
+    // 信息卡照火蚁规格复核：圆角 14（Ds 梯队取 r4=12）、横
+    // padding 16（Ds.sp6）。
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ds.r4),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(Ds.sp5),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Ds.sp6,
+          vertical: Ds.sp5,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -566,8 +574,9 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
   }
 
   Widget _actressRow(BuildContext context, ActressWork work) {
+    // 演员排照火蚁规格复核：照片 84×84（原 76 宽卡上调）。
     return SizedBox(
-      height: 118,
+      height: 126,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
@@ -576,7 +585,7 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
         itemBuilder: (context, i) {
           final person = work.actresses[i];
           return SizedBox(
-            width: 76,
+            width: 84,
             child: ActressPersonCard(
               person: person,
               onTap: () =>
@@ -599,7 +608,8 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
         itemBuilder: (context, i) => ClipRRect(
           borderRadius: BorderRadius.circular(Ds.r3),
           child: AspectRatio(
-            aspectRatio: 16 / 9,
+            // 剧照照火蚁规格复核：16/10（原 16/9）。
+            aspectRatio: 16 / 10,
             child: T4Image(work.stills[i], fit: BoxFit.cover),
           ),
         ),

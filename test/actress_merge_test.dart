@@ -249,6 +249,48 @@ void main() {
     });
   });
 
+  group('组三 全组合并回归（作品/演员/分类/统计四面一致）', () {
+    test('同一样本四面口径互不打架', () {
+      final localWorks = [
+        _work('1', 'ABP-123 甲作', pic: 'lp'),
+        _work('2', 'SOLO-001 本地独有'),
+      ];
+      final onlineWorks = [
+        (work: _work('9', 'abp-123 甲作（在线）', pic: 'op'), site: null),
+        (work: _work('10', 'ONL-777 在线独有'), site: null),
+      ];
+      final works = mergeActressWorks(
+        local: localWorks,
+        online: onlineWorks,
+      );
+      expect(works.length, 3, reason: '同番号合一、独有各留');
+      final dual = works.firstWhere((m) => m.hasLocal && m.hasOnline);
+      expect(dual.work.picUrl, 'lp', reason: '主行本地优先');
+
+      final people = mergeActressPeople(
+        local: actressPeopleFromWorks(localWorks),
+        online: actressPeopleFromWorks(
+          [for (final e in onlineWorks) e.work],
+        ),
+      );
+      expect(people, isNotEmpty);
+
+      final cats = mergeActressCategories(
+        local: const [(name: '有码', count: 2)],
+        onlineNames: const ['有码', '无码'],
+      );
+      expect(cats.length, 2);
+      expect(cats.first.hasOnline, isTrue);
+
+      final line = actressMergedStatsLine(
+        local: const ActressCounts(videos: 2, actresses: 1, playUrls: 4),
+        onlineSiteCount: 3,
+      );
+      expect(line, contains('本地'));
+      expect(line, contains('3'));
+    });
+  });
+
   group('组四 收藏账纯函数（切换/身份键/快照往返）', () {
     ActressFavoriteEntry entry({
       required String id,

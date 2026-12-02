@@ -41,11 +41,12 @@ class ActressPersonPage extends StatelessWidget {
             padding: const EdgeInsets.all(Ds.sp6),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(Ds.r3),
+                // 头像照火蚁女优详情规格复核：大圆头像 r52
+                // （直径 104，原 72 圆角方）。
+                ClipOval(
                   child: SizedBox(
-                    width: 72,
-                    height: 72,
+                    width: 104,
+                    height: 104,
                     child: T4Image(person.avatar, fit: BoxFit.cover),
                   ),
                 ),
@@ -64,9 +65,11 @@ class ActressPersonPage extends StatelessWidget {
                       ),
                       const SizedBox(height: Ds.sp2),
                       Text(
+                        // 计数口径随合并批改：入口可能来自合并
+                        // 名单（取大口径），不再冒充纯本地收录数。
                         person.works > 0
-                            ? '本地库收录 ${person.works} 部作品'
-                            : '本地库作品数见下方列表',
+                            ? '约 ${person.works} 部作品'
+                            : '作品数见下方列表',
                         style: TextStyle(
                           fontSize: Ds.fsCaption,
                           color: AppColors.text2,
