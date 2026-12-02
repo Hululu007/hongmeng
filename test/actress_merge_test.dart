@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ds_player/services/actress/actress_favorites.dart';
 import 'package:ds_player/services/actress/actress_merge_service.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
 
@@ -216,6 +217,76 @@ void main() {
         onlineSiteCount: 0,
       );
       expect(line, isNot(contains('在线')));
+    });
+  });
+
+  group('组四 收藏账纯函数（切换/身份键/快照往返）', () {
+    ActressFavoriteEntry entry({
+      required String id,
+      bool isLocal = true,
+      String siteKey = '',
+      String title = '片名',
+    }) =>
+        ActressFavoriteEntry(
+          id: id,
+          isLocal: isLocal,
+          siteKey: siteKey,
+          title: title,
+        );
+
+    test('新收藏插表头、再切同键移除、异键互不影响', () {
+      var list = toggleActressFavorite(const [], entry(id: 'A'));
+      expect(list.map((e) => e.id), ['A']);
+      list = toggleActressFavorite(list, entry(id: 'B'));
+      expect(list.map((e) => e.id), ['B', 'A'], reason: '新收藏在前');
+      list = toggleActressFavorite(list, entry(id: 'A'));
+      expect(list.map((e) => e.id), ['B'], reason: '再切移除');
+    });
+
+    test('本地与在线同 id 不撞账（身份键分开）', () {
+      final local = entry(id: '100');
+      final online = entry(id: '100', isLocal: false, siteKey: 's1');
+      expect(local.key, isNot(online.key));
+      var list = toggleActressFavorite(const [], local);
+      list = toggleActressFavorite(list, online);
+      expect(list.length, 2);
+      list = toggleActressFavorite(list, local);
+      expect(list.single.key, online.key, reason: '只移本地那条');
+    });
+
+    test('合并作品转条目：本地记本地账、在线带站 key、番号真提取', () {
+      final localMerged = ActressMergedWork(
+        work: _work('9', 'ABP-123 某片'),
+        marks: const {ActressSourceMark.local},
+      );
+      final localEntry = actressFavoriteEntryOf(localMerged);
+      expect(localEntry.isLocal, isTrue);
+      expect(localEntry.code, 'ABP-123');
+      final onlineMerged = ActressMergedWork(
+        work: _work('77', '无番号的片'),
+        marks: const {ActressSourceMark.online},
+      );
+      final onlineEntry = actressFavoriteEntryOf(onlineMerged);
+      expect(onlineEntry.isLocal, isFalse);
+      expect(onlineEntry.code, '', reason: '提不出番号留空不编');
+    });
+
+    test('条目 JSON 往返不丢字段', () {
+      final src = ActressFavoriteEntry(
+        id: '5',
+        isLocal: false,
+        siteKey: 'siteX',
+        title: '标题',
+        pic: 'http://p',
+        code: 'XYZ-001',
+        marks: const ['local', 'online'],
+        time: 42,
+      );
+      final back = ActressFavoriteEntry.fromJson(src.toJson());
+      expect(back.key, src.key);
+      expect(back.title, '标题');
+      expect(back.marks, ['local', 'online']);
+      expect(back.time, 42);
     });
   });
 }

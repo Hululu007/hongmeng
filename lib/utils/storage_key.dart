@@ -335,6 +335,11 @@ abstract final class SettingBoxKey {
   /// 演员库名单排序（worksDesc=作品多在前（默认）/ nameAsc=
   /// 按姓名，演员库设置批：ActressPrefs 读写）
   static const String actressRosterSort = 'actressRosterSort';
+  /// 演员库作品收藏账（JSON 数组字符串，模块内建账：现行全局
+  /// FavoriteService 按 siteKey:vodId 记账、只覆盖在线站作品，
+  /// 本地库作品无站点元组进不了那本账；演员库合并批
+  /// ActressFavorites 读写，卡上星标与收藏页同账）
+  static const String actressFavoriteWorks = 'actressFavoriteWorks';
   /// 插件中心插件卡置顶集合（JSON 字符串数组：descriptor marketId /
   /// binary 实体名 / 桌面槽位 `runtime:<id>`，2026-10-13）
   static const String pinnedPlugins = 'pinnedPlugins';
@@ -449,18 +454,6 @@ abstract final class SettingBoxKey {
   static const String musicRepeatMode = 'musicRepeatMode';
   /// 音乐随机开关（与四档循环叠加，UI 显示「随机」）
   static const String musicShuffle = 'musicShuffle';
-
-  /// 音乐/听书倍速（double，凡人听书播放器口径 0.5–3.0）
-  static const String musicRate = 'musicRate';
-
-  /// 音乐/听书定时关闭模式（MusicSleepMode index）
-  static const String musicSleepMode = 'musicSleepMode';
-
-  /// 番茄听书音色选择表（bookId → toneId）
-  static const String fanqieToneSelections = 'fanqieToneSelections';
-
-  /// 番茄首页继续阅读行已关闭（凡人口径：可关、持久化）
-  static const String homeReadingRowClosed = 'homeReadingRowClosed';
   /// 悬浮球位置（相对比例 [dx, dy]，参照日志悬浮钮）
   static const String musicFabPos = 'musicFabPos';
   /// 后台灵动岛悬浮窗（岛形胶囊形态退后台保留岛，需悬浮窗授权）
@@ -609,10 +602,6 @@ abstract final class SiteBoxKey {
   /// 全局嗅探规则（`List<Map>`：hosts/include/exclude/script，
   /// 按域名匹配不绑源，FongMi RuleConfig 对齐，2026-10-12）
   static const String sniffGlobalRules = 'sniffGlobalRules';
-
-  /// 区域浏览面当前源账（JSON `{zoneName: siteKey}`，小说/听书/漫画
-  /// 各记一个；与点播全局当前源分开，见 ZoneCurrentSiteStore）
-  static const String zoneCurrentSiteKeys = 'zoneCurrentSiteKeys';
 }
 
 abstract final class VideoBoxKey {
