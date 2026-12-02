@@ -259,6 +259,11 @@ class _ActressMountedDetailPageState extends State<ActressMountedDetailPage> {
         lines: lines,
         startIndex: start < 0 ? 0 : start,
         service: _service,
+        // 记忆播放：线即集，只认本集断点（换集不串位置）。
+        historyKey: 'mounted:${widget.entry.path}|${_item.rowKey}',
+        historyTitle: _item.displayTitle,
+        historyCover: _item.displayCover,
+        resumeAcrossLines: false,
       ),
     );
   }

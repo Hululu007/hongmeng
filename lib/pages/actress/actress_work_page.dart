@@ -456,6 +456,11 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
             startIndex: inlineStart,
             service: _service,
             onClose: _closeInline,
+            // 记忆播放：多线同片，断点位置跨线有效。
+            historyKey: 'work:${work.vodId}',
+            historyTitle: work.title,
+            historyCover: work.picUrl,
+            resumeAcrossLines: true,
           ),
         ),
       );
