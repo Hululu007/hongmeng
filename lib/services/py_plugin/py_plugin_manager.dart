@@ -228,6 +228,12 @@ abstract final class PyPluginManager {
     } on TimeoutException {
       return '引擎绑定超时：MIUI/HyperOS 请在安全中心给「DsPlayer Python 引擎」开启自启动';
     } on PlatformException catch (e) {
+      // 没装引擎与真绑定失败是两回事：前者给去向引导，后者报失败
+      // （2026-12-02 播放诊断 G1；原生侧 ABSENT 回 PY_NOT_INSTALLED）
+      if (e.code == 'PY_NOT_INSTALLED') {
+        return '未安装 Python 引擎：这类站点需要先装引擎才能打开。'
+            '请到「插件中心 → 市场 → 环境」安装『Python 爬虫引擎』，装好后重新打开本站';
+      }
       return 'Python 引擎绑定失败：${e.message ?? e.code}';
     } catch (e) {
       return 'Python 引擎绑定失败：$e';

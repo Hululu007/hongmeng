@@ -607,14 +607,30 @@ object PyPluginBridge {
         // Binder 交到我们手里。冒充包在这里一旦绑上，源脚本执行面就等于
         // 交给了攻击者——必须在 bind 之前截断，不能只在 queryPyPlugin 拦
         // （那条路只是「显示」，Dart 侧也可能直接 bind）。
-        if (!PluginTrust.isTrusted(act, PLUGIN_PKG)) {
-            Log.w(TAG, "插件签名不可信，拒绝绑定：$PLUGIN_PKG")
-            result.error(
-                "UNTRUSTED_PLUGIN",
-                "Python 插件签名与本项目不一致，已拒绝加载（请安装官方插件包）",
-                null,
-            )
-            return
+        // 「没装」与「装了但签名不符」必须分开回码：旧写法合并成
+        // UNTRUSTED_PLUGIN，用户没装引擎时被误导去查签名、无从自救
+        // （2026-12-02 播放诊断 G1）。ABSENT 回 PY_NOT_INSTALLED，
+        // Dart 侧据此给去市场装引擎的中文引导。
+        when (PluginTrust.verify(act, PLUGIN_PKG)) {
+            PluginTrust.Verdict.ABSENT -> {
+                Log.w(TAG, "Python 引擎未安装，拒绝绑定：$PLUGIN_PKG")
+                result.error(
+                    "PY_NOT_INSTALLED",
+                    "未安装 Python 引擎插件",
+                    null,
+                )
+                return
+            }
+            PluginTrust.Verdict.FOREIGN -> {
+                Log.w(TAG, "插件签名不可信，拒绝绑定：$PLUGIN_PKG")
+                result.error(
+                    "UNTRUSTED_PLUGIN",
+                    "Python 插件签名与本项目不一致，已拒绝加载（请安装官方插件包）",
+                    null,
+                )
+                return
+            }
+            PluginTrust.Verdict.OK -> Unit
         }
         if (bindReply != null) {
             // 上一轮绑定的残留（Dart 侧单飞，正常不会并发；走到这里必然是
