@@ -329,7 +329,8 @@ class ActressOnlineService {
   }
 
   /// JavDB 网页兜底：搜索 → 番号命中卡 → 详情（信息+磁力，
-  /// 无播放线）。
+  /// 无播放线）。演员头像按需补：详情里的演员带 JavDB 演员
+  /// id，逐人去演员页取头像（≤3 人），取不到留空。
   Future<ActressOnlineBundle> _fetchFromJavdb(String wanted) async {
     final cards = await _javdb.searchWorks(wanted);
     if (cards.isEmpty) return const ActressOnlineBundle();
@@ -342,15 +343,23 @@ class ActressOnlineService {
     }
     hit ??= cards.first;
     final detail = await _javdb.workDetail(hit.id);
+    final actresses = <ActressPerson>[];
+    var avatarBudget = 3;
+    for (final a in detail.actresses) {
+      var avatar = '';
+      if (avatarBudget > 0) {
+        avatarBudget--;
+        avatar = await _javdb.actorAvatar(a.id);
+      }
+      actresses.add(ActressPerson(name: a.name, avatar: avatar));
+    }
     return ActressOnlineBundle(
       work: ActressWork(
         vodId: hit.id,
         title: detail.title.isNotEmpty ? detail.title : hit.title,
         picUrl: detail.coverUrl.isNotEmpty ? detail.coverUrl : hit.coverUrl,
         pubdate: detail.dateText,
-        actresses: [
-          for (final a in detail.actresses) ActressPerson(name: a.name),
-        ],
+        actresses: actresses,
         stills: detail.stills,
         score: detail.scoreText,
       ),

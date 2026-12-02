@@ -195,10 +195,41 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
       pubdate: local.pubdate.isEmpty ? online.pubdate : null,
       category: local.category.isEmpty ? online.category : null,
       score: local.score.isEmpty ? online.score : null,
-      actresses: local.actresses.isEmpty ? online.actresses : null,
+      actresses: local.actresses.isEmpty
+          ? online.actresses
+          : _fillAvatars(local.actresses, online.actresses),
       stills: local.stills.isEmpty ? online.stills : null,
       tags: local.tags.isEmpty ? online.tags : null,
     );
+  }
+
+  /// 演员头像逐人补缺：本地这位头像无效/为空、在线同名演员
+  /// 有有效头像才填，其余字段（作品数/库内 id）一律保留本地。
+  List<ActressPerson> _fillAvatars(
+    List<ActressPerson> local,
+    List<ActressPerson> online,
+  ) {
+    if (online.isEmpty) return local;
+    return [
+      for (final person in local)
+        if (actressAvatarLooksValid(person.avatar))
+          person
+        else
+          () {
+            for (final o in online) {
+              if (o.name == person.name &&
+                  actressAvatarLooksValid(o.avatar)) {
+                return ActressPerson(
+                  name: person.name,
+                  avatar: o.avatar,
+                  works: person.works,
+                  cateId: person.cateId,
+                );
+              }
+            }
+            return person;
+          }(),
+    ];
   }
 
   void _appendLines(List<ActressPlayLine> extra) {

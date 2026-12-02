@@ -269,6 +269,33 @@ JavdbWebDetail javdbParseDetailHtml(String html, String id) {
   );
 }
 
+/// 演员页 HTML → 头像地址（宽容多式，纯函数）：优先 class 含
+/// avatar 的 img（src/data-src、属性序双向），退 og:image
+/// （演员页 og:image 通常就是演员照）。都解不出回空串。
+/// 与详情解析同注：未经真页面 HTML 验过，式子按通行结构写。
+String javdbParseActorAvatarHtml(String html) {
+  for (final pattern in [
+    RegExp(r'<img[^>]*class="[^"]*avatar[^"]*"[^>]*src="([^"]+)"'),
+    RegExp(r'<img[^>]*src="([^"]+)"[^>]*class="[^"]*avatar[^"]*"'),
+    RegExp(r'<img[^>]*class="[^"]*avatar[^"]*"[^>]*data-src="([^"]+)"'),
+    RegExp(r'<img[^>]*data-src="([^"]+)"[^>]*class="[^"]*avatar[^"]*"'),
+  ]) {
+    final m = pattern.firstMatch(html);
+    if (m != null) {
+      final url = javdbWebAbs(m.group(1)!);
+      if (url.startsWith('http')) return url;
+    }
+  }
+  final og = RegExp(
+    r'<meta[^>]*property="og:image"[^>]*content="([^"]+)"',
+  ).firstMatch(html);
+  if (og != null) {
+    final url = javdbWebAbs(og.group(1)!);
+    if (url.startsWith('http')) return url;
+  }
+  return '';
+}
+
 /// 可注入取数（测试用）：给 URL 回响应文本。
 typedef JavdbWebFetch = Future<String> Function(String url);
 
@@ -344,6 +371,18 @@ class JavdbWebClient {
       }
     }
     throw StateError('JavDB 演员页暂时连不上（${lastError ?? ''}）');
+  }
+
+  /// 演员页头像（演员库头像按需补位用）：取不到/页面异常
+  /// 回空串，不抛错、不编造。
+  Future<String> actorAvatar(String actorId) async {
+    if (actorId.isEmpty) return '';
+    try {
+      final html = await _getPage('/actors/$actorId');
+      return javdbParseActorAvatarHtml(html);
+    } catch (_) {
+      return '';
+    }
   }
 
   /// 作品详情（封面/剧照/演员/磁力/日期/评分）。

@@ -77,6 +77,21 @@ class ActressDbShape {
   }
 }
 
+/// 头像地址有效性（纯函数）：http(s) 且不是裸域名根——母库里
+/// 同名演员有多行，其中一行的头像是 `https://v.hersav.me/`
+/// 这类裸根地址（实拉 404），名单/详情取到它就画占位。路径为
+/// 空或仅「/」的一律判无效，页面宁可留空走在线补位。
+bool actressAvatarLooksValid(String url) {
+  final text = url.trim();
+  if (!text.startsWith('http://') && !text.startsWith('https://')) {
+    return false;
+  }
+  final uri = Uri.tryParse(text);
+  if (uri == null || uri.host.isEmpty) return false;
+  final path = uri.path.trim();
+  return path.isNotEmpty && path != '/';
+}
+
 String _ident(String name) => '"${name.replaceAll('"', '""')}"';
 
 String _text(Object? v) => v?.toString().trim() ?? '';
@@ -133,8 +148,11 @@ Future<ActressCounts> actressCounts(ActressQueryFn q) async {
 /// 名单分页：同名演员显示层合并（2026-11-27 全线口径：数取该
 /// 名字下全部关联之和——合并行 works = 各 cate_id 作品数合计，
 /// 不相加重复计数以外的口径与凡人汇总表一致到「按名字归并」；
-/// 头像取第一条 http(s) 头像）。排序：默认作品数多在前、同数
-/// 按名；[sort] 可切按姓名（演员库设置项 ActressPrefs）。
+/// 头像在同名多行里优先取图片形态地址：子查询按路径深度排序
+/// （斜杠越多越像图片文件，裸域名根排最后），映射时再过
+/// [actressAvatarLooksValid] 滤掉裸根坏行）。排序：默认作品数
+/// 多在前、同数按名；[sort] 可切按姓名（演员库设置项
+/// ActressPrefs）。
 Future<List<ActressPerson>> actressRoster(
   ActressQueryFn q, {
   int offset = 0,
@@ -150,7 +168,9 @@ Future<List<ActressPerson>> actressRoster(
   final rows = await q(
     'SELECT a.name AS name, '
     '(SELECT av.avatar FROM actresses av '
-    "WHERE av.name = a.name AND av.avatar LIKE 'http%' LIMIT 1) AS avatar, "
+    "WHERE av.name = a.name AND av.avatar LIKE 'http%' "
+    "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
+    'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
     '(SELECT COUNT(*) FROM video_actress va '
     'WHERE va.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name)) '
     'AS works '
@@ -166,7 +186,9 @@ Future<List<ActressPerson>> actressRoster(
     for (final r in rows)
       ActressPerson(
         name: _text(r['name']),
-        avatar: _text(r['avatar']),
+        avatar: actressAvatarLooksValid(_text(r['avatar']))
+            ? _text(r['avatar'])
+            : '',
         works: _int(r['works']),
       ),
   ];
@@ -381,7 +403,9 @@ actressWorkDetail(
       for (final r in people)
         ActressPerson(
           name: _text(r['name']),
-          avatar: _text(r['avatar']),
+          avatar: actressAvatarLooksValid(_text(r['avatar']))
+              ? _text(r['avatar'])
+              : '',
           cateId: _text(r['cate_id']),
         ),
     ];
