@@ -682,6 +682,19 @@ String extractPlayUrl(dynamic value) {
     }
     return '';
   }
+  // 已解码的 Map 直入（JSON 数组里的对象元素经 List 分支递到
+  // 这里）：按对象口径读 url 系键，不能 toString 后当文本拆
+  // ——那会把 {url: …} 的字面串当地址返回（Run 3 CI 实败点，
+  // 2026-12-02 接手批补，与下方 '{' 字符串分支同键序）。
+  if (value is Map) {
+    for (final key in ['url', 'playUrl', 'play_url', 'src', 'video']) {
+      if (value[key] != null) {
+        final url = extractPlayUrl(value[key]);
+        if (url.isNotEmpty) return url;
+      }
+    }
+    return '';
+  }
   var text = value.toString().trim();
   if (text.isEmpty) return '';
   // 有的库把地址存成 JSON 转义态（`https:\/\/host\/a.m3u8`），
