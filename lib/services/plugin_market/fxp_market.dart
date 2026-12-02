@@ -76,9 +76,12 @@ class FxpMarket {
   /// 包内清单 → 市场档位（仓库分类字段缺失时的客户端推断落点：
   /// 以包内站行 zone 为准，与装载器建行口径同源）。海阔包先判：
   /// 带 hiker 载荷的包归海阔规则档（纯海阔包无站行、行推断会
-  /// 兜底站点档，必须先于行推断）。
+  /// 兜底站点档，必须先于行推断）。模块包同理先判：带 module
+  /// 声明的包归应用档（用户 2026-12-02 定版：模块是应用不能是
+  /// 站点；模块包无站行、行推断同样会兜底站点档）。
   static String manifestCategory(FxpManifest manifest) {
     if (manifest.hikerFile.isNotEmpty) return kMarketCategoryHiker;
+    if (manifest.moduleId.isNotEmpty) return kMarketCategoryApp;
     return fxpRowsMarketCategory([
       for (final s in manifest.stations)
         (zone: s.zone, contentType: s.contentType, kind: s.kind),

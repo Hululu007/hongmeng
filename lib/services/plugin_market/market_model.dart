@@ -90,7 +90,11 @@ String marketCategoryLabel(String key) => switch (key) {
 /// 定版）：影视/短剧归站点档，小说/听书/漫画各一档，直播归直播路，
 /// idj 单列。字段缺失/未知值兜底归站点档（仅旧索引会出现；装载器建行
 /// 以包内 zone 为准，归档只是显示口径，不影响落点）。
+/// 模块类条目（演员库等 FXPK module 包）按 DS 官方应用条目同词填
+/// app（中文填「应用」同效）→ 应用档（用户 2026-12-02 定版：演员库
+/// 是应用不能是站点；此前仓库填「模块」无路由、兜底落站点档）。
 String fxpRepoCategoryOf(dynamic raw) => switch (raw?.toString().trim()) {
+      'app' || '应用' => kMarketCategoryApp,
       '影视' || '短剧' || 'video' || 'drama' => kMarketCategorySite,
       '小说' || 'novel' => kMarketCategoryBook,
       '听书' || '音乐' || 'audio' || 'music' => kMarketCategoryAudio,
