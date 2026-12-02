@@ -143,6 +143,35 @@ abstract final class ThemeUtils {
         // 40×28、宽高比 1.43、直边段≈0——"不够胶囊"，2026-10-16 用户
         // 实锤要求微调）。内置置透明后由自绘 pill 控制宽高比与圆角
         indicatorColor: Colors.transparent,
+        // 底栏跟随主题（2026-12-02 真机首验修复）：此前只钉高度与
+        // indicator，底色/图标/文字全靠 material_ui 分叉的缺省取值，
+        // 不随当前 scheme 走——真机上出现浅色底栏压深色页面。现按
+        // 传入的 colorScheme 显式钉死：底 = surfaceContainer；选中
+        // 图标/文字 = onSecondaryContainer（与自绘胶囊
+        // secondaryContainer 同系）；未选中 = onSurfaceVariant。
+        // 凡人皮肤时 main.dart 以 FanrenTheme.scheme 调本函数，
+        // 故同一钉法自动得到凡人轨取值，无需在 applyOverrides 二次钉。
+        // 玻璃底（AppBackground.barColor）由 shell 显式传参覆盖本值，
+        // 不受影响。
+        backgroundColor: colorScheme.surfaceContainer,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          return IconThemeData(
+            size: 24,
+            color: states.contains(WidgetState.selected)
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+          );
+        }),
       ),
       snackBarTheme: SnackBarThemeData(
         elevation: 20,
