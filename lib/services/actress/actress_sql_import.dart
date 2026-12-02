@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'actress_byte_lines.dart';
 import 'actress_db_import.dart';
+import 'actress_db_indexes.dart';
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 
@@ -319,6 +320,13 @@ class ActressSqlImporter {
         skipped: skipped,
       );
       final metaInfo = await readActressLibraryVersion(executor.query);
+      // 索引补建（DB 优化批）：SQL 回放出的库只有主键、二级
+      // 索引一条没有，换库前在临时库（可写）上补齐地板；失败
+      // 不挡导入（降级无索引、查询口径不变）。
+      await ensureActressPerfIndexes(
+        query: (sql, [args]) => executor!.query(sql),
+        execute: (sql) => executor!.execute(sql),
+      );
       await executor.close();
       executor = null;
 

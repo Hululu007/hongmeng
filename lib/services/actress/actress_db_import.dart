@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:sqflite/sqflite.dart';
 
+import 'actress_db_indexes.dart';
 import 'actress_db_kind.dart';
 import 'actress_library_db.dart';
 import 'actress_models.dart';
@@ -314,6 +315,10 @@ Future<ActressImportResult> importActressDbBinary({
     final executor = SqfliteImportExecutor(db);
     final validated = await validateActressLibrary(executor);
     await executor.close();
+    // 索引补建（DB 优化批）：临时库已校验过、换库后即自有
+    // 副本，在此把索引地板补齐（源文件自带什么不定）；失败
+    // 不挡导入（降级无索引、查询口径不变），结果只记不用拦。
+    await ensureActressPerfIndexesOnFile(tempPath);
     onProgress(
       ActressImportProgress(
         phase: '正在换库',

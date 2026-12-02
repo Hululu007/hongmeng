@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:ds_player/services/site/detail_enrich_service.dart'
     show avCodeKeyOf;
 
+import 'actress_db_indexes.dart';
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 import 'actress_models.dart';
@@ -597,8 +598,30 @@ class ActressLibraryDb {
       final path = await slotPath();
       final file = File(path);
       if (!await file.exists() || await file.length() == 0) return null;
-      final db = await openDatabase(path, readOnly: true, singleInstance: false);
+      var db = await openDatabase(path, readOnly: true, singleInstance: false);
       _shape = await probeActressDbShape(actressQueryFnOf(db));
+      // 存量库（索引补建批之前导入的）地板可能不齐：只读探
+      // 一遍覆盖，不齐才走一次可写补建再重开——幂等、补完
+      // 之后每次打开都是纯只读快路；补建通道出任何问题都不
+      // 挡读库（关掉重开只读兜底，实在开不了才落外层无库）。
+      try {
+        if (!await actressPerfIndexCoverageComplete(actressQueryFnOf(db))) {
+          await db.close();
+          await ensureActressPerfIndexesOnFile(path);
+          db = await openDatabase(
+            path,
+            readOnly: true,
+            singleInstance: false,
+          );
+          _shape = await probeActressDbShape(actressQueryFnOf(db));
+        }
+      } catch (_) {
+        try {
+          await db.close();
+        } catch (_) {}
+        db = await openDatabase(path, readOnly: true, singleInstance: false);
+        _shape = await probeActressDbShape(actressQueryFnOf(db));
+      }
       _db = db;
       return db;
     } catch (_) {
