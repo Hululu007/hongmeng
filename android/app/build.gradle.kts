@@ -1,3 +1,7 @@
+import com.android.build.api.dsl.ApplicationExtension
+import java.io.DataInputStream
+import java.io.IOException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -22,7 +26,9 @@ configurations.all {
 // 无安全意义，要的只是任何构建环境（有没有 key.properties）签名一致、
 // 鸿蒙自身版本间可覆盖升级。
 
-android {
+// AGP 9 口径：旧 Project.android(Action<BaseAppModuleExtension>) 扩展函数
+// 已被 AGP 9 判 error 级弃用，改按新 DSL 类型 ApplicationExtension 配置。
+extensions.configure<ApplicationExtension> {
     namespace = "com.hongmeng.player"
     compileSdk = 36
 
@@ -39,7 +45,7 @@ android {
             // libapp 合计 ~19MB 原样占体积）；安装时系统解压，加载性能无可感知
             // 差异，分发体积近乎减半
             useLegacyPackaging = true
-            excludes += setOf(
+            excludes.addAll(setOf(
                 "**/libmpv.so",
                 "**/libavcodec.so",
                 "**/libavformat.so",
@@ -57,7 +63,7 @@ android {
                 // 本体仅保留 frb Dart 层（零 native 体积）。桌面 Windows 不走
                 // 此剔除，fjs.dll 由 cargokit 正常编入 exe 目录。
                 "**/libfjs.so",
-            )
+            ))
         }
     }
     ndkVersion = flutter.ndkVersion
@@ -88,8 +94,13 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // 资源语言限定（docs/infra/APK-SIZE-20MB.md §4.3 微优化）
-        resourceConfigurations += setOf("zh", "en")
+    }
+
+    // 资源语言限定（docs/infra/APK-SIZE-20MB.md §4.3 微优化）。
+    // AGP 9 口径：defaultConfig.resourceConfigurations 已弃用，
+    // 改走 androidResources.localeFilters（语义不变：只打 zh/en）。
+    androidResources {
+        localeFilters.addAll(listOf("zh", "en"))
     }
 
     buildTypes {
@@ -118,7 +129,7 @@ android {
     lint {
         // 非 Play 渠道分发（Releases 侧载），targetSdk 28 为端内插件执行能力
         // 预留（docs/plugin/PLUGIN-DESIGN.md §六），忽略 Play 的 targetSdk 过期检查
-        disable += "ExpiredTargetSdkVersion"
+        disable.add("ExpiredTargetSdkVersion")
     }
 
     // AGP 9 默认关闭 AIDL 编译：Python 爬虫插件桥的 IPySpiderService.aidl
@@ -178,7 +189,7 @@ if (hongmengRustEnabled) {
                     else -> {
                         try {
                             val header = ByteArray(64)
-                            java.io.DataInputStream(library.inputStream()).use {
+                            DataInputStream(library.inputStream()).use {
                                 it.readFully(header)
                             }
                             fun byteAt(i: Int) = header[i].toInt() and 0xff
@@ -195,7 +206,7 @@ if (hongmengRustEnabled) {
                                     (if (elfClass == 2) "ELF64 小端 AArch64" else "ELF32 小端 ARM") +
                                     " 共享库，实际不符"
                             }
-                        } catch (error: java.io.IOException) {
+                        } catch (error: IOException) {
                             "libfqapi_core.so（$abi）：ELF 头读取失败（${error.message}）"
                         }
                     }
