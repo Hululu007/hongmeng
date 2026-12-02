@@ -73,6 +73,38 @@ class ExternalSubController {
     return loaded;
   }
 
+  /// 登记/刷新一条 live cue 条目（实时源专用，如 AI 实时字幕）：
+  /// 与 [addExternal] 的差别是 live 源没有文件装载过程，cue 表由
+  /// 源持续整表推送（源内部已合并定版与草稿）。条目不存在按
+  /// [entry] 追加、已存在只换 cue 表与条数；该条目正激活时当前
+  /// 表同步换新并清 currentCue，等下一次 position tick 重命中。
+  void upsertLiveCues(SubEntry entry, List<SubCue> cues) {
+    _cueStore[entry.id] = cues;
+    final idx = entries.indexWhere((e) => e.id == entry.id);
+    if (idx < 0) {
+      entries.add(entry.copyWith(cueCount: cues.length));
+    } else if (entries[idx].cueCount != cues.length) {
+      entries[idx] = entries[idx].copyWith(cueCount: cues.length);
+    }
+    if (active.value?.id == entry.id) {
+      _cues = cues;
+      currentCue.value = null;
+    }
+  }
+
+  /// 摘除一条 live 条目（源停止时调用）：在表则移除并清其 cue
+  /// 表；正激活则一并关闭（active 归零、当前 cue 清空）。普通
+  /// 外挂条目不走本口（它们随换集 resetForNewEpisode 清）。
+  void removeLiveEntry(String id) {
+    _cueStore.remove(id);
+    entries.removeWhere((e) => e.id == id);
+    if (active.value?.id == id) {
+      active.value = null;
+      _cues = const [];
+      currentCue.value = null;
+    }
+  }
+
   /// 激活外挂轨（null = 关闭）。cue 表按条目 id 取（addExternal 时已解析）；
   /// currentCue 归零，等下一次 position tick 重新命中
   void activate(SubEntry? entry) {
