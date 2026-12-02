@@ -924,8 +924,10 @@ class _MarketTabState extends State<MarketTab> {
         },
       );
       closeDialog();
-      if (e.isLive) {
-        // 电视源包：写入 liveProfiles+启用完成，通知电视页失效重载
+      if (e.isLive || e.isLiveCategory) {
+        // 电视源包/直播类插件包（fxp 条目 type 非 live、只有
+        // isLiveCategory 为真）：写入 liveProfiles，通知电视页失效
+        // 重载并告知用户源去了电视页（缺口 A1，与筛选支同口径）
         if (Get.isRegistered<LiveController>()) {
           LiveController.to.invalidateSource();
         }
