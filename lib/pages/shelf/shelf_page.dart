@@ -11,6 +11,8 @@ import 'package:ds_player/common/widgets/vod_card.dart'
 import 'package:ds_player/common/widgets/vod_grid.dart';
 import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
+import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/services/fanqie/fanqie_sites.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/media/image_cache.dart';
@@ -54,7 +56,7 @@ class _ShelfPageState extends State<ShelfPage> {
   bool _searching = false;
   final _searchCtrl = TextEditingController();
 
-  static const _kindLabels = ['全部', '小说', '漫画'];
+  static const _kindLabels = ['全部', '小说', '漫画', '听书'];
   static const _sourceLabels = ['全部', '离线', '在线', '本地导入'];
 
   /// 页级动作（initState 首绑 + build 条目就绪后合并条目 id 覆盖重绑）
@@ -292,7 +294,7 @@ class _ShelfPageState extends State<ShelfPage> {
       final books = service.items.value.values.toList();
       int count(bool Function(NovelShelfItem) test) => books.where(test).length;
       bool isNovel(NovelShelfItem it) =>
-          it.sourceKind != 'comic'; // 现仅书源分形态，下载/本地均 novel
+          it.sourceKind == 'novel'; // 形态三类：novel/comic/audio（听书 2026-12-02 补）
       return Column(
         children: [
           _chipRow(
@@ -303,6 +305,7 @@ class _ShelfPageState extends State<ShelfPage> {
               books.length,
               count(isNovel),
               count((it) => it.sourceKind == 'comic'),
+              count((it) => it.sourceKind == 'audio'),
             ],
           ),
           _chipRow(
@@ -360,8 +363,9 @@ class _ShelfPageState extends State<ShelfPage> {
       final query = _searchCtrl.text.trim().toLowerCase();
       var books = all.where((it) {
         // 形态维
-        if (_kindFilter == 1 && it.sourceKind == 'comic') return false;
+        if (_kindFilter == 1 && it.sourceKind != 'novel') return false;
         if (_kindFilter == 2 && it.sourceKind != 'comic') return false;
+        if (_kindFilter == 3 && it.sourceKind != 'audio') return false;
         // 来源维
         switch (_sourceFilter) {
           case 1:
@@ -513,6 +517,34 @@ class _ShelfPageState extends State<ShelfPage> {
       final siteKey = item.site['key']?.toString() ?? '';
       if (siteKey.isEmpty) {
         SmartDialog.showToast('原源信息缺失，请重新收藏');
+        return;
+      }
+      // 听书条目分发（2026-12-02 阅读移植批）：番茄听书回听书详情页；
+      // 站点听书回 DS 详情页由音乐接管承接（不自动进阅读器）
+      if (item.sourceKind == 'audio') {
+        if (siteKey == FanqieSites.audioKey) {
+          Get.to<void>(
+            () => FanqieAudioDetailPage(
+              bookId: item.vodId,
+              title: item.vodName,
+              cover: item.vodPic,
+            ),
+          );
+        } else {
+          Get.toNamed(
+            Routes.detail,
+            arguments: DetailArgs(
+              siteKey: siteKey,
+              vod: T4Vod(
+                vodId: item.vodId,
+                vodName: item.vodName,
+                vodPic: item.vodPic,
+                vodRemarks: '',
+              ),
+              autoReader: false,
+            ),
+          );
+        }
         return;
       }
       Get.toNamed(

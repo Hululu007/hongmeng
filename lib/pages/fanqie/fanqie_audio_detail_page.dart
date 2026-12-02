@@ -13,6 +13,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +26,7 @@ import '../../services/fanqie/fanqie_sites.dart';
 import '../../services/fanqie/fanqie_tone_selection.dart';
 import '../../services/fanqie/user_facing_error.dart';
 import '../../services/history_service.dart';
+import '../../services/media/novel_download_service.dart';
 import '../../services/resume_policy.dart';
 import '../../services/music/music_controller.dart';
 import '../../services/site/site_service.dart' show SiteTuple;
@@ -126,6 +128,41 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
 
   /// 本书在音乐队列里的当前章（队列属本书时才算）：vodKey 口径
   /// 与 MusicController._trackOf 一致（siteKey:vodId）。
+  /// 书架丸状态：番茄听书收藏账 = FavoriteService（audio 站 key）＋
+  /// 统一书柜 'audio' 形态在线条目（2026-12-02 阅读移植批补——
+  /// 此前本页无任何收藏入口，听书收藏无处存）。
+  bool get _inShelf =>
+      FavoriteService.to.isFav(FanqieSites.audioKey, widget.bookId);
+
+  void _toggleShelf() {
+    final tuple = FanqieSites.tupleFor(FanqieSites.audioKey);
+    if (tuple == null) return;
+    FavoriteService.to.toggle(
+      tuple,
+      T4Vod(
+        vodId: widget.bookId,
+        vodName: _detail.title.isEmpty ? widget.title : _detail.title,
+        vodPic: _detail.cover.isEmpty ? widget.cover : _detail.cover,
+      ),
+    );
+    final added = _inShelf;
+    if (added) {
+      NovelDownloadService.to.addOnlineEntry(
+        tuple: tuple,
+        vodId: widget.bookId,
+        vodName: _detail.title.isEmpty ? widget.title : _detail.title,
+        vodPic: _detail.cover.isEmpty ? widget.cover : _detail.cover,
+        author: _detail.author,
+        sourceKind: 'audio',
+      );
+    } else {
+      NovelDownloadService.to
+          .removeOnlineEntry(tuple: tuple, vodId: widget.bookId);
+    }
+    SmartDialog.showToast(added ? '已加入书架' : '已移出书架');
+    setState(() {});
+  }
+
   int? get _playingIndex {
     if (!Get.isRegistered<MusicController>()) return null;
     final c = MusicController.to;
@@ -364,6 +401,25 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
                       ),
                     );
                   }),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _toggleShelf,
+                    icon: Icon(
+                      _inShelf
+                          ? Icons.bookmark
+                          : Icons.bookmark_add_outlined,
+                      size: 17,
+                    ),
+                    label: Text(_inShelf ? '已在书架' : '加入书架'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.body,
+                      side: BorderSide(color: palette.line),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 9,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

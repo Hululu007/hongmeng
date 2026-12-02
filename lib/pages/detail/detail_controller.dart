@@ -2980,11 +2980,14 @@ class DetailController extends GetxController {
       vod,
     );
     isFavorite.value = FavoriteService.to.isFav(site.key, vod.vodId);
-    // 统一书柜联动（docs/reader/BOOKSHELF-DESIGN.md §3.3）：小说/漫画源收藏时
-    // 书架同步生成在线条目（「我的收藏」行为不变）；取消收藏同步摘除，
-    // 已下载/本地导入的条目仅摘标记保留
+    // 统一书柜联动（docs/reader/BOOKSHELF-DESIGN.md §3.3）：小说/漫画/听书源
+    // 收藏时书架同步生成在线条目（「我的收藏」行为不变）；取消收藏同步摘除，
+    // 已下载/本地导入的条目仅摘标记保留。听书/音乐源判据与 _isMusicSite
+    // 音乐接管同口径——resolveSourceKind 把它们归 video 桶，书架联动
+    // 单独放行并记 'audio' 形态（2026-12-02 阅读移植批补书架听书类）
     final kind = resolveSourceKind(site);
-    if (kind != SourceKind.video && !vod.isAction) {
+    final isAudio = _isMusicSite();
+    if ((kind != SourceKind.video || isAudio) && !vod.isAction) {
       final tuple =
           SiteTuple(key: site.key, api: site.api, ext: site.ext, sourceType: site.sourceType);
       if (isFavorite.value) {
@@ -2994,7 +2997,9 @@ class DetailController extends GetxController {
           vodName: vod.vodName,
           vodPic: vod.vodPic,
           author: vod.director,
-          sourceKind: kind == SourceKind.comic ? 'comic' : 'novel',
+          sourceKind: isAudio
+              ? 'audio'
+              : (kind == SourceKind.comic ? 'comic' : 'novel'),
         );
       } else {
         NovelDownloadService.to
