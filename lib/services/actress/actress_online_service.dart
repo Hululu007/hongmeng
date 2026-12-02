@@ -420,6 +420,20 @@ class ActressOnlineService {
     }
   }
 
+  /// 在线源首页推荐作品（合并层「在线最新」的取数口）：home
+  /// 的推荐 list 映射成作品行；失败/无推荐返回空。
+  Future<List<ActressWork>> homeWorks(T4Site site) async {
+    try {
+      final home = await _clientFactory(site)
+          .home()
+          .timeout(siteTimeout, onTimeout: () => null);
+      if (home == null) return const [];
+      return [for (final vod in home.list) actressWorkOfT4(vod)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 在线源分类（首页在线段）：home 的 class 表。
   Future<List<({String tid, String name})>> categoriesOf(
     T4Site site,
