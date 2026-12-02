@@ -353,8 +353,19 @@ class DetailController extends GetxController {
   /// lines 就绪后按名匹配优先于历史恢复，miss 回退第 1 集）
   String? _initialEpisode;
 
-  /// 书架入口自动全屏阅读（DetailArgs.autoReader，2026-09-17 需求）
+  /// 自动全屏阅读的**过渡视觉**标记（站点预判驱动，解析前）：true 时
+  /// 详情页只渲染纯色底 + 进度（rxAutoReaderTransition 同值）。触发与否
+  /// 自 2026-12-02 起改看解析产物（readerAutoFullscreenOnResolve），
+  /// 本字段不再是触发判据——混合站预判 video 时本字段为 false，解析出
+  /// 阅读产物照样跳全屏（短暂露详情属可接受，解析通常亚秒级）
   bool _autoReader = false;
+
+  /// 入口显式自动全屏入参快照（DetailArgs.autoReader，解析期判据用）
+  bool _explicitAutoReader = false;
+
+  /// 自动全屏「只触发一次」闩：首次解析命中阅读产物并跳转后置 true，
+  /// 本详情会话内返回后选集换章不再强跳（2026-10-13 用户拍板口径）
+  bool _autoReaderFired = false;
 
   /// 来源列表快照（todo9#3 续播下一部）：进详情时登记表的状态，播完结点
   /// 查相邻项。收藏/历史/推流等入口不经注册列表 → 空表，续播静默不启用
@@ -450,8 +461,12 @@ class DetailController extends GetxController {
     _mergeCategoryName = args.categoryName;
     _entryVodId = args.vod.vodId;
     _initialEpisode = args.initialEpisode;
-    // 自动全屏阅读触发（2026-10-13 推广到全部入口）：书架直点显式传入 ∨
-    // 偏好开且源是小说/漫画类（resolveSourceKind ≠ video，图片源随漫画类）
+    // 过渡视觉标记（站点预判，解析前驱动）：书架直点显式传入 ∨ 偏好开
+    // 且源是小说/漫画类（resolveSourceKind ≠ video，图片源随漫画类）。
+    // 注意这只是「要不要先摆纯色底等跳转」的预判——真正的触发判据在
+    // 解析分支按产物类型算（readerAutoFullscreenOnResolve），混合站的
+    // 分流小说预判 video 也照样能跳（2026-12-02 分流阅读器批笔1）
+    _explicitAutoReader = args.autoReader;
     _autoReader = args.autoReader ||
         (Pref.readerAutoFullscreen &&
             resolveSourceKind(siteArg) != SourceKind.video);
@@ -974,10 +989,19 @@ class DetailController extends GetxController {
               sameChapter ? ((history['readerPage'] as int?) ?? 0) : 0
           ..accept(result);
         // 自动全屏阅读：解析出阅读内容即自动进全屏阅读路由（等价替用户点
-        // 「沉浸阅读」）。**只触发一次**（跳转即复位 _autoReader，2026-10-13
+        // 「沉浸阅读」）。判据改看**解析产物**（2026-12-02 分流阅读器批
+        // 笔1）：readerAutoFullscreenOnResolve（显式入参 ∨ 偏好开且产物
+        // 为 novel/pics）——影视站的分流小说不再被站点预判挡死，漫画
+        // 分流同门同治。**只触发一次**（闩 _autoReaderFired，2026-10-13
         // 用户拍板）：返回详情后点选集是「窗口内嵌预览/换章」意图，不再
         // 强跳全屏——想再全屏点「沉浸阅读」入口即可
-        if (_autoReader) {
+        if (!_autoReaderFired &&
+            readerAutoFullscreenOnResolve(
+              pref: Pref.readerAutoFullscreen,
+              explicit: _explicitAutoReader,
+              resolvedType: result.type,
+            )) {
+          _autoReaderFired = true;
           // 过渡态结束：跳转发起即置 false，让正文渲染逻辑恢复正常
           // （用户从阅读返回时详情数据已就绪，直接看到详情页而非纯色底）
           _autoReader = false;

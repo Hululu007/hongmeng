@@ -29,6 +29,24 @@ SourceKind guessSourceKind(String siteName) {
   return SourceKind.video;
 }
 
+/// 自动全屏阅读的**解析期**判据（2026-12-02 分流阅读器批）：触发与否
+/// 只看解析产物类型，不再过 [resolveSourceKind] 站点预判——影视站的
+/// 小说/图片分流产物（novel:// / pics://）预判是 video 却照样该自动
+/// 全屏，旧判据在 DetailController.onInit 按预判先行算死、把这条路挡
+/// 在门外（潮流AV 站内小说真机实锤）。站点预判只保留驱动详情页过渡
+/// 视觉（解析前），触发以本函数为准。
+///
+/// [explicit] = 入口显式入参（书架直点 DetailArgs.autoReader），恒优先；
+/// 否则偏好 [pref] 开且产物为 novel/pics 才触发。纯视频产物永不命中。
+bool readerAutoFullscreenOnResolve({
+  required bool pref,
+  required bool explicit,
+  required PlayType resolvedType,
+}) =>
+    explicit ||
+    (pref &&
+        (resolvedType == PlayType.novel || resolvedType == PlayType.pics));
+
 /// 全类别归一化（比 resolveSourceKind 的三分粒度细，供自定义 tab 过滤用，
 /// docs/ui/CUSTOM-NAV-TAB-DESIGN.md §2.2）。**与 resolveSourceKind/_isMusicSite
 /// 双口径禁合并**（红线 R8）：本函数只回答「列表可见性」，播放行为
