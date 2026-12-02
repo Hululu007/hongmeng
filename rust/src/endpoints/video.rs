@@ -197,10 +197,27 @@ fn handle_video<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, ApiResult
             return Ok(parsed.root);
         }
 
-        let (video_url, content_key) = match resolved {
-            VideoSourceResolution::Found(url, key) => (url, key),
+        // primary_codec：主档编码标记（""=常规可解码档；"bytevc2"=全档
+        // bytevc2、经救援路径出源，客户端必须走带解码库的内核路线）。
+        let (video_url, content_key, primary_codec) = match resolved {
+            VideoSourceResolution::Found(url, key) => (url, key, ""),
             VideoSourceResolution::CodecRejected => {
-                return Err(ApiError::Internal("该视频暂不支持播放".to_string()));
+                // 编码门改道（官方真解码路线）：全档 bytevc2 不再直接拒绝，
+                // 先走救援路径拣最佳 bytevc2 档；确实拣不到才保持旧错误。
+                match resolve_bytevc2_source(
+                    ctx,
+                    &video_id,
+                    &parsed,
+                    &fallback_bodies,
+                    work_deadline,
+                )
+                .await
+                {
+                    Some((url, key)) => (url, key, "bytevc2"),
+                    None => {
+                        return Err(ApiError::Internal("该视频暂不支持播放".to_string()));
+                    }
+                }
             }
             VideoSourceResolution::NotFound => {
                 return Err(ApiError::Internal("视频取流失败，请稍后重试".to_string()));
@@ -215,6 +232,7 @@ fn handle_video<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, ApiResult
             &video_url,
             source_trace_id,
             variant_deadline,
+            primary_codec == "bytevc2",
         )
         .await;
         let primary_in_variants = variants
@@ -244,6 +262,9 @@ fn handle_video<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, ApiResult
         let source = json!({
             "video_url": video_url,
             "key_hex": hex::encode(&content_key),
+            // 主档编码标记：""=常规；"bytevc2"=须走解码插件路线（客户端
+            // 据此强制 MPV＋解码库就绪判定）。老客户端忽略未知字段。
+            "codec": primary_codec,
             "video_id": video_id,
             "source_trace_id": source_trace_id,
             // 分集方向（官方 `VideoInfo.vertical`）：缺字段时 null，客户端
@@ -262,6 +283,9 @@ fn handle_video<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, ApiResult
                 let main_url = local_path.clone();
                 Ok(json!({
                     "video_url": local_path,
+                    // 与 stream 回包同口径的主档编码标记：本地缓存文件仍是
+                    // bytevc2 编码字节，客户端据此走解码路线。
+                    "codec": primary_codec,
                     "video_id": video_id,
                     "source_trace_id": source_trace_id,
                     "vertical": vertical,
@@ -974,6 +998,118 @@ async fn resolve_video_source_until(
     }
 }
 
+/// bytevc2 救援路径（官方真解码路线，用户 2026-12-02 裁定）：解析层结论
+/// 为 CodecRejected（一集所有可达档位都是 bytevc2）时调用——用
+/// include_bytevc2 的行构造重扫模型 video_list 与 fallback_api 体，拣
+/// 画质最佳的 bytevc2 档（url＋内容密钥）按 Found 语义返回，处理器据此
+/// 在回包打 codec=bytevc2 标记，客户端走 MPV/IJK 内核内嵌解码库路线。
+/// 扫不到（地址解不出/体拉不到）返回 None，处理器保持历史拒绝错误。
+/// 只在 CodecRejected 后触发：有任一可解码档时解析层已 Found，本函数
+/// 不参与竞速，bytevc2 永不顶替可解码档。
+async fn resolve_bytevc2_source(
+    ctx: &Ctx,
+    video_id: &str,
+    parsed: &ParsedVideoResponse,
+    fallback_bodies: &FallbackBodyCache,
+    deadline: Instant,
+) -> Option<(String, Vec<u8>)> {
+    let mut best: Option<(i64, String, Vec<u8>)> = None;
+    let mut consider = |rows: Vec<(i64, Value)>| {
+        for (score, row) in rows {
+            if row.get("codec").and_then(Value::as_str) != Some("bytevc2") {
+                continue;
+            }
+            let Some(url) = row.get("url").and_then(Value::as_str) else {
+                continue;
+            };
+            let key = row
+                .get("key_hex")
+                .and_then(Value::as_str)
+                .and_then(|h| hex::decode(h).ok())
+                .unwrap_or_default();
+            let better = match &best {
+                None => true,
+                Some((best_score, _, _)) => score > *best_score,
+            };
+            if better {
+                best = Some((score, url.to_string(), key));
+            }
+        }
+    };
+    for model in &parsed.models {
+        let key_seed = model
+            .get("key_seed")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .and_then(|s| audio_b64_decode(s).ok());
+        consider(variant_rows_scored_any(
+            model.get("video_list"),
+            key_seed,
+            true,
+        ));
+    }
+    for model in &parsed.models {
+        let (rows, _) = fallback_variant_rows(
+            ctx,
+            video_id,
+            "v5",
+            model,
+            fallback_bodies,
+            deadline,
+            true,
+        )
+        .await;
+        consider(rows);
+    }
+    // phoenix play_info_list 形状（data.video_info_list_map）：条目是明文
+    // 地址、无 key_seed 解密环节，不经上面的行构造，单独一扫——导航与
+    // 字段序同 extract_video_info_list_map_url/extract_video_list_source。
+    if let Some(data) = parsed.root.get("data").and_then(Value::as_object) {
+        if let Some(play_info_list) =
+            phoenix_play_info_list(data, parsed.requested_video_id.as_deref())
+        {
+            for info in play_info_list.iter().filter_map(Value::as_object) {
+                if !variant_is_bytevc2(info) {
+                    continue;
+                }
+                let Some(url) = ["play_url", "main_url", "backup_url", "backup_url_1"]
+                    .iter()
+                    .filter_map(|key| info.get(*key).and_then(|v| v.as_str()))
+                    .find(|url| !url.is_empty())
+                else {
+                    continue;
+                };
+                let score = bytevc2_floor_score(info);
+                let better = match &best {
+                    None => true,
+                    Some((best_score, _, _)) => score > *best_score,
+                };
+                if better {
+                    best = Some((score, url.to_string(), Vec::new()));
+                }
+            }
+        }
+    }
+    best.map(|(_, url, key)| (url, key))
+}
+
+/// phoenix 形状的 play_info_list 定位（与 extract_video_info_list_map_url
+/// 同导航：video_info_list_map[请求集|首个非空列表][0].play_info_list）。
+fn phoenix_play_info_list<'a>(
+    data: &'a Map<String, Value>,
+    requested_video_id: Option<&str>,
+) -> Option<&'a Vec<Value>> {
+    let video_map = data.get("video_info_list_map")?.as_object()?;
+    let video_list = match requested_video_id.filter(|id| !id.is_empty()) {
+        Some(video_id) => video_map.get(video_id).and_then(Value::as_array),
+        None => video_map
+            .values()
+            .find_map(|value| value.as_array().filter(|entries| !entries.is_empty())),
+    }?;
+    let video_info = video_list.first()?.as_object()?;
+    video_info.get("play_info_list")?.as_array()
+}
+
 fn extract_shortplay_video_model_source(model: &Map<String, Value>) -> VideoSourceResolution {
     let key_seed = model
         .get("key_seed")
@@ -1085,7 +1221,10 @@ fn variant_display_name(height: i64) -> String {
 /// Every playable variant in the v5 model, best-quality first
 /// (official panel lists resolutions high→low,
 /// `ShortSeriesMorePanelDialogV2$d$C0025d.a()` with `CollectionsKt.reversed`).
-/// The bytevc2 gate applies unchanged: rejected codecs never become variants.
+/// bytevc2 tiers join only when [include_bytevc2] (the primary itself is
+/// bytevc2 — an all-bytevc2 episode served by the rescue path); otherwise
+/// the default gate holds and bytevc2 rows never leak into a mixed list
+/// whose primary is directly decodable.
 ///
 /// The model's own `video_list` and `fallback_api` list are merged. Returns
 /// `[]` when neither yields a playable variant; the client then hides the
@@ -1098,6 +1237,7 @@ async fn extract_stream_variants(
     primary_url: &str,
     source_trace_id: u64,
     deadline: Instant,
+    include_bytevc2: bool,
 ) -> Vec<Value> {
     let trace_started = Instant::now();
     let mut scored = Vec::new();
@@ -1116,6 +1256,7 @@ async fn extract_stream_variants(
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
                 .and_then(|s| audio_b64_decode(s).ok()),
+            include_bytevc2,
         );
         local_tiers += playable_variant_tier_count(&rows);
         scored.extend(rows);
@@ -1124,9 +1265,16 @@ async fn extract_stream_variants(
             fallback_models += 1;
             let fallback_cache = fallback_bodies.clone();
             fallback_requests.push(Box::pin(async move {
-                let (rows, from_cache) =
-                    fallback_variant_rows(ctx, video_id, "v5", model, &fallback_cache, deadline)
-                        .await;
+                let (rows, from_cache) = fallback_variant_rows(
+                    ctx,
+                    video_id,
+                    "v5",
+                    model,
+                    &fallback_cache,
+                    deadline,
+                    include_bytevc2,
+                )
+                .await;
                 (model_id, from_cache, rows)
             }));
         }
@@ -1156,6 +1304,7 @@ async fn fallback_variant_rows(
     model: &Map<String, Value>,
     cache: &FallbackBodyCache,
     deadline: Instant,
+    include_bytevc2: bool,
 ) -> (Vec<(i64, Value)>, bool) {
     let fallback_url = fallback_api_url(model);
     if fallback_url.is_empty() {
@@ -1167,7 +1316,10 @@ async fn fallback_variant_rows(
         cache.get(&fallback_url).cloned()
     };
     if let Some(fallback_data) = cached {
-        return (fallback_rows_from_body(fallback_data.as_ref()), true);
+        return (
+            fallback_rows_from_body(fallback_data.as_ref(), include_bytevc2),
+            true,
+        );
     }
     if Instant::now() >= deadline {
         return (Vec::new(), false);
@@ -1184,7 +1336,7 @@ async fn fallback_variant_rows(
             }
         };
     let fallback_data = Arc::new(fallback_data);
-    let rows = fallback_rows_from_body(fallback_data.as_ref());
+    let rows = fallback_rows_from_body(fallback_data.as_ref(), include_bytevc2);
     if playable_variant_tier_count(&rows) > 0 {
         let mut cache = cache.lock().unwrap_or_else(|error| error.into_inner());
         cache
@@ -1194,7 +1346,10 @@ async fn fallback_variant_rows(
     (rows, false)
 }
 
-fn fallback_rows_from_body(fallback_data: &Map<String, Value>) -> Vec<(i64, Value)> {
+fn fallback_rows_from_body(
+    fallback_data: &Map<String, Value>,
+    include_bytevc2: bool,
+) -> Vec<(i64, Value)> {
     let list = fallback_data
         .get("video_info")
         .and_then(|v| v.get("data"))
@@ -1205,7 +1360,7 @@ fn fallback_rows_from_body(fallback_data: &Map<String, Value>) -> Vec<(i64, Valu
         .filter(|s| !s.is_empty())
         .and_then(|s| audio_b64_decode(s).ok());
     let list = list.and_then(|d| d.get("video_list"));
-    variant_rows_scored_any(list, key_seed)
+    variant_rows_scored_any(list, key_seed, include_bytevc2)
 }
 
 fn playable_variant_tier_count(rows: &[(i64, Value)]) -> usize {
@@ -1337,12 +1492,13 @@ fn variant_rows_scored(
                 .filter_map(|(slot, value)| value.as_object().map(|info| (slot.clone(), info)))
         })
         .collect();
-    variant_rows_from_entries(entries, key_seed)
+    variant_rows_from_entries(entries, key_seed, false)
 }
 
 fn variant_rows_scored_any(
     video_list: Option<&Value>,
     key_seed: Option<Vec<u8>>,
+    include_bytevc2: bool,
 ) -> Vec<(i64, Value)> {
     let entries: Vec<(String, &Map<String, Value>)> = match video_list {
         Some(Value::Object(list)) => list
@@ -1356,12 +1512,26 @@ fn variant_rows_scored_any(
             .collect(),
         _ => return Vec::new(),
     };
-    variant_rows_from_entries(entries, key_seed)
+    variant_rows_from_entries(entries, key_seed, include_bytevc2)
+}
+
+/// bytevc2 行的分数垫底量：可解码档分数恒 ≥0（w/h/bitrate 皆非负），
+/// bytevc2 行减去此量后恒为负——同集只要有任一可解码档，bytevc2 永不
+/// 排到前面；全 bytevc2 时行间仍按原画质序。
+const BYTEVC2_SCORE_PENALTY: i64 = i64::MAX / 2;
+
+/// bytevc2 档的垫底分（原画质公式减垫底量）。
+fn bytevc2_floor_score(info: &Map<String, Value>) -> i64 {
+    let w = video_quality_metric(info, &["vwidth"]);
+    let h = video_quality_metric(info, &["vheight"]);
+    let b = video_quality_metric(info, &["bitrate", "real_bitrate"]);
+    w * 1_000_000_000 + h * 1_000_000 + b - BYTEVC2_SCORE_PENALTY
 }
 
 fn variant_rows_from_entries(
     entries: Vec<(String, &Map<String, Value>)>,
     key_seed: Option<Vec<u8>>,
+    include_bytevc2: bool,
 ) -> Vec<(i64, Value)> {
     if entries.is_empty() {
         return Vec::new();
@@ -1375,25 +1545,37 @@ fn variant_rows_from_entries(
             // （官方 Resolution 枚举同样以短边为准）。缺任一边时不能宣称画质。
             let short_edge = if w > 0 && h > 0 { w.min(h) } else { 0 };
             let name = variant_display_name(short_edge);
-            // 编码门丢 bytevc2 是**预期行为**（`CRIT-004`：该编码没有解码器），不打点。
-            let score = video_quality_score(info)?;
+            // 编码分流：bytevc2 默认不进行（可解码档永远优先，`CRIT-004`
+            // 的防误选语义不变）；仅 include_bytevc2（主档本身就是
+            // bytevc2 的全编码集，处理器救援路径）时入行——分数垫底、
+            // 行内带 codec 标记，客户端据此走解码插件路线，不打点。
+            let bytevc2 = variant_is_bytevc2(info);
+            let score = if bytevc2 {
+                if !include_bytevc2 {
+                    return None;
+                }
+                bytevc2_floor_score(info)
+            } else {
+                video_quality_score(info)?
+            };
             let Some((url, key)) = decrypt_variant_entry(info, key_seed.as_deref()) else {
                 // 地址解不出来是静默丢**整档**的一类——`4e85437` 修过同款缺陷，且
                 // 实测夹具的 `main_url` 形态一向比线上少，缺陷容易被盖住，所以留告警。
                 log::warn!("variant {slot} dropped, url undecodable ({w}x{h} {name})");
                 return None;
             };
-            Some((
-                score,
-                json!({
-                    "name": name,
-                    "width": w,
-                    "height": h,
-                    "quality_height": short_edge,
-                    "url": url,
-                    "key_hex": hex::encode(&key),
-                }),
-            ))
+            let mut row = json!({
+                "name": name,
+                "width": w,
+                "height": h,
+                "quality_height": short_edge,
+                "url": url,
+                "key_hex": hex::encode(&key),
+            });
+            if bytevc2 {
+                row["codec"] = json!("bytevc2");
+            }
+            Some((score, row))
         })
         .collect();
     rows.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
@@ -1671,28 +1853,39 @@ fn video_quality_metric(info: &Map<String, Value>, names: &[&str]) -> i64 {
     0
 }
 
-fn video_quality_score(info: &Map<String, Value>) -> Option<i64> {
-    // Codec gates mirror the reference short-drama client: bytevc2
-    // (H.266-class) has no decoder on the playback path, so a variant that
-    // carries it must never win the quality race even as a last resort;
-    // H.264 decodes everywhere, so it wins ties at equal quality.
-    let codec = {
-        let mut value = String::new();
-        if let Some(v) = info.get("codec_type").and_then(|v| v.as_str()) {
-            value.push_str(&v.to_lowercase());
-        }
-        if let Some(meta) = info.get("video_meta").and_then(|v| v.as_object()) {
-            if let Some(v) = meta.get("codec_type").and_then(|v| v.as_str()) {
-                value.push(' ');
-                value.push_str(&v.to_lowercase());
-            }
-        }
-        if let Some(v) = info.get("gear_des_key").and_then(|v| v.as_str()) {
+/// 档位编码文本（判定信号与历史编码门同源：本体 codec_type＋video_meta
+/// .codec_type＋gear_des_key 拼接小写）。
+fn variant_codec_text(info: &Map<String, Value>) -> String {
+    let mut value = String::new();
+    if let Some(v) = info.get("codec_type").and_then(|v| v.as_str()) {
+        value.push_str(&v.to_lowercase());
+    }
+    if let Some(meta) = info.get("video_meta").and_then(|v| v.as_object()) {
+        if let Some(v) = meta.get("codec_type").and_then(|v| v.as_str()) {
             value.push(' ');
             value.push_str(&v.to_lowercase());
         }
-        value
-    };
+    }
+    if let Some(v) = info.get("gear_des_key").and_then(|v| v.as_str()) {
+        value.push(' ');
+        value.push_str(&v.to_lowercase());
+    }
+    value
+}
+
+fn variant_is_bytevc2(info: &Map<String, Value>) -> bool {
+    variant_codec_text(info).contains("bytevc2")
+}
+
+fn video_quality_score(info: &Map<String, Value>) -> Option<i64> {
+    // Codec preference mirrors the reference short-drama client: bytevc2
+    // (H.266-class) is decodable only through the decoder-plugin route
+    // (MPV/IJK 内核内嵌 libbyteVC2dec), so it must never win the default
+    // quality race — any decodable variant beats it, and an all-bytevc2
+    // episode is served by the dedicated rescue path in the handler
+    // (resolve_bytevc2_source) flagged codec=bytevc2 instead of competing
+    // here. H.264 decodes everywhere, so it wins ties at equal quality.
+    let codec = variant_codec_text(info);
     if codec.contains("bytevc2") {
         return None;
     }

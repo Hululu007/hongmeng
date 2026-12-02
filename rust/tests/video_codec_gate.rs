@@ -1,5 +1,9 @@
-//! Exercise codec rejection through the real dispatcher, including the raw
-//! response and download fallbacks that extractor-only tests cannot cover.
+//! Exercise the codec routing through the real dispatcher, including the
+//! raw response and download fallbacks that extractor-only tests cannot
+//! cover. Contract (官方真解码路线，2026-12-02): bytevc2 never wins over a
+//! decodable variant and never leaks into a mixed variant list; an
+//! all-bytevc2 episode is served with `codec: "bytevc2"` so the client can
+//! route it to the decoder-plugin kernels instead of being rejected.
 
 mod common;
 
@@ -86,8 +90,12 @@ fn assert_rejected(status: u16, body: &Value, context: &str) {
     assert!(!body.to_string().contains("https://"), "{context}: {body}");
 }
 
+/// All-bytevc2 episodes are no longer terminal: the rescue path serves the
+/// best bytevc2 tier flagged `codec: "bytevc2"` in both modes (stream =
+/// remote URL; download = the engine caches the bytevc2 bytes locally and
+/// the local-source contract carries the same flag).
 #[tokio::test]
-async fn bytevc2_only_is_terminal_across_response_shapes_and_modes() {
+async fn bytevc2_only_is_served_flagged_across_response_shapes_and_modes() {
     for codec in [
         json!({"codec_type": "ByTeVc2"}),
         json!({"video_meta": {"codec_type": "BYTEVC2"}}),
@@ -95,25 +103,46 @@ async fn bytevc2_only_is_terminal_across_response_shapes_and_modes() {
     ] {
         let mut variant = codec;
         variant["main_url"] = json!(REJECTED_URL);
+        variant["vwidth"] = json!(1080);
+        variant["vheight"] = json!(1920);
         for (name, payload) in response_shapes(vec![variant]) {
             let upstream = MockUpstream::start(move |_| MockReply::json(payload.clone())).await;
             let dir = TempDir::new("video-codec-reject");
             let server =
                 build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
-            for mode in ["mode=stream", ""] {
-                let (status, body) = request_video(&server, mode).await;
-                assert_rejected(status, &body, &format!("{name}, {mode}"));
+            let (status, body) = request_video(&server, "mode=stream").await;
+            assert_eq!(status, 200, "{name}, stream: {body}");
+            assert_eq!(body["video_url"], REJECTED_URL, "{name}, stream: {body}");
+            assert_eq!(body["codec"], "bytevc2", "{name}, stream: {body}");
+            if name == "shortplay object" {
+                // The variant list carries the same tier, flagged, so the
+                // client's quality panel can route tier switches too.
+                let variants = body["variants"].as_array().expect("variants array");
+                assert_eq!(variants.len(), 1, "{name}, stream: {body}");
+                assert_eq!(variants[0]["url"], REJECTED_URL, "{name}: {body}");
+                assert_eq!(variants[0]["codec"], "bytevc2", "{name}: {body}");
             }
+            // Stream mode never downloads the media file itself.
             assert!(upstream
                 .requests()
                 .iter()
                 .all(|r| !r.path.ends_with(".mp4")));
+            let (status, body) = request_video(&server, "").await;
+            assert_eq!(status, 200, "{name}, download: {body}");
+            assert_eq!(body["codec"], "bytevc2", "{name}, download: {body}");
+            assert_eq!(
+                body["video_url"], "/src/episode.mp4",
+                "{name}, download: {body}"
+            );
         }
     }
 }
 
+/// A missing/broken key_seed must not launder the codec identification:
+/// the episode is still recognised as bytevc2 and served flagged (the
+/// identification reads codec fields, never the seed).
 #[tokio::test]
-async fn missing_or_invalid_seed_cannot_hide_codec_rejection() {
+async fn missing_or_invalid_seed_cannot_hide_bytevc2_identification() {
     for seed in [Value::Null, json!(""), json!("invalid!")] {
         let payload = json!({"data": {"video_model": {
             "key_seed": seed,
@@ -126,7 +155,27 @@ async fn missing_or_invalid_seed_cannot_hide_codec_rejection() {
         let server =
             build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
         let (status, body) = request_video(&server, "mode=stream").await;
-        assert_rejected(status, &body, "invalid seed");
+        assert_eq!(status, 200, "seed {seed}: {body}");
+        assert_eq!(body["video_url"], REJECTED_URL, "seed {seed}: {body}");
+        assert_eq!(body["codec"], "bytevc2", "seed {seed}: {body}");
+    }
+}
+
+/// The rescue path is not a blanket pass: a bytevc2 tier whose URL cannot
+/// be resolved at all leaves nothing servable, and the terminal error (and
+/// its no-URL-leak property) is preserved.
+#[tokio::test]
+async fn bytevc2_without_a_resolvable_url_keeps_the_terminal_error() {
+    let payload = json!({"data": {"video_model": {
+        "key_seed": "AAAA",
+        "video_list": {"video_1": {"codec_type": "bytevc2"}}
+    }}});
+    let upstream = MockUpstream::start(move |_| MockReply::json(payload.clone())).await;
+    let dir = TempDir::new("video-codec-unresolvable");
+    let server = build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
+    for mode in ["mode=stream", ""] {
+        let (status, body) = request_video(&server, mode).await;
+        assert_rejected(status, &body, &format!("unresolvable bytevc2, {mode}"));
     }
 }
 
@@ -147,6 +196,7 @@ async fn mixed_variants_keep_h264_preference_across_response_shapes() {
         let (status, body) = request_video(&server, "mode=stream").await;
         assert_eq!(status, 200, "{name}: {body}");
         assert_eq!(body["video_url"], ALLOWED_URL, "{name}: {body}");
+        assert_eq!(body["codec"], "", "{name}: {body}");
         assert!(!body.to_string().contains(REJECTED_URL), "{name}: {body}");
     }
 }
@@ -179,7 +229,7 @@ async fn unrecognized_payload_keeps_legacy_raw_response_compatibility() {
 }
 
 #[tokio::test]
-async fn fallback_rejection_requires_a_conclusive_codec_decision() {
+async fn fallback_bytevc2_only_is_served_flagged_and_inconclusive_stays_an_error() {
     let model = json!({
         "fallback_api": "https://example.invalid/fallback",
         "video_list": [{
@@ -205,13 +255,17 @@ async fn fallback_rejection_requires_a_conclusive_codec_decision() {
         let dir = TempDir::new("video-codec-fallback");
         let server =
             build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
-        for mode in ["mode=stream", ""] {
-            let (status, body) = request_video(&server, mode).await;
-            assert_rejected(status, &body, "fallback rejected");
-        }
+        // Conclusive all-bytevc2 via the fallback list: the rescue path
+        // serves it flagged in both modes instead of the old rejection.
+        let (status, body) = request_video(&server, "mode=stream").await;
+        assert_eq!(status, 200, "fallback stream: {body}");
+        assert_eq!(body["video_url"], REJECTED_URL, "fallback stream: {body}");
+        assert_eq!(body["codec"], "bytevc2", "fallback stream: {body}");
+        let (status, body) = request_video(&server, "").await;
+        assert_eq!(status, 200, "fallback download: {body}");
+        assert_eq!(body["codec"], "bytevc2", "fallback download: {body}");
         let requests = upstream.requests();
         assert!(requests.iter().any(|r| r.path == "/fallback"));
-        assert!(requests.iter().all(|r| !r.path.ends_with(".mp4")));
     }
 
     let model = json!({
@@ -430,5 +484,6 @@ async fn stream_variants_do_not_merge_bytevc2_tiers() {
         .map(|v| v["name"].as_str().expect("variant name"))
         .collect();
     assert_eq!(names, ["1080P", "360P"], "{body}");
+    assert_eq!(body["codec"], "", "{body}");
     assert!(!body.to_string().contains(REJECTED_URL), "{body}");
 }
