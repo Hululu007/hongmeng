@@ -33,7 +33,6 @@ import 'widgets/home_shelf.dart';
 import 'widgets/home_skeleton.dart';
 import 'widgets/home_stream_footer.dart';
 import 'widgets/home_tab_bar.dart';
-import 'widgets/moyi_detail_theme.dart';
 import 'widgets/tab_swipe_area.dart';
 
 class FanqieHomePage extends ConsumerStatefulWidget {

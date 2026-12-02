@@ -16,7 +16,6 @@ import 'fanqie_open.dart';
 import 'widgets/home_design.dart';
 import 'widgets/home_moyi_card.dart';
 import 'widgets/home_shelf.dart';
-import 'widgets/moyi_detail_theme.dart';
 
 class FanqieSearchPage extends StatefulWidget {
   const FanqieSearchPage({super.key});

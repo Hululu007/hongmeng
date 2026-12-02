@@ -41,10 +41,10 @@ class _FakePathProviderPlatform extends PathProviderPlatform {
 
 const _ruleA =
     '{"title":"模块规则甲","url":"https://a.example.com/","type":"video",'
-    '"find_rule":"js:$.exports={}"}';
+    r'"find_rule":"js:$.exports={}"}';
 const _ruleB =
     '{"title":"模块规则乙","url":"https://b.example.com/","type":"video",'
-    '"find_rule":"js:$.exports={}"}';
+    r'"find_rule":"js:$.exports={}"}';
 
 void main() {
   late Directory temp;

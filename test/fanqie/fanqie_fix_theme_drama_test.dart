@@ -19,6 +19,7 @@ import 'package:ds_player/services/fanqie/api_client.dart' show ApiException;
 import 'package:ds_player/services/fanqie/drama_history.dart';
 import 'package:ds_player/utils/fanren_theme.dart';
 import 'package:ds_player/utils/storage.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,6 +32,9 @@ void main() {
 
   group('FanqiePageBackground 主题跟随', () {
     testWidgets('浅色外观：画布底（非深紫渐变）', (tester) async {
+      // 前提钉死：关掉应用背景层（默认 image 档启用时画布按设计透明
+      // 透出背景层，本例测的是无背景层时的浅色画布色）。
+      Pref.setBgType('none');
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(brightness: Brightness.light),
