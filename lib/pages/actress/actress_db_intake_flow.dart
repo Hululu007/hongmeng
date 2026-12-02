@@ -15,6 +15,7 @@ import 'package:ds_player/services/actress/mounted_library.dart';
 
 import 'actress_all_files_prompt.dart';
 import 'actress_db_manage_page.dart';
+import 'actress_import_presenter.dart';
 
 /// 演员库数据库统一分发的页面流程（设置→数据「导入数据库」、
 /// 演员库设置页、管理页的改走提示共用同一套，不各写一份）：
@@ -125,6 +126,8 @@ Future<void> dispatchActressDbFile(String path) async {
   if (route == null) return;
   switch (route) {
     case ActressDbIntakeRoute.actressImport:
+      // 已有导入在跑/待确认：还原 XP 窗口/小条，不再派发第二个。
+      if (ActressImportPresenter.interceptIfBusy()) return;
       final proceed = await ensureActressModuleForImport();
       if (!proceed) return;
       Get.to(() => ActressDbManagePage(autoImportPath: path));
@@ -150,9 +153,11 @@ Future<void> dispatchActressDbFile(String path) async {
   }
 }
 
-/// 设置面统一导入流程：权限提醒（口径同管理页）→ 选文件 →
-/// 分发派发。
+/// 设置面统一导入流程：任务拦截 → 权限提醒（口径同管理页）→
+/// 选文件 → 分发派发。
 Future<void> runActressDbIntakeFlow() async {
+  // 已有导入在跑/待确认：先还原 XP 窗口/小条，不走选文件。
+  if (ActressImportPresenter.interceptIfBusy()) return;
   final outcome = await ActressAllFilesPrompt.instance.promptIfNeeded();
   if (outcome == AllFilesPromptOutcome.openedSettings) return;
   final res = await FilePicker.pickFiles(type: FileType.any);

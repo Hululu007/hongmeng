@@ -7,8 +7,8 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/density.dart';
-import 'package:ds_player/services/actress/actress_db_import.dart';
 import 'package:ds_player/services/actress/actress_db_intake.dart';
+import 'package:ds_player/services/actress/actress_import_task.dart';
 import 'package:ds_player/services/actress/actress_library_db.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
@@ -19,6 +19,7 @@ import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_all_files_prompt.dart';
 import 'actress_db_intake_flow.dart';
+import 'actress_import_presenter.dart';
 import 'actress_mounted_pages.dart';
 
 /// 演员库数据库管理页（模块内入口与设置→数据页的「数据库
@@ -111,6 +112,8 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
   }
 
   Future<void> _import() async {
+    // 已有导入在跑/待确认：先还原 XP 窗口/小条，不并发第二个。
+    if (ActressImportPresenter.interceptIfBusy()) return;
     // 导入要对选中文件直读：未授予全部文件访问先按会话口径
     // 提醒一次；用户去设置页则本次先停，回来再点导入继续。
     final outcome = await ActressAllFilesPrompt.instance.promptIfNeeded();
@@ -161,64 +164,15 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
       final proceed = await ensureActressModuleForImport();
       if (!proceed || !mounted) return;
     }
-    final progress = ValueNotifier<ActressImportProgress?>(
-      const ActressImportProgress(phase: '正在识别'),
-    );
-    var cancelled = false;
-    unawaited(
-      SmartDialog.show(
-        builder: (_) => AlertDialog(
-          title: const Text('正在导入演员库'),
-          content: ValueListenableBuilder<ActressImportProgress?>(
-            valueListenable: progress,
-            builder: (_, p, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(p?.phase ?? '正在导入'),
-                const SizedBox(height: Ds.sp5),
-                LinearProgressIndicator(value: p?.fraction ?? 0),
-                if ((p?.statements ?? 0) > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Ds.sp4),
-                    child: Text('已处理 ${p!.statements} 条语句'),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => cancelled = true,
-              child: const Text('取消'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final result = await const ActressDbImportService().importFile(
-      sourcePath: path,
-      onProgress: (p) => progress.value = p,
-      isCancelled: () => cancelled,
-    );
-    SmartDialog.dismiss();
+    // 导入任务归服务层（ActressImportTask）：起任务＋呈现器出
+    // XP 窗（可最小化到小条后台跑）；结果展示与权限补弹归呈
+    // 现器，本页只在成功后刷计数。任务已忙时 start 返回在跑
+    // 那轮、present 还原窗口/小条，不起第二个导入。
+    final future = ActressImportTask.instance.start(path);
+    ActressImportPresenter.present();
+    final result = await future;
     if (!mounted) return;
-    if (result.ok) {
-      await _showResult(
-        '导入完成',
-        '作品 ${result.videos} 部 · 演员 ${result.actresses} 位 · '
-            '播放地址 ${result.playUrls} 条'
-            '${result.slimLibrary ? '（瘦身库）' : ''}'
-            '${result.skipped > 0 ? '\n跳过 ${result.skipped} 条无播放地址的记录' : ''}'
-            '${result.warnings.isEmpty ? '' : '\n${result.warnings.join('\n')}'}',
-      );
-      await _load();
-    } else {
-      await _showResult('导入未完成', result.error ?? '导入失败');
-      // 真撞了权限墙才补弹（会话已弹过则自动抑制，不反复打扰）。
-      if (isPermissionDeniedError(result.error)) {
-        unawaited(ActressAllFilesPrompt.instance.promptIfNeeded());
-      }
-    }
+    if (result.ok) await _load();
   }
 
   Future<void> _mount() async {
@@ -294,21 +248,6 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
     await MountedLibraryStore.instance.unmount(entry.path);
     SmartDialog.showToast('已取消挂载「${entry.name}」');
     await _load();
-  }
-
-  Future<void> _showResult(String title, String body) async {
-    await SmartDialog.show(
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => SmartDialog.dismiss(),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
