@@ -43,6 +43,7 @@ import 'package:ds_player/utils/data_guard.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/netdisk/netdisk_station_sync.dart';
 import 'package:ds_player/services/netdisk/netdisk_store.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/drive/drive_offline_port.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
 import 'package:ds_player/services/py_plugin/py_incoming_service.dart';

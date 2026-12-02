@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_rule.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
 import 'package:ds_player/services/jar_plugin/jar_bridge.dart';
@@ -88,8 +89,9 @@ class FxpPluginAccount {
 
   /// 本包的模块账（与 stations/lives/hikers 分开记：模块不建
   /// 站行，文件落 module/ 子目录，激活/显隐由模块管理器按全量
-  /// 账折算——见 ActressModuleManager.applyRecords）。旧账
-  /// （演员库模块批之前落的）无 modules 段 → 读回空表。
+  /// 账折算——actress 见 ActressModuleManager.applyRecords、
+  /// hiker 见 HikerModuleManager.applyRecords）。旧账（演员库
+  /// 模块批之前落的）无 modules 段 → 读回空表。
   final List<FxpInstalledModule> modules;
 
   /// 源包文件全字节 sha256（对账/防重复装用）。
@@ -114,7 +116,7 @@ class FxpInstalledModule {
     required this.files,
   });
 
-  /// 模块 id（本批只认 actress，格式层已校验）。
+  /// 模块 id（格式层白名单已校验：actress / hiker）。
   final String moduleId;
 
   /// 模块展示名（module.json 的 name，确认框/市场展示用）。
@@ -604,20 +606,18 @@ class FxpLoader {
             flush: true,
           );
         }
-        final descriptor = parseActressModuleDescriptor(
-          utf8.decode(parsed.files['$fxpModuleDir/module.json']!),
+        final moduleJsonText = utf8.decode(
+          parsed.files['$fxpModuleDir/module.json']!,
         );
-        if (descriptor == null) {
-          throw const FormatException('模块包的 module.json 清单读不出来');
-        }
-        if (descriptor.id != manifest.moduleId) {
-          throw FormatException(
-              '模块清单 id（${descriptor.id}）与包头声明（${manifest.moduleId}）对不上');
-        }
+        // 清单验明按 moduleId 分流：两模块清单格式不同（演员库
+        // sources 源表 / 海阔 rules 规则表），各走各的解析器。
+        final moduleName = manifest.moduleId == HikerModuleManager.moduleId
+            ? _validateHikerModule(moduleJsonText, manifest, parsed.files)
+            : _validateActressModule(moduleJsonText, manifest);
         modules.add(
           FxpInstalledModule(
             moduleId: manifest.moduleId,
-            name: descriptor.name,
+            name: moduleName,
             files: manifest.moduleFiles,
           ),
         );
@@ -740,6 +740,7 @@ class FxpLoader {
     }
     // 模块段：账已落盘，以全量账折算模块运行态（激活/换代）。
     await _syncModuleManager();
+    await _syncHikerModuleManager();
     return FxpInstallResult(
       account: account,
       sites: sites,
@@ -747,6 +748,53 @@ class FxpLoader {
       hikers: account.hikers,
       modules: account.modules,
     );
+  }
+
+  /// 演员库模块清单落盘前验明：描述可解析且 id 与包头声明一致，
+  /// 返回展示名（module.json 的 name）。
+  String _validateActressModule(String moduleJsonText, FxpManifest manifest) {
+    final descriptor = parseActressModuleDescriptor(moduleJsonText);
+    if (descriptor == null) {
+      throw const FormatException('模块包的 module.json 清单读不出来');
+    }
+    if (descriptor.id != manifest.moduleId) {
+      throw FormatException(
+          '模块清单 id（${descriptor.id}）与包头声明（${manifest.moduleId}）对不上');
+    }
+    return descriptor.name;
+  }
+
+  /// 海阔模块清单落盘前验明：描述可解析、id 对得上、规则表非空、
+  /// 每条规则文件真在包内且规则骨架可解析（坏规则整包拒装，与
+  /// 海阔载荷段同纪律：不留装完假活的模块），返回展示名。
+  String _validateHikerModule(
+    String moduleJsonText,
+    FxpManifest manifest,
+    Map<String, List<int>> files,
+  ) {
+    final descriptor = parseHikerModuleDescriptor(moduleJsonText);
+    if (descriptor == null) {
+      throw const FormatException('模块包的 module.json 清单读不出来');
+    }
+    if (descriptor.id != manifest.moduleId) {
+      throw FormatException(
+          '模块清单 id（${descriptor.id}）与包头声明（${manifest.moduleId}）对不上');
+    }
+    if (descriptor.rules.isEmpty) {
+      throw const FormatException('海阔模块包没有带任何规则');
+    }
+    for (final rule in descriptor.rules) {
+      final payload = files['$fxpModuleDir/${rule.file}'];
+      if (payload == null) {
+        throw FormatException('模块包缺少规则文件：${rule.file}');
+      }
+      try {
+        HikerRule.parse(utf8.decode(payload));
+      } on StateError catch (e) {
+        throw FormatException('模块规则「${rule.file}」不可用：${e.message}');
+      }
+    }
+    return descriptor.name;
   }
 
   /// 模块管理器同步（装/卸/启动对账三处共用）：把全量账里的
@@ -775,6 +823,37 @@ class FxpLoader {
         }
       }
       await ActressModuleManager.instance.applyRecords(records);
+    } catch (_) {
+      // 模块激活失败不回滚已装好的包：页面侧会按未装降级提示。
+    }
+  }
+
+  /// 海阔模块管理器同步（与 _syncModuleManager 并行，装/卸/启动
+  /// 对账三处共用）：只把 hiker 模块记录折算成 HikerModuleRecord
+  /// 推给 HikerModuleManager——两管理器各认各的 moduleId、互不
+  /// 串账（演员库记录不经此路，海阔记录不进演员库管理器）。
+  Future<void> _syncHikerModuleManager() async {
+    if (!HikerModuleManager.isRegistered) return;
+    try {
+      final accounts = await listInstalled();
+      final records = <HikerModuleRecord>[];
+      for (final a in accounts) {
+        for (final m in a.modules) {
+          if (m.moduleId != HikerModuleManager.moduleId) continue;
+          final dir = await pluginDir(a.pluginId);
+          records.add(
+            HikerModuleRecord(
+              pluginId: a.pluginId,
+              moduleId: m.moduleId,
+              name: m.name,
+              version: a.version,
+              dirPath: dir.path,
+              files: m.files,
+            ),
+          );
+        }
+      }
+      await HikerModuleManager.instance.applyRecords(records);
     } catch (_) {
       // 模块激活失败不回滚已装好的包：页面侧会按未装降级提示。
     }
@@ -956,8 +1035,10 @@ class FxpLoader {
     // 返回 false、无副作用）。
     await HikerStore.instance.removeByPluginId(pluginId);
     // 模块段收尾：包目录已删、账已摘，全量账重推管理器（模块
-    // 记录消失 → 注销 py 路径、导航槽随之消失）。
+    // 记录消失 → 注销 py 路径、导航槽随之消失；海阔模块同理摘
+    // 其 module 来源规则）。
     await _syncModuleManager();
+    await _syncHikerModuleManager();
     return true;
   }
 
@@ -1082,8 +1163,10 @@ class FxpLoader {
     final accounts = await listInstalled();
     _syncLiveProfiles(accounts);
     // 模块段对账不依赖 SiteController（模块不建站行），恒执行：
-    // 包目录被外部删除 → 账里没了 → 管理器注销激活与导航槽。
+    // 包目录被外部删除 → 账里没了 → 管理器注销激活与导航槽
+    // （海阔模块同理：记录消失即摘其 module 来源规则）。
     await _syncModuleManager();
+    await _syncHikerModuleManager();
     if (!Get.isRegistered<SiteController>()) return;
     final c = SiteController.to;
     final accountKeys = <String>{};
