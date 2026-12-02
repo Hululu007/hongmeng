@@ -64,7 +64,10 @@ class _DriveDetailPageState extends State<DriveDetailPage> {
         builder: (_) => DrivePlayPage(
           title: drama.title,
           historyProviderId: drama.source,
-          historyFileId: CloudDriveEngine.fileIdOf(drama.id),
+          historyFileId: CloudDriveEngine.historyFileIdOf(
+            drama.id,
+            episode.id,
+          ),
           historyCover: drama.cover,
           resolvePlan: () async {
             final e = engine ?? await CloudDriveFactory.engine();

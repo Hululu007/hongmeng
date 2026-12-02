@@ -237,6 +237,14 @@ class CloudDriveEngine {
     return idx < 0 ? dramaIdValue : dramaIdValue.substring(idx + 1);
   }
 
+  /// 播放历史文件 id：多集按集归一（集 id 非空优先取集），
+  /// 单文件回落整剧——与解析侧身份口径一致，防多集剧共用一条
+  /// 断点串集（旧口径传剧级 id，各集位置互相覆盖且不记集）。
+  static String historyFileIdOf(String dramaIdValue, String episodeIdValue) =>
+      episodeIdValue.isNotEmpty
+          ? fileIdOf(episodeIdValue)
+          : fileIdOf(dramaIdValue);
+
   CloudDriveProvider? _provider(String providerId) => _providers[providerId];
 
   CloudCredentials _credentials(String providerId) {
