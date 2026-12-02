@@ -201,7 +201,7 @@ class NetdiskStore extends GetxService {
       _credId(id),
       CloudCredentials(
         fields: {'pass': pass, 'token': token},
-        savedAtMs: DateTime.now().millisecondsSinceEpoch(),
+        savedAtMs: DateTime.now().millisecondsSinceEpoch,
       ),
     );
     if (pass.isNotEmpty) {

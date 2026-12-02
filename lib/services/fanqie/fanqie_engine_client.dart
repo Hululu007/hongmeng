@@ -180,7 +180,7 @@ class FanqieSpiderClient {
   /// 听书取址 + 音色兜底（凡人口径，2026-12-02 真机报
   /// 「播放失败：NO_THIS_TONE」补）：
   /// 默认以 tone '0' 请求；纯 TTS 书没有默认音色、上游回
-  /// NO_THIS_TONE 时，取本书音色表（bookExtras.tones）第一个可选
+  /// NO_THIS_TONE 时，取本书音色表（bookTones）第一个可选
   /// 音色重试一次——顺序与凡人 _firstSelectableTone 一致
   /// （ttsTones 优先、再 narratorTones，取第一个 id 非空者）。
   /// 兜底全灭才算失败，且失败一律抛中文 ApiException：错误码
@@ -207,7 +207,7 @@ class FanqieSpiderClient {
 
   Future<String?> _firstSelectableToneId(String bookId) async {
     try {
-      final tones = (await _api.bookExtras(bookId)).tones;
+      final tones = await _api.bookTones(bookId);
       for (final tone in tones.ttsTones) {
         if (tone.id.trim().isNotEmpty) return tone.id;
       }
