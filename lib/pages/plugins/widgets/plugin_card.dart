@@ -36,11 +36,16 @@ class PluginCardAction {
     this.danger = false,
     this.busy = false,
     this.warn = false,
+    this.onLongPress,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+
+  /// 长按动作（可选，只增不改，2026-12-02：「打开 Web」长按一键存
+  /// 为 Web 源用；经渲染钮 TextButton.icon 的 onLongPress 通道）
+  final VoidCallback? onLongPress;
 
   /// 卸载类红色按钮
   final bool danger;
@@ -202,6 +207,7 @@ class PluginCard extends StatelessWidget {
                       for (final a in specialActions)
                         TextButton.icon(
                           onPressed: a.busy ? null : a.onTap,
+                          onLongPress: a.busy ? null : a.onLongPress,
                           icon: a.busy
                               ? const SizedBox(
                                   width: 14,

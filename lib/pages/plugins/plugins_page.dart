@@ -28,6 +28,7 @@ import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
 import 'package:ds_player/services/binary_plugin/system_runtime_probe.dart';
+import 'package:ds_player/services/web/web_quick_add.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/gateway/mcp_server.dart';
 import 'package:ds_player/services/player/kernel_bridge.dart';
@@ -2350,7 +2351,8 @@ class _PluginsPageState extends State<PluginsPage>
         ),
         // 「打开 Web」（对齐服务 tab 批次 #9：恒显示，未运行可点弹提示——
         // 条件隐藏曾让用户误以为没有该功能）：自带 Web 界面的服务插件
-        //（mediaProxy 等）经共用 WebView 页直达 127.0.0.1:端口
+        //（mediaProxy 等）经共用 WebView 页直达 127.0.0.1:端口；
+        // 长按一键存为 Web 源（2026-12-02，PluginCardAction.onLongPress）
         PluginCardAction(
           '打开 Web',
           Icons.language,
@@ -2360,6 +2362,13 @@ class _PluginsPageState extends State<PluginsPage>
                   title: info.displayTitle,
                   port: port,
                 )
+              : () =>
+                    SmartDialog.showToast('${info.displayTitle} 服务未运行，请先启动服务'),
+          onLongPress: isUp && port != null
+              ? () => quickAddWebSourceWithToast(
+                    url: 'http://127.0.0.1:$port',
+                    title: info.displayTitle,
+                  )
               : () =>
                     SmartDialog.showToast('${info.displayTitle} 服务未运行，请先启动服务'),
         ),

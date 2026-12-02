@@ -14,6 +14,7 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
+import 'package:ds_player/services/web/web_quick_add.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:file_picker/file_picker.dart';
@@ -534,6 +535,16 @@ class _ServicesTabState extends State<ServicesTab>
                           ? () =>
                               openServiceWeb(context, title: c.name, port: port)
                           : null,
+                  // 长按 = 一键存为 Web 源（2026-12-02）：入口处地址
+                  // http://127.0.0.1:<port> 已知、不必先打开页面；存源
+                  // 不查运行态（无害、用户自控），无端口走同款提示
+                  onLongPress: port == null
+                      ? () => SmartDialog.showToast(
+                          '未配置端口，请编辑服务补充端口后重试')
+                      : () => quickAddWebSourceWithToast(
+                            url: 'http://127.0.0.1:$port',
+                            title: c.name,
+                          ),
                   icon: const Icon(Icons.language, size: 16),
                   label: const Text('打开 Web', style: TextStyle(fontSize: 13)),
                 ),
