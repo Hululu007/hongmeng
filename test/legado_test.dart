@@ -67,9 +67,12 @@ void main() {
     });
 
     test('URL 模板填充', () {
+      // {{key}} 是查询参数编码（legadoFillUrl 文档口径，与凡人
+      // 原版一致）：空格编码为 + 而非 %20，原期望写错
+      // （Run 3 CI 实败，2026-12-02 接手批按实现口径改）。
       expect(
         legadoFillUrl('https://x/s?wd={{key}}&p={{page}}', key: 'a b', page: 2),
-        'https://x/s?wd=a%20b&p=2',
+        'https://x/s?wd=a+b&p=2',
       );
       expect(legadoFillUrl('/p/{{page-1}}', page: 1), '/p/0');
     });
@@ -114,34 +117,38 @@ void main() {
         });
 
     http.Client fakeClient() {
+      // 中文响应体必须走字节构造：http.Response(String) 默认
+      // latin1 编码，中文字符在构造期就抛（Run 3 CI 实败点，
+      // 2026-12-02 接手批改字节形态并声明 utf-8）。
+      http.Response html(String body) => http.Response.bytes(
+            utf8.encode(body),
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
       return http_testing.MockClient((request) async {
         final path = request.url.path;
         if (path == '/search') {
-          return http.Response(
+          return html(
             '<div class="item"><a href="/book/1">链</a>'
             '<span class="t">测试之书</span><span class="a">作者甲</span>'
             '<img src="/c1.jpg"></div>',
-            200,
           );
         }
         if (path == '/book/1') {
-          return http.Response(
+          return html(
             '<h1>测试之书</h1><img class="cover" src="/cover.jpg">'
             '<a class="toc" href="/book/1/toc">目录</a>',
-            200,
           );
         }
         if (path == '/book/1/toc') {
-          return http.Response(
+          return html(
             '<div class="ch"><a href="/read/1">第一章 起始</a></div>'
             '<div class="ch"><a href="/read/2">第二章 推进</a></div>',
-            200,
           );
         }
         if (path == '/read/1') {
-          return http.Response(
+          return html(
             '<div id="content">这是第一章的正文内容。</div>',
-            200,
           );
         }
         return http.Response('not found', 404);
