@@ -41,6 +41,7 @@ import 'package:ds_player/services/web/web_window_bridge.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/utils/data_guard.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
+import 'package:ds_player/services/netdisk/netdisk_station_sync.dart';
 import 'package:ds_player/services/netdisk/netdisk_store.dart';
 import 'package:ds_player/services/drive/drive_offline_port.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
@@ -393,6 +394,10 @@ Future<void> _bootstrap() async {
   // 演员库磁力离线口接真（网盘批件2）：点磁力走 115 离线提交
   // 真实现，未登录回引导文案；演员库页面零改动。
   installDriveOfflinePort();
+
+  // 网盘管理成站对账绑定（ds.netdisks 批）：NetdiskStore 增删改后
+  // 经钩子触发 NetdiskStationSync 把服务器账号同步为片库站点。
+  NetdiskStationSync.bind();
 
   T4Request.init();
 

@@ -306,6 +306,7 @@ flutter:
     - path: assets/images/fileicon/  # 文件类型图标（book/collect/doc/file/folder/image/music/pdf/video/xls/zip）
     - path: assets/images/plugin_icon/  # 服务卡「主动启动中」四点 spinner（loading.png；autoStartAll 拉起不渲染）
     - path: assets/tray/  # 桌面托盘图标（Windows Shell_NotifyIcon；16/32/48 三尺寸小 ico，desktop_tray.dart 消费）
+    - path: assets/py/  # 实验室网盘管理主源 nd_spider.py（官方 1.2.7 原文；NetdiskStationSync 首启释放到支持目录后成站，NETDISKS-DESIGN）
     - path: DISCLAIMER.md  # 免责声明单一来源（仓库展示与 App 内阅读同一文件，disclaimer_page 加载）
     - path: PRIVACY.md  # 隐私政策单一来源（privacy_page 加载）
     # 版本档案：**只随包当前版本**。
