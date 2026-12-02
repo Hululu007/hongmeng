@@ -7,6 +7,8 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/common/widgets/pill_button.dart';
 import 'package:ds_player/pages/shared/site_layout_sheet.dart';
 import 'package:ds_player/pages/shared/site_picker_list_area.dart';
+import 'package:ds_player/pages/shared/site_repair_chip.dart';
+import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/pages/shared/site_picker_zones.dart';
 import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
@@ -780,7 +782,13 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                 // + 给惰性 itemBuilder 提供普通 List 读（布局阶段读
                 // Rx 不注册依赖，见 AGENTS.md 响应式纪律）
                 final favKeys = SiteController.to.favoriteSiteKeys.toList();
-                final sites = _filtered(all);
+                // AI 修复置顶（2026-12-02 用户令）：已修复生效版居首，
+                // 分区与四布局同吃这份顺序（健康账针序＝修复新→旧）
+                final sites = applyRepairPinOrder(
+                  _filtered(all),
+                  (s) => s.key,
+                  SiteHealthStore.instance.pinnedEffectiveKeys,
+                );
                 final currentKey =
                     widget.currentSiteKey ??
                     SiteController.to.current.value?.key;
@@ -942,19 +950,28 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                                   SourceIcon(s),
                                   const SizedBox(width: 10),
                                   Expanded(
-                                    child: Text(
-                                      s.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: Ds.fsTitle,
-                                        color: isCurrent
-                                            ? cs.primary
-                                            : cs.onSurface,
-                                        fontWeight: isCurrent
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                      ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          s.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: Ds.fsTitle,
+                                            color: isCurrent
+                                                ? cs.primary
+                                                : cs.onSurface,
+                                            fontWeight: isCurrent
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                        SiteRepairReasonLine(site: s),
+                                      ],
                                     ),
                                   ),
                                   if (favKeys.contains(s.key))
@@ -966,6 +983,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                                         color: AppColors.warning,
                                       ),
                                     ),
+                                  SiteRepairChip(site: s),
                                   if (isCurrent)
                                     Container(
                                       padding: const EdgeInsets.symmetric(

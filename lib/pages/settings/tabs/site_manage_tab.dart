@@ -7,6 +7,9 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/common/focus/tv_menu_anchor.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/pages/shared/home_site_feed.dart';
+import 'package:ds_player/pages/shared/site_repair_chip.dart';
+import 'package:ds_player/services/site/site_health_store.dart';
+import 'package:ds_player/services/site/site_repair_task.dart';
 import 'package:ds_player/pages/shared/zone_site_picker.dart';
 import 'package:ds_player/utils/site_zone.dart';
 import 'package:ds_player/utils/storage_pref.dart' show Pref;
@@ -1063,6 +1066,12 @@ class _SiteManageTabState extends State<SiteManageTab> {
                             s.api.toLowerCase().contains(q),
                       )
                       .toList();
+            // AI 修复置顶（与选源面同口径）：已修复生效版居本组最前
+            final ordered = applyRepairPinOrder(
+              filtered,
+              (s) => s.key,
+              SiteHealthStore.instance.pinnedEffectiveKeys,
+            );
             return Column(
               children: [
                 if (manual.length > _manualSearchThreshold)
@@ -1097,7 +1106,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
                     ),
                   )
                 else
-                  for (final s in filtered)
+                  for (final s in ordered)
                     _ManualSourceCard(
                       site: s,
                       isCurrent: site.current.value?.key == s.key,
@@ -1111,7 +1120,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
                       onDelete: () => _deleteManualSite(context, s),
                       onToggleWebFullscreen:
                           s.isWeb ? () => _toggleWebDefaultFullscreen(s) : null,
-                      menuActionId: 'sites.manual.${filtered.indexOf(s)}.menu',
+                      menuActionId: 'sites.manual.${ordered.indexOf(s)}.menu',
                     ),
               ],
             );
@@ -1164,6 +1173,13 @@ class _SiteManageTabState extends State<SiteManageTab> {
                             s.api.toLowerCase().contains(q),
                       )
                       .toList();
+            // AI 修复置顶（与选源面同口径）：置顶在 80 条封顶之前
+            // 完成，免得修复版被封顶切掉
+            final ordered = applyRepairPinOrder(
+              filtered,
+              (s) => s.key,
+              SiteHealthStore.instance.pinnedEffectiveKeys,
+            );
             if (sites.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
@@ -1212,11 +1228,24 @@ class _SiteManageTabState extends State<SiteManageTab> {
                     children: [
                       // 80 条封顶：防「展开即卡」（几百源遥控本就以搜索为
                       // 主，超出提示用上方搜索缩小范围）
-                      for (final (i, s) in filtered.take(80).indexed)
+                      for (final (i, s) in ordered.take(80).indexed)
                         _tvMenuAnchor(
                           menuActionId: 'sites.site.$i.menu',
                           menuChildren: [
                             (label: '测活', onPressed: () => _pingSite(s)),
+                            // AI 一键修复/回滚（2026-12-02，与列表面同口径）
+                            if (siteRepairEntryVisible(s))
+                              (
+                                label: 'AI 一键修复',
+                                onPressed: () =>
+                                    SiteRepairTask.instance.repair(s),
+                              ),
+                            if (siteRollbackKeyFor(s) != null)
+                              (
+                                label: '回滚修复',
+                                onPressed: () => SiteRepairTask.instance
+                                    .rollback(siteRollbackKeyFor(s)!),
+                              ),
                             (
                               label: site.isSiteDisabled(s.key) ? '启用' : '禁用',
                               onPressed: () => _toggleSiteDisabled(s),
@@ -1304,16 +1333,23 @@ class _SiteManageTabState extends State<SiteManageTab> {
                                         ),
                                       ),
                                     ],
+                                    SiteRepairChip(site: s),
                                   ],
                                 ),
-                                subtitle: Text(
-                                  s.api,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: cs.onSurfaceVariant,
-                                  ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.api,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    SiteRepairReasonLine(site: s),
+                                  ],
                                 ),
                                 trailing: IconButton(
                                   tooltip: '更多操作',
@@ -2220,6 +2256,18 @@ class _ManualSourceCard extends StatelessWidget {
       menuActionId: menuActionId,
       menuChildren: [
         (label: '测活', onPressed: onPing),
+        // AI 一键修复/回滚（2026-12-02，与列表面同口径）
+        if (siteRepairEntryVisible(site))
+          (
+            label: 'AI 一键修复',
+            onPressed: () => SiteRepairTask.instance.repair(site),
+          ),
+        if (siteRollbackKeyFor(site) != null)
+          (
+            label: '回滚修复',
+            onPressed: () =>
+                SiteRepairTask.instance.rollback(siteRollbackKeyFor(site)!),
+          ),
         if (onEdit != null) (label: '编辑', onPressed: onEdit),
         (label: disabled ? '启用' : '禁用', onPressed: onToggleDisable),
         if (onToggleWebFullscreen != null)
@@ -2303,13 +2351,20 @@ class _ManualSourceCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                SiteRepairChip(site: site),
               ],
             ),
-            subtitle: Text(
-              site.api,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  site.api,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+                ),
+                SiteRepairReasonLine(site: site),
+              ],
             ),
             trailing: IconButton(
               tooltip: '更多操作',

@@ -5,6 +5,7 @@ import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/shared/site_picker_zones.dart';
+import 'package:ds_player/pages/shared/site_repair_chip.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/pages/shared/site_thumb_image.dart';
 import 'package:ds_player/services/site/site_thumb_service.dart';
@@ -260,6 +261,13 @@ class SitePickerListArea extends StatelessWidget {
                             color: AppColors.warning,
                           ),
                         ),
+                      // AI 修复状态角标（坏站出「AI 一键修复」入口，
+                      // 好站为空不占位）——封面左下
+                      Positioned(
+                        left: 4,
+                        bottom: 4,
+                        child: SiteRepairChip(site: s, compact: true),
+                      ),
                     ],
                   ),
                 ),

@@ -1,6 +1,9 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
+import 'package:ds_player/pages/shared/site_repair_chip.dart';
+import 'package:ds_player/services/site/site_health_store.dart';
+import 'package:ds_player/services/site/site_repair_task.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/json_utils.dart';
@@ -164,6 +167,42 @@ Future<void> showSiteActionsSheet(BuildContext context, T4Site s) {
                   },
                 );
               }),
+            // AI 一键修复（2026-12-02 用户令）：坏站（健康账 broken/
+            // repairFailed 且有可修基底）出入口，点了后台修、列表面
+            // 同步显示进度；判死站不出（条目上是「源站已失效」标）
+            if (_repairEntryVisible(s))
+              ListTile(
+                leading: const Icon(Icons.auto_fix_high_outlined),
+                title: const Text('AI 一键修复'),
+                subtitle: Text(
+                  _repairEntrySubtitle(s),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10.5),
+                ),
+                onTap: () {
+                  Get.back<void>();
+                  SiteRepairTask.instance.repair(s);
+                  SmartDialog.showToast('已开始后台修复「${s.name}」，修好会自动置顶');
+                },
+              ),
+            // 已修复置顶 → 回滚入口（原件行与生效版行都可达，
+            // 回滚按原件 key 落账撤销置顶）
+            if (_rollbackEntryKey(s) != null)
+              ListTile(
+                leading: const Icon(Icons.restore_outlined),
+                title: const Text('回滚修复'),
+                subtitle: const Text(
+                  '撤销置顶，恢复到修复前的版本',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () async {
+                  final key = _rollbackEntryKey(s)!;
+                  Get.back<void>();
+                  final ok = await SiteRepairTask.instance.rollback(key);
+                  if (!ok) SmartDialog.showToast('回滚没成功，原件可能已不在');
+                },
+              ),
             ListTile(
               leading: Icon(
                 SiteController.to.isSiteDisabled(s.key)
@@ -288,6 +327,22 @@ Future<void> _confirmHideSite(BuildContext context, T4Site s) async {
   SiteController.to.disableSites([s.key]);
   SmartDialog.showToast('已隐藏「${s.name}」');
 }
+/// 一键修复入口是否出现（口径在 site_repair_chip.dart 的
+/// siteRepairEntryVisible，列表面/菜单/源管理三处共用）。
+bool _repairEntryVisible(T4Site s) => siteRepairEntryVisible(s);
+
+String _repairEntrySubtitle(T4Site s) {
+  final entry = SiteHealthStore.instance.entryOf(s.key);
+  if (entry?.state == SiteRepairState.repairFailed &&
+      (entry?.lastRepairError.isNotEmpty ?? false)) {
+    return '上次没修好：${entry!.lastRepairError}';
+  }
+  return '后台自动修复，修好并复验通过后置顶到列表最前';
+}
+
+/// 回滚入口的落账 key（口径在 site_repair_chip.dart 的
+/// siteRollbackKeyFor）。
+String? _rollbackEntryKey(T4Site s) => siteRollbackKeyFor(s);
 
 /// 查看配置：TVBox JSON meta（可选中复制）
 Future<void> showSiteConfigSheet(BuildContext context, T4Site s) {
