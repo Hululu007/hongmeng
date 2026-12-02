@@ -1881,6 +1881,16 @@ class DetailController extends GetxController {
       kernel = null;
     }
     if (kernel == null) return;
+    // 实际在播内核（2026-12-02 切核修复）：起播守卫回退/静默降级后
+    // 会话内核常与 Pref.playerKernel 不一致——按 Pref 判定会把「点选
+    // 实际在播的内核」误判成已选而静默无操作，且底栏高亮同样错位。
+    // 一律以 kernelIdOf(实际实例) 为准：目标即实际 → settle 收口
+    // （落默认+提示）；真切换 currentKey 也传实际值，失败回滚按
+    // 实际内核复活
+    final actualKernel = kernelIdOf(kernel);
+    if (KernelSwitcher.settleIfCurrent(actual: actualKernel, target: target)) {
+      return;
+    }
     // 快照先行：换面过程中控制层/手势会异步读这些状态
     final positionMs = kernel.positionInMilliseconds;
     // 长按临时加压中切内核：带加压前的基准速度（带 3x 过去 = 新内核
@@ -1905,7 +1915,7 @@ class DetailController extends GetxController {
       await KernelSwitcher.switchKernel(
         current: kernel,
         target: target,
-        currentKey: Pref.playerKernel,
+        currentKey: actualKernel,
         resume: (fresh) async {
           _restoreKernelViewState(fresh,
               wasFullScreen: wasFullScreen, wasVertical: wasVertical);

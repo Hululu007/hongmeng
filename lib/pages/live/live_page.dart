@@ -617,12 +617,23 @@ class LiveController extends GetxController {
     }
     final wasFullScreen = kernel.isFullScreen.value;
     final wasVertical = kernel.isVertical.value;
+    // 实际在播内核为准（2026-12-02 切核修复，同 DetailController）：
+    // 协议预判切核/守卫回退后会话内核常与 Pref 不一致，按 Pref 判定
+    // 会静默吞掉点选且回滚复活错内核
+    final actualKernel = kernelIdOf(kernel);
+    if (KernelSwitcher.settleIfCurrent(
+      actual: actualKernel,
+      target: target,
+      persistPref: persistPref,
+    )) {
+      return;
+    }
     resolving.value = true;
     try {
       await KernelSwitcher.switchKernel(
         current: kernel,
         target: target,
-        currentKey: Pref.playerKernel,
+        currentKey: actualKernel,
         persistPref: persistPref,
         resume: (fresh) async {
           if (seq != _playSeq) {
