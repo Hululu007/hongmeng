@@ -18,7 +18,7 @@ import 'package:ds_player/services/site/detail_enrich_service.dart'
 import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_person_page.dart';
-import 'actress_play_page.dart';
+import 'actress_player_host.dart';
 import 'actress_widgets.dart';
 
 /// 演员库作品详情页。版式照全线定版（AvPlay 式）：大海报带
@@ -28,7 +28,12 @@ import 'actress_widgets.dart';
 ///
 /// 播放口径：本地库线路默认优先，在线线按番号竞速追加在后；
 /// 点大播放键 = 顺序探活、第一条验活的先播；点单条线路 =
-/// 直接从那条起播（播放页内再逐条换线兜底）。磁力点「离线」
+/// 直接从那条起播（宿主内再逐条换线兜底）。
+///
+/// 2026-12-02 内联播放批（用户令详情页不跳播放器页）：点播
+/// 不再 Get.to 独立播放页，海报头区域原地变播放区挂
+/// [ActressPlayerHost] 页内播（火蚁演员库作品同样是统一详情
+/// 页内嵌播）；返回键先关播放回海报态。版式（AvPlay 式）不动。
 /// 走 115 离线接线口（未接通时如实中文说明，不假装已提交），
 /// 长按复制链接。
 class ActressWorkPage extends StatefulWidget {
@@ -64,12 +69,45 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
   var _enriching = false;
   var _enrichSource = '';
 
+  /// 内联播放的起始线路下标（null = 未播、海报头显封面态）。
+  int? _inlineStart;
+  final _scroll = ScrollController();
+
   bool get _isLocal => widget.localVodId != null;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 页内起播：海报头原地变播放区（不跳页），滚回页首让播放区
+  /// 入眼。换起始线路时以新下标重建宿主从该线起播竞速。
+  void _startInline(int index) {
+    setState(() => _inlineStart = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) {
+        unawaited(
+          _scroll.animateTo(
+            0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          ),
+        );
+      }
+    });
+  }
+
+  /// 关内联播放：宿主随状态卸下（其 dispose 停播释放内核），
+  /// 海报头回封面态；详情页不退、滚动与线路都在。
+  void _closeInline() {
+    if (mounted) setState(() => _inlineStart = null);
   }
 
   Future<void> _load() async {
@@ -282,14 +320,7 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
       return;
     }
     final index = _lines.indexOf(alive);
-    await Get.to(
-      () => ActressPlayPage(
-        title: _work?.title ?? '播放',
-        lines: _lines,
-        startIndex: index < 0 ? 0 : index,
-        service: _service,
-      ),
-    );
+    _startInline(index < 0 ? 0 : index);
   }
 
   Future<void> _submitOffline(ActressMagnet magnet) async {
@@ -333,12 +364,19 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
       );
     }
     final code = extractDetailAvCode(work.title, id: work.vodId);
-    return Scaffold(
-      appBar: AppBar(title: Text(code ?? '作品详情')),
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          _header(context, work),
+    return PopScope(
+      // 内联播放中返回键先关播放回海报态，不直接退页（详情不丢）。
+      canPop: _inlineStart == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeInline();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(code ?? '作品详情')),
+        body: ListView(
+          controller: _scroll,
+          padding: EdgeInsets.zero,
+          children: [
+            _header(context, work),
           Padding(
             padding: const EdgeInsets.all(Ds.sp6),
             child: Column(
@@ -394,13 +432,34 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
               ],
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  /// 大海报 + 居中播放键（定版形态）。
+  /// 大海报 + 居中播放键（定版形态）。内联播放时本区域原地变
+  /// 播放区（16:9 挂 ActressPlayerHost），版式其余部分不动。
   Widget _header(BuildContext context, ActressWork work) {
+    final inlineStart = _inlineStart;
+    if (inlineStart != null) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Container(
+          color: Colors.black,
+          child: ActressPlayerHost(
+            // 起始线路变了即重建宿主从该线起播；同一线重复点播
+            // 不重建（宿主内竞速/换线自己兜底）。
+            key: ValueKey(inlineStart),
+            title: work.title,
+            lines: _lines,
+            startIndex: inlineStart,
+            service: _service,
+            onClose: _closeInline,
+          ),
+        ),
+      );
+    }
     return AspectRatio(
       aspectRatio: 16 / 10,
       child: Stack(
@@ -586,14 +645,7 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
                     label: Text('站内', style: TextStyle(fontSize: 10)),
                     visualDensity: VisualDensity.compact,
                   ),
-            onTap: () => Get.to(
-              () => ActressPlayPage(
-                title: _work?.title ?? '播放',
-                lines: _lines,
-                startIndex: i,
-                service: _service,
-              ),
-            ),
+            onTap: () => _startInline(i),
           ),
       ],
     );
