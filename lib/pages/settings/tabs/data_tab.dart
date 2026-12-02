@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert' show utf8;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/pages/actress/actress_db_intake_flow.dart';
 import 'package:ds_player/pages/actress/actress_db_manage_page.dart';
+import 'package:ds_player/pages/actress/actress_settings_page.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/app/catalog.dart';
 import 'package:ds_player/services/history_service.dart';
@@ -37,6 +40,13 @@ class _DataTabState extends State<DataTab> {
       // 演员库 DB 入口（用户 17:53 定版：归设置→数据页）
       'settings.data.actress_db': () =>
           Get.to(() => const ActressDbManagePage()),
+      // 统一导入数据库：选文件先验真身再分发（演员库的导进
+      // 演员库、通用的挂载浏览），与卡上「导入数据库」行同一流程
+      'settings.data.db_import': () =>
+          unawaited(runActressDbIntakeFlow()),
+      // 演员库设置页（模块内齿轮同一页）
+      'settings.data.actress_settings': () =>
+          Get.to(() => const ActressSettingsPage()),
     });
   }
 
@@ -166,15 +176,32 @@ class _DataTabState extends State<DataTab> {
     );
   }
 
-  /// 演员库数据库卡（用户 17:53 定版：数据库导入与挂载 DB 的
-  /// 入口加到设置→数据页，与演员库模块内的 DB 管理页共用同一
-  /// 实现——点任一行都进同一个 ActressDbManagePage，挂载列表
-  /// 管理也在那页）。
+  /// 数据库卡（用户 17:53 定版：入口归设置→数据页；2026-12-02
+  /// 接通批加首行「导入数据库」）：首行是统一入口——选文件先
+  /// 验库真身再分发（演员库的走整库导入落演员库槽、通用的落
+  /// 挂载账浏览、站点/磁力/认不出当场给中文原因），与演员库
+  /// 设置页、管理页共用同一条管线（actress_db_intake_flow）；
+  /// 下面两行仍直达同一个 ActressDbManagePage（导入/挂载的
+  /// 落位与管理都在那页），末行进演员库设置页。
   Widget _actressDbCard() {
     void open() => Get.to(() => const ActressDbManagePage());
     return Card(
       child: Column(
         children: [
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.upload_file_outlined, size: 18),
+            title: const Text(
+              '导入数据库',
+              style: TextStyle(fontSize: 13),
+            ),
+            subtitle: const Text(
+              '选一个数据库文件：演员库的导进演员库，通用的挂载浏览',
+              style: TextStyle(fontSize: 11),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => unawaited(runActressDbIntakeFlow()),
+          ),
           ListTile(
             dense: true,
             leading: const Icon(Icons.file_upload_outlined, size: 18),
@@ -202,6 +229,20 @@ class _DataTabState extends State<DataTab> {
             ),
             trailing: const Icon(Icons.chevron_right, size: 18),
             onTap: open,
+          ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.settings_outlined, size: 18),
+            title: const Text(
+              '演员库 · 设置',
+              style: TextStyle(fontSize: 13),
+            ),
+            subtitle: const Text(
+              '数据库管理、在线源开关、名单排序、底部导航显示',
+              style: TextStyle(fontSize: 11),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => Get.to(() => const ActressSettingsPage()),
           ),
         ],
       ),
