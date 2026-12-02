@@ -45,7 +45,7 @@ class _MarketTabState extends State<MarketTab> {
   // 主体是引擎/运行时）；鸿蒙预置市场已换我们仓库（主体是四档 .exe
   // 条目），默认落「全部」，避免首开市场停在空的环境档（2026-12-01
   // 市场接线批）
-  String _category = 'all'; // all / env（环境）/ app（应用）/ site（站点插件）/ book（小说源）/ audio（听书源）/ comic（漫画源）
+  String _category = 'all'; // all / env（环境）/ app（应用）/ site（站点插件）/ book（小说源）/ audio（听书源）/ comic（漫画源）/ live（直播）/ hiker（海阔规则）
 
   /// 搜索词（2026-10-13 三 tab 统一搜索；与类别/安装态 chips 叠加过滤）。
   /// 搜索框默认收起（横幅放大镜按钮唤出，2026-10-13 用户拍板）
@@ -140,6 +140,7 @@ class _MarketTabState extends State<MarketTab> {
       'market.filter.catBook': () => setState(() => _category = 'book'),
       'market.filter.catAudio': () => setState(() => _category = 'audio'),
       'market.filter.catComic': () => setState(() => _category = 'comic'),
+      'market.filter.catLive': () => setState(() => _category = 'live'),
       'market.filter.catHiker': () => setState(() => _category = 'hiker'),
       // 全部架构开关（自动化 toggle；_installOffer 兜底拒直驱不适配条目）
       'market.filter.allArch': () => setState(
@@ -161,6 +162,7 @@ class _MarketTabState extends State<MarketTab> {
         'book' => m.best.entry.isBookCategory,
         'audio' => m.best.entry.isAudioCategory,
         'comic' => m.best.entry.isComicCategory,
+        'live' => m.best.entry.isLiveCategory,
         'hiker' => m.best.entry.isHikerCategory,
         _ => true,
       };
@@ -470,6 +472,7 @@ class _MarketTabState extends State<MarketTab> {
               catChip('book', '小说源'),
               catChip('audio', '听书源'),
               catChip('comic', '漫画源'),
+              catChip('live', '直播'),
               catChip('hiker', '海阔规则'),
             ],
           ),
