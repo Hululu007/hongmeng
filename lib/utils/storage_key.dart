@@ -333,6 +333,11 @@ abstract final class SettingBoxKey {
   /// 可安装模块显隐映射（JSON 对象 {moduleId: bool}，演员库模块批：
   /// 显隐 = 已装 ∩ 本开关，模块管理器 ModuleVisibility 统一读写）
   static const String moduleVisibility = 'moduleVisibility';
+  /// AI 实时字幕显示态缺省（'original'/'translated'/'bilingual'，
+  /// aisub 模块批：AisubModuleManager 读写，字幕面板新会话的起点）
+  static const String aisubDisplayMode = 'aisubDisplayMode';
+  /// AI 实时字幕识别语种缺省（模型目录 code，如 'en'，aisub 模块批）
+  static const String aisubLang = 'aisubLang';
   /// 演员库在线段开关（默认开；关后主页在线段停用，本地库不
   /// 受影响，演员库设置批：ActressPrefs 读写）
   static const String actressOnlineEnabled = 'actressOnlineEnabled';

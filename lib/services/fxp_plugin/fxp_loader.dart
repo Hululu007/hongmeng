@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
+import 'package:ds_player/services/aisub/aisub_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_rule.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
@@ -693,11 +694,14 @@ class FxpLoader {
         final moduleJsonText = utf8.decode(
           parsed.files['$fxpModuleDir/module.json']!,
         );
-        // 清单验明按 moduleId 分流：两模块清单格式不同（演员库
-        // sources 源表 / 海阔 rules 规则表），各走各的解析器。
+        // 清单验明按 moduleId 分流：三模块清单格式不同（演员库
+        // sources 源表 / 海阔 rules 规则表 / aisub native 原生件
+        // 表），各走各的解析器。
         final moduleName = manifest.moduleId == HikerModuleManager.moduleId
             ? _validateHikerModule(moduleJsonText, manifest, parsed.files)
-            : _validateActressModule(moduleJsonText, manifest);
+            : manifest.moduleId == AisubModuleManager.moduleId
+                ? _validateAisubModule(moduleJsonText, manifest, parsed.files)
+                : _validateActressModule(moduleJsonText, manifest);
         modules.add(
           FxpInstalledModule(
             moduleId: manifest.moduleId,
@@ -827,6 +831,7 @@ class FxpLoader {
     // 模块段：账已落盘，以全量账折算模块运行态（激活/换代）。
     await _syncModuleManager();
     await _syncHikerModuleManager();
+    await _syncAisubModuleManager();
     // idj 段：账内 idj 载荷交 IdjPluginStore 安装（引擎账对账
     // 建站）；覆盖装删了 idj 载荷/换了插件 id 的，旧插件一并卸载。
     await _syncIdjInstall(account, oldAccount: oldAccount);
@@ -959,6 +964,35 @@ class FxpLoader {
     return descriptor.name;
   }
 
+  /// AI 实时字幕模块清单落盘前验明：描述可解析、id 对得上、声明
+  /// 的原生库与音频旁路件逐个真在包内（缺件整包拒装——ASR 引擎
+  /// 与旁路是本模块的全部载荷，缺任一装上也是死模块，不如当场
+  /// 说清，与海阔坏规则同纪律），返回展示名。
+  String _validateAisubModule(
+    String moduleJsonText,
+    FxpManifest manifest,
+    Map<String, List<int>> files,
+  ) {
+    final descriptor = parseAisubModuleDescriptor(moduleJsonText);
+    if (descriptor == null) {
+      throw const FormatException('模块包的 module.json 清单读不出来');
+    }
+    if (descriptor.id != manifest.moduleId) {
+      throw FormatException(
+          '模块清单 id（${descriptor.id}）与包头声明（${manifest.moduleId}）对不上');
+    }
+    for (final lib in descriptor.nativeLibs) {
+      if (files['$fxpModuleDir/$lib'] == null) {
+        throw FormatException('模块包缺少原生库文件：$lib');
+      }
+    }
+    if (descriptor.ffmpegFile.isNotEmpty &&
+        files['$fxpModuleDir/${descriptor.ffmpegFile}'] == null) {
+      throw FormatException('模块包缺少音频旁路文件：${descriptor.ffmpegFile}');
+    }
+    return descriptor.name;
+  }
+
   /// 模块管理器同步（装/卸/启动对账三处共用）：把全量账里的
   /// 模块记录折算成 ActressModuleRecord 推给管理器——管理器不
   /// 自建账，账变它就变（卸载后记录消失即注销激活与导航槽）。
@@ -1016,6 +1050,37 @@ class FxpLoader {
         }
       }
       await HikerModuleManager.instance.applyRecords(records);
+    } catch (_) {
+      // 模块激活失败不回滚已装好的包：页面侧会按未装降级提示。
+    }
+  }
+
+  /// AI 实时字幕模块管理器同步（与另两模块同步并行，装/卸/启动
+  /// 对账三处共用）：只把 aisub 模块记录折算成 AisubModuleRecord
+  /// 推给 AisubModuleManager——三管理器各认各的 moduleId、互不
+  /// 串账。本模块没有内容账要联动，同步只折算运行态。
+  Future<void> _syncAisubModuleManager() async {
+    if (!AisubModuleManager.isRegistered) return;
+    try {
+      final accounts = await listInstalled();
+      final records = <AisubModuleRecord>[];
+      for (final a in accounts) {
+        for (final m in a.modules) {
+          if (m.moduleId != AisubModuleManager.moduleId) continue;
+          final dir = await pluginDir(a.pluginId);
+          records.add(
+            AisubModuleRecord(
+              pluginId: a.pluginId,
+              moduleId: m.moduleId,
+              name: m.name,
+              version: a.version,
+              dirPath: dir.path,
+              files: m.files,
+            ),
+          );
+        }
+      }
+      await AisubModuleManager.instance.applyRecords(records);
     } catch (_) {
       // 模块激活失败不回滚已装好的包：页面侧会按未装降级提示。
     }
@@ -1210,6 +1275,7 @@ class FxpLoader {
     // 其 module 来源规则）。
     await _syncModuleManager();
     await _syncHikerModuleManager();
+    await _syncAisubModuleManager();
     return true;
   }
 
@@ -1351,6 +1417,7 @@ class FxpLoader {
     // （海阔模块同理：记录消失即摘其 module 来源规则）。
     await _syncModuleManager();
     await _syncHikerModuleManager();
+    await _syncAisubModuleManager();
     // idj 段对账同为引擎账折算、不依赖 SiteController，恒执行：
     // 账在插件不在（引擎未就绪时装的）→ 从落盘载荷补装。
     await _syncIdjPlugins(accounts);

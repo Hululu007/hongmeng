@@ -10,6 +10,7 @@ import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
 import 'package:ds_player/common/widgets/spin_loading_view.dart';
 import 'package:ds_player/pages/plugins/widgets/binary_sheets.dart';
+import 'package:ds_player/pages/plugins/widgets/aisub_module_card.dart';
 import 'package:ds_player/pages/plugins/widgets/hiker_module_card.dart';
 import 'package:ds_player/pages/plugins/widgets/idj_section_tab.dart';
 import 'package:ds_player/pages/plugins/widgets/legado_section_tab.dart';
@@ -1760,6 +1761,9 @@ class _PluginsPageState extends State<PluginsPage>
         // 才出现（组件自理显隐，未装整区不渲染），演员库模块的露出
         // 在底栏＋外观开关、不在本区重复列。
         const HikerModuleSection(),
+        // AI 实时字幕模块卡（aisub 批）：同区并列，已装才出现
+        //（组件自理显隐）；区标题由海阔卡出，本卡不重复出。
+        const AisubModuleSection(),
       ],
     );
   }
