@@ -217,6 +217,57 @@ class SiteController extends GetxController {
     return true;
   }
 
+  /// 站点收藏有序键表（用户 2026-12-02 令「站点收藏添加」）：与
+  /// disabledKeys 同范式落 site box——**不进 T4Site**（理由同
+  /// disabledKeys：profile 刷新整体覆盖字段、合成视图频繁重建）；
+  /// 但收藏入口要按收藏时间展示，故存**有序表**而非键集：新收藏
+  /// 插表头，表序 = 收藏时间倒序。落 site box 使其自动进
+  /// SiteBackup 快照，直写点同步 SiteBackup.save()（同
+  /// disabledKeys 范式）。收藏只管展示与排序，不改站点启停/可用
+  /// 状态（禁用站照样可收藏、收藏站照样可禁用，两账互不干涉）。
+  static const _favoriteKeysKey = 'favoriteSiteKeys';
+
+  /// 收藏 key 有序表（Rx：选站弹层星标与「收藏」筛选响应式刷新）
+  final favoriteSiteKeys = <String>[].obs;
+
+  /// 从 site box 读收藏表（onInit 装载 + 单测直入共用）
+  List<String> readFavoriteKeysFromBox() =>
+      (GStorage.site.get(_favoriteKeysKey) as List?)
+          ?.whereType<String>()
+          .toList() ??
+      const [];
+
+  bool isSiteFavorite(String key) => favoriteSiteKeys.contains(key);
+
+  /// 设置/取消某站收藏。返回值 = 是否真的发生了变更（幂等）。
+  bool setSiteFavorite(String key, bool fav) {
+    if (key.isEmpty) return false;
+    if (fav == favoriteSiteKeys.contains(key)) return false;
+    if (fav) {
+      favoriteSiteKeys.insert(0, key);
+    } else {
+      favoriteSiteKeys.remove(key);
+    }
+    favoriteSiteKeys.refresh();
+    _persistFavoriteKeys();
+    Audit.log(
+      fav ? 'site.favorite' : 'site.unfavorite',
+      after: {'key': key},
+    );
+    return true;
+  }
+
+  /// 切换某站收藏态，返回切换后的收藏态（长按菜单入口用）
+  bool toggleSiteFavorite(String key) {
+    setSiteFavorite(key, !isSiteFavorite(key));
+    return isSiteFavorite(key);
+  }
+
+  void _persistFavoriteKeys() {
+    GStorage.site.put(_favoriteKeysKey, favoriteSiteKeys.toList());
+    SiteBackup.save(); // 独立直写点同步快照（同 disabledKeys 范式）
+  }
+
   /// 插件站来源键集（鸿蒙规格单第三节，2026-12-01）：.exe 装载器直建的
   /// 站行 key 全集——**不进 T4Site**（理由同 disabledKeys：profile 刷新
   /// 整体覆盖、合成视图频繁重建，字段化必丢）；双保险的另一半是 key
@@ -566,6 +617,7 @@ class SiteController extends GetxController {
     legadoSiteKeys.addAll(readLegadoKeysFromBox());
     idjSiteKeys.addAll(readIdjKeysFromBox());
     hikerSiteKeys.addAll(readHikerKeysFromBox());
+    favoriteSiteKeys.addAll(readFavoriteKeysFromBox());
     pyZoneOverrides.addAll(readPyZoneOverridesFromBox());
     _loadFromDb();
     // 启动时后台静默刷新当前 profile（不阻塞 UI，失败静默）
@@ -1948,6 +2000,16 @@ class SiteController extends GetxController {
     // 同款生命周期：Web 默认全屏标志也不随删源保留（恢复后为默认关）
     for (final k in removedKeys.where(webFullscreenKeys.contains).toList()) {
       setWebFullscreenDefault(k, false);
+    }
+    // 同款生命周期：收藏也不随删源保留（恢复后为未收藏态）。
+    // 注意只有「用户主动删除（trashSites）」清账；插件卸载/本地源
+    // 剪枝走 removeSite 不清——同 key 重新装回时收藏按原位复现，
+    // 展示层按现存站点过滤、死条目永不显（见选站弹层收藏筛选）。
+    if (removedKeys.any(favoriteSiteKeys.contains)) {
+      favoriteSiteKeys
+        ..removeWhere(removedKeys.contains)
+        ..refresh();
+      _persistFavoriteKeys();
     }
     Audit.log('site.trash', after: {'count': '$n', 'from': from});
     return n;
