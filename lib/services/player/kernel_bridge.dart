@@ -88,7 +88,7 @@ abstract final class KernelBridgeManager {
     if (await pluginInfo() != null) {
       return (usable: true, reason: null);
     }
-    return (usable: false, reason: '未安装 IJK 插件，可在「插件」页安装');
+    return (usable: false, reason: '未安装 IJK 插件，请到插件中心 → 市场 → 「环境」一键安装「IJK 播放内核」');
   }
 
   /// 加载插件桥（幂等；桥 = 进程内单例，内核会话间复用）。
@@ -108,7 +108,7 @@ abstract final class KernelBridgeManager {
       return null;
     } on PlatformException catch (e) {
       final reason = e.code == 'NOT_INSTALLED'
-          ? '未安装 IJK 插件，可在「插件」页安装'
+          ? '未安装 IJK 插件，请到插件中心 → 市场 → 「环境」一键安装「IJK 播放内核」'
           : 'IJK 插件加载失败：${e.message ?? e.code}';
       debugPrint('[bridge] load failed: $e');
       return reason;

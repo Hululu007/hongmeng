@@ -267,7 +267,7 @@ abstract final class KernelPluginManager {
       }
       return (
         usable: false,
-        reason: '未安装 MPV 内核插件，可在「插件-市场」页安装',
+        reason: '未安装 MPV 内核插件，请到插件中心 → 市场 → 「环境」一键安装',
         fromFiles: false,
       );
     }
@@ -291,7 +291,7 @@ abstract final class KernelPluginManager {
     }
     return (
       usable: false,
-      reason: '未安装 MPV 插件，可在「插件」页导入插件包',
+      reason: '未安装 MPV 插件，请到插件中心 → 市场 → 「环境」一键安装「MPV 播放内核」',
       fromFiles: false,
     );
   }
@@ -440,7 +440,7 @@ abstract final class KernelPluginManager {
       final dll = await _mpvWinDllPath();
       if (dll == null) {
         debugPrint('[plugin] MPV 插件未安装（mpv-win）');
-        return '未安装 MPV 内核插件，可在「插件-市场」页安装';
+        return '未安装 MPV 内核插件，请到插件中心 → 市场 → 「环境」一键安装';
       }
       try {
         MediaKit.ensureInitialized(libmpv: dll);
@@ -458,7 +458,7 @@ abstract final class KernelPluginManager {
     final src = await _resolveMpvSource();
     if (src == null) {
       debugPrint('[plugin] MPV 插件未安装');
-      return '未安装 MPV 插件，可在「插件」页导入插件包';
+      return '未安装 MPV 插件，请到插件中心 → 市场 → 「环境」一键安装「MPV 播放内核」';
     }
     final libDir = src.libDir;
     final ok = await _loadAllSoOrdered(libDir);
