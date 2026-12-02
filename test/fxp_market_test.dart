@@ -131,6 +131,27 @@ void main() {
       expect(idj.isSiteCategory, isFalse);
     });
 
+    test('模块条目（category=app/应用）解析归应用档、不落站点档', () {
+      // 用户 2026-12-02 定版：演员库是应用不能是站点——仓库条目
+      // 按 DS 官方应用条目同词填 app，客户端必须有路由接住。
+      final app = parseOne(repoEntry(
+        pluginId: 'com.fanren.plugin.module.actress',
+        name: '🔞演员库',
+        category: 'app',
+      ));
+      expect(app.isFxp, isTrue);
+      expect(app.category, kMarketCategoryApp);
+      expect(app.isAppCategory, isTrue);
+      expect(app.isSiteCategory, isFalse);
+      expect(
+        parseOne(repoEntry(
+          pluginId: 'com.fanren.plugin.module.actress',
+          category: '应用',
+        )).category,
+        kMarketCategoryApp,
+      );
+    });
+
     test('分类字段缺失兜底站点档；非 fxp1 格式不进列表', () {
       expect(parseOne(repoEntry(category: null)).category,
           kMarketCategorySite);
@@ -190,6 +211,8 @@ void main() {
 
   group('分类纯函数', () {
     test('fxpRepoCategoryOf 全词表', () {
+      expect(fxpRepoCategoryOf('app'), kMarketCategoryApp);
+      expect(fxpRepoCategoryOf('应用'), kMarketCategoryApp);
       expect(fxpRepoCategoryOf('影视'), kMarketCategorySite);
       expect(fxpRepoCategoryOf('短剧'), kMarketCategorySite);
       expect(fxpRepoCategoryOf('小说'), kMarketCategoryBook);
@@ -224,6 +247,36 @@ void main() {
     test('manifestCategory：真包 yuntu（zone=audio）→ 听书档', () {
       final manifest = peekFxpManifest(fixtureExe.readAsBytesSync());
       expect(FxpMarket.manifestCategory(manifest), kMarketCategoryAudio);
+    });
+
+    test('manifestCategory：模块包（module 声明、无站行）→ 应用档', () {
+      // 模块包无站行：行推断会兜底站点档，模块声明必须先判
+      //（用户 2026-12-02 定版：演员库是应用不能是站点）。
+      final bytes = buildFxpPackageBytes(
+        pluginId: 'com.fanren.plugin.module.actress',
+        name: '演员库',
+        version: '1.0.0',
+        module: {'id': 'actress'},
+        payloads: [
+          (
+            type: 'module',
+            name: 'module.json',
+            bytes: utf8.encode(
+              '{"id":"actress","name":"演员库","sources":['
+              '{"file":"py/missav.py","name":"MissAV"}]}',
+            ),
+          ),
+          (
+            type: 'module',
+            name: 'py/missav.py',
+            bytes: utf8.encode('# missav spider'),
+          ),
+        ],
+      );
+      final manifest = peekFxpManifest(bytes);
+      expect(manifest.moduleId, 'actress');
+      expect(manifest.stations, isEmpty);
+      expect(FxpMarket.manifestCategory(manifest), kMarketCategoryApp);
     });
   });
 
