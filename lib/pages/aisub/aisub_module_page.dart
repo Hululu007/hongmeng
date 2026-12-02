@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/pages/aisub/aisub_model_section.dart';
 import 'package:ds_player/pages/settings/settings_page.dart';
 import 'package:ds_player/services/aisub/aisub_module_manager.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
@@ -175,7 +176,7 @@ class _AisubModulePageState extends State<AisubModulePage> {
                 style: TextStyle(fontSize: 12),
               ),
             ),
-            // 识别模型区由模型目录/下载件补入（见 aisub_model_section.dart）
+            // 识别模型区（语种列表/下载/选用/删除，独立文件）
             const AisubModelSection(),
             const Divider(height: 24),
             ListTile(
@@ -213,13 +214,4 @@ class _AisubModulePageState extends State<AisubModulePage> {
       ),
     );
   }
-}
-
-/// 识别模型区占位（模型目录与下载件在同批后续提交补入本区：
-/// 语种列表/下载进度/删除/全清，见 aisub_model_store.dart）。
-class AisubModelSection extends StatelessWidget {
-  const AisubModelSection({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
 }
