@@ -194,6 +194,59 @@ Future<List<ActressPerson>> actressRoster(
   ];
 }
 
+/// 分类内名单分页（名单页分类页签用）：只列在该分类下有作品
+/// 的演员，works = 她在该分类内的真入库作品数（同名归并、
+/// 头像取行口径与 [actressRoster] 一致）；分类谓词与
+/// [actressWorks] 同口径按库形分流，无分类列的库形返回空。
+Future<List<ActressPerson>> actressRosterInCategory(
+  ActressQueryFn q,
+  ActressDbShape shape, {
+  required String category,
+  int offset = 0,
+  int limit = 60,
+}) async {
+  final String categoryClause;
+  if (shape.slim && shape.videoColumns.contains('category')) {
+    categoryClause = 'v.category = ?';
+  } else if (shape.hasVideoCategory) {
+    categoryClause =
+        'v.vod_id IN (SELECT vod_id FROM video_category '
+        'WHERE main_category = ?)';
+  } else if (shape.videoColumns.contains('type_name')) {
+    categoryClause = 'v.type_name = ?';
+  } else {
+    return const [];
+  }
+  final rows = await q(
+    'SELECT a.name AS name, '
+    '(SELECT av.avatar FROM actresses av '
+    "WHERE av.name = a.name AND av.avatar LIKE 'http%' "
+    "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
+    'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
+    '(SELECT COUNT(*) FROM video_actress va '
+    'JOIN videos v ON v.vod_id = va.vod_id '
+    'WHERE va.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name) '
+    'AND $categoryClause) AS works '
+    'FROM actresses a '
+    'WHERE EXISTS (SELECT 1 FROM video_actress va2 '
+    'JOIN videos v ON v.vod_id = va2.vod_id '
+    'WHERE va2.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name) '
+    'AND $categoryClause) '
+    'GROUP BY a.name ORDER BY works DESC, a.name ASC LIMIT ? OFFSET ?',
+    [category, category, limit, offset],
+  );
+  return [
+    for (final r in rows)
+      ActressPerson(
+        name: _text(r['name']),
+        avatar: actressAvatarLooksValid(_text(r['avatar']))
+            ? _text(r['avatar'])
+            : '',
+        works: _int(r['works']),
+      ),
+  ];
+}
+
 /// 分类清单（名 + 作品数，数多在前）：完整库走 video_category
 /// 副表（空时退 videos.type_name），瘦身库走行内 category 列。
 Future<List<({String name, int count})>> actressCategories(

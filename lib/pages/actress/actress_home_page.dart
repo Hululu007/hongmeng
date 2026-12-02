@@ -4,8 +4,11 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/density.dart';
+import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/actress/actress_favorites.dart';
 import 'package:ds_player/services/actress/actress_library_db.dart';
+import 'package:ds_player/services/actress/actress_merge_service.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/actress/actress_online_service.dart';
@@ -14,17 +17,23 @@ import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_browse_pages.dart';
 import 'actress_db_manage_page.dart';
+import 'actress_favorites_page.dart';
+import 'actress_ranking_page.dart';
 import 'actress_settings_page.dart';
-import 'actress_person_page.dart';
 import 'actress_search_page.dart';
 import 'actress_widgets.dart';
 import 'actress_work_page.dart';
 
 /// 演员库模块主页（壳内页签，模块装上且外观开关开时才挂载）。
-/// 两段：本地库（名单/分类/标签/最新——计数只数真入库的）与
-/// 在线（1wk 主站 + 模块 py 源的分类框架；取数主链在作品
-/// 详情里按番号走，JavDB 只兜底）。没导库时本地段给导入空态，
-/// 在线段照常可用。
+/// 构成照火蚁演员库首页（用户 2026-12-02 17:51 令＋截图
+/// 17936，只搬版式与功能、配色走鸿蒙令牌）：顶部搜索框
+/// （提示「搜索 番号、影片、演员」）＋设置齿轮；四入口瓦片
+/// 一排——全部 / 女优 / 排行榜 / 收藏（排行榜与收藏是真页
+/// 真账）；分类胶囊行（选中态主色浅底、点选原地切墙）；
+/// 「全部作品」段头＋右侧「按发行日期」；作品卡带收藏星。
+/// 内容全走合并层（17:11 令删本地/在线分段）：一人一次、
+/// 一作一卡、卡打来源标记。没导库时本地侧为空、在线侧照常
+/// 合并展示，页顶给导入引导。
 class ActressHomePage extends StatefulWidget {
   const ActressHomePage({super.key});
 
@@ -33,18 +42,24 @@ class ActressHomePage extends StatefulWidget {
 }
 
 class _ActressHomePageState extends State<ActressHomePage> {
-  final _service = ActressOnlineService();
-  var _segment = 0;
+  final _online = ActressOnlineService();
+  final _merge = ActressMergeService();
   var _loading = true;
   var _loadFailed = false;
   var _hasDb = false;
   ActressCounts? _counts;
-  var _roster = <ActressPerson>[];
-  var _categories = <({String name, int count})>[];
+  var _categories = <ActressMergedCategory>[];
+  var _localCategories = <({String name, int count})>[];
   var _tags = <({String name, int count})>[];
-  var _latest = <ActressWork>[];
-  var _onlineSites = <T4Site>[];
-  final _onlineCategories = <String, List<({String tid, String name})>>{};
+  var _latest = <ActressMergedWork>[];
+  var _localLatest = <ActressWork>[];
+  var _topAvatar = '';
+  var _onlineSiteCount = 0;
+
+  /// 作品墙当前分类（''＝全部）：胶囊行点选原地切墙。
+  var _wallCategory = '';
+  final _wallCache = <String, List<ActressMergedWork>>{};
+  var _wallLoading = false;
 
   @override
   void initState() {
@@ -75,7 +90,9 @@ class _ActressHomePageState extends State<ActressHomePage> {
   }
 
   Future<void> _loadInner() async {
-    _onlineSites = _service.onlineSitesInOrder();
+    _onlineSiteCount = ActressPrefs.onlineEnabled.value
+        ? _online.onlineSitesInOrder().length
+        : 0;
     _hasDb = await ActressLibraryDb.instance.hasDbFile();
     if (_hasDb) {
       final db = await ActressLibraryDb.instance.open();
@@ -83,33 +100,96 @@ class _ActressHomePageState extends State<ActressHomePage> {
       if (db != null && shape != null) {
         final q = actressQueryFnOf(db);
         _counts = await actressCounts(q);
-        _roster = await actressRoster(
+        final roster = await actressRoster(
           q,
-          limit: 12,
-          sort: ActressPrefs.rosterSort.value,
+          limit: 1,
+          sort: ActressRosterSort.worksDesc,
         );
-        _categories = await actressCategories(q, shape);
+        _topAvatar = roster.isNotEmpty ? roster.first.avatar : '';
+        _localCategories = await actressCategories(q, shape);
         _tags = await actressTags(q, shape, limit: 24);
-        _latest = await actressWorks(q, shape, limit: 12);
+        _localLatest = await actressWorks(q, shape, limit: 12);
       }
     }
     if (!mounted) return;
+    _applyMerge();
     setState(() {
       _loading = false;
       _loadFailed = false;
     });
-    // 在线分类懒拉（第一个站先行，其余点开段时按需）；
-    // 在线段被设置关掉时不预拉。
-    if (_onlineSites.isNotEmpty && ActressPrefs.onlineEnabled.value) {
-      unawaited(_loadOnlineCategories(_onlineSites.first));
+    // 在线侧懒合并：先出本地画面，在线拉到后整页合并刷新
+    // （开关关时纯本地、不拉在线）。
+    if (_onlineSiteCount > 0) {
+      unawaited(_loadOnlineMerge());
     }
   }
 
-  Future<void> _loadOnlineCategories(T4Site site) async {
-    if (_onlineCategories.containsKey(site.key)) return;
-    final cats = await _service.categoriesOf(site);
+  /// 本地数据（＋已拉到的在线数据）→ 合并层出展示行。
+  List<({ActressWork work, T4Site? site})> _onlineWorksCache = const [];
+  List<String> _onlineCategoryCache = const [];
+
+  void _applyMerge() {
+    _categories = mergeActressCategories(
+      local: _localCategories,
+      onlineNames: _onlineCategoryCache,
+    );
+    _latest = mergeActressWorks(
+      local: _localLatest,
+      online: _onlineWorksCache,
+    );
+  }
+
+  Future<void> _loadOnlineMerge() async {
+    try {
+      final works = await _merge.onlineHomeWorks();
+      final categories = await _merge.onlineCategoryNames();
+      if (!mounted) return;
+      _onlineWorksCache = works;
+      _onlineCategoryCache = categories;
+      _wallCache.clear();
+      setState(_applyMerge);
+      if (_wallCategory.isNotEmpty) {
+        unawaited(_loadCategoryWall(_wallCategory));
+      }
+    } catch (_) {
+      // 在线拉不到就保持纯本地合并结果，不挡主页（诚实降级）。
+    }
+  }
+
+  List<ActressMergedWork> get _wallWorks =>
+      _wallCategory.isEmpty
+          ? _latest
+          : (_wallCache[_wallCategory] ?? const []);
+
+  Future<void> _loadCategoryWall(String category) async {
+    if (_wallCache.containsKey(category)) return;
+    setState(() => _wallLoading = true);
+    var local = <ActressWork>[];
+    final db = await ActressLibraryDb.instance.open();
+    final shape = ActressLibraryDb.instance.shape;
+    if (db != null && shape != null) {
+      local = await actressWorks(
+        actressQueryFnOf(db),
+        shape,
+        category: category,
+        limit: 12,
+      );
+    }
+    var online = const <({ActressWork work, T4Site? site})>[];
+    if (ActressPrefs.onlineEnabled.value) {
+      online = await _merge.onlineCategoryWorks(category, pg: 1);
+    }
     if (!mounted) return;
-    setState(() => _onlineCategories[site.key] = cats);
+    _wallCache[category] = mergeActressWorks(local: local, online: online);
+    setState(() => _wallLoading = false);
+  }
+
+  void _pickWallCategory(String category) {
+    if (category == _wallCategory) return;
+    setState(() => _wallCategory = category);
+    if (category.isNotEmpty) {
+      unawaited(_loadCategoryWall(category));
+    }
   }
 
   @override
@@ -122,25 +202,9 @@ class _ActressHomePageState extends State<ActressHomePage> {
         title: const Text('演员库'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search, size: 20),
-            tooltip: '搜索',
-            onPressed: () => Get.to(() => const ActressSearchPage()),
-          ),
-          IconButton(
             icon: const Icon(Icons.storage_outlined, size: 20),
             tooltip: '数据库管理',
             onPressed: () => Get.to(() => const ActressDbManagePage()),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, size: 20),
-            tooltip: '演员库设置',
-            onPressed: () async {
-              await Get.to(() => const ActressSettingsPage());
-              // 设置页可能改了排序/导入了新库：回来整页重读。
-              if (!mounted) return;
-              setState(() => _loading = true);
-              unawaited(_load());
-            },
           ),
         ],
       ),
@@ -168,96 +232,140 @@ class _ActressHomePageState extends State<ActressHomePage> {
                       ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Ds.sp6,
-                    Ds.sp5,
-                    Ds.sp6,
-                    Ds.sp3,
-                  ),
-                  child: SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('本地库')),
-                      ButtonSegment(value: 1, label: Text('在线')),
-                    ],
-                    selected: {_segment},
-                    onSelectionChanged: (s) =>
-                        setState(() => _segment = s.first),
-                  ),
-                ),
-                Expanded(
-                  child: _segment == 0 ? _localBody(context) : _onlineBody(context),
-                ),
+                Expanded(child: _mergedBody(context)),
               ],
             ),
     );
   }
 
-  Widget _localBody(BuildContext context) {
-    if (!_hasDb) {
+  Widget _mergedBody(BuildContext context) {
+    final stats = actressMergedStatsLine(
+      local: _counts,
+      onlineSiteCount: _onlineSiteCount,
+    );
+    final hasAny = _categories.isNotEmpty || _latest.isNotEmpty;
+    if (!_hasDb && !hasAny) {
       return ActressEmptyState(
         icon: Icons.storage_outlined,
-        message: '还没有导入演员库数据库。\n导入女优库的 .db / .sql（支持 .gz）后，'
-            '名单、分类、作品都在这里。',
+        message: '还没有导入演员库数据库，在线源也暂不可用。\n'
+            '导入女优库的 .db / .sql（支持 .gz）后，名单、分类、作品都在这里。',
         actionText: '去导入数据库',
         onAction: () => Get.to(() => const ActressDbManagePage()),
       );
     }
-    final counts = _counts;
+    final wall = _wallWorks;
     return ListView(
       children: [
-        if (counts != null)
+        _searchRow(context),
+        if (stats.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Ds.sp6,
-              Ds.sp4,
-              Ds.sp6,
-              0,
-            ),
+            padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp3, Ds.sp6, 0),
             child: Text(
-              '本地库：${counts.videos} 部作品 · ${counts.actresses} 位演员'
-              ' · ${counts.playUrls} 条播放地址',
+              stats,
               style: TextStyle(
                 fontSize: Ds.fsCaption,
                 color: AppColors.text2,
               ),
             ),
           ),
-        if (_roster.isNotEmpty) ...[
-          ActressSectionHeader(
-            title: '演员名单',
-            onMore: () => Get.to(() => const ActressRosterPage()),
+        if (!_hasDb)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp4, Ds.sp6, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '本地库还没导入，当前只展示在线内容。',
+                    style: TextStyle(
+                      fontSize: Ds.fsCaption,
+                      color: AppColors.text2,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  style: Ds.compactButton(),
+                  onPressed: () =>
+                      Get.to(() => const ActressDbManagePage()),
+                  child: const Text('去导入'),
+                ),
+              ],
+            ),
           ),
-          SizedBox(
-            height: 118,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
-              itemCount: _roster.length,
-              separatorBuilder: (_, _) => const SizedBox(width: Ds.sp5),
-              itemBuilder: (context, i) => SizedBox(
-                width: 76,
-                child: ActressPersonCard(
-                  person: _roster[i],
-                  onTap: () => Get.to(
-                    () => ActressPersonPage(person: _roster[i]),
+        _entranceRow(context),
+        if (_categories.isNotEmpty) _categoryPills(context),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp6, Ds.sp6, Ds.sp3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _wallCategory.isEmpty ? '全部作品' : _wallCategory,
+                  style: TextStyle(
+                    fontSize: Ds.fsTitle + 3,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.text1,
                   ),
                 ),
               ),
+              Text(
+                '按发行日期',
+                style: TextStyle(
+                  fontSize: Ds.fsCaption,
+                  color: AppColors.text2,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_wallLoading && wall.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(Ds.sp6),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (wall.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp3, Ds.sp6, 0),
+            child: Text(
+              '这个分类暂时没有作品',
+              style: TextStyle(
+                fontSize: Ds.fsCaption,
+                color: AppColors.text2,
+              ),
+            ),
+          )
+        else ...[
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: Ds.sp5),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: Ds.sp5,
+              crossAxisSpacing: Ds.sp5,
+              childAspectRatio: 0.55,
+            ),
+            itemCount: wall.length,
+            itemBuilder: (context, i) => Obx(
+              () => ActressAvWorkCard(
+                merged: wall[i],
+                isFavorite: ActressFavorites.isFavorite(wall[i]),
+                onToggleFavorite: () =>
+                    ActressFavorites.toggle(wall[i]),
+                onTap: () => _openMergedWork(wall[i]),
+              ),
             ),
           ),
-        ],
-        if (_categories.isNotEmpty) ...[
-          const ActressSectionHeader(title: '分类'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
-            child: ActressFilterGrid(
-              items: [
-                for (final c in _categories)
-                  (label: c.name, sub: '${c.count} 部', value: c.name),
-              ],
-              onTap: (name) =>
-                  _openLocalWorks('分类：$name', category: name),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: Ds.compactButton(),
+              onPressed: () => _openMergedWorks(
+                _wallCategory.isEmpty
+                    ? '全部作品'
+                    : '分类：$_wallCategory',
+                category: _wallCategory,
+              ),
+              child: const Text('查看全部'),
             ),
           ),
         ],
@@ -274,37 +382,189 @@ class _ActressHomePageState extends State<ActressHomePage> {
             ),
           ),
         ],
-        if (_latest.isNotEmpty) ...[
-          const ActressSectionHeader(title: '最新作品'),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: Ds.sp5),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: Ds.sp5,
-              crossAxisSpacing: Ds.sp5,
-              childAspectRatio: 0.52,
-            ),
-            itemCount: _latest.length,
-            itemBuilder: (context, i) => ActressWorkCard(
-              work: _latest[i],
-              onTap: () => Get.to(
-                () => ActressWorkPage.local(vodId: _latest[i].vodId),
-              ),
-            ),
-          ),
-        ],
         const SizedBox(height: Ds.sp6),
       ],
     );
   }
 
-  void _openLocalWorks(
-    String title, {
-    String category = '',
-    String tag = '',
-  }) {
+  /// 顶部搜索框＋设置齿轮（照火蚁首页顶栏形态）：搜索框是
+  /// 圆角浅底的假输入框，点开演员库搜索页；齿轮进设置，
+  /// 回来整页重读（排序/新库都可能变）。
+  Widget _searchRow(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp4, Ds.sp6, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => Get.to(() => const ActressSearchPage()),
+              borderRadius: BorderRadius.circular(Ds.rCapsule),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Ds.sp5,
+                  vertical: Ds.sp4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.bgHover,
+                  borderRadius: BorderRadius.circular(Ds.rCapsule),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.search, size: 18, color: AppColors.text2),
+                    const SizedBox(width: Ds.sp3),
+                    Text(
+                      '搜索 番号、影片、演员',
+                      style: TextStyle(
+                        fontSize: Ds.fsBody,
+                        color: AppColors.text2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined, size: 22),
+            tooltip: '演员库设置',
+            onPressed: () async {
+              await Get.to(() => const ActressSettingsPage());
+              if (!mounted) return;
+              setState(() => _loading = true);
+              unawaited(_load());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 四入口瓦片（照火蚁 _entranceRow 形态：圆角方块、图标在
+  /// 上文字在下；出处 tree_104/lib/actress/actress_nvku_
+  /// page.dart）：全部＝合并作品墙、女优＝名单页、排行榜＝
+  /// 排行榜页、收藏＝收藏页。女优瓦片图标位用榜首演员头像
+  /// （火蚁是前十轮播，鸿蒙用静态榜首，形态从简已注报告）。
+  Widget _entranceRow(BuildContext context) {
+    Widget item({
+      required Widget iconSlot,
+      required String label,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(Ds.r4),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: Ds.sp3),
+            decoration: BoxDecoration(
+              color: AppColors.bgSurface,
+              borderRadius: BorderRadius.circular(Ds.r4),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                iconSlot,
+                const SizedBox(height: Ds.sp2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: Ds.fsCaption,
+                    color: AppColors.text1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget iconOf(IconData icon) =>
+        Icon(icon, color: AppColors.text1, size: 20);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp5, Ds.sp6, 0),
+      child: Row(
+        children: [
+          item(
+            iconSlot: iconOf(Icons.grid_view_rounded),
+            label: '全部',
+            onTap: () => _openMergedWorks('全部作品'),
+          ),
+          const SizedBox(width: Ds.sp4),
+          item(
+            iconSlot: _topAvatar.isEmpty
+                ? iconOf(Icons.face_retouching_natural_outlined)
+                : ClipOval(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: T4Image(_topAvatar, fit: BoxFit.cover),
+                    ),
+                  ),
+            label: '女优',
+            onTap: () => Get.to(() => const ActressRosterPage()),
+          ),
+          const SizedBox(width: Ds.sp4),
+          item(
+            iconSlot: iconOf(Icons.emoji_events_outlined),
+            label: '排行榜',
+            onTap: () => Get.to(() => const ActressRankingPage()),
+          ),
+          const SizedBox(width: Ds.sp4),
+          item(
+            iconSlot: iconOf(Icons.star_border_rounded),
+            label: '收藏',
+            onTap: () => Get.to(() => const ActressFavoritesPage()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 分类胶囊行（横滑）：全部＋合并分类，选中态主色浅底；
+  /// 点选原地切作品墙（照火蚁首页胶囊选流的形态）。
+  Widget _categoryPills(BuildContext context) {
+    final labels = ['', for (final c in _categories) c.name];
+    return Padding(
+      padding: const EdgeInsets.only(top: Ds.sp5),
+      child: SizedBox(
+        height: 36,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+          itemCount: labels.length,
+          separatorBuilder: (_, _) => const SizedBox(width: Ds.sp3),
+          itemBuilder: (context, i) {
+            final name = labels[i];
+            return ActressAvPill(
+              label: name.isEmpty ? '全部' : name,
+              selected: name == _wallCategory,
+              onTap: () => _pickWallCategory(name),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openMergedWork(ActressMergedWork merged) {
+    if (merged.hasLocal) {
+      Get.to(() => ActressWorkPage.local(vodId: merged.work.vodId));
+    } else {
+      Get.to(
+        () => ActressWorkPage.online(work: merged.work, site: merged.site),
+      );
+    }
+  }
+
+  void _openMergedWorks(String title, {String category = ''}) {
+    Get.to(
+      () => ActressMergedWorksListPage(title: title, category: category),
+    );
+  }
+
+  void _openLocalWorks(String title, {String tag = ''}) {
     Get.to(
       () => ActressWorksListPage(
         title: title,
@@ -315,110 +575,12 @@ class _ActressHomePageState extends State<ActressHomePage> {
           return actressWorks(
             actressQueryFnOf(db),
             shape,
-            category: category,
             tag: tag,
             offset: (page - 1) * 60,
             limit: 60,
           );
         },
       ),
-    );
-  }
-
-  Widget _onlineBody(BuildContext context) {
-    if (!ActressPrefs.onlineEnabled.value) {
-      return ActressEmptyState(
-        icon: Icons.cloud_off_outlined,
-        message: '在线源已在演员库设置里关闭。\n本地库不受影响，需要在线分类时去设置里打开。',
-        actionText: '去设置打开',
-        onAction: () async {
-          await Get.to(() => const ActressSettingsPage());
-          if (!mounted) return;
-          setState(() => _loading = true);
-          unawaited(_load());
-        },
-      );
-    }
-    final oneWk = _service.findOneWkSite();
-    if (_onlineSites.isEmpty) {
-      return const ActressEmptyState(
-        icon: Icons.cloud_off_outlined,
-        message: '没有可用的在线源：站点里没找到 1wk 站，模块包也没带在线源。\n'
-            '作品详情仍可按番号走 JavDB 兜底取信息与磁力。',
-      );
-    }
-    return ListView(
-      children: [
-        if (oneWk == null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Ds.sp6,
-              Ds.sp4,
-              Ds.sp6,
-              0,
-            ),
-            child: Text(
-              '提示：站点里没找到 1wk 站，在线段先用模块源；'
-              '作品详情取数会按 1wk → 模块源 → JavDB 的顺序走。',
-              style: TextStyle(
-                fontSize: Ds.fsCaption,
-                color: AppColors.text2,
-              ),
-            ),
-          ),
-        for (final site in _onlineSites) ...[
-          ActressSectionHeader(
-            title: site.name,
-            trailing: oneWk?.key == site.key ? '主站（1wk）' : '模块源',
-          ),
-          Builder(
-            builder: (context) {
-              final cats = _onlineCategories[site.key];
-              if (cats == null) {
-                unawaited(_loadOnlineCategories(site));
-                return const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: Ds.sp6),
-                  child: Text('分类加载中…'),
-                );
-              }
-              if (cats.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: Ds.sp6),
-                  child: Text('这个源暂时没拉到分类'),
-                );
-              }
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
-                child: ActressFilterGrid(
-                  items: [
-                    for (final c in cats)
-                      (label: c.name, sub: '', value: c.tid),
-                  ],
-                  onTap: (tid) {
-                    final cat = cats.firstWhere((c) => c.tid == tid);
-                    Get.to(
-                      () => ActressWorksListPage(
-                        title: '${site.name} · ${cat.name}',
-                        localItems: false,
-                        site: site,
-                        loader: (page) async {
-                          final result = await _service.categoryWorks(
-                            site,
-                            tid,
-                            pg: page,
-                          );
-                          return result.works;
-                        },
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ],
-        const SizedBox(height: Ds.sp6),
-      ],
     );
   }
 }
