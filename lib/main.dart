@@ -383,6 +383,7 @@ Future<void> _bootstrap() async {
     ..put(ParseManager())
     ..put(PyIncomingService()) // 外部「用 DsPlayer 打开」py 文件的接收端
     ..put(ActressModuleManager()) // 演员库模块管理器（先于 intake 注册：装载器对账折算模块运行态的消费端）
+    ..put(HikerModuleManager()) // 海阔小程序模块管理器（同上：装载器对账折算的消费端）
     ..put(PluginIntakeService()) // 鸿蒙插件包 intake（.exe 装载器启动对账；.exe/.idjplugin 消费在 PyIncomingService 分发段）
     ..put(MusicFavoriteService())
     ..put(LocalMusicService())

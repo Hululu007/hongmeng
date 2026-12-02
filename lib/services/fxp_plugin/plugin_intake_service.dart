@@ -191,9 +191,16 @@ class PluginIntakeService extends GetxService {
     }
     final sizeText = _humanSize(bytes.length);
     final isModule = (peeked?.moduleId.isNotEmpty ?? false);
+    // 模块包确认文案按模块分：演员库入口在导航、海阔入口在插件
+    // 中心模块区，文案必须指对地方（不能把海阔也说成导航）。
+    final moduleSentence = peeked == null || !isModule
+        ? ''
+        : peeked.moduleId == 'actress'
+            ? '包含演员库模块${peeked.stations.isNotEmpty ? '与 ${peeked.stations.length} 个站' : ''}，装上后入口会出现在导航里'
+            : '包含模块「${peeked.name}」${peeked.stations.isNotEmpty ? '与 ${peeked.stations.length} 个站' : ''}，装上后入口会出现在插件中心';
     final desc = peeked != null
         ? '「${peeked.name}」v${peeked.version}（$sizeText）\n'
-            '${isModule ? '包含演员库模块${peeked.stations.isNotEmpty ? '与 ${peeked.stations.length} 个站' : ''}，装上后入口会出现在导航里' : peeked.hikerFile.isNotEmpty ? '包含 1 个海阔规则${peeked.stations.isNotEmpty ? '与 ${peeked.stations.length} 个站' : ''}' : '包含 ${peeked.stations.length} 个站'}，是否安装？'
+            '${isModule ? moduleSentence : peeked.hikerFile.isNotEmpty ? '包含 1 个海阔规则${peeked.stations.isNotEmpty ? '与 ${peeked.stations.length} 个站' : ''}' : '包含 ${peeked.stations.length} 个站'}，是否安装？'
         : '「$name」（$sizeText）\n是否按站点插件包安装？';
     final ok = await SmartDialog.show<bool>(
       builder: (ctx) => AlertDialog(
@@ -218,8 +225,11 @@ class PluginIntakeService extends GetxService {
     try {
       final result = await FxpLoader.instance.installFromBytes(bytes);
       if (result.modules.isNotEmpty) {
+        final m = result.modules.first;
         SmartDialog.showToast(
-          '已安装模块「${result.modules.first.name}」，入口已出现在导航里',
+          m.moduleId == 'actress'
+              ? '已安装模块「${m.name}」，入口已出现在导航里'
+              : '已安装模块「${m.name}」，入口已出现在插件中心',
         );
       } else if (result.account.stationCount == 0 &&
           result.hikers.isNotEmpty) {
