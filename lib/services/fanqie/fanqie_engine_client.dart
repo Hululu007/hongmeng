@@ -5,6 +5,7 @@ import '../../models/fanqie/chapter_media.dart' show AudioSource;
 import '../../models/fanqie/media_item.dart';
 import 'api_client.dart';
 import 'fanqie_sites.dart';
+import 'fanqie_tone_selection.dart';
 
 /// 番茄官方源的 T4 适配层（鸿蒙番茄一期，与 legado/idj/hiker/jar
 /// 诸适配层同范式）：把 Rust 核心门面 [ApiClient] 包成 T4 六方法，
@@ -200,7 +201,15 @@ class FanqieSpiderClient {
     String bookId,
   ) async {
     try {
-      return await _api.audioSource(itemId, bookId: bookId);
+      // 详情页选定音色优先（FanqieToneSelection）；未选过走默认
+      // 音色——选定音色若已下架（NO_THIS_TONE），落回下面的
+      // 兜底链换第一个可选音色，不直接失败。
+      final selected = FanqieToneSelection.toneIdOf(bookId);
+      return await _api.audioSource(
+        itemId,
+        bookId: bookId,
+        toneId: selected,
+      );
     } on ApiException catch (e) {
       if (!e.message.contains('NO_THIS_TONE')) {
         throw ApiException(_chineseAudioError(e.message));
