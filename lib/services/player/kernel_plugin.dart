@@ -197,12 +197,14 @@ abstract final class KernelPluginManager {
   }
 
   /// bytevc2 编码内容的解码就绪判定（短剧页 bytevc2 分流的门）：
-  /// 真解码在 MPV 内核内完成——市场「MPV 播放内核」1.0.5 的 arm64 库目录
-  /// 内嵌 libbyteVC2dec.so（libmpv 的 DT_NEEDED 直接含它、内嵌 ffmpeg
-  /// 配置含 --enable-decoder=bytevc2，货架对账实证）。本判定 = MPV 可用
-  /// （与 [mpvAvailability] 同口径双路探测）＋ 其库目录内确有解码库——
-  /// 出货 Release 页自带的 MPV 包（1.0.2）无解码库，只看「MPV 可用」会
-  /// 误判就绪。ready=false 时 reason 是可直接上屏的中文引导。
+  /// 真解码在 MPV 内核内完成——1.0.5 内核的 arm64 库目录内嵌
+  /// libbyteVC2dec.so（libmpv 的 DT_NEEDED 直接含它、内嵌 ffmpeg
+  /// 配置含 --enable-decoder=bytevc2，货架对账实证）。该内核已随本体
+  /// 内置预置（[MpvBuiltinKernel]），本判定先 await 预置收敛，再按
+  /// MPV 可用（与 [mpvAvailability] 同口径版本感知选源）＋ 选中源库
+  /// 目录内确有解码库双查——旧版内核（如 Release 页 1.0.2 包）无解码
+  /// 库，只看「MPV 可用」会误判就绪。ready=false 时 reason 是可直接
+  /// 上屏的中文引导，第一口径是内置自愈（重启生效），不再首推去市场装。
   static Future<({bool ready, String? reason})> byteVc2DecodeReadiness() async {
     if (!Platform.isAndroid) {
       return (
@@ -217,12 +219,18 @@ abstract final class KernelPluginManager {
         reason: '这一集是 bytevc2 编码，解码库只有 arm64 版，当前设备架构（$abi）暂不支持',
       );
     }
+    // 内置预置先行收敛：新装/被旧包覆盖时先把随包 1.0.5 释放到位
+    await MpvBuiltinKernel.ensure();
     final avail = await mpvAvailability();
     if (!avail.usable) {
+      // 停用开关命中直传停用文案，不再一律喊装 1.0.5
+      if (!Pref.pluginMpvEnabled) {
+        return (ready: false, reason: avail.reason);
+      }
       return (
         ready: false,
-        reason: '这一集是 bytevc2 编码，需要 MPV 内核解码。请到插件中心 → 市场 → '
-            '「环境」安装「MPV 播放内核」1.0.5（内含 bytevc2 解码库）后重试',
+        reason: '这一集是 bytevc2 编码，需要 MPV 内核解码。本应用已内置该内核，'
+            '请重启应用后重试；仍不行请到插件中心检查「MPV 内核」是否已启用',
       );
     }
     String? libDir;
@@ -237,8 +245,9 @@ abstract final class KernelPluginManager {
     if (!File('$libDir/libbyteVC2dec.so').existsSync()) {
       return (
         ready: false,
-        reason: '已装的 MPV 内核不带 bytevc2 解码库。请到插件中心 → 市场 → '
-            '「环境」把「MPV 播放内核」更新到 1.0.5（内含解码库）后重试',
+        reason: '当前 MPV 内核不带 bytevc2 解码库。本应用已内置带解码库的内核'
+            '（1.0.5），重启应用即可生效；也可到插件中心 → 市场 → 「环境」'
+            '把「MPV 播放内核」更新到 1.0.5 后重试',
       );
     }
     return (ready: true, reason: null);
@@ -276,17 +285,45 @@ abstract final class KernelPluginManager {
     if (!Pref.pluginMpvEnabled) {
       return (usable: false, reason: '已在设置中停用 MPV 插件', fromFiles: false);
     }
-    if (await PluginCenter.detectFilesInstall()) {
-      return (usable: true, reason: null, fromFiles: true);
-    }
-    if (await isInstalled()) {
-      return (usable: true, reason: null, fromFiles: false);
+    final src = await _resolveMpvSource();
+    if (src != null) {
+      return (usable: true, reason: null, fromFiles: src.fromFiles);
     }
     return (
       usable: false,
       reason: '未安装 MPV 插件，可在「插件」页导入插件包',
       fromFiles: false,
     );
+  }
+
+  /// 纯比较：files 版与 APK 版谁当选（>0 files 高、<0 APK 高、0 同版）。
+  /// 空串 = 无版本元数据，compareVersions 按 0 段处理即最旧，语义自洽：
+  /// 一侧无版本必输给有版本侧，双无版本同版走 files 优先（历史行为）。
+  static int mpvFilesWinVersion(String filesVersion, String apkVersion) =>
+      PluginCenter.compareVersions(filesVersion, apkVersion);
+
+  /// MPV 选源（版本感知）：files 候选与 APK 候选双在时按 pluginVersion
+  /// 取高者（同版 → files，与历史 files 优先行为一致，市场/Release 装了
+  /// 更高版时优先用新、升级路不堵）；单在取单在；双不在返回 null。
+  /// [mpvAvailability] 与 [ensureMpvLoaded] 共用此选源，守「判定序与
+  /// 加载序完全一致」的既有约定。
+  static Future<({String libDir, bool fromFiles})?> _resolveMpvSource() async {
+    String? filesDir;
+    var filesVersion = '';
+    if (await PluginCenter.detectFilesInstall()) {
+      filesDir = (await PluginCenter.filesPluginDir()).path;
+      filesVersion = (await PluginCenter.filesMeta()).pluginVersion;
+    }
+    final apk = await mpvPluginInfo();
+    if (filesDir != null && apk != null) {
+      final cmp = mpvFilesWinVersion(filesVersion, apk.effectivePluginVersion);
+      return cmp >= 0
+          ? (libDir: filesDir, fromFiles: true)
+          : (libDir: apk.libDir, fromFiles: false);
+    }
+    if (filesDir != null) return (libDir: filesDir, fromFiles: true);
+    if (apk != null) return (libDir: apk.libDir, fromFiles: false);
+    return null;
   }
 
   /// 一键转换收尾：跳系统卸载确认页移除插件 APK（app 无静默卸载权限，
@@ -390,8 +427,9 @@ abstract final class KernelPluginManager {
   /// 确保插件 so 按依赖序加载完成，并让 media_kit 绑定插件内 libmpv.so。
   /// 成功返回 null；失败返回用户可读原因（调用方直接 toast），避免
   /// 「未安装」与「装了但 dlopen 失败」混为一谈。
-  /// 加载来源（docs/plugin/PLUGIN-CENTER-DESIGN.md）：插件中心 files 目录优先，
-  /// 其次已安装 APK 的 nativeLibraryDir；停用开关直接拒绝。
+  /// 加载来源（docs/plugin/PLUGIN-CENTER-DESIGN.md）：先 await 内置预置
+  /// 收敛，再经 [_resolveMpvSource] 在 files 目录与已安装 APK 的
+  /// nativeLibraryDir 间按版本感知选源；停用开关直接拒绝。
   /// 桌面（PC 拆包 §六）：探市场插件 mpv-win 的 libmpv-2.dll，命中后经
   /// `MediaKit.ensureInitialized(libmpv:)` 显式路径直载（fork 的
   /// NativeLibrary 原生支持该参数——比设计稿的 SetDllDirectoryW 注入
@@ -415,17 +453,14 @@ abstract final class KernelPluginManager {
     }
     if (!Platform.isAndroid) return 'MPV 插件仅 Android 支持';
     if (!Pref.pluginMpvEnabled) return 'MPV 插件已停用，请在插件页开启';
-    var libDir = '';
-    if (await PluginCenter.detectFilesInstall()) {
-      libDir = (await PluginCenter.filesPluginDir()).path;
-    } else {
-      final info = await mpvPluginInfo();
-      if (info == null) {
-        debugPrint('[plugin] MPV 插件未安装');
-        return '未安装 MPV 插件，可在「插件」页导入插件包';
-      }
-      libDir = info.libDir;
+    // 内置预置先行收敛：新装用户从此 MPV 整体开箱可用（不止 bytevc2）
+    await MpvBuiltinKernel.ensure();
+    final src = await _resolveMpvSource();
+    if (src == null) {
+      debugPrint('[plugin] MPV 插件未安装');
+      return '未安装 MPV 插件，可在「插件」页导入插件包';
     }
+    final libDir = src.libDir;
     final ok = await _loadAllSoOrdered(libDir);
     if (!ok) {
       debugPrint('[plugin] so 加载失败，libDir=$libDir');
