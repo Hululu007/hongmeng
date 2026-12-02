@@ -276,13 +276,16 @@ const panContainerWords = {
 /// 是否容器/分类夹名：剥掉分隔符、括号与纯数字编号后，
 /// 剩余文本能被分类词表整段切分（至少一段命中且无残余）
 /// 才算——正常片名含一个分类词（如「电影之神」）不误伤。
+/// 空名与剥后无任何标题信号（只剩分隔符/数字）的名字同按
+/// 容器处理：没有标题就不可能是一部作品（契约测试口径，
+/// 2026-12-02 接手批补齐——原实现两处都回 false）。
 bool panIsContainerFolderName(String name) {
   var text = name.trim();
-  if (text.isEmpty) return false;
+  if (text.isEmpty) return true;
   text = text
       .replaceAll(RegExp(r'''[\s._\-－—/\\|·、,，:：;；()（）\[\]【】{}<>《》#~!！?？*+&^%$@`"']'''), '')
       .replaceAll(RegExp(r'\d+'), '');
-  if (text.isEmpty) return false;
+  if (text.isEmpty) return true;
   if (panContainerWords.contains(text)) return true;
   // 拼合判定：贪心按最长词逐段切分，全切完才算容器名。
   final words = panContainerWords.toList()
@@ -397,6 +400,24 @@ PanScrapeIdentity panIdentify(String rawName) {
   }
   final stripped = panStripNoise(rawName);
   final upper = stripped.toUpperCase();
+
+  // 0.5) 连写 cid 抢先判：剥后名整体就是无分隔连写 cid 形态
+  // （ssni00321 这类字母与数字之间无横杠/下划线/空格）时，
+  // 番号提取器会把连写形自行补横杠当番号抢走，下方第 2 步
+  // 永远轮不到——而这类名的真身是 DMM content_id（下方
+  // [panExtractCid] 注释的既定口径：连写 cid 文法不经番号
+  // 口）。带分隔的常规番号（SSIS-123 等）不进此口。
+  // （Run 3 CI 实败点，2026-12-02 接手批补。）
+  if (!RegExp(r'[-_\s]').hasMatch(stripped)) {
+    final earlyCid = panExtractCid(stripped);
+    if (earlyCid != null) {
+      return PanScrapeIdentity(
+        kind: PanScrapeKind.cid,
+        rawName: rawName,
+        cid: earlyCid,
+      );
+    }
+  }
 
   // 1) 番号提取（既有提取器，内含 FC2/HEYZO/日期素人等形态）。
   // 归一收敛（2026-11-29 番号归一批口径）：提取到的番号一律
