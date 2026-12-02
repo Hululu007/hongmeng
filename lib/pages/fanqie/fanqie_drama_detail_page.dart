@@ -1,0 +1,335 @@
+/// 番茄短剧/漫剧详情页（2026-12-02 真机首验修复，二期接缝接通）。
+///
+/// 一期点短剧/漫剧卡只弹「将在二期接入」——引擎侧其实全通
+/// （seriesDetail 详情 + directoryChapters 目录 + /api/v1/videos
+/// 取址），缺的只是页面。本页：剧集信息（标题/封面/集数/分类/
+/// 简介/演员）+ 选集格 + 播放入口（进 [FanqieDramaPlayerPage]
+/// 全屏流）。有观看记忆时播放钮带「续播第 N 集」。
+library;
+
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/fanqie/media_item.dart';
+import '../../models/fanqie/series_detail.dart';
+import '../../services/fanqie/api_client.dart';
+import '../../services/fanqie/drama_history.dart';
+import '../../services/fanqie/user_facing_error.dart';
+import 'fanqie_drama_player_page.dart';
+import 'widgets/home_design.dart';
+import 'widgets/home_media_card.dart';
+
+class FanqieDramaDetailPage extends StatefulWidget {
+  const FanqieDramaDetailPage({
+    super.key,
+    required this.seriesId,
+    required this.kind,
+    required this.title,
+    required this.cover,
+  });
+
+  final String seriesId;
+
+  /// MediaItem.kind：video（短剧）/ manju（漫剧）/ film（影视）。
+  final String kind;
+  final String title;
+  final String cover;
+
+  /// 目录/取址用的 ApiClient tab 名（与凡人 SeriesDetailPage 同口径）。
+  String get tab => kind == 'manju' ? '漫剧' : '短剧';
+
+  @override
+  State<FanqieDramaDetailPage> createState() => _FanqieDramaDetailPageState();
+}
+
+class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
+  SeriesDetail _detail = SeriesDetail.empty;
+  List<Chapter> _episodes = const [];
+  bool _loading = true;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final results = await Future.wait<Object>([
+        ApiClient.instance.seriesDetail(widget.seriesId, strict: true),
+        ApiClient.instance.directoryChapters(widget.seriesId, tab: widget.tab),
+      ]);
+      if (!mounted) return;
+      final detail = results[0] as SeriesDetail;
+      final volumes = results[1] as List<List<Chapter>>;
+      setState(() {
+        _detail = detail;
+        _episodes = [for (final volume in volumes) ...volume];
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = userFacingError(e);
+      });
+    }
+  }
+
+  String get _title => _detail.title.isNotEmpty ? _detail.title : widget.title;
+
+  String get _cover => _detail.cover.isNotEmpty ? _detail.cover : widget.cover;
+
+  void _openPlayer(int episodeIndex) {
+    if (_episodes.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FanqieDramaPlayerPage(
+          seriesId: widget.seriesId,
+          kind: widget.kind,
+          title: _title,
+          cover: _cover,
+          episodes: _episodes,
+          initialIndex: episodeIndex,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: IconThemeData(color: palette.ink),
+        title: Text(
+          widget.kind == 'manju' ? '漫剧详情' : '短剧详情',
+          style: TextStyle(color: palette.ink, fontSize: 16),
+        ),
+      ),
+      body: FanqiePageBackground(child: _body(palette)),
+    );
+  }
+
+  Widget _body(HomePalette palette) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error.isNotEmpty && _episodes.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '加载失败',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: palette.ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _error,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: palette.muted),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: _load,
+                style: FilledButton.styleFrom(
+                  backgroundColor: HomePalette.accentStrong,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final history = DramaHistory.entryOf(widget.seriesId);
+    final resumeIndex = history != null &&
+            history.episodeIndex >= 0 &&
+            history.episodeIndex < _episodes.length
+        ? history.episodeIndex
+        : 0;
+    final metaLine = [
+      if (_detail.episodeLabel.isNotEmpty)
+        _detail.episodeLabel
+      else if (_episodes.isNotEmpty)
+        '共${_episodes.length}集',
+      if (_detail.categories.isNotEmpty) _detail.categories.join(' · '),
+      if (_detail.playLabel.isNotEmpty) '${_detail.playLabel}播放',
+    ].join('  ');
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 104,
+                height: 140,
+                child: StoryCover(
+                  item: MediaItem(
+                    id: widget.seriesId,
+                    title: _title,
+                    cover: _cover,
+                    author: '',
+                    badge: '',
+                    ep: '',
+                    kind: widget.kind,
+                  ),
+                  cacheWidth: 260,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _title,
+                    style: TextStyle(
+                      fontSize: 19,
+                      height: 1.3,
+                      fontWeight: FontWeight.w800,
+                      color: palette.ink,
+                    ),
+                  ),
+                  if (metaLine.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      metaLine,
+                      style: TextStyle(fontSize: 12.5, color: palette.muted),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed:
+                        _episodes.isEmpty ? null : () => _openPlayer(resumeIndex),
+                    icon: const Icon(Icons.play_arrow, size: 20),
+                    label: Text(
+                      history != null && resumeIndex > 0
+                          ? '续播第 ${resumeIndex + 1} 集'
+                          : '播放',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: HomePalette.accentStrong,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (_detail.intro.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text(
+            _detail.intro,
+            style: TextStyle(fontSize: 13.5, height: 1.65, color: palette.body),
+          ),
+        ],
+        if (_detail.cast.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text(
+            '演员',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final member in _detail.cast)
+                if (member.actor.isNotEmpty)
+                  Chip(
+                    label: Text(
+                      member.role.isNotEmpty
+                          ? '${member.actor} · ${member.role}'
+                          : member.actor,
+                      style: TextStyle(fontSize: 12, color: palette.ink),
+                    ),
+                    backgroundColor: palette.soft,
+                    side: BorderSide(color: palette.line),
+                  ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 22),
+        Text(
+          '选集',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: palette.ink,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_episodes.isEmpty)
+          Text(
+            '这部剧暂时没有可播的集数',
+            style: TextStyle(fontSize: 13, color: palette.muted),
+          )
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 5,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1.5,
+            ),
+            itemCount: _episodes.length,
+            itemBuilder: (context, index) {
+              final watched = history != null && index < history.episodeIndex;
+              final current = history != null && index == history.episodeIndex;
+              return OutlinedButton(
+                onPressed: () => _openPlayer(index),
+                style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  backgroundColor: current ? palette.soft : null,
+                  side: BorderSide(
+                    color: current ? palette.accentText : palette.line,
+                  ),
+                ),
+                child: Text(
+                  '${index + 1}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+                    color: watched ? palette.muted : palette.ink,
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
