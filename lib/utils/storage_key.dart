@@ -546,6 +546,10 @@ abstract final class SettingBoxKey {
   static const String agentApiKey = 'agentApiKey';
   static const String agentModel = 'agentModel';
   static const String agentMaxLoops = 'agentMaxLoops';
+  /// 提示词预设表（JSON 串，agent_prompt_presets.dart 消费）
+  static const String agentPromptPresets = 'agentPromptPresets';
+  /// 新对话默认自动允许工具（审批口径缺省值，会话级标记的初始值）
+  static const String agentAutoAllowDefault = 'agentAutoAllowDefault';
   /// 二进制插件开关 key 前缀（拼接冒号加插件名）
   static const String binaryPluginEnabled = 'binaryPluginEnabled';
   /// dr3 引擎 store 快照（当前 + 历史列表）

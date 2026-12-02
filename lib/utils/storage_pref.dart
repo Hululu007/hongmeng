@@ -1672,6 +1672,14 @@ abstract final class Pref {
   static set agentMaxLoops(int v) =>
       _setting.put(SettingBoxKey.agentMaxLoops, v.clamp(1, 100));
 
+  /// 新对话默认自动允许工具（默认关=逐次审批；开=新会话免审批，
+  /// 会话内仍可单独关回）
+  static bool get agentAutoAllowDefault =>
+      _setting.get(SettingBoxKey.agentAutoAllowDefault, defaultValue: false);
+
+  static set agentAutoAllowDefault(bool v) =>
+      _setting.put(SettingBoxKey.agentAutoAllowDefault, v);
+
   // ===== 音乐播放器（docs/music/MUSIC-PLAYER-DESIGN.md）=====
   /// 音乐播放器开关（默认关）：开=详情页起播音频自动进音乐队列（懒解析），
   /// 关=详情页照旧视频内核播放零行为变化。切换即时生效于下一次起播
