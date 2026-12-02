@@ -1,5 +1,7 @@
 // material_ui fork 的 Theme 是独立 InheritedWidget：flutter/material 的
 // Theme.of 拿不到主题会回落 M3 默认紫，主题相关组件必须走 material_ui
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart' show Get, Obx;
@@ -7,6 +9,7 @@ import 'package:get/get.dart' show Get, Obx;
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/side_panel.dart';
 import 'package:ds_player/pages/aisub/aisub_module_page.dart';
+import 'package:ds_player/pages/aisub/aisub_pregen_dialog.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart';
 import 'package:ds_player/pages/detail/widgets/sub_search_sheet.dart'
     show showSubSearchSheet;
@@ -14,6 +17,7 @@ import 'package:ds_player/pages/detail/widgets/sub_style_sheet.dart'
     show showSubStyleSheet;
 import 'package:ds_player/services/aisub/aisub_cue.dart';
 import 'package:ds_player/services/aisub/aisub_model_catalog.dart';
+import 'package:ds_player/services/aisub/aisub_pregen.dart';
 import 'package:ds_player/services/aisub/aisub_model_store.dart';
 import 'package:ds_player/services/aisub/aisub_module_manager.dart';
 import 'package:ds_player/services/aisub/aisub_session.dart';
@@ -110,6 +114,57 @@ Future<void> _pickAiLang(BuildContext context, DetailController c) async {
     await _toggleAiSub(c);
   }
   _panelSetState?.call(() {});
+}
+
+/// 点播整片预生成（aisub 批 P5）：已有缓存 → 直接按普通外挂
+/// 字幕加载；没有 → 停掉在跑的实时会话（不双开抢算力），跑预
+/// 生成（进度弹窗可取消），落盘后自动加载。生成与缓存键都在
+/// 服务层（AiSubPregen），本函数只编排 UI。
+Future<void> _generateAiSub(DetailController c) async {
+  final url = c.lastPlayUrl;
+  if (url == null || url.isEmpty) {
+    SmartDialog.showToast('还没开始播放，起播后再预生成');
+    return;
+  }
+  final pregen = AiSubPregen(manager: AisubModuleManager.instance);
+  final cached = pregen.cachedSrt(url);
+  if (cached != null) {
+    await c.loadSubtitleFromPath(cached.path);
+    return;
+  }
+  final session = _aiSessionOf(c);
+  if (session.isRunning) await session.stop();
+  final count = ValueNotifier<int>(0);
+  var cancelled = false;
+  unawaited(
+    SmartDialog.show(
+      clickMaskDismiss: false,
+      builder: (_) => AisubPregenDialog(
+        cueCount: count,
+        onCancel: () => cancelled = true,
+      ),
+    ),
+  );
+  try {
+    final result = await pregen.generate(
+      mediaUrl: url,
+      headers: c.lastPlayHeaders,
+      onProgress: (n) => count.value = n,
+      cancelled: () => cancelled,
+    );
+    SmartDialog.dismiss();
+    SmartDialog.showToast(
+      '已生成 ${result.cueCount} 条 AI 字幕'
+      '${result.complete ? '' : '（中途断流，部分生成）'}',
+    );
+    await c.loadSubtitleFromPath(result.file.path);
+  } on AiSubPregenException catch (e) {
+    SmartDialog.dismiss();
+    SmartDialog.showToast(e.message);
+  } catch (_) {
+    SmartDialog.dismiss();
+    SmartDialog.showToast('预生成失败，请稍后重试');
+  }
 }
 
 /// 显示方式选择（原文/译文/双语）：会话即时重推并回写缺省。
@@ -264,6 +319,7 @@ Widget _subList(
               Navigator.of(ctx).pop();
               Get.to(() => const AisubModulePage());
             },
+            'sheet.sub.ai.generate': () => _generateAiSub(c),
           },
         });
         return ListView(
@@ -377,6 +433,22 @@ Widget _subList(
                   Navigator.of(context).pop();
                   Get.to(() => const AisubModulePage());
                 },
+              ),
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.movie_creation_outlined, size: 20),
+                title: const Text('预生成整片 AI 字幕',
+                    style: TextStyle(fontSize: 14)),
+                subtitle: Text(
+                  c.lastPlayUrl != null &&
+                          AiSubPregen(manager: aiManager!)
+                                  .cachedSrt(c.lastPlayUrl!) !=
+                              null
+                      ? '已预生成 · 点按加载'
+                      : '整片识别翻译存下来，重播直接用（长片耗时较久）',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                onTap: () => _generateAiSub(c),
               ),
             ],
             const Divider(height: 6),
