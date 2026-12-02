@@ -6,13 +6,14 @@ import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/video_fit_type.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_bar_layout.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/play_pause_btn.dart';
+import 'package:ds_player/plugin/player_kernel/kernel_view.dart'
+    show kernelIdOf;
 import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/plugin/player_kernel/player_scene.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_icons.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_progress_bar.dart'
     show KernelTimeLabel;
 import 'package:ds_player/utils/platform_utils.dart';
-import 'package:ds_player/utils/storage_pref.dart';
 import 'package:get/get.dart' show Obx;
 import 'package:material_ui/material_ui.dart';
 
@@ -274,7 +275,10 @@ class KernelBottomBar extends StatelessWidget {
             for (final id in const [KernelId.exo, KernelId.mpv, KernelId.ijk])
               (value: id, label: id.label),
           ],
-          current: Pref.playerKernel,
+          // 当前项 = 实际在播内核（2026-12-02 切核修复）：会话内核
+          // 经守卫回退/静默降级后常与 Pref 不一致，按 Pref 高亮会把
+          // 没在播的内核标成「当前」，与宿主 settle 判定同口径
+          current: kernelIdOf(kernel),
           onPick: (id) => onKernelPick?.call(id),
         ),
         child: PopupMenuButton<KernelId>(
@@ -294,7 +298,7 @@ class KernelBottomBar extends StatelessWidget {
                 child: Text(
                   id.label,
                   style: TextStyle(
-                    color: id == Pref.playerKernel
+                    color: id == kernelIdOf(kernel)
                         ? _primaryOf(context)
                         : Colors.white,
                     fontSize: 13,
