@@ -135,16 +135,23 @@ String legadoApplyRegexParts(String value, List<String> parts) {
   for (var i = 1; i + 1 < parts.length; i += 2) {
     try {
       final pattern = RegExp(parts[i]);
-      final match = pattern.firstMatch(result);
-      if (match == null) continue;
-      var replaced = parts[i + 1];
-      for (var g = 1; g <= match.groupCount; g++) {
-        replaced = replaced.replaceAll('\$$g', match.group(g) ?? '');
-      }
-      result = replaced;
+      final template = parts[i + 1];
+      // Legado ## 段的真语义是「正则替换」：全文每处命中都按
+      // 模板（$1…$n 逐命中回填）替换，不是取首个命中整串顶替
+      // ——原实现照凡人原版的首命中顶替写法，`##第\d+版##`
+      // 这类「删词缀」规则会把整串正文丢掉（Run 3 CI 实败点，
+      // 2026-12-02 接手批按 Legado 文档语义改，与凡人原版的
+      // 差异登记在接手报告）。
+      result = result.replaceAllMapped(pattern, (match) {
+        var replaced = template;
+        for (var g = 1; g <= match.groupCount; g++) {
+          replaced = replaced.replaceAll('\$$g', match.group(g) ?? '');
+        }
+        return replaced;
+      });
     } catch (_) {}
   }
-  return result;
+  return result.trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -175,6 +182,17 @@ List<dom.Element> _selectAll(dom.Node root, String selector) {
   if (eqMatch != null) {
     base = eqMatch.group(1)!;
     eqIndex = int.tryParse(eqMatch.group(2)!) ?? -1;
+  }
+  // Legado 简写选择器翻译：class.x → .x、id.x → #x、tag.x → x。
+  // 真实书源与本批契约测试都用简写，原样喂 querySelectorAll
+  // 必然零命中（Run 3 CI 实败点，2026-12-02 接手批补；与凡人
+  // 原版「不翻译」的差异登记在接手报告）。
+  if (base.startsWith('class.')) {
+    base = '.${base.substring(6)}';
+  } else if (base.startsWith('id.')) {
+    base = '#${base.substring(3)}';
+  } else if (base.startsWith('tag.')) {
+    base = base.substring(4);
   }
   List<dom.Element> found;
   if (root is dom.Document) {
