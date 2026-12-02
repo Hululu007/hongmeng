@@ -5,9 +5,15 @@
 /// `T4Client` 分派，与 UI 同一条链路（http / qjs / py / drpy3 / cms 无差别）。
 library;
 
+import 'dart:convert' show utf8;
+import 'dart:io';
+
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/fxp_plugin/fxp_package.dart';
+import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/t4/play_resolver.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/services/site/source_kind_detector.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
 
@@ -405,6 +411,100 @@ final List<McpToolDef> sourceQueryTools = [
         'count': page.list.length,
         'list': vodListJson(page.list),
       };
+    }),
+  ),
+  McpToolDef(
+    name: 'detect_source_kind',
+    title: '识别站点爬虫种类',
+    desc: '智能识别一个源/文件/网址是什么爬虫（源种×内容区双维，'
+        'SourceKindDetector 内容嗅探，不靠扩展名/名签猜）：'
+        'siteKey=已装站条目（本地 py 源带文件内容互验，在线站顺带'
+        '实探站点系统，结论落账供一键修复分道消费）；path=本地源'
+        '文件或 FXPK 插件包路径（包形态逐站行识别）；url=网址实探'
+        '站点系统指纹（MacCMS 等）。写源/修源前先认种再分道：影视'
+        '按影视爬虫、听书是听书、海阔是海阔。返回 engine/zone/'
+        'siteSystem/confidence/evidence/conflicts/excluded，'
+        'confidence<0.6 = 未识别（看 excluded 已排除项）。',
+    inputSchema: mcpSchema(const {
+      'siteKey': {
+        'type': 'string',
+        'description': '已装站 key（list_sites 查）',
+      },
+      'path': {
+        'type': 'string',
+        'description': '本地源文件/插件包路径',
+      },
+      'url': {
+        'type': 'string',
+        'description': '网址（实探站点系统指纹）',
+      },
+    }),
+    execute: (args, {onProgress}) => mcpJson(() async {
+      final siteKey = args['siteKey']?.toString() ?? '';
+      final path = args['path']?.toString() ?? '';
+      final url = args['url']?.toString() ?? '';
+      if (siteKey.isNotEmpty) {
+        final site = SiteController.to.byKey(siteKey);
+        if (site == null) return {'error': '站不存在：$siteKey'};
+        String? content;
+        if (site.key.startsWith(PySourceStore.localKeyPrefix)) {
+          try {
+            final f = File(PySourceStore.localSourcePath(site.key));
+            if (await f.exists()) {
+              final bytes = await f.readAsBytes();
+              final cap = bytes.length > 512 * 1024
+                  ? bytes.sublist(0, 512 * 1024)
+                  : bytes;
+              content = utf8.decode(cap, allowMalformed: true);
+            }
+          } catch (_) {
+            // 读不到内容退化为纯声明识别（置信度由识别器自降）
+          }
+        }
+        var d = SourceKindDetector.detectForSite(site, fileContent: content);
+        final api = site.api.trim();
+        if (api.startsWith('http') && d.siteSystem == null) {
+          final probe = await SiteSystemProbe.probe(api);
+          d = SiteSystemProbe.mergeSystem(d, probe);
+        }
+        SiteController.to.recordDetectedKind(site.key, d.toJson());
+        return d.toJson();
+      }
+      if (path.isNotEmpty) {
+        final f = File(path);
+        if (!await f.exists()) return {'error': '文件不存在：$path'};
+        final bytes = await f.readAsBytes();
+        final name = path.split('/').last;
+        final isFxp = bytes.length >= 4 &&
+            bytes[0] == fxpMagic[0] &&
+            bytes[1] == fxpMagic[1] &&
+            bytes[2] == fxpMagic[2] &&
+            bytes[3] == fxpMagic[3];
+        if (isFxp) {
+          return {
+            'package': SourceKindDetector.detectFromBytes(
+              name: name,
+              bytes: bytes,
+            ).toJson(),
+            'stations': SourceKindDetector.detectFxpStations(bytes)
+                .map((e) => e.toJson())
+                .toList(),
+          };
+        }
+        return SourceKindDetector.detectFromBytes(name: name, bytes: bytes)
+            .toJson();
+      }
+      if (url.isNotEmpty) {
+        final probe = await SiteSystemProbe.probe(url);
+        return {
+          'url': url,
+          'siteSystem': probe.system,
+          'format': probe.format,
+          'confidence': probe.confidence,
+          'evidence': probe.evidence,
+        };
+      }
+      return {'error': 'siteKey / path / url 至少给一个'};
     }),
   ),
 ];
