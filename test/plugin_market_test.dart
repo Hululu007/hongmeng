@@ -340,9 +340,12 @@ void main() {
   });
 
   group('MarketManager.officialMarketUrl', () {
-    test('官方市场 URL 指向 hjdhnx/dsplayer-plugin', () {
+    // 鸿蒙口径（规格单：市场克隆、地址用我方仓库）：officialMarketUrl
+    // = fxpRepoIndexUrl，指向凡人 APK 站点插件仓库，不是 DS 官方址
+    // （DS 基线旧期望与换址口径冲突，Run 3 CI 实败，2026-12-02 改）。
+    test('官方市场 URL 指向我方仓库 fanren-apk-plugins', () {
       expect(MarketManager.officialMarketUrl,
-          'https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/market.json');
+          'https://raw.githubusercontent.com/hoyittvggfh45/fanren-apk-plugins/main/index.json');
       expect(MarketManager.officialMarketName, isNotEmpty);
     });
   });
