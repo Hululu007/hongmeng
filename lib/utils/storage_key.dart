@@ -597,6 +597,10 @@ abstract final class SiteBoxKey {
   /// 全局嗅探规则（`List<Map>`：hosts/include/exclude/script，
   /// 按域名匹配不绑源，FongMi RuleConfig 对齐，2026-10-12）
   static const String sniffGlobalRules = 'sniffGlobalRules';
+
+  /// 区域浏览面当前源账（JSON `{zoneName: siteKey}`，小说/听书/漫画
+  /// 各记一个；与点播全局当前源分开，见 ZoneCurrentSiteStore）
+  static const String zoneCurrentSiteKeys = 'zoneCurrentSiteKeys';
 }
 
 abstract final class VideoBoxKey {
