@@ -132,17 +132,23 @@ Future<ActressDbShape> probeActressDbShape(ActressQueryFn q) async {
 }
 
 /// 库计数：作品/演员/播放地址三项，全是真入库行数（页头口径：
-/// 名单计数只数真入库的，不掺在线数）。
+/// 名单计数只数真入库的，不掺在线数）。三项并行发（优化批，
+/// 口径不变）：旧形串行三趟，首页与管理页都白等两轮往返。
 Future<ActressCounts> actressCounts(ActressQueryFn q) async {
   Future<int> count(String sql) async {
     final rows = await q(sql);
     return rows.isEmpty ? 0 : _int(rows.first.values.first);
   }
 
+  final values = await Future.wait([
+    count('SELECT COUNT(*) FROM videos'),
+    count('SELECT COUNT(*) FROM actresses'),
+    count('SELECT COUNT(*) FROM video_play_urls'),
+  ]);
   return ActressCounts(
-    videos: await count('SELECT COUNT(*) FROM videos'),
-    actresses: await count('SELECT COUNT(*) FROM actresses'),
-    playUrls: await count('SELECT COUNT(*) FROM video_play_urls'),
+    videos: values[0],
+    actresses: values[1],
+    playUrls: values[2],
   );
 }
 

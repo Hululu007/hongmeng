@@ -99,16 +99,41 @@ class _ActressHomePageState extends State<ActressHomePage> {
       final shape = ActressLibraryDb.instance.shape;
       if (db != null && shape != null) {
         final q = actressQueryFnOf(db);
-        _counts = await actressCounts(q);
-        final roster = await actressRoster(
-          q,
-          limit: 1,
-          sort: ActressRosterSort.worksDesc,
-        );
+        // 五项本地查询并行发（DB 优化批）：旧形串行 await，
+        // 一项慢拖住整屏首帧。各项独立收口——单项失败只落
+        // 该项空缺（计数为空、分类/标签/最新为空表，
+        // 页面对应区块不出现），其余照常出，不把整页拖进
+        // 失败态；库打不开/整体超时仍走 _load 的失败态
+        // （25 秒总超时保留）。roster 一项只取榜首头像
+        // （女优瓦片用），口径与合并批最终版一致。
+        Future<T?> item<T>(Future<T> future) async {
+          try {
+            return await future;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        final results = await Future.wait<Object?>([
+          item(actressCounts(q)),
+          item(
+            actressRoster(
+              q,
+              limit: 1,
+              sort: ActressRosterSort.worksDesc,
+            ),
+          ),
+          item(actressCategories(q, shape)),
+          item(actressTags(q, shape, limit: 24)),
+          item(actressWorks(q, shape, limit: 12)),
+        ]);
+        _counts = results[0] as ActressCounts?;
+        final roster = (results[1] as List<ActressPerson>?) ?? [];
         _topAvatar = roster.isNotEmpty ? roster.first.avatar : '';
-        _localCategories = await actressCategories(q, shape);
-        _tags = await actressTags(q, shape, limit: 24);
-        _localLatest = await actressWorks(q, shape, limit: 12);
+        _localCategories =
+            (results[2] as List<({String name, int count})>?) ?? [];
+        _tags = (results[3] as List<({String name, int count})>?) ?? [];
+        _localLatest = (results[4] as List<ActressWork>?) ?? [];
       }
     }
     if (!mounted) return;
