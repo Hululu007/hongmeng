@@ -268,12 +268,19 @@ class ScrollEndHint {
 ///
 /// 用法：`NotificationListener(onNotification: gate.onNotification, child: …)`
 class LoadMoreGate {
-  LoadMoreGate(this.onLoadMore, {this.endHint});
+  LoadMoreGate(this.onLoadMore, {this.endHint, this.prefetchRatio});
 
   final Future<void> Function() onLoadMore;
 
   /// 分页已尽提示（null = 不提示）
   final ScrollEndHint? endHint;
+
+  /// 预取触发深度 0-1（点播对齐凡人批笔3）：手势滚动过该比例即
+  /// 提前翻页——下一页在用户滑到底之前开始拉，滑到底时多半已
+  /// 就位。null = 不预取（原触底链零变化）。触发即消耗手势授权
+  /// （_armed 置否），与触底链共用同一防自续闸：一次手势最多
+  /// 提前翻一页，不会连环自续。
+  final double? prefetchRatio;
 
   Timer? _timer;
   bool _pending = false;
@@ -307,6 +314,19 @@ class LoadMoreGate {
     if (n is ScrollStartNotification || n is ScrollUpdateNotification) {
       if (n.metrics.pixels > n.metrics.maxScrollExtent - 600) {
         _pending = true;
+      }
+      // 预取（点播对齐凡人批笔3）：手势进行中过深度线即提前翻页
+      // 并消耗授权——同一手势内后续 Update 不再重复触发，ScrollEnd
+      // 的触底链也因 _armed 已耗尽不会二次翻页
+      final ratio = prefetchRatio;
+      if (ratio != null &&
+          n is ScrollUpdateNotification &&
+          _armed &&
+          n.metrics.maxScrollExtent > 0 &&
+          n.metrics.pixels >= n.metrics.maxScrollExtent * ratio) {
+        _armed = false;
+        _pending = false;
+        unawaited(onLoadMore());
       }
     }
     return false;

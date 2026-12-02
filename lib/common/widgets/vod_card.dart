@@ -59,6 +59,26 @@ VodCardLayout vodCardLayoutFromPref(String v) {
   return VodCardLayout.grid;
 }
 
+/// 海报卡文字区高度（点播对齐凡人批笔3 的凡人形态专用）：内边距
+/// 6+6 + 标题两行（12×1.3×2）+ 间隔 2 + 副行一行（11×1.3）≈ 59.5，
+/// 取 62 留边框/取整余量。网格 delegate 按此值复算行高
+/// （vod_grid.dart），改文字区结构必须同步这里。
+const double kFanrenPosterTextExtent = 62.0;
+
+/// 海报卡副行拼装（点播对齐凡人批笔3）：只拼实有字段——类型
+/// （vodClass 首段）· 年份 · 地区，全空返回空串，绝不编造。
+String vodPosterSubtitle(T4Vod vod) {
+  final parts = <String>[];
+  final cls = stripNameHtml(vod.vodClass)
+      .split(RegExp(r'[,，/、]'))
+      .first
+      .trim();
+  if (cls.isNotEmpty) parts.add(cls);
+  if (vod.year.isNotEmpty) parts.add(vod.year);
+  if (vod.area.isNotEmpty) parts.add(vod.area);
+  return parts.join(' · ');
+}
+
 /// T4 海报卡片「放映手册」版：纸白底 + 单层柔影 + 圆角 14；
 /// remarks 封面右上角标胶囊；标题单行 + 可选副标题；按压 scale 0.98。
 class VodCard extends StatelessWidget {
@@ -70,6 +90,7 @@ class VodCard extends StatelessWidget {
     this.subtitle,
     this.focusNode,
     this.marquee = true,
+    this.fanrenPoster = false,
   });
 
   final T4Vod vod;
@@ -84,6 +105,12 @@ class VodCard extends StatelessWidget {
 
   /// 标题跑马灯开关（false = 静态截断；搜索结果卡片关闭）
   final bool marquee;
+
+  /// 凡人海报形态（点播对齐凡人批笔3，仅默认 grid 版式启用）：
+  /// 封面 5:7、remarks 角标移封面右下、标题两行截断、副行拼
+  /// 实有字段（见 vodPosterSubtitle；外部 subtitle 非空时优先）。
+  /// false = 原「放映手册」形态零变化（posterLarge 等版式用）。
+  final bool fanrenPoster;
 
   /// 双击防抖（审计 D）：静态时间戳跨卡片实例生效（列表重建换 State 不失效），
   /// 100ms 内的第二次点击直接忽略，防「双击双开详情页」；长按不受影响
@@ -102,6 +129,7 @@ class VodCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (fanrenPoster) return _buildFanrenPoster(context);
     return _PressableCard(
       onTap: () => _open(context),
       onLongPress: onLongPress,
@@ -157,6 +185,79 @@ class VodCard extends StatelessWidget {
                       ),
                     ),
                   ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 凡人海报形态（[fanrenPoster]）：封面 AspectRatio 5:7（不再
+  /// Expanded 随格高伸缩）、remarks 角标压封面右下、标题固定
+  /// 两行高截断（短名不塌行高，网格行高因此恒定）、副行恒占
+  /// 一行（空则空行保高）。文字区总高 = kFanrenPosterTextExtent，
+  /// 网格 delegate 同值复算。
+  Widget _buildFanrenPoster(BuildContext context) {
+    final sub = (subtitle != null && subtitle!.isNotEmpty)
+        ? subtitle!
+        : vodPosterSubtitle(vod);
+    return _PressableCard(
+      onTap: () => _open(context),
+      onLongPress: onLongPress,
+      focusNode: focusNode,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 5 / 7,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(Ds.r3),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _cover(context),
+                  if (vod.vodRemarks.isNotEmpty || vod.isAction)
+                    CoverBadge(
+                      text: vod.vodRemarks.isNotEmpty ? vod.vodRemarks : '动作',
+                      bottom: 6,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: Ds.fsBody * 1.3 * 2,
+                  child: Text(
+                    vod.vodName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Ds.fsBody,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Ds.fsCaption,
+                    height: 1.3,
+                    color: AppColors.text3,
+                  ),
+                ),
               ],
             ),
           ),
@@ -740,6 +841,7 @@ class CoverBadge extends StatelessWidget {
     required this.text,
     this.right = 6,
     this.top = 6,
+    this.bottom,
   });
 
   final String text;
@@ -748,11 +850,16 @@ class CoverBadge extends StatelessWidget {
   final double right;
   final double top;
 
+  /// 距封面右下角的偏移（点播对齐凡人批笔3：海报卡 remarks 压
+  /// 右下）；非空时改走右下定位（top 失效），其余卡型不传零变化
+  final double? bottom;
+
   @override
   Widget build(BuildContext context) {
     return Positioned(
       right: right,
-      top: top,
+      top: bottom == null ? top : null,
+      bottom: bottom,
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: Ds.sp2,

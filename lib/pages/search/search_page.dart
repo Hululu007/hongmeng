@@ -1166,6 +1166,9 @@ class _SearchPageState extends State<SearchPage> {
         vod: vod,
         subtitle: subtitle,
         onTap: () => _openResult(site, vod),
+        // 搜索结果网格同走凡人海报形态（点播对齐凡人批笔3）；
+        // subtitle 已带站名时优先，卡内不另拼字段
+        fanrenPoster: true,
       ),
       VodCardLayout.list => _listCard(
         context,

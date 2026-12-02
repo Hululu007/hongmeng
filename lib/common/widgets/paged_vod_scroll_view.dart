@@ -81,6 +81,9 @@ class _PagedVodScrollViewState extends State<PagedVodScrollView> {
   late final LoadMoreGate _loadMoreGate = LoadMoreGate(
     controller.loadMore,
     endHint: ScrollEndHint(() => !controller.hasNext),
+    // 预取（点播对齐凡人批笔3）：滚动过 80% 深度提前翻下一页，
+    // 与触底链并存（闸门内一次手势只触发一次，见 LoadMoreGate）
+    prefetchRatio: 0.8,
   );
 
   /// 网格边缘滚动翻页的事件节点（TV，2026-10-07 用户实锤）：不持焦
@@ -343,6 +346,9 @@ class _PagedVodScrollViewState extends State<PagedVodScrollView> {
                               !controller.loading.value &&
                               controller.list.isNotEmpty,
                           onRetry: controller.retryLoadMore,
+                          // 「加载更多」钮（点播对齐凡人批笔3）：空闲
+                          // 且有下一页时出现，与自动翻页链并存
+                          onLoadMore: controller.loadMore,
                         ),
                       ),
                     ],

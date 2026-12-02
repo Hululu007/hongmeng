@@ -35,14 +35,23 @@ int vodGridColumns(double width) {
       : 3;
 }
 
-SliverGridDelegate vodGridDelegate(double width) {
+SliverGridDelegate vodGridDelegate(
+  double width, {
+  EdgeInsetsGeometry padding = const EdgeInsets.all(6),
+}) {
+  final cols = vodGridColumns(width);
+  final pad = padding.resolve(TextDirection.ltr).horizontal;
+  final cellW = (width - pad - (cols - 1) * 6) / cols;
   return SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: vodGridColumns(width),
+    crossAxisCount: cols,
     mainAxisSpacing: 4,
     crossAxisSpacing: 6,
-    // 海报容器 0.72（≈5:7，贴近 2:3 海报源，cover 裁切 <4% 无感），
-    // 文字区单行紧凑：原 0.75/1.32 偏长、0.8/1.12 又裁图严重，此为折中
-    childAspectRatio: 0.75 / 1.25,
+    // 行高按凡人海报形态复算（点播对齐凡人批笔3）：封面严格 5:7
+    // （cellW×7/5）+ 文字区 kFanrenPosterTextExtent（标题两行+
+    // 副行）。原 childAspectRatio 0.75/1.25 是封面随格伸缩的折中
+    // 值，新形态下封面比例由卡内 AspectRatio 钉死，行高改用
+    // mainAxisExtent 直给，两处必须同源（vod_card.dart 常量）。
+    mainAxisExtent: cellW * 7 / 5 + kFanrenPosterTextExtent,
   );
 }
 
@@ -56,7 +65,9 @@ ScrollCacheExtent vodCacheExtent(
   final cols = vodGridColumns(width);
   final pad = padding.resolve(TextDirection.ltr).horizontal;
   final cellW = (width - pad - (cols - 1) * 6) / cols;
-  final rowH = cellW / (0.75 / 1.25) + 4; // 海报网格行高（aspect 0.6）+ 行距
+  // 海报网格行高（点播对齐凡人批笔3：封面 5:7 + 文字区）+ 行距，
+  // 与 vodGridDelegate 的 mainAxisExtent 同源
+  final rowH = cellW * 7 / 5 + kFanrenPosterTextExtent + 4;
   return ScrollCacheExtent.pixels(rowH * 2);
 }
 
@@ -87,7 +98,7 @@ SliverGridDelegate vodLayoutDelegate(
         childAspectRatio: cellW / (cellW * 9 / 16 + 24),
       );
     default:
-      return vodGridDelegate(contentWidth);
+      return vodGridDelegate(contentWidth, padding: padding);
   }
 }
 
@@ -117,6 +128,9 @@ Widget vodGridCardOf(
       onLongPress: onLongPress,
       focusNode: focusNode,
       marquee: marquee,
+      // 仅默认 grid 版式走凡人海报形态（点播对齐凡人批笔3）；
+      // posterLarge 同落本分支但保持原形态（其余版式不动）
+      fanrenPoster: layout == VodCardLayout.grid,
     ),
   };
 }
@@ -220,7 +234,8 @@ class VodGridSliver extends StatelessWidget {
             itemCount: items.length,
             itemBuilder: (context, i) {
               final vod = items[i];
-              // 底部只放名字；remarks 已在封面右上角标显示，不再重复
+              // grid 形态：remarks 在封面右下角标、副行拼实有字段
+              // （点播对齐凡人批笔3，vodGridCardOf 内分发）
               return vodGridCardOf(
                 layout,
                 vod,
@@ -350,7 +365,10 @@ class VodLayoutView extends StatelessWidget {
   }
 }
 
-/// 触底加载 footer 四态：加载中转圈 / 失败点击重试 / 到底小灰字 / 空闲留白
+/// 触底加载 footer 五态：加载中转圈 / 失败点击重试 / 到底小灰字 /
+/// 空闲留白 / 空闲且有下一页时「加载更多」钮（点播对齐凡人批笔3：
+/// 凡人是哨兵自动加载＋按钮并存——鸿蒙自动链是滚动触底＋80% 预取，
+/// 按钮给不滚动时（如 TV 焦点流/短列表）的手动翻页入口）
 /// （state 语义来自 PagedController.loadMoreState：0 空闲 1 加载中 2 失败）
 class LoadMoreFooter extends StatelessWidget {
   const LoadMoreFooter({
@@ -359,6 +377,7 @@ class LoadMoreFooter extends StatelessWidget {
     required this.hasNext,
     this.showEndHint = true,
     this.onRetry,
+    this.onLoadMore,
   });
 
   final int state;
@@ -367,6 +386,10 @@ class LoadMoreFooter extends StatelessWidget {
   /// 到底提示开关：首屏 loading / 空列表时不显示「没有更多了」
   final bool showEndHint;
   final VoidCallback? onRetry;
+
+  /// 「加载更多」钮回调（空闲态 + hasNext 时显示）；null = 不显示
+  /// （其余消费方不传零变化）
+  final VoidCallback? onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -414,6 +437,29 @@ class LoadMoreFooter extends StatelessWidget {
           child: Text(
             '没有更多了',
             style: TextStyle(fontSize: 12, color: AppColors.text3),
+          ),
+        ),
+      );
+    } else if (hasNext && onLoadMore != null) {
+      content = Padding(
+        padding: const EdgeInsets.all(12),
+        child: Center(
+          child: DsFocusBox(
+            onActivate: onLoadMore,
+            child: InkWell(
+              onTap: onLoadMore,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: Text(
+                  '加载更多',
+                  style: TextStyle(fontSize: 12, color: AppColors.text2),
+                ),
+              ),
+            ),
           ),
         ),
       );
