@@ -1125,7 +1125,46 @@ class DetailController extends GetxController {
           Pref.autoSwitchKernel ? '连续降级仍无画面' : '播放失败（自动切换内核已关）',
         );
       case DegradeAction.hintExo:
-        // D3：软解仍无首帧——不自动反向切 Exo（§5.2-1），提示用户
+        // D3 改（2026-12-02 火蚁口径对齐）：MPV 软解仍无首帧不再只
+        // 提示——沿内核环自动切 Exo 继续播并出中文提示（火蚁：回退
+        // 不许无声）；自动切换开关关时维持原提示口径。切后仍无首帧
+        // 由下一轮降级预算（≥2）收口到恢复链/错误态
+        if (Pref.autoSwitchKernel) {
+          _degradeCount++;
+          PlayDiag.event('degrade.trigger',
+              'from=$kernelId reason=$reason ring=mpv→exo count=$_degradeCount');
+          PlayDiag.sessionEnd('timeout');
+          _disarmFirstFrameWatch();
+          PlayDiag.preset('degrade.retry', 'D3改 mpv→exo 环切 reason=$reason');
+          PlayerKernel? ringFresh;
+          await KernelSwitcher.switchKernel(
+            current: kernel,
+            target: KernelId.exo,
+            currentKey: KernelId.mpv,
+            // 同 D2：静默降级不写用户默认内核
+            persistPref: false,
+            resume: (fresh) async {
+              ringFresh = fresh;
+              await _kernelSwapResume(wasFullScreen, wasVertical)(fresh);
+            },
+          );
+          if (seq != _playSeq) return; // 切换窗口内已重入切集
+          if (ringFresh is ExoKernel) {
+            SmartDialog.showToast(
+                coreFallbackNoticeText(KernelId.mpv, KernelId.exo));
+            await _startPlay(
+              url,
+              _lastPlayHeaders,
+              seekSeconds: positionMs ~/ 1000,
+              speed: speed,
+              silent: true,
+            );
+            _armFirstFrameWatch();
+            return;
+          }
+          // 未切成（切换失败回滚复活 MPV 等）：落回原 D3 提示口径
+          PlayDiag.event('degrade.exhausted', 'mpv→exo 环切未成');
+        }
         PlayDiag.event('degrade.exhausted', 'mpv 软解仍无首帧');
         await _surfaceDegradeFailure(kernel, '播放持续无画面，可切换 Exo 内核重试');
       case DegradeAction.softRebuild:
