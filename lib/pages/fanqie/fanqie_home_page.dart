@@ -14,12 +14,22 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../common/widgets/source_icon.dart';
 import '../../models/fanqie/home_cell.dart';
 import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
+import '../../services/fanqie/fanqie_tab_signal.dart';
 import '../../services/fanqie/home_auto_refresh_gate.dart';
+import '../../services/site/site_service.dart';
+import '../../services/site/zone_browse_sources.dart';
+import '../../services/site/zone_current_site_store.dart';
+import '../../utils/site_zone.dart';
+import '../shared/zone_source_sheet.dart';
+import '../zone_browse/zone_browse_controller.dart';
+import '../zone_browse/zone_browse_page.dart';
 import 'fanqie_open.dart';
 import 'fanqie_search_page.dart';
 import 'home_provider.dart';
@@ -80,8 +90,12 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
     //   必刷，且完成时重置节流计时。
     WidgetsBinding.instance.addObserver(this);
     HomeForegroundSignal.returnStamp.addListener(_onReturnedHome);
+    // 区域浏览面选了番茄虚拟站的交接：在区域面点番茄条目 → 写
+    // FanqieTabSignal → 壳切回首页 tab → 本页消费信号切对应 tab。
+    FanqieTabSignal.pendingKind.addListener(_onFanqieTabRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(homeProvider.notifier).load();
+      _onFanqieTabRequest();
     });
   }
 
@@ -89,6 +103,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     HomeForegroundSignal.returnStamp.removeListener(_onReturnedHome);
+    FanqieTabSignal.pendingKind.removeListener(_onFanqieTabRequest);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
@@ -100,6 +115,104 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
   }
 
   void _onReturnedHome() => _maybeAutoRefresh();
+
+  /// 区域浏览面的番茄交接消费：按 kind 找 tab（identityOf 对位，
+  /// 含服务端 tab 形态）并切过去；无信号/无对应 tab 静默。
+  void _onFanqieTabRequest() {
+    final kind = FanqieTabSignal.take();
+    if (kind == null || !mounted) return;
+    final notifier = ref.read(homeProvider.notifier);
+    for (var i = 0; i < HomeNotifier.tabs.length; i++) {
+      if (notifier.identityOf(i).kind == kind) {
+        notifier.selectTab(i);
+        return;
+      }
+    }
+  }
+
+  /// 区域源条（小说/漫画/听书 tab 限定）：该区有装入源时才出现——
+  /// 当前源是番茄，点开区域切换面，选装入源进区域浏览面。区内无
+  /// 装入源不挂条（单源不弹空列表的既有口径：番茄就是该区默认源，
+  /// 没有第二个源可切）。
+  Widget _zoneSourceSliver(HomeState state) {
+    final kind =
+        ref.read(homeProvider.notifier).identityOf(state.tabIndex).kind;
+    final zone = zoneForFanqieKind(kind);
+    if (zone == null) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final palette = HomePalette.of(context);
+    return SliverToBoxAdapter(
+      child: Obx(() {
+        if (!Get.isRegistered<SiteController>()) {
+          return const SizedBox.shrink();
+        }
+        final installed = sitesInZone(SiteController.to.activeSites, zone);
+        if (installed.isEmpty) return const SizedBox.shrink();
+        final fanqie = fanqieSiteForZone(zone)!;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(homeGutter, 10, homeGutter, 2),
+          child: Material(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _pickZoneSource(zone),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: palette.line),
+                ),
+                child: Row(
+                  children: [
+                    SourceIcon(fanqie, size: 26, radius: 6),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        '${fanqie.name}（当前）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '已装 ${installed.length} 个${siteZoneLabel(zone)}源',
+                      style: TextStyle(fontSize: 12, color: palette.muted),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.swap_horiz, size: 18, color: palette.muted),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  /// 区域切换面选源：番茄条目 = 已在番茄面，无动作；装入源记账
+  /// 区域当前源后打开区域浏览面（分类/推荐/搜索跟随该源）。
+  Future<void> _pickZoneSource(SiteZone zone) async {
+    final entry = await showZoneSourceSheet(
+      context,
+      zone: zone,
+      currentSiteKey: fanqieSiteForZone(zone)?.key,
+    );
+    if (entry == null || entry.isFanqie || !mounted) return;
+    ZoneCurrentSiteStore.setKey(zone, entry.site.key);
+    Get.to(
+      () => ZoneBrowsePage(
+        args: ZoneBrowseArgs(zone: zone, initialSite: entry.site),
+      ),
+    );
+  }
 
   /// 自动刷新判断（切回首页/回前台共用）：首页没在台前（停在别的
   /// 页签退后台再回来）、上面盖着二级路由、节流窗没满——任一命中
@@ -183,6 +296,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
                     dark: palette.dark,
                   ),
                 ),
+                _zoneSourceSliver(state),
                 ..._contentSlivers(state),
               ],
             ),

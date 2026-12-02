@@ -41,6 +41,15 @@ String? fanqieKindForZone(SiteZone zone) => switch (zone) {
       SiteZone.video => null,
     };
 
+/// 番茄内容种类 → 区域（fanqieKindForZone 的逆映射；影视/短剧等
+/// 无区域浏览面 → null）。首页按当前 tab 的 kind 定区用。
+SiteZone? zoneForFanqieKind(String kind) => switch (kind) {
+      'book' => SiteZone.novel,
+      'manga' => SiteZone.comic,
+      'audio' => SiteZone.audio,
+      _ => null,
+    };
+
 /// 区域源名单：番茄虚拟站恒居首（该区有番茄站时），其后是区内
 /// 装入源（[sitesInZone] 保序）。
 List<ZoneSourceEntry> zoneBrowseSources(

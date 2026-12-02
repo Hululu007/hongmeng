@@ -42,6 +42,11 @@ import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/services/fanqie/fanqie_sites.dart';
+import 'package:ds_player/services/site/zone_current_site_store.dart';
+import 'package:ds_player/pages/zone_browse/zone_browse_controller.dart';
+import 'package:ds_player/pages/zone_browse/zone_browse_page.dart';
+import 'package:ds_player/utils/site_zone.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/clicker_text.dart';
@@ -1602,6 +1607,7 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: () => c.switchSitePrompt(context),
+          onLongPress: () => _openZoneBrowse(c),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             child: Row(
@@ -1626,6 +1632,23 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// 站源 chip 长按：进该源所属区域的浏览面看它的分类——详情页
+  /// 「换源」只换同名作品，换源后新源的分类此前无处承接，区域浏
+  /// 览面补上这一环。影视区的浏览面就是点播页、番茄虚拟站的浏览
+  /// 面是番茄首页对应 tab，两者不经此路（长按无动作）。
+  void _openZoneBrowse(DetailController c) {
+    final site = c.site;
+    if (FanqieSites.byKey(site.key) != null) return;
+    final zone = siteZoneOf(site);
+    if (zone == SiteZone.video) return;
+    ZoneCurrentSiteStore.setKey(zone, site.key);
+    Get.to(
+      () => ZoneBrowsePage(
+        args: ZoneBrowseArgs(zone: zone, initialSite: site),
       ),
     );
   }
