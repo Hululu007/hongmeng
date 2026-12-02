@@ -170,6 +170,15 @@ class AgentChatController extends GetxController {
   /// 外部投递（自动化 agent_send）：与手动发送同路
   void deliverExternalText(String text) => send(text);
 
+  /// 外部状态变化后刷新页面（Pref 配置变更等非 Rx 状态）
+  void refreshTick() => tick.value++;
+
+  /// 清除状态注记脚注
+  void clearNote() {
+    lastNote.value = '';
+    tick.value++;
+  }
+
   /// 停止当前轮：先拒掉待审批（防审批门挂死运行时），再打断
   void stop() {
     final req = approval.value;
