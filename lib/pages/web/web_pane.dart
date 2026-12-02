@@ -24,6 +24,7 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/services/web/web_booster.dart';
 import 'package:ds_player/services/web/web_extractor.dart' show kCmsExtractPlayJs;
+import 'package:ds_player/services/web/web_quick_add.dart';
 import 'package:ds_player/services/web/web_bridge.dart';
 import 'package:ds_player/services/web/web_resolvers.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -708,6 +709,11 @@ class _WebPaneState extends State<WebPane> with WidgetsBindingObserver {
               onExit: _exitSource,
               // Android 独立任务栈多开挂机窗口；桌面按冻结条款不提供
               onNewWindow: PlatformUtils.isAndroid ? _openInNewWindow : null,
+              // 一键存为 Web 源：当前页地址＋页面标题落账（web_quick_add）
+              onAddSource: () => quickAddWebSourceWithToast(
+                url: _url,
+                title: _host?.rxTitle.value ?? '',
+              ),
             ),
             const SizedBox(width: 2),
             _headerBtn(Icons.apps, '工具箱', _showToolbox),

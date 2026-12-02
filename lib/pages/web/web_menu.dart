@@ -7,7 +7,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart' show SmartDialog
 import 'package:get/get.dart';
 
 /// WebPane/WebFullscreenPage 浮钮菜单与源信息弹层（Web 源设计 §5.4）。
-/// 菜单：刷新 / 全屏切换 / 源信息 / 退出（全屏态文案随 [fullscreen] 翻转）。
+/// 菜单：刷新 / 全屏切换 / 源信息 / 退出（全屏态文案随 [fullscreen] 翻转）；
+/// [onAddSource] 传入时加「添加为 Web 源」行（一键存当前页，2026-12-02）。
 /// UiActions 驱动入口在 web_pane / web_fullscreen_page。
 Future<void> showWebMenu(
   BuildContext context,
@@ -17,6 +18,7 @@ Future<void> showWebMenu(
   required VoidCallback onInfo,
   required VoidCallback onExit,
   VoidCallback? onExtract,
+  VoidCallback? onAddSource,
   bool fullscreen = false,
 }) {
   return showAppSheetBox(
@@ -47,6 +49,17 @@ Future<void> showWebMenu(
                 onTap: () {
                   Get.back<void>();
                   onExtract();
+                },
+              ),
+            if (onAddSource != null)
+              ListTile(
+                leading: const Icon(Icons.bookmark_add_outlined),
+                title: const Text('添加为 Web 源'),
+                subtitle: const Text('把当前页存为 Web 源，之后一点直达',
+                    style: TextStyle(fontSize: 10.5)),
+                onTap: () {
+                  Get.back<void>();
+                  onAddSource();
                 },
               ),
             ListTile(

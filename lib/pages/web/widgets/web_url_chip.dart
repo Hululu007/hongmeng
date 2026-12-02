@@ -70,6 +70,8 @@ Future<void> showWebUrlEditDialog(
 ///   对应动作融入菜单（提取本页播放/源信息/退出源；刷新不入——头部已有）
 /// - 2026-10-14 [onNewWindow] 传入时显示「新窗口打开」（Android 多开挂机
 ///   窗口，docs/web/WEB-WINDOW-DESIGN.md；宿主侧按平台决定是否传）
+/// - 2026-12-02 [onAddSource] 传入时菜单加「添加为 Web 源」（一键存
+///   当前页为 Web 源，落账收口在 services/web/web_quick_add.dart）
 class WebUrlChip extends StatelessWidget {
   const WebUrlChip({
     super.key,
@@ -79,6 +81,7 @@ class WebUrlChip extends StatelessWidget {
     this.onInfo,
     this.onExit,
     this.onNewWindow,
+    this.onAddSource,
     this.site,
   });
 
@@ -99,6 +102,9 @@ class WebUrlChip extends StatelessWidget {
 
   /// 新窗口打开（Android 独立任务栈多开挂机，null = 不显示）
   final VoidCallback? onNewWindow;
+
+  /// 一键存为 Web 源（null = 不显示；宿主以当前 URL＋页面标题落账）
+  final VoidCallback? onAddSource;
 
   /// 所属 Web 源（非空且 isWeb 时菜单里出现「默认全屏打开」开关，
   /// 2026-10-19；写入 SiteController 的按源键集，切源即生效）
@@ -151,6 +157,21 @@ class WebUrlChip extends StatelessWidget {
                   style: TextStyle(fontSize: 10)),
               onTap: () => Get.back<String>(result: 'edit'),
             ),
+            if (onAddSource != null)
+              ListTile(
+                dense: true,
+                leading:
+                    const Icon(Icons.bookmark_add_outlined, size: 20),
+                title:
+                    const Text('添加为 Web 源', style: TextStyle(fontSize: 13)),
+                subtitle: Text(
+                  url.isEmpty ? '尚未加载' : url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10),
+                ),
+                onTap: () => Get.back<String>(result: 'addsrc'),
+              ),
             if (onNewWindow != null)
               ListTile(
                 dense: true,
@@ -238,6 +259,7 @@ class WebUrlChip extends StatelessWidget {
     if (action == 'sniff' && context.mounted) {
       await runWebSniffTest(context, url);
     }
+    if (action == 'addsrc') onAddSource?.call();
     if (action == 'extract') onExtract?.call();
     if (action == 'newwin') onNewWindow?.call();
     if (action == 'info') onInfo?.call();

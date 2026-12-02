@@ -8,6 +8,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
 import 'package:ds_player/services/web/web_booster.dart';
 import 'package:ds_player/services/web/web_bridge.dart';
+import 'package:ds_player/services/web/web_quick_add.dart';
 import 'package:ds_player/services/web/web_resolvers.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -40,6 +41,14 @@ class _WebFullscreenPageState extends State<WebFullscreenPage>
   DsBridge? _bridge;
   late final WebHostController _host = WebHostController.ensure();
   bool _canGoBack = false;
+
+  /// 当前页地址（onLoadStart/Stop/visitedHistory 更新；菜单一键存
+  /// Web 源取它，初始 = 源 api 解析出的加载址去掉 #fs=1 锚点）
+  String _currentUrl = '';
+
+  /// 存源地址剥 #fs=1 全屏语义锚点（存下的是页面本体地址）
+  static String _stripFs(String u) =>
+      u.endsWith('#fs=1') ? u.substring(0, u.length - 5) : u;
 
   /// 源 api → 加载 URL（与 WebPane 同构；追加 #fs=1 全屏语义锚点）
   String _resolveLoadUrl(String api) {
@@ -95,6 +104,7 @@ class _WebFullscreenPageState extends State<WebFullscreenPage>
     // 宿主态走 ensure（缓存于 _host 字段——dispose 用引用不 Get.find，
     // 防 pop 窗口 controller 被回收的红屏，tv34 实锤）
     _host.rxFullscreen.value = true;
+    _currentUrl = _stripFs(_resolveLoadUrl(widget.site.api));
   }
 
   @override
@@ -129,6 +139,10 @@ class _WebFullscreenPageState extends State<WebFullscreenPage>
       onFullscreen: _exitFullscreen,
       onInfo: () => showWebInfoSheet(context, widget.site),
       onExit: _exitFullscreen,
+      onAddSource: () => quickAddWebSourceWithToast(
+        url: _currentUrl,
+        title: _host.rxTitle.value,
+      ),
       fullscreen: true,
     );
   }
@@ -191,14 +205,20 @@ class _WebFullscreenPageState extends State<WebFullscreenPage>
                   if (!enter) _exitFullscreen();
                 };
               },
-              onLoadStart: (c, url) {},
+              onLoadStart: (c, url) {
+                if (url != null) _currentUrl = _stripFs(url.toString());
+              },
               onProgressChanged: (c, p) => _refreshCanGoBack(),
               onLoadStop: (c, url) {
+                if (url != null) _currentUrl = _stripFs(url.toString());
                 _refreshCanGoBack();
                 // 页面增强器（GM 包装层 ns 用源 key）
                 WebBooster.inject(c, widget.site.ext, siteKey: widget.site.key);
               },
-              onUpdateVisitedHistory: (c, url, isReload) => _refreshCanGoBack(),
+              onUpdateVisitedHistory: (c, url, isReload) {
+                if (url != null) _currentUrl = _stripFs(url.toString());
+                _refreshCanGoBack();
+              },
             ),
             // 浮钮安全阀（§5.4：HTML 挡不住——全屏态整屏 WebView，用户
             // 永远有物理出口）+ TV 遥控可点（Flutter 层控件天然参与遍历）
