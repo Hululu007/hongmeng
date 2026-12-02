@@ -12,6 +12,7 @@ import 'package:ds_player/common/widgets/spin_loading_view.dart';
 import 'package:ds_player/pages/plugins/widgets/binary_sheets.dart';
 import 'package:ds_player/pages/plugins/widgets/hiker_module_card.dart';
 import 'package:ds_player/pages/plugins/widgets/idj_section_tab.dart';
+import 'package:ds_player/pages/plugins/widgets/legado_section_tab.dart';
 import 'package:ds_player/pages/plugins/widgets/market_tab.dart';
 import 'package:ds_player/pages/plugins/widgets/plugin_card.dart';
 import 'package:ds_player/pages/plugins/widgets/plugin_search_bar.dart';
@@ -76,20 +77,20 @@ class PluginsPage extends StatefulWidget {
 
 class _PluginsPageState extends State<PluginsPage>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  /// 路由 arguments 可带初始 tab（0 插件/1 服务/2 市场/3 idj）——沙盒页「查看
+  /// 路由 arguments 可带初始 tab（0 插件/1 服务/2 市场/3 idj/4 书源）——沙盒页「查看
   /// 服务」等入口直达用；兼容两形态：int（旧）= 仅 tab 序号；Map =
   /// `{'tab': n, 'focus': <服务id>}`（2026-10-17 锚点定位扩展）
   late final TabController _tabController = TabController(
-    length: 4,
+    length: 5,
     vsync: this,
     initialIndex: _initialTab,
   );
 
   int get _initialTab {
     final args = Get.arguments;
-    if (args is int) return args.clamp(0, 3);
+    if (args is int) return args.clamp(0, 4);
     if (args is Map && args['tab'] is int) {
-      return (args['tab'] as int).clamp(0, 3);
+      return (args['tab'] as int).clamp(0, 4);
     }
     return 0;
   }
@@ -987,6 +988,7 @@ class _PluginsPageState extends State<PluginsPage>
             Tab(text: '服务'),
             Tab(text: '市场'),
             Tab(text: 'idj 插件'),
+            Tab(text: '书源'),
           ],
         ),
       ),
@@ -1044,6 +1046,10 @@ class _PluginsPageState extends State<PluginsPage>
           // —— Tab 4：idj 插件区段（鸿蒙 idj 批：idj 单列一类，
           // 不进市场四档；待装账/已装管理/订阅都在区段内）——
           const IdjSectionTab(),
+          // —— Tab 5：书源区段（鸿蒙四区站点适配批：legado 阅读
+          // 书源的管理面——已导入列表/文件导入/逐条卸载；此前
+          // 只有吸入与引擎账、没有任何管理页面）——
+          const LegadoSectionTab(),
         ],
       ),
     );
