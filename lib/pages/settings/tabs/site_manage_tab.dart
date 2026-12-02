@@ -19,6 +19,7 @@ import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/settings/manual_source_dialog.dart'
     show showManualSourceDialog;
+import 'package:ds_player/pages/settings/tabs/py_import_section.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/gateway/push_inbox.dart'
     show PendingSitePreset;
@@ -1125,6 +1126,9 @@ class _SiteManageTabState extends State<SiteManageTab> {
               ],
             );
           }),
+        // 本地 py 源区块（鸿蒙「py 导入」批）：导入 py 文件 / 挂载
+        // py 文件夹 / py 源管理跳转，独立文件避免本页继续膨胀
+        const PyImportSection(),
         // 接口源分组（docs/ui/SITE-MANUAL-SPLIT-DESIGN.md §六）：过滤手动源，
         // 懒加载开关保留，展开后 ListView.builder 惰性构建治「打开即卡」
         _groupTitle(context, '接口源'),
