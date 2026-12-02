@@ -31,6 +31,7 @@ import '../shared/zone_source_sheet.dart';
 import '../zone_browse/zone_browse_controller.dart';
 import '../zone_browse/zone_browse_page.dart';
 import 'fanqie_open.dart';
+import 'fanqie_rank_page.dart';
 import 'fanqie_search_page.dart';
 import 'home_provider.dart';
 import 'widgets/home_cell_blocks.dart';
@@ -66,8 +67,11 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
     super.initState();
     _scroll.addListener(_onScroll);
     registerDefaultHomeCells(
-      onOpenRankBoard: () =>
-          SmartDialog.showToast('完整榜单页随二期接入'),
+      // 完整榜单页（凡人 RankPage 口径，2026-12-02 移植批落地）：
+      // 此前是「随二期接入」toast 占位，数据层早已备齐
+      onOpenRankBoard: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const FanqieRankPage()),
+      ),
       loadBoard: _loadRankPreview,
     );
     // 自动刷新（凡人口径，2026-12-02 用户两度报「首页要自动刷新」）：

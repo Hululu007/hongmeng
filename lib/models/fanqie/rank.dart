@@ -181,6 +181,26 @@ class RankBoard {
   }
 }
 
+/// The sub-categories to offer for [tab] on the rank page: the tab's own
+/// sub-categories when it carries any, otherwise the catalogue-wide ones
+/// （凡人 RankPage 口径：多榜页签＋全局子分类）. A leading 全部 (id 0)
+/// is guaranteed — the entries endpoint treats categoryId 0 as 全部，
+/// and the shipped lists do not always include it.
+List<RankCategory> rankCategoriesForTab(RankCatalog catalog, RankTab tab) {
+  final base = tab.subCategories.isNotEmpty
+      ? tab.subCategories
+      : catalog.categories;
+  if (base.any((c) => c.id == 0)) return base;
+  return [const RankCategory(name: '全部', id: 0), ...base];
+}
+
+/// The catalogue-wide categories with the same leading 全部 guarantee,
+/// for use before a tab is chosen.
+List<RankCategory> rankCategoriesWithAll(List<RankCategory> categories) {
+  if (categories.any((c) => c.id == 0)) return categories;
+  return [const RankCategory(name: '全部', id: 0), ...categories];
+}
+
 /// The catalogue of available ranks plus their sub-categories.
 class RankCatalog {
   const RankCatalog({
