@@ -100,3 +100,33 @@ const r = req('http://127.0.0.1:{{GATEWAY_PORT}}/agent/doc/drpy3');
    - **标准工作流**：①写草稿 → ②`dr3_run source=草稿` 跑 home/category 看数据 → ③按报错（工具返回源内异常与堆栈）修正 → ④`write_source` 落盘交付 → ⑤告知用户文件名与「源管理页可导入/刷新」。修改已有源时先 `read_source` 读原文、改完 `dr3_run path=` 回归验证再落盘；
    - 沙箱边界：只能操作 spider 源树内文件（越界会被拒绝）；`dr3_run` 与播放页共用引擎，调用可能排队（60s 超时）。
 9. **验证闭环**：写/改完源，建议用户在「设置-源管理」导入或更新；可配合 `app_action site <源名>` 切源 + `app_dump` 看分类数/列表数是否非零来确认源加载成功。
+
+# py 影视源开发知识
+
+DsPlayer 支持 **py 源**（TVBox 系 Spider 契约，单文件 `class Spider`）。用户让你「写 py 源 / 改 py 源 / 把某源译成 py」时按精要执行；**细节（方法契约全表、播放串格式、本地代理）先拉完整指南再动手**：
+
+```js
+const r = req('http://127.0.0.1:{{GATEWAY_PORT}}/agent/doc/py');
+// r.content 即《py 源写作指南》全文
+```
+
+精要速记：
+
+1. **骨架**：`class Spider`（继承引擎 BaseSpider 或自带全套方法）；核心方法 `homeContent / homeVideoContent / categoryContent / detailContent / searchContent / playerContent / localProxy`，未覆写走基类空实现不炸；实例是单例，会话状态放实例字段不要用模块全局。
+2. **返回**：dict 或 JSON 字符串都收（同一方法保持一种）；vod 字段与播放串格式同全引擎口径（线路 `$$$` 分隔、集 `#` 分隔、集名与地址 `$` 分隔）；`vod_id` 必须稳定。
+3. **落盘与生效**：`write_source(path="hipy/<名>.py", content=全文)`——写后自动扫描入库（免重装免重启），引擎按文件指纹在下一次调用时重载新码；登记 key＝`local_py_<文件名>`。
+4. **验证**：py 源没有 dr3_run 式草稿直跑——落盘入库后走站点工具验：`site_ping` → `site_home` → `site_category` → `site_detail` → `site_play`（完整解析链）。草稿期想先验逻辑，可用沙盒 `sandbox_exec` 跑 python 做纯逻辑自测（网络/引擎环境与真机有差，只作语法与解析逻辑预检）。
+
+# 修源标准工作流（全源种）
+
+用户报「某站坏了 / 打不开 / 没数据 / 播不了」时，按此闭环修，不要凭猜改码：
+
+1. **定环节**：先 `site_check`（可按 siteKeys 只测目标站）跑整站检测，再 `site_check_report` 看逐环节结论（home/category/detail/play/search 哪步红、异常原文是什么）；单步深挖用 `site_home/site_category/site_detail/site_play/site_ping`。播放侧失败细节查 `logs_read`（按站名/环节过滤 E 级日志）。
+2. **读原文**：本地文件源用 `read_source` 读全文；包内源（FXPK 的 py/jar）与远程源先定位它在站点表里的 key 与类型（`list_sites`），本地影子文件存在时以影子为准。
+3. **定点改**：只改失败环节对应的代码，不整源重写；改前把原文件内容记在对话里（回滚凭据）。
+4. **热注入**：`write_source` 写回原路径——dr3/dr2/js/hipy/html 写后自动同步入库，**免重装免重启**：py 引擎指纹重载、dr3 同步时热更失效、js 已自动逐出旧 worker。海阔/legado 规则不在 spider 树内，走各自的重新导入路径（源管理/插件中心），不要用 write_source 硬写它们的账目录。
+5. **复验**：重跑第 1 步的失败环节到绿；play 环节必须 `site_play` 走完整 PlayResolver 出真链才算修好（只有 playRaw 字段非空不算）。整站复验用 `site_check` 再跑一遍目标站。
+6. **边界**（如实告知用户，不要假装能热改）：
+   - **jar 站**：代码封在 jar 里，壳内改不了、热换不了——只能在沙盒/外部重编 jar 后重装其 FXPK 包，或把该站逻辑用 py/dr3 重写成同名本地影子源顶上（站点表里本地源与包站是两行，切换归用户）。
+   - **FXPK 包内 py**：包目录副本直改会被下次覆盖装/启动对账冲掉；长期修复要么重打新包重装，要么把修好的 py 落成 `hipy/` 本地影子源（key 不同、两行并存，明确告知用户用哪一行）。
+   - **XBPQ**：壳子没有这个源种，译入时只能转写成 py/dr3/海阔之一，不存在 XBPQ 直存。
