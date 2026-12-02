@@ -55,6 +55,21 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage> {
           SmartDialog.showToast('完整榜单页随二期接入'),
       loadBoard: _loadRankPreview,
     );
+    // 自动刷新（凡人口径，2026-12-02 用户报「首页没有自动刷新」补回）：
+    // 凡人 HomePage 在 initState 首帧后调一次 load()，鸿蒙移植时漏掉
+    // 这一句——冷启/进程重启后首页只剩旧快照（或空态），必须手点
+    // 刷新钮才换。触发口径与凡人逐项一致：
+    // - 触发点只有「页面创建」（冷启、进程被系统杀后重启进首页）；
+    //   壳是 LazyIndexedStack 保活、本页一进程只建一次，所以切到
+    //   别的页签再回来不重拉、App 从后台回前台（进程未死）也不刷；
+    // - load() 本身是 stale-while-revalidate：本地快照（3 天 TTL）
+    //   先顶上、网络回包换第一页，不清屏；
+    // - 已选页签不动（load 只作用于 state.tabIndex）、滚动位置
+    //   不重置（页面 ScrollController 与 load 解耦）；
+    // - 手动刷新钮（右上角）与下拉刷新保持原样（manualRefresh）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(homeProvider.notifier).load();
+    });
   }
 
   @override
