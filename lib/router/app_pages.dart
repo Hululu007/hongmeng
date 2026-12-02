@@ -37,6 +37,7 @@ import 'package:ds_player/pages/search/search_page.dart';
 import 'package:ds_player/pages/settings/settings_page.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/pages/agent/source_scan_page.dart';
+import 'package:ds_player/pages/lab/lab_netdisks_page.dart';
 import 'package:ds_player/pages/lab/lab_page.dart';
 import 'package:ds_player/pages/lab/lab_sniff_page.dart';
 import 'package:ds_player/pages/lab/sandbox_page.dart';
@@ -61,6 +62,9 @@ abstract final class Routes {
   static const String lab = '/lab';
   /// 前台嗅探页（可交互 WebView，手动点播放后取回直链，2026-10-17）
   static const String labSniff = '/lab/sniff';
+  /// 实验室网盘管理页（Emby/WebDAV/Alist 服务器账号，官方 1.2.7 同名
+  /// 路由 /lab/netdisks；docs/lab/NETDISKS-DESIGN.md）
+  static const String labNetdisks = '/lab/netdisks';
   static const String sourceScan = '/source-scan';
   static const String sandbox = '/lab/sandbox';
   /// 壳转 T4 配置页（docs/lab/SHELL-TO-T4-DESIGN.md）
@@ -163,6 +167,10 @@ abstract final class Routes {
         name: labSniff,
         page: () => RouteBackdrop(
             child: LabSniffPage(args: Get.arguments as LabSniffPageArgs))),
+    // 实验室网盘管理（ds.netdisks 批）：服务器账号增删改/测试/成站
+    GetPage(
+        name: labNetdisks,
+        page: () => const RouteBackdrop(child: LabNetdisksPage())),
     // 智能安装·AI 风险扫描（2026-10-14）：ImportGate 智能安装按钮转发入口
     GetPage(
         name: sourceScan,

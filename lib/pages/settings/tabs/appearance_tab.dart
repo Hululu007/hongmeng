@@ -14,6 +14,7 @@ import 'package:ds_player/common/widgets/vod_grid.dart' show VodSkeletonGrid;
 import 'package:ds_player/pages/actress/actress_nav_toggle.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
+import 'package:ds_player/services/netdisk/netdisk_store.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
@@ -110,6 +111,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
       'nav.agent_tab': () => _setAgentTab(!Pref.showAgentTab),
       'nav.lab_tab': () => _setLabTab(!Pref.showLabTab),
       'nav.drive_tab': () => _setDriveTab(!Pref.showDriveTab),
+      'nav.netdisk_tab': () => _setNetdiskTab(!Pref.showNetdiskTab),
       'nav.actress_tab': () {
         if (!ActressModuleManager.isRegistered) return;
         final manager = ActressModuleManager.instance;
@@ -762,6 +764,19 @@ class _AppearanceTabState extends State<AppearanceTab> {
           value: Pref.showDriveTab,
           onChanged: _setDriveTab,
         ),
+        // 实验室网盘管理成站露出（ds.netdisks 批，默认开）：Emby /
+        // WebDAV / Alist 服务器账号是否注册为片库站点；关掉只下线
+        // 站点、账号与凭据保留（与五家网盘页签开关分开记账）。
+        SwitchListTile(
+          dense: true,
+          title: const Text('网盘服务器成站', style: TextStyle(fontSize: 13)),
+          subtitle: const Text(
+            '实验室「网盘管理」的 Emby / WebDAV / Alist 账号出现在片库站点列表',
+            style: TextStyle(fontSize: 11),
+          ),
+          value: Pref.showNetdiskTab,
+          onChanged: _setNetdiskTab,
+        ),
         // 自定义标签页入口（分组内追加；2026-10-03 用户反馈「像 label 不像
         // 入口」——卡片化提视觉层级，与开关行拉开）。
         // 授权门（2026-10-20）：自定义 tab 本质是影视源特化视图，
@@ -949,6 +964,16 @@ class _AppearanceTabState extends State<AppearanceTab> {
     Pref.showDriveTab = v;
     if (Get.isRegistered<ShellController>()) {
       ShellController.to.showDriveTab.value = v;
+    }
+    setState(() {});
+  }
+
+  /// 网盘服务器成站开关（默认开；无对应底栏页签，开关落盘后触发
+  /// NetdiskStore 成站对账——开 = 启用账号注册为站点，关 = 全部下线）
+  void _setNetdiskTab(bool v) {
+    Pref.showNetdiskTab = v;
+    if (Get.isRegistered<NetdiskStore>()) {
+      NetdiskStore.instance.resyncStations();
     }
     setState(() {});
   }

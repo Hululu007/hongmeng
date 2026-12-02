@@ -162,6 +162,7 @@
 | [docs/lab/SHELL-TO-T4-DESIGN.md](lab/SHELL-TO-T4-DESIGN.md) | 实验室·壳转 T4 服务：网关 `/t4.json` 动态生成配置 + `/t4/<key>` 协议翻译端点（六接口 → T4Client 引擎矩阵）+ play 代理地址回写重写，其他壳子一址订阅本机全部源 | 设计稿 | 2026-10-14 |
 | [docs/lab/shell-t4-prototype.html](lab/shell-t4-prototype.html) | 壳转 T4 交互原型（html，实验室入口/配置页/t4.json 预览三视图 + 源勾选联动，配套 SHELL-TO-T4-DESIGN.md） | 设计稿 | 2026-10-14 |
 | [docs/lab/LAB-SNIFF-MODE.md](lab/LAB-SNIFF-MODE.md) | 实验室·嗅探测试双模式：后台（屏外自动，默认）/ 前台（可交互 WebView，手动点播放触发资源后取回直链——应对播放器加密站） | 已实施 | 2026-10-17 |
+| [docs/lab/NETDISKS-DESIGN.md](lab/NETDISKS-DESIGN.md) | 实验室·网盘管理（ds.netdisks 跟官方补齐）：Emby/WebDAV/Alist 服务器账号——实验室页与配置助手桥同一份数据、密码只出掩码、三型连通性实测、官方 nd_spider.py 成站进片库 | 已实施 | 2026-12-02 |
 
 ### archive/ · 被取代 / 降级为背景资料
 

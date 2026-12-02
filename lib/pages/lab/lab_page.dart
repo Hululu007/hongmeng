@@ -29,7 +29,7 @@ import 'package:material_ui/material_ui.dart';
 /// 本页同时作为常驻底部导航 tab（`showLabTab`，默认关）与路由页
 /// `Routes.lab` 存在——tab 形态下由壳提供底栏，路由形态下自带 AppBar 返回。
 /// UiActions id：lab.sniff / lab.playground / lab.sandbox / lab.pysources /
-/// lab.t4
+/// lab.t4 / lab.netdisks
 class LabPage extends StatefulWidget {
   const LabPage({super.key});
 
@@ -58,6 +58,7 @@ class _LabPageState extends State<LabPage> {
       'lab.sandbox': _openSandbox,
       'lab.pysources': _openPySources,
       'lab.t4': _openShellT4,
+      'lab.netdisks': _openNetdisks,
     });
     // 剪贴板预填：恰为 http(s) 链接时省一次粘贴（push_sheet 同款语义）
     () async {
@@ -149,6 +150,10 @@ class _LabPageState extends State<LabPage> {
   /// 本地源导入/编辑/批量设置。全形态可达（源管理是纯列表操作，TV 可用）
   void _openPySources() => Get.toNamed(Routes.pySources);
 
+  /// ⑥ 网盘管理（ds.netdisks 批，官方 1.2.7 同款实验室功能）：
+  /// Emby / WebDAV / Alist 服务器账号管理，账号自动成站进片库
+  void _openNetdisks() => Get.toNamed(Routes.labNetdisks);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -181,6 +186,8 @@ class _LabPageState extends State<LabPage> {
           _pySourcesCard(cs),
           const SizedBox(height: 8),
           _stubCard(cs),
+          const SizedBox(height: 8),
+          _netdisksCard(cs),
           const SizedBox(height: 8),
           _sniffCard(context, cs),
         ],
@@ -475,6 +482,37 @@ class _LabPageState extends State<LabPage> {
               onPressed: _openPySources,
               icon: const Icon(Icons.arrow_forward, size: 16),
               label: const Text('进入 py 源管理', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// ⑥ 网盘管理（ds.netdisks 批）：Emby / WebDAV / Alist 服务器账号
+  /// （官方 lab.netdisks 同款）——与五家网盘（115/夸克/阿里/百度/139）
+  /// 分开记账：这里是自建服务器，账号启用即成站进片库站点列表
+  Widget _netdisksCard(ColorScheme cs) {
+    return _card(
+      cs,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _cardTitle(Icons.cloud_outlined, '网盘管理', cs, badge: '新'),
+          const SizedBox(height: 4),
+          Text(
+            '添加 Emby / WebDAV / Alist 服务器账号，自动生成站点进片库；'
+            '与配置助手「网盘」区同一份数据（网页里增删这边同步可见）',
+            style: TextStyle(fontSize: 11, color: cs.outline),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 36,
+            child: FilledButton.tonalIcon(
+              onPressed: _openNetdisks,
+              icon: const Icon(Icons.arrow_forward, size: 16),
+              label: const Text('进入网盘管理', style: TextStyle(fontSize: 12.5)),
             ),
           ),
         ],

@@ -833,6 +833,15 @@ abstract final class Pref {
   static set showDriveTab(bool v) =>
       _setting.put(SettingBoxKey.showDriveTab, v);
 
+  /// 实验室网盘管理成站露出开关（默认开；ds.netdisks 批——鸿蒙底栏
+  /// 无网盘管理页签，本开关管「实验室网盘账号是否注册为片库站点」，
+  /// 对应官方 showNetdiskTab 键名）
+  static bool get showNetdiskTab =>
+      _setting.get(SettingBoxKey.showNetdiskTab, defaultValue: true);
+
+  static set showNetdiskTab(bool v) =>
+      _setting.put(SettingBoxKey.showNetdiskTab, v);
+
   /// 底部导航常驻点播 tab（默认关，2026-10-20 用户拍板：点播/电视从
   /// 「恒显固定项」降为可关项，新装默认只显示 首页/AI/实验室/我的）
   static bool get showVodTab =>

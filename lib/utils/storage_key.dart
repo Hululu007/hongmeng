@@ -317,6 +317,9 @@ abstract final class SettingBoxKey {
   static const String showLabTab = 'showLabTab';
   /// 底部导航常驻网盘 tab（默认开；鸿蒙网盘批，五家网盘＋媒体墙）
   static const String showDriveTab = 'showDriveTab';
+  /// 实验室网盘管理（Emby/WebDAV/Alist 服务器）成站露出开关（默认开；
+  /// ds.netdisks 批：关 = 账号保留但不注册为片库站点）
+  static const String showNetdiskTab = 'showNetdiskTab';
   /// 底部导航常驻点播 tab（默认关；2026-10-20 起点播/电视降为可关项）
   static const String showVodTab = 'showVodTab';
   /// 底部导航常驻电视 tab（默认关）
