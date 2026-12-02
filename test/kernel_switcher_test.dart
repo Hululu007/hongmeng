@@ -111,5 +111,84 @@ void main() {
     expect(resumeCalls, 2);
     expect(old.releaseCalls, 1);
   });
+
+  test('settle：目标即实际在播且 Pref 不一致 → 落默认+提示、返回 true', () async {
+    await GStorage.setting.put(SettingBoxKey.playerKernel, 'mpv');
+    final toasts = <String>[];
+    KernelSwitcher.notify = toasts.add;
+    addTearDown(() => KernelSwitcher.notify = (m) {});
+    final settled = KernelSwitcher.settleIfCurrent(
+      actual: KernelId.exo,
+      target: KernelId.exo,
+    );
+    expect(settled, isTrue);
+    expect(rawPref, 'exo', reason: '用户点选的实际内核落为默认');
+    expect(toasts, hasLength(1));
+    expect(toasts.single, contains('已切换为'));
+  });
+
+  test('settle：目标即实际且 Pref 已一致 → 返回 true、不重复提示不写回', () async {
+    await GStorage.setting.put(SettingBoxKey.playerKernel, 'exo');
+    final toasts = <String>[];
+    KernelSwitcher.notify = toasts.add;
+    addTearDown(() => KernelSwitcher.notify = (m) {});
+    final settled = KernelSwitcher.settleIfCurrent(
+      actual: KernelId.exo,
+      target: KernelId.exo,
+    );
+    expect(settled, isTrue);
+    expect(rawPref, 'exo');
+    expect(toasts, isEmpty);
+  });
+
+  test('settle：目标与实际不同 → 返回 false、不动 Pref', () async {
+    await GStorage.setting.put(SettingBoxKey.playerKernel, 'mpv');
+    final settled = KernelSwitcher.settleIfCurrent(
+      actual: KernelId.exo,
+      target: KernelId.ijk,
+    );
+    expect(settled, isFalse);
+    expect(rawPref, 'mpv');
+  });
+
+  test('settle：persistPref=false → 返回 true 但不写 Pref（静默降级口径）', () async {
+    await GStorage.setting.put(SettingBoxKey.playerKernel, 'mpv');
+    final settled = KernelSwitcher.settleIfCurrent(
+      actual: KernelId.exo,
+      target: KernelId.exo,
+      persistPref: false,
+    );
+    expect(settled, isTrue);
+    expect(rawPref, 'mpv');
+  });
+
+  test('回滚按实际在播内核复活：Pref 与实际不一致时不按 Pref 复活', () async {
+    // 场景：用户默认 MPV（Pref=mpv），起播守卫回退后实际在播 Exo；
+    // 切 IJK 时新内核续播失败——回滚必须复活实际的 Exo 并把 Pref
+    // 收敛到 exo，而不是按 Pref 复活一个根本没在播的 MPV
+    KernelSwitcher.ijkLoadCheck = () async => null;
+    addTearDown(() => KernelSwitcher.ijkLoadCheck =
+        KernelBridgeManager.ensureBridgeLoaded);
+    await GStorage.setting.put(SettingBoxKey.playerKernel, 'mpv');
+    final old = FakeKernel('exo');
+    final createdKeys = <KernelId>[];
+    var resumeCalls = 0;
+    await KernelSwitcher.switchKernel(
+      current: old,
+      target: KernelId.ijk,
+      currentKey: KernelId.exo,
+      create: (key) async {
+        createdKeys.add(key);
+        return FakeKernel(key.name);
+      },
+      resume: (fresh) async {
+        resumeCalls++;
+        if (resumeCalls == 1) throw StateError('fresh resume failed');
+      },
+    );
+    expect(createdKeys, [KernelId.ijk, KernelId.exo],
+        reason: '复活的是实际在播的 exo，不是 Pref 的 mpv');
+    expect(rawPref, 'exo', reason: '回滚后 Pref 收敛到实际复活的内核');
+  });
 }
 
