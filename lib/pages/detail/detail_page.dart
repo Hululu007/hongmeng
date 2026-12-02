@@ -690,6 +690,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
       // 预览非播放线路时 currentIndex 传 -1：不高亮错位的「当前集」、
       // 分页定位回列表头（组件内 ~/ 分组与 clamp 角标对 -1 均安全）
       final lineIndex = c.displayLine;
+      // 已看基线（点播对齐凡人批笔5）：同在同步段读（历史表是
+      // 普通 Map 读，无 Rx 依赖问题）
+      final histBase = episodeHistoryBaseline(c);
       final orderReversed = c.orderReversed.value;
       // header 同样在同步段构造（_header 内直读 isFavorite 等 Rx）
       final header = Padding(
@@ -704,6 +707,8 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
           Widget board() => EpisodeBoard(
             episodes: episodes,
             currentIndex: lineIndex == c.lineIndex.value ? episodeIndex : -1,
+            historyEpisode: histBase.episode,
+            historyHasPosition: histBase.hasPosition,
             onSelected: (i) => c.playEpisode(lineIndex, i),
             lines: c.lines,
             currentLine: lineIndex,

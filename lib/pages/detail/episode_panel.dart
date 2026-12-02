@@ -11,6 +11,7 @@ import 'package:ds_player/utils/vod_name_text.dart';
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 // material_ui fork 的 Theme 是独立 InheritedWidget：这里若 import
@@ -31,6 +32,8 @@ class EpisodeGrid extends StatefulWidget {
     this.onLineChanged,
     this.orderReversed = false,
     this.onToggleOrder,
+    this.historyEpisode = -1,
+    this.historyHasPosition = false,
   });
 
   final List<T4Episode> episodes;
@@ -39,6 +42,11 @@ class EpisodeGrid extends StatefulWidget {
   final List<T4PlayLine>? lines;
   final int? currentLine;
   final ValueChanged<int>? onLineChanged;
+
+  /// 已看灰显基线（点播对齐凡人批笔5）：历史线路的记录集下标
+  /// 与其是否有进度，宿主从 HistoryService 读后传入；-1 不灰显
+  final int historyEpisode;
+  final bool historyHasPosition;
 
   /// 播放顺序（宿主 controller 持有）：翻的是整个播放序列，
   /// playPrev/playNext/自动连播同步方向——仅翻本列表显示会导致
@@ -52,6 +60,71 @@ class EpisodeGrid extends StatefulWidget {
 
 /// 选集分页大小（弹层/详情两形态共用，P3-3 上提）
 const int kEpisodePageSize = 50;
+
+/// 长段先行显示集数（点播对齐凡人批笔5，照凡人 _epVisibleCount
+/// =24）：分组内先出 24 集，余下点「展开全部」才铺开——长组
+/// 首屏布局成本与滚动定位都更稳；≤24 集的组不出现展开行。
+const int kEpisodePreviewCount = 24;
+
+/// 已看判定（点播对齐凡人批笔5）：历史记录集之前的集 = 已看
+/// （灰显）；记录集本身有进度 = 已开始看（同样灰显）。
+/// [historyEpisode] 为历史线路上的记录集下标，-1 = 无记录或
+/// 当前查看的不是历史线路（整表不灰）。纯函数，单测锚定。
+bool episodeWatched(
+  int index,
+  int historyEpisode,
+  bool historyHasPosition,
+) =>
+    historyEpisode >= 0 &&
+    (index < historyEpisode ||
+        (index == historyEpisode && historyHasPosition));
+
+/// 已看基线读取（点播对齐凡人批笔5）：历史记录属于播放线路——
+/// 当前查看线路与播放线路一致、且历史存档的线路相符才有基线；
+/// 预览其它线路/无历史一律 -1（整表不灰）。详情板/弹层/刷剧
+/// 三处共用同一口径。
+({int episode, bool hasPosition}) episodeHistoryBaseline(DetailController c) {
+  const none = (episode: -1, hasPosition: false);
+  final hist = HistoryService.to.get(c.site.key, c.vod.vodId);
+  if (hist == null) return none;
+  if (c.displayLine != c.lineIndex.value) return none;
+  if ((hist['lineIndex'] as int? ?? -1) != c.lineIndex.value) return none;
+  final ep = hist['episodeIndex'] as int? ?? -1;
+  return (
+    episode: ep,
+    hasPosition: ep >= 0 && ((hist['position'] as int? ?? 0) > 0),
+  );
+}
+
+/// 长段展开/收起行（点播对齐凡人批笔5）：分组集数超过
+/// [kEpisodePreviewCount] 时出现在网格下方（两形态共用）
+Widget episodeExpandToggle(
+  BuildContext context, {
+  required int total,
+  required bool expanded,
+  required VoidCallback onToggle,
+}) {
+  return InkWell(
+    onTap: onToggle,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            expanded ? '收起' : '展开全部 $total 集',
+            style: TextStyle(fontSize: 12, color: AppColors.text2),
+          ),
+          Icon(
+            expanded ? Icons.expand_less : Icons.expand_more,
+            size: 16,
+            color: AppColors.text2,
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 /// 选集工具行（弹层 EpisodeGrid / 详情 EpisodeBoard 两形态共用，P3-3 上提）：
 /// 分页 chips + 正/倒序 + 布局设置入口。差异由参数注入——弹层 chips 高 32、
@@ -148,6 +221,9 @@ Widget buildEpisodeTile(
   required bool selected,
   required VoidCallback onTap,
   bool autofocus = false,
+  // 已看灰显（点播对齐凡人批笔5）：已看集文字转三级灰，
+  // 选中态（主色底白字）优先不灰
+  bool watched = false,
 }) {
   // TV 焦点接入（详情/弹层两形态共用此函数，一处覆盖）：焦点视觉 + OK
   // 选集；触摸形态无键盘源零影响
@@ -170,7 +246,9 @@ Widget buildEpisodeTile(
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                color: selected ? cs.onPrimary : AppColors.text2,
+                color: selected
+                    ? cs.onPrimary
+                    : (watched ? AppColors.text3 : AppColors.text2),
               ),
             ),
           ),
@@ -334,13 +412,23 @@ class _EpisodeLayoutSheetState extends State<_EpisodeLayoutSheet> {
 class _EpisodeGridState extends State<EpisodeGrid> {
   int _pageGroup = 0;
 
+  /// 长段展开态（点播对齐凡人批笔5）：切组/换列表即收起
+  bool _epsExpanded = false;
+
   int get _groupCount => (widget.episodes.length / kEpisodePageSize).ceil();
 
   @override
   void didUpdateWidget(EpisodeGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 当前集变化时自动定位到所在分组
-    _pageGroup = widget.currentIndex ~/ kEpisodePageSize;
+    // 当前集变化时自动定位到所在分组（并收起展开态）；当前集
+    // 没变时不动——宿主 Obx 的无关重建不许把用户手动翻到的组
+    // 打回去（原实现无条件重置，靠宿主重建稀少才没暴露）
+    if (widget.currentIndex != oldWidget.currentIndex) {
+      _pageGroup = widget.currentIndex ~/ kEpisodePageSize;
+      _epsExpanded = false;
+    } else if (!identical(oldWidget.episodes, widget.episodes)) {
+      _epsExpanded = false;
+    }
   }
 
   @override
@@ -370,6 +458,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       kEpisodePageSize,
       widget.orderReversed,
     );
+    // 长段先行 24 集（点播对齐凡人批笔5）：展开态才铺全组
+    final visible = _epsExpanded
+        ? slice
+        : slice.take(kEpisodePreviewCount).toList();
 
     // 防御性 Material：选集可能出现在无 Material 祖先的上下文。
     // Obx 内同步读布局控制器（列数/按钮高度，布局弹窗改动实时刷新）——
@@ -410,7 +502,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           groupCount: _groupCount,
           pageGroup: _pageGroup,
           total: widget.episodes.length,
-          onPageChanged: (i) => setState(() => _pageGroup = i),
+          onPageChanged: (i) => setState(() {
+            _pageGroup = i;
+            _epsExpanded = false;
+          }),
           orderReversed: widget.orderReversed,
           onToggleOrder: widget.onToggleOrder,
           columns: columns,
@@ -429,19 +524,32 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             crossAxisSpacing: 5,
             childAspectRatio: cellW / tileHeight,
           ),
-          itemCount: slice.length,
+          itemCount: visible.length,
           itemBuilder: (context, i) => buildEpisodeTile(
             context,
             cs,
-            name: widget.episodes[slice[i]].name,
-            selected: slice[i] == widget.currentIndex,
-            onTap: () => widget.onSelected(slice[i]),
+            name: widget.episodes[visible[i]].name,
+            selected: visible[i] == widget.currentIndex,
+            onTap: () => widget.onSelected(visible[i]),
             // 横屏详情进页焦点落选集首格（评估拍板：消除「第一下方向键
             // 盲走」）；数据到达首格 mount 时触发，element 复用不重复抢
             autofocus: i == 0 && isLandscapeUiForm,
+            watched: episodeWatched(
+              visible[i],
+              widget.historyEpisode,
+              widget.historyHasPosition,
+            ),
           ),
         );
         }),
+        // 长段展开行（点播对齐凡人批笔5）
+        if (slice.length > kEpisodePreviewCount)
+          episodeExpandToggle(
+            context,
+            total: slice.length,
+            expanded: _epsExpanded,
+            onToggle: () => setState(() => _epsExpanded = !_epsExpanded),
+          ),
       ],
       );
       }),
@@ -463,6 +571,8 @@ class EpisodeBoard extends StatefulWidget {
     this.onLineChanged,
     this.orderReversed = false,
     this.onToggleOrder,
+    this.historyEpisode = -1,
+    this.historyHasPosition = false,
   });
 
   final List<T4Episode> episodes;
@@ -474,12 +584,19 @@ class EpisodeBoard extends StatefulWidget {
   final bool orderReversed;
   final VoidCallback? onToggleOrder;
 
+  /// 已看灰显基线（点播对齐凡人批笔5，同 EpisodeGrid 口径）
+  final int historyEpisode;
+  final bool historyHasPosition;
+
   @override
   State<EpisodeBoard> createState() => _EpisodeBoardState();
 }
 
 class _EpisodeBoardState extends State<EpisodeBoard> {
   int _pageGroup = 0;
+
+  /// 长段展开态（点播对齐凡人批笔5）：切组/换列表即收起
+  bool _epsExpanded = false;
 
   /// 有线路就显示线路行（单线路也显示名字，用户可感知当前线路来源）
   bool get _hasMultiLines => widget.lines != null && widget.lines!.isNotEmpty;
@@ -489,7 +606,14 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
   @override
   void didUpdateWidget(EpisodeBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _pageGroup = widget.currentIndex ~/ kEpisodePageSize;
+    // 当前集变化才重定位并收起展开态（同 EpisodeGrid 口径：
+    // 无关重建不打回用户手动翻到的组）
+    if (widget.currentIndex != oldWidget.currentIndex) {
+      _pageGroup = widget.currentIndex ~/ kEpisodePageSize;
+      _epsExpanded = false;
+    } else if (!identical(oldWidget.episodes, widget.episodes)) {
+      _epsExpanded = false;
+    }
   }
 
   @override
@@ -538,6 +662,10 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
       kEpisodePageSize,
       widget.orderReversed,
     );
+    // 长段先行 24 集（点播对齐凡人批笔5）：展开态才铺全组
+    final visible = _epsExpanded
+        ? slice
+        : slice.take(kEpisodePreviewCount).toList();
     // Obx 包整体：布局弹窗改列数/按钮高度后实时刷新（Obx 内同步读 .value；
     // 高度值必须在同步段读出，LayoutBuilder builder 内读 Rx 不注册依赖）
     return Obx(() {
@@ -584,7 +712,10 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
                 groupCount: _groupCount,
                 pageGroup: _pageGroup,
                 total: widget.episodes.length,
-                onPageChanged: (i) => setState(() => _pageGroup = i),
+                onPageChanged: (i) => setState(() {
+                  _pageGroup = i;
+                  _epsExpanded = false;
+                }),
                 orderReversed: widget.orderReversed,
                 onToggleOrder: widget.onToggleOrder,
                 columns: columns,
@@ -607,17 +738,33 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
               crossAxisSpacing: 4,
               childAspectRatio: cellW / tileHeight,
             ),
-            itemCount: slice.length,
+            itemCount: visible.length,
             itemBuilder: (context, i) => buildEpisodeTile(
               context,
               cs,
-              name: widget.episodes[slice[i]].name,
-              selected: slice[i] == widget.currentIndex,
-              onTap: () => widget.onSelected(slice[i]),
+              name: widget.episodes[visible[i]].name,
+              selected: visible[i] == widget.currentIndex,
+              onTap: () => widget.onSelected(visible[i]),
+              watched: episodeWatched(
+                visible[i],
+                widget.historyEpisode,
+                widget.historyHasPosition,
+              ),
             ),
           );
           }),
         ),
+        // 长段展开行（点播对齐凡人批笔5）：固定在滚动区下方常驻
+        if (slice.length > kEpisodePreviewCount)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: episodeExpandToggle(
+              context,
+              total: slice.length,
+              expanded: _epsExpanded,
+              onToggle: () => setState(() => _epsExpanded = !_epsExpanded),
+            ),
+          ),
       ],
       );
     });
@@ -657,6 +804,8 @@ Future<void> showEpisodePanel(
           if (line.episodes.isEmpty) {
             return const Center(child: Text('暂无选集'));
           }
+          // 已看基线（点播对齐凡人批笔5）
+          final histBase = episodeHistoryBaseline(c);
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
@@ -673,6 +822,8 @@ Future<void> showEpisodePanel(
                     ? c.episodeIndex.value
                         .clamp(0, line.episodes.length - 1)
                     : -1,
+                historyEpisode: histBase.episode,
+                historyHasPosition: histBase.hasPosition,
                 onSelected: (i) {
                   Navigator.of(context).pop();
                   c.playEpisode(c.displayLine, i);
@@ -754,6 +905,8 @@ class _BingeEpisodeSheetState extends State<_BingeEpisodeSheet> {
       if (line.episodes.isEmpty) {
         return const Center(child: Text('暂无选集'));
       }
+      // 已看基线（点播对齐凡人批笔5）
+      final histBase = episodeHistoryBaseline(c);
       return SizedBox(
         height: _viewportH * _fraction,
         child: Column(
@@ -778,6 +931,9 @@ class _BingeEpisodeSheetState extends State<_BingeEpisodeSheet> {
                               ? c.episodeIndex.value
                                   .clamp(0, line.episodes.length - 1)
                               : -1,
+                          // 已看基线（点播对齐凡人批笔5）
+                          historyEpisode: histBase.episode,
+                          historyHasPosition: histBase.hasPosition,
                           onSelected: (i) {
                             Navigator.of(context).pop();
                             c.playEpisode(c.displayLine, i);

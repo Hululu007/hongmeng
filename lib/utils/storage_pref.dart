@@ -250,16 +250,18 @@ abstract final class Pref {
   static void setShelfCardLayout(String v) =>
       _setting.put(SettingBoxKey.shelfCardLayout, v);
 
-  /// 选集面板每行列数（1=单列列表形态，默认 4）
+  /// 选集面板每行列数（1=单列列表形态，默认 6——点播对齐凡人
+  /// 批笔5：凡人选集默认 6 列；仅默认值变，用户已自设的值不动）
   static int get episodeColumns =>
-      _setting.get(SettingBoxKey.episodeColumns, defaultValue: 4);
+      _setting.get(SettingBoxKey.episodeColumns, defaultValue: 6);
 
   static void setEpisodeColumns(int v) =>
       _setting.put(SettingBoxKey.episodeColumns, v.clamp(1, 6));
 
-  /// 选集按钮高度（逻辑像素，详情面板与播放器弹层共用；默认 32）
+  /// 选集按钮高度（逻辑像素，详情面板与播放器弹层共用；默认 36
+  /// ——点播对齐凡人批笔5：凡人选集格高 36dp；仅默认值变）
   static double get episodeTileHeight =>
-      (_setting.get(SettingBoxKey.episodeTileHeight, defaultValue: 32.0)
+      (_setting.get(SettingBoxKey.episodeTileHeight, defaultValue: 36.0)
               as num)
           .toDouble();
 
