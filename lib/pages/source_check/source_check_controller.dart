@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/log/audit_log.dart';
+import 'package:ds_player/services/site/site_check_history.dart';
 import 'package:ds_player/services/site/site_checker.dart';
 import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -226,6 +227,7 @@ class SourceCheckController extends GetxController {
       results: delivered,
     )
       ..save();
+    SiteCheckHistory.appendAll(report.results);
     // 检测结论折进站点健康账（AI 一键修复的检出面之一）
     SiteHealthStore.instance.foldCheckReport(report);
     lastReport.value = report;
@@ -477,6 +479,9 @@ class SourceCheckController extends GetxController {
           results: list,
         )
           ..save();
+        // 历史按 (siteKey, checkedAt) 去重：合并表里只有本次重测的
+        // 那条是新键，其余旧结果同键跳过，不会重复入档
+        SiteCheckHistory.appendAll(merged.results);
         SiteHealthStore.instance.foldCheckReport(merged);
         lastReport.value = merged;
       }

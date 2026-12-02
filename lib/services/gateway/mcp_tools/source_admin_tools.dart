@@ -9,6 +9,7 @@ import 'dart:async' show unawaited;
 
 import 'package:ds_player/services/gateway/mcp_jobs.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
+import 'package:ds_player/services/site/site_check_history.dart';
 import 'package:ds_player/services/site/site_checker.dart';
 import 'package:ds_player/services/security/risk_check_report.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -494,6 +495,7 @@ final List<McpToolDef> sourceAdminTools = [
             options: opt,
             results: delivered,
           )..save();
+          SiteCheckHistory.appendAll(report.results);
           final counter = <String, int>{};
           for (final r in report.results) {
             counter[r.verdict] = (counter[r.verdict] ?? 0) + 1;
@@ -519,7 +521,10 @@ final List<McpToolDef> sourceAdminTools = [
     name: 'site_check_report',
     title: '源检测报告',
     desc: '读取上次批量检测报告（逐源 verdict/耗时/慢速角标/步骤明细），'
-        '可按 verdict 过滤、按耗时排序',
+        '可按 verdict 过滤、按耗时排序。报告口径分开记：verdict 是结构'
+        '三态过真播门后的结论；structurePassed=结构过（步数三态 '
+        'healthy）的站数、playPassed/playFailed=play 步真验过/不过的'
+        '站数（playVerified 逐源可查，未验/验不了时该字段缺省）',
     inputSchema: mcpSchema(const {
       'verdict': {
         'type': 'string',
@@ -551,6 +556,15 @@ final List<McpToolDef> sourceAdminTools = [
         'options': report.options.toJson(),
         'total': report.results.length,
         'verdicts': counter,
+        'structurePassed': report.results
+            .where((r) =>
+                checkVerdictOf(okSteps: r.okSteps, totalSteps: r.totalSteps) ==
+                SiteVerdict.healthy)
+            .length,
+        'playPassed':
+            report.results.where((r) => r.playVerified == true).length,
+        'playFailed':
+            report.results.where((r) => r.playVerified == false).length,
         'count': results.length,
         'results': [
           for (final r in results.take(limit))
@@ -563,9 +577,74 @@ final List<McpToolDef> sourceAdminTools = [
               'totalSteps': r.totalSteps,
               'costMs': r.costMs,
               'slow': r.slow,
+              if (r.playVerified != null) 'playVerified': r.playVerified,
               if (includeSteps) 'steps': r.steps.map((s) => s.toJson()).toList(),
             }
         ],
+      };
+    }),
+  ),
+  McpToolDef(
+    name: 'site_recheck',
+    title: '单站复检（修后对比）',
+    desc: '对单个站立即复检（全量模式 + play 真验恒开）并与修前结果'
+        '并排返回——修源工作流的收尾动作：write_source / 规则写工具'
+        '改完后调它。before=该站历史存档里最近一次结果（没有则 '
+        'null），after=本次结果（含 verdict、playVerified 真播结论与'
+        '逐环节 steps）。本次结果同时并入主报告（原位替换）并写入'
+        '按站历史存档',
+    inputSchema: mcpSchema(const {
+      'siteKey': {'type': 'string', 'description': '要复检的站 key'},
+    }, required: ['siteKey']),
+    control: true,
+    idempotent: false,
+    execute: (args, {onProgress}) => mcpJson(() async {
+      final key = args['siteKey']?.toString() ?? '';
+      final site = SiteController.to.byKey(key);
+      if (site == null) throw StateError('site not found: $key');
+      if (SiteChecker.isChecking) {
+        throw StateError('已有一轮检测在进行，稍后再复检');
+      }
+      final hist = SiteCheckHistory.ofSite(key);
+      final before = hist.isEmpty ? null : hist.first;
+      final r = await checkOne(
+        site,
+        const SiteCheckOptions(mode: SiteCheckMode.full, playCheck: true),
+      );
+      // 并入主报告（与检测页单站重测同口径：原位替换不挪位）
+      final last = SiteCheckReport.load();
+      if (last != null) {
+        final list = last.results.toList();
+        final li = list.indexWhere((x) => x.siteKey == key);
+        if (li >= 0) {
+          list[li] = r;
+        } else {
+          list.add(r);
+        }
+        SiteCheckReport(
+          checkedAt: DateTime.now().millisecondsSinceEpoch,
+          options: last.options,
+          results: list,
+        ).save();
+      }
+      SiteCheckHistory.appendAll([r]);
+      Map<String, Object?> brief(SiteCheckResult x) => {
+            'verdict': x.verdict,
+            'okSteps': x.okSteps,
+            'totalSteps': x.totalSteps,
+            'playVerified': x.playVerified,
+            'costMs': x.costMs,
+            'checkedAt': x.checkedAt,
+            'steps': x.steps.map((s) => s.toJson()).toList(),
+          };
+      return {
+        'siteKey': key,
+        'siteName': site.name,
+        'before': before == null ? null : brief(before),
+        'after': brief(r),
+        'improved': before != null &&
+            before.verdict != SiteVerdict.healthy &&
+            r.verdict == SiteVerdict.healthy,
       };
     }),
   ),

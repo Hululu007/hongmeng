@@ -154,6 +154,10 @@ abstract final class SettingBoxKey {
   /// docs/t4/SOURCE-CHECK-DESIGN.md §3.1）
   static const String siteCheckReport = 'siteCheckReport';
 
+  /// 检测报告按站历史存档（SiteCheckHistory 整表 JSON，低危可再生；
+  /// 每站最近 5 次，供修后复检前后对比）
+  static const String siteCheckHistory = 'siteCheckHistory';
+
   /// 最近一次风险检测报告（RiskCheckReport 整表 JSON，低危可再生，
   /// docs/security/SOURCE-RISK-CHECK-DESIGN.md）
   static const String riskCheckReport = 'riskCheckReport';
