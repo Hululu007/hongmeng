@@ -238,8 +238,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
           if (error.isNotEmpty && c.lines.isEmpty && !loading) {
             return ErrorRetry(
               c.error.value,
-              onRetry: Get.back,
-              actionLabel: '返回',
+              // 加载真失败给原地重试（火蚁失败态口径）；其余维持返回
+              onRetry: c.onDetailErrorAction,
+              actionLabel: c.detailLoadFailed.value ? '重试' : '返回',
             );
           }
           return Stack(

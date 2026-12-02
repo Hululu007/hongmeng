@@ -171,6 +171,10 @@ class DetailController extends GetxController {
   final loading = true.obs;
   final error = ''.obs;
 
+  /// 详情取数是否真失败过（detail 返回 null 或抛异常）：整页错误态
+  /// 的按钮据此给「真重试」而非一律返回（火蚁失败态口径，2026-12-02）
+  final detailLoadFailed = false.obs;
+
   /// 详情元数据补全代次（多线路取数批）：后台补全链把同名/同番号详情
   /// 的缺失字段并回 vod 后递增，详情页 body Obx 同步段读它订阅刷新——
   /// 页面结构/版式不动，只多这一条数据订阅（规格单第四之二节）
@@ -469,6 +473,7 @@ class DetailController extends GetxController {
     final gen = ++_detailGen;
     loading.value = true;
     error.value = '';
+    detailLoadFailed.value = false;
     try {
       // 历史提前读：merge 源需先于并行拉取判定合并上下文（入口 tid 优先，
       // 历史存档 mergeTid 兜底——历史页重进无入口 tid；'' 为推荐流存档）
@@ -487,6 +492,7 @@ class DetailController extends GetxController {
       final detail = await client.detail(vod.vodId);
       if (detail == null) {
         loading.value = false;
+        detailLoadFailed.value = true;
         error.value = '获取详情失败';
         return;
       }
@@ -575,8 +581,21 @@ class DetailController extends GetxController {
       playEpisode(lineIndex.value, episodeIndex.value, seekSeconds: pos);
     } catch (e) {
       loading.value = false;
+      detailLoadFailed.value = true;
       // 异常原文不直出：经站点收口出中文（分层口径见 playback_error）
       error.value = siteUserFacingError(e, fallback: '加载失败，请稍后重试');
+    }
+  }
+
+  /// 详情整页错误态的按钮动作（页面 ErrorRetry 消费）：详情真加载
+  /// 失败过 → 原地真重试（重跑取数全链）；未失败（如仅无线路）维持
+  /// 原「返回」语义。旧形态按钮恒为返回，用户在失败页无路可走只能
+  /// 退出重进（火蚁失败态给真重试，此处对齐）
+  void onDetailErrorAction() {
+    if (detailLoadFailed.value) {
+      unawaited(_fetchDetail());
+    } else {
+      Get.back();
     }
   }
 
