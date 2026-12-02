@@ -1,5 +1,6 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
+import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/json_utils.dart';
@@ -189,11 +190,103 @@ Future<void> showSiteActionsSheet(BuildContext context, T4Site s) {
                 );
               },
             ),
+            // 删除/隐藏（点播对齐凡人批笔1，用户 2026-12-02 令，照
+            // 凡人长按菜单双路）：导入站可真删——走 trashSites 进
+            // 回收站（可恢复、删当前源自动回落首源、收藏账随删清）；
+            // 插件站不删包（卸载归插件中心），只给「隐藏该源」
+            // （= 禁用语义，源管理可重新启用）。两路都要二次确认，
+            // 防长按误触直接生效。
+            if (!SiteController.to.isPluginSite(s.key))
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: Theme.of(sheetContext).colorScheme.error,
+                ),
+                title: Text(
+                  '删除站点',
+                  style: TextStyle(
+                    color: Theme.of(sheetContext).colorScheme.error,
+                  ),
+                ),
+                subtitle: const Text(
+                  '删除后进回收站，可在源管理恢复',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () => _confirmTrashSite(sheetContext, s),
+              )
+            else if (!SiteController.to.isSiteDisabled(s.key))
+              ListTile(
+                leading: const Icon(Icons.visibility_off_outlined),
+                title: const Text('隐藏该源'),
+                subtitle: const Text(
+                  '隐藏后选站/搜索不再出现，可在源管理重新启用',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () => _confirmHideSite(sheetContext, s),
+              ),
           ],
         ),
       ),
     ),
   );
+}
+
+/// 删除站点二次确认（点播对齐凡人批笔1）：先关操作面再弹确认
+/// （sheetContext 挂根导航下存活，同「查看配置」先例）；确认后走
+/// trashSites 软删——回收站可恢复，删的是当前源时控制器自动回落
+/// 首源，收藏/首页源/禁用账随删清（trashSites 内一并处理）。
+Future<void> _confirmTrashSite(BuildContext context, T4Site s) async {
+  Get.back<void>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('删除站点', style: TextStyle(fontSize: 16)),
+      content: Text('确定删除「${s.name}」吗？删除后进回收站，可在源管理里恢复。'),
+      actions: [
+        dialogActionRow([
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('删除'),
+          ),
+        ]),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  final n = await SiteController.to.trashSites([s.key], from: 'manual');
+  SmartDialog.showToast(n > 0 ? '已删除「${s.name}」' : '删除失败，请重试');
+}
+
+/// 隐藏该源二次确认（点播对齐凡人批笔1）：插件站不走删除，确认
+/// 后 disableSites 隐藏（选站/搜索/筛选不再出现，源管理可恢复）。
+Future<void> _confirmHideSite(BuildContext context, T4Site s) async {
+  Get.back<void>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('隐藏该源', style: TextStyle(fontSize: 16)),
+      content: Text('确定隐藏「${s.name}」吗？隐藏后选站与搜索不再出现，可在源管理里重新启用。'),
+      actions: [
+        dialogActionRow([
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('隐藏'),
+          ),
+        ]),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  SiteController.to.disableSites([s.key]);
+  SmartDialog.showToast('已隐藏「${s.name}」');
 }
 
 /// 查看配置：TVBox JSON meta（可选中复制）

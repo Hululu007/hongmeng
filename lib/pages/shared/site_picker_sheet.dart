@@ -2,6 +2,7 @@ import 'package:ds_player/common/density.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/shared/site_actions_sheet.dart';
+import 'package:ds_player/pages/common/focus/ds_focus_scope.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/common/widgets/pill_button.dart';
 import 'package:ds_player/pages/shared/site_layout_sheet.dart';
@@ -72,18 +73,28 @@ Future<T4Site?> showSitePicker(
   String? scopeLabel,
 }) {
   final brightness = Theme.of(context).colorScheme.brightness;
-  return showAppSheetBox<T4Site>(
-    context,
-    // 背景启用时弹层玻璃化：半透明底色 + 内容包毛玻璃（shape 沿用供禁用时描边）
-    backgroundColor: AppBackground.sheetColor(brightness),
-    builder: (_) => AppBackground.glassSheet(
-      context,
-      _SitePickerSheet(
-        applyCurrent: applyCurrent,
-        title: title,
-        currentSiteKey: currentSiteKey,
-        filter: filter,
-        scopeLabel: scopeLabel,
+  // 居中对话框骨架（点播对齐凡人批笔1，用户 2026-12-02 令）：凡人
+  // 「切换站点」是居中 Dialog——主切换面照此改骨架，标题/搜索/tag/
+  // 列表四段与全部接线不变；宽度走 dialogTheme.constraints（固定
+  // 420），小屏动作行纪律不涉及（本面无动作行）。玻璃化沿用
+  // glassSheet（背景启用时半透明底 + 毛玻璃），底色走 sheetColor。
+  return showDialog<T4Site>(
+    context: context,
+    builder: (_) => Dialog(
+      backgroundColor: AppBackground.sheetColor(brightness),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: DsFocusScope(
+        autofocus: true,
+        child: AppBackground.glassSheet(
+          context,
+          _SitePickerSheet(
+            applyCurrent: applyCurrent,
+            title: title,
+            currentSiteKey: currentSiteKey,
+            filter: filter,
+            scopeLabel: scopeLabel,
+          ),
+        ),
       ),
     ),
   );
@@ -149,6 +160,24 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
 
   /// 分区判据（第二批接缝）：pluginSiteKeys 键集命中 = 插件区。
   bool _isPlugin(T4Site s) => SiteController.to.isPluginSite(s.key);
+
+  /// 分区成立判据（点播对齐凡人批笔1）：主切换面（无作用域过滤）
+  /// 区签常驻——作用域内有源即分区（鸿蒙无内置集，分区只有插件/
+  /// 导入两区，凡人三区签里的「内置」不出现）；带 filter 的作用域
+  /// 面沿用旧判据（命中源里有插件站才分区），避免特化 tab 的列表
+  /// 形态被无插件站作用域强行换掉。
+  bool _zonesActive(List<T4Site> scoped) => widget.filter == null
+      ? scoped.isNotEmpty
+      : pickerZonesActive(scoped, _isPlugin);
+
+  /// 对话框内容宽（定位前经根 GlobalKey 实测回填）：居中对话框
+  /// 宽 420 与屏宽脱钩，定位步长必须按实测内容宽推算，不能再拿
+  /// 屏宽估（宽屏上会过冲到列表底）。0 = 未测得，回落屏宽口径。
+  final GlobalKey _rootKey = GlobalKey();
+  double _sheetWidth = 0;
+  double get _contentWidth => _sheetWidth > 0
+      ? _sheetWidth - 32
+      : MediaQuery.sizeOf(context).width - 32;
   late final TextEditingController _searchCtrl;
 
   @override
@@ -253,13 +282,17 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
   /// 原 `idx * stride` 只对单列列表成立，网格下过冲列数倍定位失效
   void _locateCurrent() {
     if (_locatedCurrent || !mounted) return;
+    // 首帧布局已完成（本方法恒在 postFrame 后调用）：先实测根宽，
+    // 步长按对话框内容宽算（见 _sheetWidth 注释）
+    final rootW = _rootKey.currentContext?.size?.width;
+    if (rootW != null && rootW > 0) _sheetWidth = rootW;
     final currentKey =
         widget.currentSiteKey ?? SiteController.to.current.value?.key;
     if (currentKey == null) return;
     // 分区模式：定位到当前源所在区的透视网格（步长 = 透视卡步长，
     // 行号 = 区内序号 ~/ 每行三张；控制器用该区自己的）
     final scoped = _scopedSites();
-    if (pickerZonesActive(scoped, _isPlugin)) {
+    if (_zonesActive(scoped)) {
       final zone = _zoneOfKey(currentKey, scoped);
       final zones = partitionPickerZones(_filtered(scoped), _isPlugin);
       final zoneSites =
@@ -271,9 +304,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
       if (!ctrl.hasClients) return;
       _locatedCurrent = true;
       final pos = ctrl.position;
-      final stride = sitePickerPerspectiveStride(
-        MediaQuery.sizeOf(context).width - 32,
-      );
+      final stride = sitePickerPerspectiveStride(_contentWidth);
       final row = idx ~/ kSitePickerPerspectivePerRow;
       ctrl.jumpTo(
         (row * stride - (pos.viewportDimension - stride) / 2).clamp(
@@ -289,10 +320,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     if (idx < 0) return;
     _locatedCurrent = true;
     final pos = _listCtrl.position;
-    final stride = sitePickerItemStride(
-      _layout,
-      MediaQuery.sizeOf(context).width - 32,
-    );
+    final stride = sitePickerItemStride(_layout, _contentWidth);
     final row = idx ~/ sitePickerPerRowOf(_layout);
     _listCtrl.jumpTo(
       (row * stride - (pos.viewportDimension - stride) / 2).clamp(
@@ -354,8 +382,8 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     // profile/本地扫描路），delta 与总数都按插件站口径算；其余情况
     // 沿原路（重拉 profile＋重扫本地源），语义不变
     final scopedBefore = _scopedSites();
-    final inPluginZone = pickerZonesActive(scopedBefore, _isPlugin) &&
-        _zoneIndex == kSitePickerZonePlugin;
+    final inPluginZone =
+        _zonesActive(scopedBefore) && _zoneIndex == kSitePickerZonePlugin;
     final int delta;
     final int totalAfter;
     if (inPluginZone) {
@@ -475,8 +503,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
       // 实现，用户未定版——切换只改 site_picker_zones 的常量）；
       // 否则沿 DS 原全量口径。_zoneIndex 是 State 字段，切区
       // setState 会连带本 Obx 重建，数字随区走。
-      final base = (kSitePickerCountByZone &&
-              pickerZonesActive(scoped, _isPlugin))
+      final base = (kSitePickerCountByZone && _zonesActive(scoped))
           ? partitionPickerZones(scoped, _isPlugin)
           : null;
       final effective = base == null
@@ -566,9 +593,11 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     final cs = Theme.of(context).colorScheme;
     final height = MediaQuery.sizeOf(context).height;
     return Padding(
+      key: _rootKey,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: SizedBox(
-        height: height * 0.8,
+        // 居中对话框上下各留 24 inset：内容高 0.8→0.78 防溢出
+        height: height * 0.78,
         child: Column(
           children: [
             // 标题行：左侧标题，右侧源数量统计（筛选后追加「· 匹配 M」，
@@ -755,12 +784,13 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                 final currentKey =
                     widget.currentSiteKey ??
                     SiteController.to.current.value?.key;
-                // 分区模式（鸿蒙第三批，规格单第四节）：作用域内有
-                // 插件站且过滤后仍有站 → 列表区换「两区翻页＋三列
-                // 透视卡」（固定头三行不动）；插件区为空（无插件
-                // 站）整组不显示、走下方原四布局，DS 原行为零回归。
-                // 全空（sites 为空）先落下方原空态三分，不进分区。
-                if (sites.isNotEmpty && pickerZonesActive(all, _isPlugin)) {
+                // 分区模式（鸿蒙第三批，规格单第四节）：分区成立
+                // 且过滤后仍有站 → 列表区换「两区翻页＋三列透视卡」
+                // （固定头三行不动）。成立判据见 _zonesActive：主面
+                // 区签常驻（点播对齐凡人批笔1），作用域面沿旧判据；
+                // 分区不成立走下方原四布局。全空（sites 为空）先落
+                // 下方原空态三分，不进分区。
+                if (sites.isNotEmpty && _zonesActive(all)) {
                   _initZoneIfNeeded(all, currentKey);
                   final zones = partitionPickerZones(sites, _isPlugin);
                   return SitePickerListArea(
