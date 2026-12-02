@@ -103,7 +103,7 @@ class FanqieDramaSession extends ChangeNotifier {
        _byteVc2Readiness = byteVc2Readiness,
        _recordHistory = recordHistory ?? DramaHistory.record,
        _historyEntryOf = historyEntryOf ?? DramaHistory.entryOf,
-       _toast = toast ?? SmartDialog.showToast,
+       _toast = toast ?? ((message) => SmartDialog.showToast(message)),
        _enableTick = enableTick;
 
   final String seriesId;
