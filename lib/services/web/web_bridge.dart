@@ -17,6 +17,8 @@ import 'package:ds_player/services/music/music_controller.dart'
     show MusicController, MusicPlayState;
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
+import 'package:ds_player/services/netdisk/netdisk_account.dart';
+import 'package:ds_player/services/netdisk/netdisk_store.dart';
 import 'package:ds_player/services/site/site_service.dart'
     show SiteController, SiteTuple, SourceProfile;
 import 'package:ds_player/services/web/web_ds_js.dart' show dsJsSource;
@@ -231,6 +233,8 @@ class DsBridge {
         return _infoCall(method, a);
       case 'profiles':
         return _profilesCall(method, a);
+      case 'netdisks':
+        return _netdisksCall(method, a);
       case 'pan':
         return _panCall(method, a, controller);
       case 'player':
@@ -868,6 +872,74 @@ class DsBridge {
         };
       default:
         throw 'unknown profiles method: $method';
+    }
+  }
+
+  // ============ netdisks 域（docs/lab/NETDISKS-DESIGN.md；官方 1.2.7
+  // 协议，配置助手.html 五调用点双证：list/add/test/toggle/remove）
+  // 账号数据与实验室「网盘管理」页共用 NetdiskStore（同一份数据）；
+  // list 只出 passMasked 掩码，密码明文永不回桥面。 ============
+  Future<dynamic> _netdisksCall(String method, Map<dynamic, dynamic> a) async {
+    final store = NetdiskStore.instance;
+    await store.ready;
+    switch (method) {
+      case 'list':
+        return netdisksPayload(store.accounts, store.hasPass);
+      case 'add':
+        // 页面形态：单对象入参 {ndType, url, user, pass, name}。
+        // ok=账号已建；连通性单独走 test 子对象（页面据此提示
+        // 「已添加但连接失败」，与官方页面语义一致）。
+        final url = (a['url'] ?? '').toString().trim();
+        if (url.isEmpty) throw '网盘地址不能为空';
+        final ndType = (a['ndType'] ?? 'webdav').toString().trim();
+        if (!NetdiskAccount.types.contains(ndType)) {
+          throw '不支持的网盘类型：$ndType';
+        }
+        var name = (a['name'] ?? '').toString().trim();
+        if (name.isEmpty) {
+          // 页面兜底同款：名称为空回落地址主机名。
+          name = Uri.tryParse(url)?.host ?? '';
+          if (name.isEmpty) name = url;
+        }
+        final account = await store.add(
+          type: ndType,
+          name: name,
+          url: url,
+          user: (a['user'] ?? '').toString(),
+          pass: (a['pass'] ?? '').toString(),
+          token: (a['token'] ?? '').toString(),
+          root: (a['root'] ?? '/').toString(),
+        );
+        final testResult = await store.test(account.id);
+        return {
+          'ok': true,
+          'message': '已添加',
+          'test': testResult.toMap(),
+        };
+      case 'test':
+        final id = (a['id'] ?? '').toString();
+        if (store.byId(id) == null) throw '网盘账号不存在：$id';
+        return (await store.test(id)).toMap();
+      case 'toggle':
+        // 页面形态：位置参数 toggle(id, want)——dispatcher 已把位置
+        // 参数收进 a['args']，此处按位取。
+        final rawArgs = a['args'];
+        final args = rawArgs is List ? rawArgs : const [];
+        final id = args.isNotEmpty ? args[0].toString() : '';
+        if (store.byId(id) == null) throw '网盘账号不存在：$id';
+        final want = args.length > 1 && args[1] == true;
+        await store.setEnabled(id, want);
+        return {
+          'ok': true,
+          'enabled': store.byId(id)?.enabled ?? want,
+        };
+      case 'remove':
+        final id = (a['id'] ?? '').toString();
+        if (store.byId(id) == null) throw '网盘账号不存在：$id';
+        await store.remove(id);
+        return {'ok': true};
+      default:
+        throw 'unknown netdisks method: $method';
     }
   }
 

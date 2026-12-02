@@ -41,6 +41,7 @@ import 'package:ds_player/services/web/web_window_bridge.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/utils/data_guard.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
+import 'package:ds_player/services/netdisk/netdisk_store.dart';
 import 'package:ds_player/services/drive/drive_offline_port.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
 import 'package:ds_player/services/py_plugin/py_incoming_service.dart';
@@ -386,6 +387,7 @@ Future<void> _bootstrap() async {
     ..put(MusicDownloadService())
     ..put(MusicRadarService())
     ..put(MusicController())
+    ..put(NetdiskStore()) // 网盘管理账号存储（实验室网盘管理页与 ds.netdisks 桥共用；docs/lab/NETDISKS-DESIGN.md）
     ..put(CastService()); // DLNA 投屏控制点（docs/player/DLNA-CAST-DESIGN.md）
 
   // 演员库磁力离线口接真（网盘批件2）：点磁力走 115 离线提交

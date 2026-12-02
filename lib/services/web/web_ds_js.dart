@@ -196,6 +196,16 @@ var ds = {
     refresh: function(id){ return call('profiles', 'refresh', { id: id }); },
     remove: function(id){ return call('profiles', 'remove', { id: id }); }
   },
+  /* 网盘管理（Emby/WebDAV/Alist 服务器账号）：与实验室「网盘管理」
+     页同一份数据（NetdiskStore）；list 只回 passMasked 掩码；
+     add 入参单对象 {ndType,url,user,pass,name}，toggle 位置参数 */
+  netdisks: {
+    list: function(){ return call('netdisks', 'list', {}); },
+    add: function(cfg){ return call('netdisks', 'add', cfg || {}); },
+    test: function(id){ return call('netdisks', 'test', { id: id }); },
+    toggle: function(id, want){ return call('netdisks', 'toggle', { args: [id, want] }); },
+    remove: function(id){ return call('netdisks', 'remove', { id: id }); }
+  },
   openVod: function(vod){ return call('openVod', 'openVod', vod || {}); },
   play: function(spec){ return call('fmplay', 'play', spec || {}); },
   tab: function(n){ return call('nav', 'tab', { name: n }); },
