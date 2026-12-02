@@ -2,12 +2,11 @@ import 'dart:convert' show base64Encode, utf8;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
-import 'package:ds_player/pages/settings/manual_source_dialog.dart'
-    show showManualSourceDialog;
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/web/web_bridge.dart';
+import 'package:ds_player/services/web/web_quick_add.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -93,7 +92,7 @@ class _AppWebviewPageState extends State<AppWebviewPage> {
     super.initState();
     // 自动化语义 id（真机禁坐标盲点）：webview.back=历史回退 / webview.exit=
     // 强制关闭退路由 / webview.reload / webview.copy / webview.addweb=把当前
-    // 网页存为 Web 源（三点菜单「添加 WEB 源」同路径）
+    // 网页存为 Web 源（三点菜单「添加为 Web 源」同路径）
     UiActions.bindScope('webview', {
       'webview.back': _goBackHistory,
       'webview.exit': _closePage,
@@ -163,20 +162,20 @@ class _AppWebviewPageState extends State<AppWebviewPage> {
     SmartDialog.showToast('已复制链接');
   }
 
-  /// 三点菜单「添加 WEB 源」：把当前网页一键存为 Web 源
-  /// （web://<当前网址>）。强制 Web 档（forceWeb=true 表单锁 Web 网页源、
-  /// 隐藏类型下拉）；手动添加弹窗同源复用。
+  /// 三点菜单「添加为 Web 源」：把当前网页一键存为 Web 源——名称取
+  /// 页面标题（无标题回退域名），同址重复添加只更新不重份
+  /// （web_quick_add 收口）。2026-12-02 改真一键：原先弹手动添加
+  /// 填表（名称必填、留空拒存）已删；改名走源管理的手动源编辑弹窗
+  /// （现成路）。标题回退链：页面 <title> → 入口标题（「网页」通用
+  /// 兜底名不算）→ webQuickAddNameOf 再回退 host。
   Future<void> _addWebSource() async {
     final url = _currentUrl.isNotEmpty ? _currentUrl : widget.args.url;
-    if (url.isEmpty) {
-      SmartDialog.showToast('当前页面地址为空');
-      return;
-    }
-    // 复用全局内嵌网页页同款源；表单预填地址，名称留空待用户填写
-    await showManualSourceDialog(
-      context,
-      presetUrl: 'web://$url',
-      forceWeb: true,
+    final argTitle = widget.args.title;
+    await quickAddWebSourceWithToast(
+      url: url,
+      title: _title.isNotEmpty
+          ? _title
+          : (argTitle.isNotEmpty && argTitle != '网页' ? argTitle : null),
     );
   }
 
@@ -361,7 +360,7 @@ class _AppWebviewPageState extends State<AppWebviewPage> {
               itemBuilder: (_) => const [
                 PopupMenuItem(
                   value: 'addWebSource',
-                  child: Text('添加 WEB 源', style: TextStyle(fontSize: 13.5)),
+                  child: Text('添加为 Web 源', style: TextStyle(fontSize: 13.5)),
                 ),
               ],
               icon: const Icon(Icons.more_vert, size: 22),
