@@ -144,9 +144,9 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
     final palette = HomePalette.of(context);
     return SliverToBoxAdapter(
       child: Obx(() {
-        if (!Get.isRegistered<SiteController>()) {
-          return const SizedBox.shrink();
-        }
+        // 同步段先快照站点表（Obx 依赖注册口径：恒读 Rx，不留零
+        // 依赖分支）；SiteController 由 main 装配先于壳建页注册，
+        // 与各页直用 SiteController.to 同口径，不另设守卫。
         final installed = sitesInZone(SiteController.to.activeSites, zone);
         if (installed.isEmpty) return const SizedBox.shrink();
         final fanqie = fanqieSiteForZone(zone)!;
