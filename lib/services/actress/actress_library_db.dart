@@ -154,6 +154,15 @@ Future<ActressCounts> actressCounts(ActressQueryFn q) async {
 /// [actressAvatarLooksValid] 滤掉裸根坏行）。排序：默认作品数
 /// 多在前、同数按名；[sort] 可切按姓名（演员库设置项
 /// ActressPrefs）。
+///
+/// 作品数口径 2026-12-02 优化批改预聚合形态（结果不变）：旧形
+/// 每行跑一个相关子查询（按名反查 cate_id 集再数关联行），
+/// 排序前要对全部名字逐个算、且 actresses 无 name 索引时每
+/// 个子查询全表扫——新形先按 cate_id 一遍聚合再按名汇总
+/// （cate_id 是 actresses 主键、一 cate 只属一个名字，逐
+/// cate 计数按名求和与旧 IN 计数恒等，母库实测对拍一致）；
+/// 行集改 DISTINCT name 派生表，头像子查询只对输出行（≤一
+/// 页）执行、走 actresses(name) 索引。
 Future<List<ActressPerson>> actressRoster(
   ActressQueryFn q, {
   int offset = 0,
@@ -161,21 +170,25 @@ Future<List<ActressPerson>> actressRoster(
   String query = '',
   ActressRosterSort sort = ActressRosterSort.worksDesc,
 }) async {
-  final where = query.trim().isEmpty ? '' : 'WHERE a.name LIKE ?';
+  final where = query.trim().isEmpty ? '' : 'WHERE n.name LIKE ?';
   final orderBy = switch (sort) {
-    ActressRosterSort.worksDesc => 'works DESC, a.name ASC',
-    ActressRosterSort.nameAsc => 'a.name ASC',
+    ActressRosterSort.worksDesc => 'works DESC, name ASC',
+    ActressRosterSort.nameAsc => 'name ASC',
   };
   final rows = await q(
-    'SELECT a.name AS name, '
+    'SELECT n.name AS name, '
     '(SELECT av.avatar FROM actresses av '
-    "WHERE av.name = a.name AND av.avatar LIKE 'http%' "
+    "WHERE av.name = n.name AND av.avatar LIKE 'http%' "
     "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
     'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
-    '(SELECT COUNT(*) FROM video_actress va '
-    'WHERE va.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name)) '
-    'AS works '
-    'FROM actresses a $where GROUP BY a.name '
+    'COALESCE(w.works, 0) AS works '
+    'FROM (SELECT DISTINCT name FROM actresses) n '
+    'LEFT JOIN (SELECT ac.name AS name, SUM(c.cnt) AS works '
+    'FROM (SELECT cate_id, COUNT(*) AS cnt FROM video_actress '
+    'GROUP BY cate_id) c '
+    'JOIN actresses ac ON ac.cate_id = c.cate_id '
+    'GROUP BY ac.name) w ON w.name = n.name '
+    '$where '
     'ORDER BY $orderBy LIMIT ? OFFSET ?',
     [
       if (query.trim().isNotEmpty) '%${query.trim()}%',
@@ -218,23 +231,26 @@ Future<List<ActressPerson>> actressRosterInCategory(
   } else {
     return const [];
   }
+  // 作品数与行集同源一遍预聚合（优化批，口径同 actressRoster
+  // 注释）：先按 cate 数该分类内关联行、再按名汇总；行集 =
+  // 汇总表里有的名字（= 旧 EXISTS 口径），参数只剩一份。
   final rows = await q(
-    'SELECT a.name AS name, '
+    'SELECT n.name AS name, '
     '(SELECT av.avatar FROM actresses av '
-    "WHERE av.name = a.name AND av.avatar LIKE 'http%' "
+    "WHERE av.name = n.name AND av.avatar LIKE 'http%' "
     "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
     'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
-    '(SELECT COUNT(*) FROM video_actress va '
+    'w.works AS works '
+    'FROM (SELECT DISTINCT name FROM actresses) n '
+    'JOIN (SELECT ac.name AS name, SUM(c.cnt) AS works '
+    'FROM (SELECT va.cate_id AS cate_id, COUNT(*) AS cnt '
+    'FROM video_actress va '
     'JOIN videos v ON v.vod_id = va.vod_id '
-    'WHERE va.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name) '
-    'AND $categoryClause) AS works '
-    'FROM actresses a '
-    'WHERE EXISTS (SELECT 1 FROM video_actress va2 '
-    'JOIN videos v ON v.vod_id = va2.vod_id '
-    'WHERE va2.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name) '
-    'AND $categoryClause) '
-    'GROUP BY a.name ORDER BY works DESC, a.name ASC LIMIT ? OFFSET ?',
-    [category, category, limit, offset],
+    'WHERE $categoryClause GROUP BY va.cate_id) c '
+    'JOIN actresses ac ON ac.cate_id = c.cate_id '
+    'GROUP BY ac.name) w ON w.name = n.name '
+    'ORDER BY works DESC, name ASC LIMIT ? OFFSET ?',
+    [category, limit, offset],
   );
   return [
     for (final r in rows)
