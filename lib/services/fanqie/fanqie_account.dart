@@ -84,6 +84,9 @@ class FanqieAccountService extends ChangeNotifier {
   }
 
   /// 账号书库只读资源（书架/收藏等，resource 由端点约定）。
+  /// 必须 async 函数体：未登录守卫的 StateError 要经 Future 报错，
+  /// 表达式体会在求值入参时同步抛出、绕开调用方的 await 捕获
+  /// （Run 3 CI 契约测试实败点，2026-12-02 接手批改）。
   Future<Map<String, dynamic>> libraryResource({
     required String resource,
     String? deviceId,
@@ -91,27 +94,31 @@ class FanqieAccountService extends ChangeNotifier {
     int bookType = 0,
     List<String> bookIds = const [],
     String? folderId,
-  }) => _apiClient.fanqieLibraryResource(
-    cookie: _requireCookie(),
-    resource: resource,
-    deviceId: deviceId,
-    offset: offset,
-    bookType: bookType,
-    bookIds: bookIds,
-    folderId: folderId,
-  );
+  }) async {
+    return _apiClient.fanqieLibraryResource(
+      cookie: _requireCookie(),
+      resource: resource,
+      deviceId: deviceId,
+      offset: offset,
+      bookType: bookType,
+      bookIds: bookIds,
+      folderId: folderId,
+    );
+  }
 
-  /// 账号阅读历史一页（只读）。
+  /// 账号阅读历史一页（只读）。async 理由同 [libraryResource]。
   Future<Map<String, dynamic>> historyPage({
     required int offset,
     required int lastMinReadTimestampMs,
     required bool firstLoad,
     String? deviceId,
-  }) => _apiClient.fanqieHistoryPage(
-    cookie: _requireCookie(),
-    offset: offset,
-    lastMinReadTimestampMs: lastMinReadTimestampMs,
-    firstLoad: firstLoad,
-    deviceId: deviceId,
-  );
+  }) async {
+    return _apiClient.fanqieHistoryPage(
+      cookie: _requireCookie(),
+      offset: offset,
+      lastMinReadTimestampMs: lastMinReadTimestampMs,
+      firstLoad: firstLoad,
+      deviceId: deviceId,
+    );
+  }
 }
