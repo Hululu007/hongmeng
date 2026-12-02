@@ -200,7 +200,7 @@ class PluginIntakeService extends GetxService {
         peeked == null ? null : fxpIntakeRowCounts(peeked.stations);
     final desc = peeked != null
         ? '「${peeked.name}」v${peeked.version}（$sizeText）\n'
-            '${fxpIntakeContentSentence(isModule: isModule, moduleId: peeked.moduleId, packageName: peeked.name, hasHikerRule: peeked.hikerFile.isNotEmpty, stationCount: counts!.stationCount, liveCount: counts.liveCount)}，是否安装？'
+            '${fxpIntakeContentSentence(isModule: isModule, moduleId: peeked.moduleId, packageName: peeked.name, hasHikerRule: peeked.hikerFile.isNotEmpty, hasIdjPlugin: peeked.idjFile.isNotEmpty, stationCount: counts!.stationCount, liveCount: counts.liveCount)}，是否安装？'
         : '「$name」（$sizeText）\n是否按站点插件包安装？';
     final ok = await SmartDialog.show<bool>(
       builder: (ctx) => AlertDialog(
@@ -251,6 +251,11 @@ class PluginIntakeService extends GetxService {
         SmartDialog.showToast(
           '已安装海阔规则「${result.hikers.first.title}」',
         );
+      } else if (result.account.stationCount == 0 &&
+          result.idjPlugins.isNotEmpty) {
+        SmartDialog.showToast(
+          '已安装 JS 插件「${result.idjPlugins.first.name}」，入口在插件中心 idj 区段',
+        );
       } else {
         SmartDialog.showToast(
           '已安装插件「${result.account.name}」，共 ${result.account.stationCount} 个站',
@@ -300,11 +305,14 @@ class PluginIntakeService extends GetxService {
 /// 安装确认框的内容句（纯函数）：在原句式上让直播行如实入账——
 /// 含直播行时报「N 个直播源（装后进电视页选源）」，站数只数站
 /// 行；无直播行时与改前逐字同（模块句的入口去向、海阔句同理）。
+/// idj 支（四区支持批对账并入）：含 JS 插件时报「1 个 JS 插件」
+/// 并指去向（插件中心 idj 区段），站/直播计数与本函数同口径。
 String fxpIntakeContentSentence({
   required bool isModule,
   required String moduleId,
   required String packageName,
   required bool hasHikerRule,
+  bool hasIdjPlugin = false,
   required int stationCount,
   required int liveCount,
 }) {
@@ -329,6 +337,15 @@ String fxpIntakeContentSentence({
     return mids.isEmpty
         ? '包含 1 个海阔规则'
         : '包含 1 个海阔规则与 ${mids.join('、')}';
+  }
+  if (hasIdjPlugin) {
+    final mids = <String>[
+      if (stationCount > 0) '$stationCount 个站',
+      if (liveText != null) liveText,
+    ];
+    return mids.isEmpty
+        ? '包含 1 个 JS 插件，装上后在插件中心 idj 区段管理'
+        : '包含 1 个 JS 插件与 ${mids.join('、')}，装上后在插件中心 idj 区段管理';
   }
   if (liveText == null) return '包含 $stationCount 个站';
   if (stationCount == 0) return '包含 $liveText';

@@ -580,12 +580,11 @@ abstract final class MarketManager {
   }) async {
     final e = offer.entry;
     if (_installing.contains(e.id)) throw Exception('该插件正在安装中');
-    // .exe idj 载荷分流（鸿蒙市场批，用户 18:05 定版）：归 idj 区段、
-    // 不进四档，一期不从市场安装——点装直接给中文原因，不下载、
-    // 不静默失败
-    if (e.isFxp && e.isIdjCategory) {
-      throw Exception('「${e.name}」是 idj 插件，将在 idj 区段提供，暂不能从市场安装');
-    }
+    // .exe idj 载荷（四区站点适配批起放行）：idj 引擎已在树、格式
+    // 层收 idj 载荷、装载器有 idj 账段分流 IdjPluginStore——idj
+    // 类别条目与普通条目同路安装，不再短路拒装（此前「一期不从
+    // 市场安装」是引擎未落树时的临时口径，用户 17:26 令四区站点
+    // 适配支持后废止）。
     // 平台守卫（MARKET-PLATFORM-ADAPT-DESIGN §五 安装拦截链的第四层前置）：
     // UI 三层（列表徽标/详情 footer/_installOffer toast 拒）之外的一切直调
     // 通道（debug_automation mktinstall / 未来新入口）统一在此拒绝——

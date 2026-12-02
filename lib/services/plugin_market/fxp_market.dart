@@ -82,6 +82,7 @@ class FxpMarket {
   static String manifestCategory(FxpManifest manifest) {
     if (manifest.hikerFile.isNotEmpty) return kMarketCategoryHiker;
     if (manifest.moduleId.isNotEmpty) return kMarketCategoryApp;
+    if (manifest.idjFile.isNotEmpty) return kMarketCategoryIdj;
     return fxpRowsMarketCategory([
       for (final s in manifest.stations)
         (zone: s.zone, contentType: s.contentType, kind: s.kind),
