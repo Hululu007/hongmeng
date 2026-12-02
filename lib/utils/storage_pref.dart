@@ -1748,6 +1748,13 @@ abstract final class Pref {
   static void saveFanqieToneSelections(Map<String, String> map) =>
       _setting.put(SettingBoxKey.fanqieToneSelections, map);
 
+  /// 番茄首页继续阅读行关闭位（凡人口径：关了持久不再显）
+  static bool get homeReadingRowClosed =>
+      _setting.get(SettingBoxKey.homeReadingRowClosed, defaultValue: false);
+
+  static set homeReadingRowClosed(bool v) =>
+      _setting.put(SettingBoxKey.homeReadingRowClosed, v);
+
   /// 音乐悬浮球位置（相对比例 [dx, dy]）
   static List<double>? get musicFabPos {
     final v = _setting.get(SettingBoxKey.musicFabPos);

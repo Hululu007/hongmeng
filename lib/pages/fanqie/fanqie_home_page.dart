@@ -40,6 +40,7 @@ import 'widgets/home_design.dart';
 import 'widgets/home_feed_states.dart';
 import 'widgets/home_hero.dart';
 import 'widgets/home_moyi_card.dart';
+import 'widgets/home_reading_row.dart';
 import 'widgets/home_moyi_carousel.dart';
 import 'widgets/home_shelf.dart';
 import 'widgets/home_skeleton.dart';
@@ -329,6 +330,13 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
       ];
     }
     final slivers = <Widget>[];
+    // 继续阅读行（凡人口径：仅推荐页签、有阅读史才出现、一行文字、
+    // 可关持久化；2026-12-02 移植批补，一期 seam 收口）。
+    if (state.tabIndex == 0) {
+      slivers.add(
+        SliverToBoxAdapter(child: HomeReadingRowSection(onOpen: _openItem)),
+      );
+    }
     // 推荐页魔蚁式大轮播：推荐流前若干张有封面的（组件口径原件）。
     if (state.tabIndex == 0) {
       final carousel = moyiCarouselItems(state.items);

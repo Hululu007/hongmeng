@@ -458,6 +458,9 @@ abstract final class SettingBoxKey {
 
   /// 番茄听书音色选择表（bookId → toneId）
   static const String fanqieToneSelections = 'fanqieToneSelections';
+
+  /// 番茄首页继续阅读行已关闭（凡人口径：可关、持久化）
+  static const String homeReadingRowClosed = 'homeReadingRowClosed';
   /// 悬浮球位置（相对比例 [dx, dy]，参照日志悬浮钮）
   static const String musicFabPos = 'musicFabPos';
   /// 后台灵动岛悬浮窗（岛形胶囊形态退后台保留岛，需悬浮窗授权）
