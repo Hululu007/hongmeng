@@ -37,10 +37,13 @@ void main() {
 
   void cleanup(ShellController c) => Get.delete<ShellController>();
 
-  // 全组合枚举：home/vod/live/shelf/search/agent/lab 六开关（2^6=64）。
-  // 2026-10-20 起点播/直播也变可关项，且**页面恒挂载**——本测试同时钉死
-  // 两张表：pageSlotIds（壳下标语义，含恒挂载的 vod/live）与 bottomNavIds
-  // （底栏可见集），二者仅在 vod/live 上允许差异。
+  // 全组合枚举：home/vod/live/shelf/search/agent/lab/drive 八开关
+  // （2^8=256）。2026-10-20 起点播/直播也变可关项，且**页面恒挂载**——
+  // 本测试同时钉死两张表：pageSlotIds（壳下标语义，含恒挂载的
+  // vod/live）与 bottomNavIds（底栏可见集），二者仅在 vod/live 上
+  // 允许差异。drive（网盘页签，网盘批新增）与 lab 同式：开关同管两表，
+  // 位置在 lab 之后、「我的」之前（Run 3 CI 实败 132 例的根因即本枚举
+  // 未含 drive，2026-12-02 接手批补齐）。
   for (final home in [true, false]) {
     for (final vod in [true, false]) {
       for (final live in [true, false]) {
@@ -48,9 +51,10 @@ void main() {
           for (final search in [true, false]) {
             for (final agent in [true, false]) {
               for (final lab in [true, false]) {
+                for (final drive in [true, false]) {
                 test(
                     '组合 home=$home vod=$vod live=$live shelf=$shelf '
-                    'search=$search agent=$agent lab=$lab', () {
+                    'search=$search agent=$agent lab=$lab drive=$drive', () {
                   final c = make()
                     ..showHomeTab.value = home
                     ..showVodTab.value = vod
@@ -58,7 +62,8 @@ void main() {
                     ..showShelfTab.value = shelf
                     ..showSearchTab.value = search
                     ..showAgentTab.value = agent
-                    ..showLabTab.value = lab;
+                    ..showLabTab.value = lab
+                    ..showDriveTab.value = drive;
 
                   // —— 底栏可见集 ——
                   final ids = c.bottomNavIds;
@@ -70,6 +75,7 @@ void main() {
                     if (search) 'nav.search',
                     if (agent) 'nav.agent',
                     if (lab) 'nav.lab',
+                    if (drive) 'nav.drive',
                     'nav.profile',
                   ];
                   expect(ids, order, reason: '底栏渲染序被破坏');
@@ -85,6 +91,7 @@ void main() {
                     if (search) 'nav.search',
                     if (agent) 'nav.agent',
                     if (lab) 'nav.lab',
+                    if (drive) 'nav.drive',
                     'nav.profile',
                   ], reason: '页面槽位序被破坏 / vod·live 必须恒挂载');
                   expect(slots.length, c.navCount,
@@ -107,6 +114,7 @@ void main() {
                   expect(c.searchTabIndex, search ? slotOf('nav.search') : -1);
                   expect(c.agentTabIndex, agent ? slotOf('nav.agent') : -1);
                   expect(c.labTabIndex, lab ? slotOf('nav.lab') : -1);
+                  expect(c.driveTabIndex, drive ? slotOf('nav.drive') : -1);
 
                   // —— switchToId：底栏关闭的 vod/live 仍可程序化切到
                   //（自动化/web 桥/播放链依赖；这是「关底栏不断功能」的根）——
@@ -125,6 +133,7 @@ void main() {
 
                   cleanup(c);
                 });
+                }
               }
             }
           }
@@ -146,13 +155,16 @@ void main() {
     Get.delete<ShellController>();
   });
 
-  // 实验室常驻（2026-10-20 用户需求，默认开）：第五个可关 tab
+  // 实验室常驻（2026-10-20 用户需求，默认开）：第五个可关 tab。
+  // 「紧邻我的之前」是 drive 页签（lab 与 profile 之间）关闭时的
+  // 几何，本用例显式关 drive 只验 lab 自身的下标语义。
   test('实验室 tab：下标与 pageSlotIds 位置一致（紧邻「我的」之前）', () {
     final c = make()
       ..showHomeTab.value = false
       ..showShelfTab.value = false
       ..showSearchTab.value = false
       ..showAgentTab.value = false
+      ..showDriveTab.value = false
       ..showLabTab.value = true;
     final idx = c.labTabIndex;
     // 下标语义 = 页面槽位序（bottomNavIds 是底栏可见集，vod/live 恒在槽位
@@ -176,6 +188,7 @@ void main() {
       ..showShelfTab.value = true
       ..showSearchTab.value = false
       ..showAgentTab.value = false
+      ..showDriveTab.value = false
       ..showLabTab.value = false;
     c.saveCustomTabs([
       const CustomTabConfig(id: 'a', label: '小说'),
@@ -235,6 +248,7 @@ void main() {
       ..showShelfTab.value = true // 槽位: vod+live+profile+home+shelf = 5
       ..showSearchTab.value = false
       ..showAgentTab.value = false
+      ..showDriveTab.value = false
       ..showLabTab.value = false
       ..saveCustomTabs([
         for (var i = 0; i < 7; i++)
@@ -266,6 +280,7 @@ void main() {
       ..showShelfTab.value = true
       ..showSearchTab.value = false
       ..showAgentTab.value = false
+      ..showDriveTab.value = false
       ..showLabTab.value = false
       ..saveCustomTabs([
         const CustomTabConfig(id: 'a', label: '一'),
@@ -311,6 +326,7 @@ void main() {
       ..showShelfTab.value = true
       ..showSearchTab.value = false
       ..showAgentTab.value = false
+      ..showDriveTab.value = false
       ..showLabTab.value = false
       ..saveCustomTabs([
         for (var i = 0; i < 5; i++)
