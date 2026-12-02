@@ -10,6 +10,7 @@ import 'package:ds_player/services/site/detail_enrich_service.dart'
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 import 'actress_models.dart';
+import 'actress_prefs.dart';
 
 /// 演员库工作库（鸿蒙规格单第八节）：只有导入落槽的这一份库
 /// 会被激活——私有槽文件 `女优库.db`（应用文档目录）；外部文件
@@ -132,14 +133,20 @@ Future<ActressCounts> actressCounts(ActressQueryFn q) async {
 /// 名单分页：同名演员显示层合并（2026-11-27 全线口径：数取该
 /// 名字下全部关联之和——合并行 works = 各 cate_id 作品数合计，
 /// 不相加重复计数以外的口径与凡人汇总表一致到「按名字归并」；
-/// 头像取第一条 http(s) 头像）。排序：作品数多在前、同数按名。
+/// 头像取第一条 http(s) 头像）。排序：默认作品数多在前、同数
+/// 按名；[sort] 可切按姓名（演员库设置项 ActressPrefs）。
 Future<List<ActressPerson>> actressRoster(
   ActressQueryFn q, {
   int offset = 0,
   int limit = 60,
   String query = '',
+  ActressRosterSort sort = ActressRosterSort.worksDesc,
 }) async {
   final where = query.trim().isEmpty ? '' : 'WHERE a.name LIKE ?';
+  final orderBy = switch (sort) {
+    ActressRosterSort.worksDesc => 'works DESC, a.name ASC',
+    ActressRosterSort.nameAsc => 'a.name ASC',
+  };
   final rows = await q(
     'SELECT a.name AS name, '
     '(SELECT av.avatar FROM actresses av '
@@ -148,7 +155,7 @@ Future<List<ActressPerson>> actressRoster(
     'WHERE va.cate_id IN (SELECT cate_id FROM actresses WHERE name = a.name)) '
     'AS works '
     'FROM actresses a $where GROUP BY a.name '
-    'ORDER BY works DESC, a.name ASC LIMIT ? OFFSET ?',
+    'ORDER BY $orderBy LIMIT ? OFFSET ?',
     [
       if (query.trim().isNotEmpty) '%${query.trim()}%',
       limit,

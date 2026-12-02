@@ -329,6 +329,12 @@ abstract final class SettingBoxKey {
   /// 可安装模块显隐映射（JSON 对象 {moduleId: bool}，演员库模块批：
   /// 显隐 = 已装 ∩ 本开关，模块管理器 ModuleVisibility 统一读写）
   static const String moduleVisibility = 'moduleVisibility';
+  /// 演员库在线段开关（默认开；关后主页在线段停用，本地库不
+  /// 受影响，演员库设置批：ActressPrefs 读写）
+  static const String actressOnlineEnabled = 'actressOnlineEnabled';
+  /// 演员库名单排序（worksDesc=作品多在前（默认）/ nameAsc=
+  /// 按姓名，演员库设置批：ActressPrefs 读写）
+  static const String actressRosterSort = 'actressRosterSort';
   /// 插件中心插件卡置顶集合（JSON 字符串数组：descriptor marketId /
   /// binary 实体名 / 桌面槽位 `runtime:<id>`，2026-10-13）
   static const String pinnedPlugins = 'pinnedPlugins';
