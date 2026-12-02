@@ -11,6 +11,8 @@ import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_rule.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
+import 'package:ds_player/services/idj_plugin/idj_manifest.dart';
+import 'package:ds_player/services/idj_plugin/idj_store.dart';
 import 'package:ds_player/services/jar_plugin/jar_bridge.dart';
 import 'package:ds_player/services/jar_plugin/jar_source_store.dart';
 import 'package:ds_player/services/log/audit_log.dart';
@@ -67,6 +69,7 @@ class FxpPluginAccount {
     this.lives = const [],
     this.hikers = const [],
     this.modules = const [],
+    this.idjPlugins = const [],
     this.packageSha256 = '',
     this.installedAt = '',
   });
@@ -94,6 +97,13 @@ class FxpPluginAccount {
   /// 模块批之前落的）无 modules 段 → 读回空表。
   final List<FxpInstalledModule> modules;
 
+  /// 本包的 idj 插件账（与 stations/lives/hikers/modules 分开记：
+  /// idj 不建普通站行，载荷落 idj/ 子目录，登记进 IdjPluginStore
+  /// 引擎账、由引擎账对账建站；本段只记 idj 插件 id/名/文件名供
+  /// 市场判安装态与卸载连带）。旧账（四区站点适配批之前落的）无
+  /// idjPlugins 段 → 读回空表。
+  final List<FxpInstalledIdj> idjPlugins;
+
   /// 源包文件全字节 sha256（对账/防重复装用）。
   final String packageSha256;
   final String installedAt;
@@ -103,6 +113,44 @@ class FxpPluginAccount {
   int get liveCount => lives.length;
   int get hikerCount => hikers.length;
   int get moduleCount => modules.length;
+  int get idjCount => idjPlugins.length;
+}
+
+/// 账内一行（idj）：JS 插件在引擎账（IdjPluginStore）里的登记
+/// 凭据。idjPluginId 是 bundle 内 manifest.id（落盘前由
+/// IdjPluginBundle.parseText 实读），装载器与引擎账据此对上号。
+class FxpInstalledIdj {
+  const FxpInstalledIdj({
+    required this.idjPluginId,
+    required this.name,
+    required this.file,
+  });
+
+  /// IdjPluginStore 账内插件 id（bundle 的 manifest.id）。
+  final String idjPluginId;
+
+  /// 插件展示名（确认框/市场展示用，安装时从 bundle 实读）。
+  final String name;
+
+  /// 包内 idj 载荷文件名（相对包目录 idj/ 子目录）。
+  final String file;
+
+  Map<String, dynamic> toJson() => {
+        'idjPluginId': idjPluginId,
+        'name': name,
+        'file': file,
+      };
+
+  static FxpInstalledIdj? fromJson(Map<String, dynamic> v) {
+    final idjPluginId = v['idjPluginId']?.toString() ?? '';
+    final file = v['file']?.toString() ?? '';
+    if (idjPluginId.isEmpty || file.isEmpty) return null;
+    return FxpInstalledIdj(
+      idjPluginId: idjPluginId,
+      name: v['name']?.toString() ?? idjPluginId,
+      file: file,
+    );
+  }
 }
 
 /// 账内一行（模块）：模块在管理器里的激活凭据。moduleId 决定
@@ -389,6 +437,7 @@ class FxpInstallResult {
     this.lives = const [],
     this.hikers = const [],
     this.modules = const [],
+    this.idjPlugins = const [],
   });
 
   final FxpPluginAccount account;
@@ -404,6 +453,9 @@ class FxpInstallResult {
 
   /// 本次激活的模块（非模块包为空）。
   final List<FxpInstalledModule> modules;
+
+  /// 本次登记进 idj 引擎账的 JS 插件（非 idj 包为空）。
+  final List<FxpInstalledIdj> idjPlugins;
 }
 
 class FxpLoader {
@@ -449,8 +501,9 @@ class FxpLoader {
     final manifest = parsed.manifest;
     if (manifest.stations.isEmpty &&
         manifest.hikerFile.isEmpty &&
-        manifest.moduleId.isEmpty) {
-      throw const FormatException('插件清单没有任何可装的站、海阔规则或模块');
+        manifest.moduleId.isEmpty &&
+        manifest.idjFile.isEmpty) {
+      throw const FormatException('插件清单没有任何可装的站、海阔规则、模块或 JS 插件');
     }
     // 分发点（落盘/建行之前唯一）：zone=live 走直播路、其余走点播
     // 路，两条路在本函数之后不再交叉（规格单第五节）。
@@ -499,6 +552,7 @@ class FxpLoader {
     final lives = <FxpInstalledLive>[];
     final hikers = <FxpInstalledHiker>[];
     final modules = <FxpInstalledModule>[];
+    final idjPlugins = <FxpInstalledIdj>[];
     try {
       for (final row in pyRows) {
         final target = File('${staging.path}/py/${row.file}');
@@ -592,6 +646,36 @@ class FxpLoader {
           ),
         );
       }
+      if (manifest.idjFile.isNotEmpty) {
+        // idj 段：载荷落 idj/ 子目录；bundle 在落盘前验明
+        // （IdjPluginBundle.parseText 抛中文原因），坏包整包拒装
+        // ——与海阔坏规则同纪律：不留装完假活的 JS 插件。登记进
+        // IdjPluginStore 在换名后由登记段做。
+        final payload = parsed.files['$fxpIdjDir/${manifest.idjFile}']!;
+        final target = File('${staging.path}/idj/${manifest.idjFile}');
+        await target.parent.create(recursive: true);
+        await target.writeAsBytes(payload, flush: true);
+        final String bundleText;
+        try {
+          bundleText = utf8.decode(payload);
+        } catch (_) {
+          throw const FormatException(
+              'JS 插件包不可用：不是合法的 .idjplugin（缺少 manifest 或入口脚本）');
+        }
+        final IdjPluginBundle bundle;
+        try {
+          bundle = IdjPluginBundle.parseText(bundleText);
+        } on IdjPluginFailure catch (e) {
+          throw FormatException('JS 插件包不可用：${e.message}');
+        }
+        idjPlugins.add(
+          FxpInstalledIdj(
+            idjPluginId: bundle.manifest.id,
+            name: bundle.manifest.name,
+            file: manifest.idjFile,
+          ),
+        );
+      }
       if (manifest.moduleId.isNotEmpty) {
         // 模块段：全部 module 载荷落 module/ 子目录（文件名可带
         // 子路径，格式层已拦 '..' 穿越）；module.json 清单在落盘
@@ -630,6 +714,7 @@ class FxpLoader {
         lives: lives,
         hikers: hikers,
         modules: modules,
+        idjPlugins: idjPlugins,
         packageSha256: packageSha256,
         installedAt: DateTime.now().toIso8601String(),
       );
@@ -711,6 +796,7 @@ class FxpLoader {
         'lives': '${account.liveCount}',
         'hikers': '${account.hikerCount}',
         'modules': '${account.moduleCount}',
+        'idjPlugins': '${account.idjCount}',
       },
     );
     // 直播段：本包有直播行、或旧版有而新版删了（覆盖装收尾）才动
@@ -741,13 +827,89 @@ class FxpLoader {
     // 模块段：账已落盘，以全量账折算模块运行态（激活/换代）。
     await _syncModuleManager();
     await _syncHikerModuleManager();
+    // idj 段：账内 idj 载荷交 IdjPluginStore 安装（引擎账对账
+    // 建站）；覆盖装删了 idj 载荷/换了插件 id 的，旧插件一并卸载。
+    await _syncIdjInstall(account, oldAccount: oldAccount);
     return FxpInstallResult(
       account: account,
       sites: sites,
       lives: account.lives,
       hikers: account.hikers,
       modules: account.modules,
+      idjPlugins: account.idjPlugins,
     );
+  }
+
+  /// idj 段安装同步：新账里的每个 idj 插件从落盘载荷装进
+  /// IdjPluginStore（覆盖装同 id 即覆盖更新）；旧账有、新账没有
+  /// 的 id 一并卸载。**引擎侧失败不回滚已装好的包**——idj 安装要
+  /// 过 QJS 引擎 probe，引擎未装/未就绪时装不上是环境问题、不是
+  /// 包的问题：fxp 账与载荷都已落盘，启动对账 _syncIdjPlugins 会
+  /// 补装（与模块段「激活失败不回滚」同纪律；与海阔段不同，海阔
+  /// 规则求值在壳内、不存在外部引擎未就绪一说）。
+  Future<void> _syncIdjInstall(
+    FxpPluginAccount account, {
+    FxpPluginAccount? oldAccount,
+  }) async {
+    final newIds = {for (final p in account.idjPlugins) p.idjPluginId};
+    if (oldAccount != null) {
+      for (final old in oldAccount.idjPlugins) {
+        if (newIds.contains(old.idjPluginId)) continue;
+        try {
+          await IdjPluginStore.instance.uninstall(old.idjPluginId);
+        } catch (_) {
+          // 旧插件卸载失败不拦新装：引擎账里留行也只是停用态。
+        }
+      }
+    }
+    if (account.idjPlugins.isEmpty) return;
+    final dir = await pluginDir(account.pluginId);
+    for (final p in account.idjPlugins) {
+      try {
+        final bytes = await File('${dir.path}/idj/${p.file}').readAsBytes();
+        await IdjPluginStore.instance.installBundleBytes(bytes);
+      } catch (e) {
+        Audit.log('fxp.idj_sync_failed', after: {
+          'pluginId': account.pluginId,
+          'idjPluginId': p.idjPluginId,
+          'error': '$e',
+        });
+      }
+    }
+  }
+
+  /// idj 段启动对账：账内记了 idj 载荷、但 IdjPluginStore 里没装
+  /// 的（安装当时引擎未就绪/引擎账被清等）→ 从落盘载荷补装；
+  /// 已装的跳过（版本对账归 idj 自己的订阅/市场链）。整个段失败
+  /// 不拦 fxp 对账主链。
+  Future<void> _syncIdjPlugins(List<FxpPluginAccount> accounts) async {
+    if (accounts.every((a) => a.idjPlugins.isEmpty)) return;
+    try {
+      final installedIds = {
+        for (final p in await IdjPluginStore.instance.listInstalled())
+          p.entry.pluginId,
+      };
+      for (final a in accounts) {
+        if (a.idjPlugins.isEmpty) continue;
+        final dir = await pluginDir(a.pluginId);
+        for (final p in a.idjPlugins) {
+          if (installedIds.contains(p.idjPluginId)) continue;
+          try {
+            final bytes =
+                await File('${dir.path}/idj/${p.file}').readAsBytes();
+            await IdjPluginStore.instance.installBundleBytes(bytes);
+          } catch (e) {
+            Audit.log('fxp.idj_reconcile_failed', after: {
+              'pluginId': a.pluginId,
+              'idjPluginId': p.idjPluginId,
+              'error': '$e',
+            });
+          }
+        }
+      }
+    } catch (_) {
+      // idj 引擎账读失败不拦对账：站行快照本身仍是事实来源之一。
+    }
   }
 
   /// 演员库模块清单落盘前验明：描述可解析且 id 与包头声明一致，
@@ -1027,6 +1189,7 @@ class FxpLoader {
         'lives': '${account.liveCount}',
         'hikers': '${account.hikerCount}',
         'modules': '${account.moduleCount}',
+        'idjPlugins': '${account.idjCount}',
       },
     );
     await _syncThumbLockedKeys();
@@ -1034,6 +1197,14 @@ class FxpLoader {
     // pluginId 连引擎账与站行一并清（无海阔段时 removeByPluginId
     // 返回 false、无副作用）。
     await HikerStore.instance.removeByPluginId(pluginId);
+    // idj 段收尾：账内每个 idj 插件连引擎账一并卸载（无 idj 段
+    // 时循环为空、无副作用）；单个失败不拦卸载主链——包目录与
+    // fxp 账已摘除，引擎账残行只是停用态、可在 idj 区段手动卸。
+    for (final p in account.idjPlugins) {
+      try {
+        await IdjPluginStore.instance.uninstall(p.idjPluginId);
+      } catch (_) {}
+    }
     // 模块段收尾：包目录已删、账已摘，全量账重推管理器（模块
     // 记录消失 → 注销 py 路径、导航槽随之消失；海阔模块同理摘
     // 其 module 来源规则）。
@@ -1054,6 +1225,7 @@ class FxpLoader {
         'lives': [for (final l in a.lives) l.toJson()],
         'hikers': [for (final h in a.hikers) h.toJson()],
         'modules': [for (final m in a.modules) m.toJson()],
+        'idjPlugins': [for (final p in a.idjPlugins) p.toJson()],
       };
 
   FxpPluginAccount? _accountFromJson(Map<String, dynamic> v) {
@@ -1101,6 +1273,17 @@ class FxpLoader {
         }
       }
     }
+    final idjPlugins = <FxpInstalledIdj>[];
+    final rawIdj = v['idjPlugins'];
+    if (rawIdj is List) {
+      for (final raw in rawIdj) {
+        if (raw is Map) {
+          final p =
+              FxpInstalledIdj.fromJson(Map<String, dynamic>.from(raw));
+          if (p != null) idjPlugins.add(p);
+        }
+      }
+    }
     return FxpPluginAccount(
       pluginId: pluginId,
       name: v['name']?.toString() ?? pluginId,
@@ -1109,6 +1292,7 @@ class FxpLoader {
       lives: lives,
       hikers: hikers,
       modules: modules,
+      idjPlugins: idjPlugins,
       packageSha256: v['packageSha256']?.toString() ?? '',
       installedAt: v['installedAt']?.toString() ?? '',
     );
@@ -1167,6 +1351,9 @@ class FxpLoader {
     // （海阔模块同理：记录消失即摘其 module 来源规则）。
     await _syncModuleManager();
     await _syncHikerModuleManager();
+    // idj 段对账同为引擎账折算、不依赖 SiteController，恒执行：
+    // 账在插件不在（引擎未就绪时装的）→ 从落盘载荷补装。
+    await _syncIdjPlugins(accounts);
     if (!Get.isRegistered<SiteController>()) return;
     final c = SiteController.to;
     final accountKeys = <String>{};
