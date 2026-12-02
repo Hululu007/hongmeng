@@ -1,9 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
-
-import 'package:ds_player/common/t4_image.dart';
 
 import '../../../models/fanqie/media_item.dart';
 import '../../../services/fanqie/api_client.dart';
@@ -35,12 +35,22 @@ String homeScoreText(double score) => score == score.roundToDouble()
     ? '${score.toStringAsFixed(0)}分'
     : '${score.toStringAsFixed(1)}分';
 
-/// 封面图（鸿蒙适配）：图片栈换 DS 的 T4Image（防盗链尾缀解析＋
-/// 磁盘缓存＋失败占位，与选站透视卡同栈）；地址先经 ApiClient
-/// .absoluteUrl 把核心相对地址补成回环绝对地址。凡人侧的壳代理
-/// 地址解析（resolveCoverUrl）与失败退避重试不随迁——番茄官方
-/// 封面是官方 CDN 直址，不经壳代理；加载失败由 T4Image 占位兜底。
-class StoryCover extends StatelessWidget {
+/// 封面图（2026-12-02 真机首验修复：番茄官方封面走回凡人原栈）。
+///
+/// 一期鸿蒙适配曾把封面换到 DS 的 T4Image 栈，真机首验出现「漫剧
+/// 全占位、短剧部分占位、个别小说在 hero 与榜单两处同时无封面」。
+/// 字段层已对账排除（MediaItem 解析与凡人逐字一致、榜单 cover 有
+/// 映射、hero 选片要求 cover 非空）——失败发生在加载层。T4 栈与
+/// 凡人原栈（CachedNetworkImage + 退避重试）的实证差异有二：
+/// ① T4ImageCache 对 403/404 做**会话级毒化**（一次失败整会话
+/// 不再重试，且按 URL 共享——同一条目两处同时哑火与此吻合）；
+/// ② T4Image 本身无重试，暂时性失败后 widget 不重发、占位被定格。
+/// 番茄官方封面是官方 CDN 直址、不带 T4 蜘蛛的防盗链尾缀约定，
+/// 不需要 T4 栈的尾缀解析与原生下载通道；故番茄簇封面改回
+/// CachedNetworkImage（包内已声明的 cached_network_image_ce），
+/// 并把凡人原版的失败退避重试（2s/6s、共 3 次、换 key 强制重发）
+/// 一并接回。DS 站源封面仍走 T4Image，不动。
+class StoryCover extends StatefulWidget {
   final MediaItem item;
   final int cacheWidth;
   final Alignment alignment;
@@ -49,16 +59,68 @@ class StoryCover extends StatelessWidget {
   /// 桌面横卡 contain 防溢出）。
   final BoxFit fit;
 
+  /// 每次失败后等多久再试，默认 2 秒、6 秒。只供测试缩短等待，产品代码不传。
+  final List<Duration> retryDelays;
+
+  /// 总尝试次数：首次 + 重试次数。
+  static const int maxAttempts = 3;
+
   const StoryCover({
     super.key,
     required this.item,
     required this.cacheWidth,
     this.alignment = Alignment.center,
     this.fit = BoxFit.cover,
+    this.retryDelays = const [Duration(seconds: 2), Duration(seconds: 6)],
   });
 
   @override
+  State<StoryCover> createState() => _StoryCoverState();
+}
+
+class _StoryCoverState extends State<StoryCover> {
+  int _attempt = 0;
+  Timer? _retryTimer;
+
+  @override
+  void didUpdateWidget(StoryCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.cover != widget.item.cover) {
+      _cancelRetry();
+      _attempt = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelRetry();
+    super.dispose();
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  void _onLoadError(Object _) {
+    if (!mounted) return;
+    if (widget.item.cover.isEmpty) return;
+    if (_attempt >= StoryCover.maxAttempts - 1) return;
+    if (_retryTimer != null) return; // 同一次失败只排一个重试
+    final delays = widget.retryDelays;
+    final delay = delays.isEmpty
+        ? Duration.zero
+        : delays[_attempt.clamp(0, delays.length - 1)];
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (!mounted) return;
+      setState(() => _attempt++);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     final fallback = CustomPaint(
       painter: _CoverArtwork(item.kind),
       child: Center(
@@ -70,12 +132,19 @@ class StoryCover extends StatelessWidget {
       ),
     );
     if (item.cover.isEmpty) return fallback;
-    return T4Image(
-      ApiClient.instance.absoluteUrl(item.cover),
-      fit: fit,
-      alignment: alignment,
-      cacheWidth: cacheWidth.clamp(1, 1200),
-      placeholder: fallback,
+    return CachedNetworkImage(
+      // 换 key 强制重建：同一地址失败后不换 key，图片组件不会重新发请求。
+      key: ValueKey('story-cover-attempt-$_attempt'),
+      imageUrl: ApiClient.instance.absoluteUrl(item.cover),
+      fit: widget.fit,
+      alignment: widget.alignment,
+      memCacheWidth: widget.cacheWidth.clamp(1, 1200),
+      fadeInDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      placeholder: (_, _) => fallback,
+      errorBuilder: (_, _, _) => fallback,
+      errorListener: _onLoadError,
     );
   }
 }
