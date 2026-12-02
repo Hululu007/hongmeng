@@ -328,6 +328,7 @@
 | [docs/changelog/v0.4.2.md](changelog/v0.4.2.md) | v0.4.2 版本档案 | 版本档案 | 2026-09-17 |
 | [docs/changelog/v0.4.3.md](changelog/v0.4.3.md) | v0.4.3 版本档案 | 版本档案 | 2026-09-17 |
 | [docs/changelog/v0.4.5.md](changelog/v0.4.5.md) | v0.4.5 版本档案 | 版本档案 | 2026-09-18 |
+| [docs/changelog/v2026.12.1.md](changelog/v2026.12.1.md) | v2026.12.1 版本档案（鸿蒙首版：DS 基座＋番茄首页＋.exe 三路载荷＋演员库模块＋网盘刮削＋legado/海阔＋双主题） | 版本档案 | 2026-12-01 |
 | [docs/changelog/v1.0.2.md](changelog/v1.0.2.md) | v1.0.2 版本档案（流程维护版：无用户可感知变化，发版链路自动化上线，产物与手工出包同参） | 版本档案 | 2026-12-01 |
 | [docs/changelog/v1.0.1.md](changelog/v1.0.1.md) | v1.0.1 版本档案（DsPlayer Open 首版：相比 1.0.0 的新增/变化 + 去授权化 + 覆盖升级） | 版本档案 | 2026-11-03 |
 | [docs/changelog/v1.0.0.md](changelog/v1.0.0.md) | v1.0.0 版本档案（MCP 能力面 25→79 工具：源筛选读取/分类 ext/详情选集 URL/完整解析/跨源搜索/全域读写工具/通用作业表/annotations·instructions + Web 源按源默认全屏 + 小屏弹窗折行与统一宽度 + 运行日志自动滚动） | 版本档案 | 2026-10-19 |
