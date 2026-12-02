@@ -42,6 +42,8 @@ import 'package:ds_player/services/media/net_speed.dart';
 import 'package:ds_player/services/player/kernel_factory.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/player/kernel_switcher.dart';
+import 'package:ds_player/services/player/playback_recovery.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:ds_player/services/diag/degrade_policy.dart';
 import 'package:ds_player/services/diag/play_diag.dart';
 import 'package:ds_player/services/log/audit_log.dart';
@@ -731,7 +733,14 @@ class DetailController extends GetxController {
     // 在飞 watchdog 取消 + 降级预算复位：新一轮编排绝不继承旧轮降级态
     //（§5.2-5：降级机制不得成为新的竞态源）
     _disarmFirstFrameWatch();
+    _stopHealthWatch();
     _degradeExhausted = false;
+    // 恢复链复位：新一轮起播开新链；恢复链自己驱动的重解析/换线轮次
+    // 不复位（尝试计数跨轮保留，全链上限才兜得住）
+    if (!_recoveryDriven) {
+      _recovery.reset();
+      _playHealth.reset();
+    }
     // 切集编排起点：旧内核的迟到 completed/position 事件从此刻起丢弃
     //（详见 _switching 字段注释； finally 收口清除，覆盖全部提前返回路径）
     _switching = true;
@@ -1011,6 +1020,21 @@ class DetailController extends GetxController {
   /// 降级预算耗尽：已落 error 态呈 ErrorRetry，本轮不再重入
   bool _degradeExhausted = false;
 
+  /// 播放失败恢复链（火蚁口径对齐，2026-12-02）：降级链耗尽/播放中
+  /// 报错/进度冻结时，先同线重解析 1 次、再逐线试播，整链上限
+  /// [PlaybackRecovery.maxAttempts] 次，全耗尽才落错误态
+  final PlaybackRecovery _recovery = PlaybackRecovery();
+
+  /// 恢复链驱动的 playEpisode 标记：为真时 playEpisode 入口不复位
+  /// 恢复链（尝试计数要跨恢复轮保留）；用户/连播驱动的新起播恒复位
+  bool _recoveryDriven = false;
+
+  /// 播放健康看门狗（火蚁 PlaybackHealth 口径）：已出画后进度冻结
+  /// 20s 判卡顿进恢复链。位置冻结时不会有 position 事件，必须独立
+  /// 定时器 1s 一喂；首帧未出画阶段归首帧 watchdog＋降级链，不归它
+  final PlaybackHealth _playHealth = PlaybackHealth();
+  Timer? _healthTimer;
+
   /// 最近一次 _startPlay 的 URL/headers（降级重试同 URL 复现用）
   String? _lastPlayUrl;
   Map<String, String> _lastPlayHeaders = const {};
@@ -1092,14 +1116,14 @@ class DetailController extends GetxController {
         return;
       case DegradeAction.giveUp:
         PlayDiag.event('degrade.exhausted', '预算耗尽/不可降级');
-        _surfaceDegradeFailure(
+        await _surfaceDegradeFailure(
           kernel,
           Pref.autoSwitchKernel ? '连续降级仍无画面' : '播放失败（自动切换内核已关）',
         );
       case DegradeAction.hintExo:
         // D3：软解仍无首帧——不自动反向切 Exo（§5.2-1），提示用户
         PlayDiag.event('degrade.exhausted', 'mpv 软解仍无首帧');
-        _surfaceDegradeFailure(kernel, '播放持续无画面，可切换 Exo 内核重试');
+        await _surfaceDegradeFailure(kernel, '播放持续无画面，可切换 Exo 内核重试');
       case DegradeAction.softRebuild:
         // D1：硬解→软解重建（§5.1）。会话内记住该源须软解，重进免超时
         _degradeCount++;
@@ -1136,7 +1160,7 @@ class DetailController extends GetxController {
         final err = await KernelPluginManager.ensureMpvLoaded();
         if (err != null) {
           PlayDiag.event('degrade.exhausted', 'mpv 插件不可用: $err');
-          _surfaceDegradeFailure(kernel, '播放失败，可安装 MPV 内核插件后重试');
+          await _surfaceDegradeFailure(kernel, '播放失败，可安装 MPV 内核插件后重试');
           return;
         }
         if (seq != _playSeq) return; // 插件加载窗口内已重入切集
@@ -1325,11 +1349,96 @@ class DetailController extends GetxController {
     _fetchDetail();
   }
 
-  /// 降级预算耗尽/不可降级：落 error 态呈 ErrorRetry（现状 UI），附诊断指引
-  void _surfaceDegradeFailure(PlayerKernel kernel, String hint) {
+  /// 降级预算耗尽/不可降级：落 error 态呈 ErrorRetry（现状 UI），附诊断指引。
+  /// 火蚁口径对齐（2026-12-02）：落错误态之前先走恢复链（同线重解析
+  /// →逐线试播），恢复链发起新一轮起播即返回、暂不落错误态；全链
+  /// 耗尽才真正呈现失败
+  Future<void> _surfaceDegradeFailure(PlayerKernel kernel, String hint) async {
+    if (await _runRecoveryStep()) return;
     _degradeExhausted = true;
     SmartDialog.showToast('$hint，可到关于页生成诊断报告');
     kernel.dataStatus.value = DataStatus.error;
+  }
+
+  /// 恢复链推进一步：同线重解析 → 逐线试播，整链上限
+  /// [PlaybackRecovery.maxAttempts] 次。返回 true = 已发起一轮恢复
+  /// 起播；false = 链耗尽（或无线路可试），调用方落错误态
+  Future<bool> _runRecoveryStep() async {
+    if (_closed || lines.isEmpty) return false;
+    final hasAlternative = lineIndex.value + 1 < lines.length;
+    final action = _recovery.next(hasAlternative: hasAlternative);
+    switch (action) {
+      case PlaybackRecoveryAction.stop:
+        return false;
+      case PlaybackRecoveryAction.refresh:
+        PlayDiag.event('recovery.refresh',
+            'line=${lineIndex.value} ep=${episodeIndex.value} attempts=${_recovery.attempts}');
+        await _recoveryPlay(lineIndex.value, episodeIndex.value);
+        return true;
+      case PlaybackRecoveryAction.alternative:
+        final nextLine = lineIndex.value + 1;
+        final eps = lines[nextLine].episodes;
+        if (eps.isEmpty) return false;
+        final ep = episodeIndex.value.clamp(0, eps.length - 1);
+        PlayDiag.event('recovery.alternative',
+            'line=$nextLine ep=$ep attempts=${_recovery.attempts}');
+        SmartDialog.showToast('当前线路播放失败，已自动切换下一线路');
+        await _recoveryPlay(nextLine, ep);
+        return true;
+    }
+  }
+
+  /// 恢复链驱动的起播：置标记防 playEpisode 入口复位恢复链；带当前
+  /// 进度续播（失败点续播不从头）
+  Future<void> _recoveryPlay(int line, int episode) async {
+    final pos = player?.position.value ?? 0;
+    _recoveryDriven = true;
+    try {
+      await playEpisode(line, episode, seekSeconds: pos);
+    } finally {
+      _recoveryDriven = false;
+    }
+  }
+
+  /// 播放中失败（内核 error 已出画/健康看门狗判卡顿）的恢复入口：
+  /// 首帧降级链对已出画形态有豁免不接管，这里走恢复链——链耗尽才
+  /// 落错误态（经 _surfaceDegradeFailure 同口径呈现）
+  Future<void> _recoverFromPlaybackFailure(String reason) async {
+    if (_closed || _switching || _degradeExhausted) return;
+    final kernel = player;
+    if (kernel == null) return;
+    PlayDiag.event('recovery.enter', 'reason=$reason');
+    await _surfaceDegradeFailure(kernel, '播放失败');
+  }
+
+  /// 播放健康看门狗武装：1s 节拍喂内核位置/播放态/前台态，进度冻结
+  /// 满 [PlaybackHealth.stallTimeout] 判卡顿 → 进恢复链。未出画阶段
+  /// 位置恒 0 也会「冻结」，但那归首帧 watchdog＋降级链：本链只在
+  /// 已出画（firstFrameAt 非空）时接管
+  void _startHealthWatch() {
+    _healthTimer?.cancel();
+    _playHealth.reset();
+    _healthTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final kernel = player;
+      if (kernel == null || _closed) return;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      final stalled = _playHealth.stalled(
+        position: Duration(seconds: kernel.position.value),
+        playing: kernel.playerStatus.isPlaying,
+        foreground:
+            lifecycle == null || lifecycle == AppLifecycleState.resumed,
+        now: DateTime.now(),
+      );
+      if (!stalled) return;
+      _playHealth.reset();
+      if (kernel.firstFrameAt == null) return; // 未出画归首帧链
+      unawaited(_recoverFromPlaybackFailure('播放卡顿'));
+    });
+  }
+
+  void _stopHealthWatch() {
+    _healthTimer?.cancel();
+    _healthTimer = null;
   }
 
   /// 降级记忆消费（§5.2-2）：该源曾证实须软解/须换内核 → 起播前直接应用，
@@ -2189,6 +2298,8 @@ class DetailController extends GetxController {
     _lastPlayUrl = url;
     _lastPlayHeaders = headers;
     _armFirstFrameWatch();
+    // 播放健康看门狗（火蚁口径）：已出画后进度冻结判卡顿进恢复链
+    _startHealthWatch();
   }
 
   /// 多画质切换：换 URL 重播并保持进度
@@ -2292,6 +2403,14 @@ class DetailController extends GetxController {
         unawaited(_startPlay(raw, result?.rawHeaders ?? const {}));
         return;
       }
+    }
+    // 已出画后的内核 error：首帧降级链有已出画豁免不接管，走恢复链
+    //（火蚁口径：播放器错误事件触发恢复——同线重解析→逐线试播）
+    final kernel = player;
+    if (kernel != null &&
+        (kernel.firstFrameAt != null || kernel.positionInMilliseconds > 0)) {
+      unawaited(_recoverFromPlaybackFailure('init.error'));
+      return;
     }
     // 显式 init.error 也走降级状态机（§5.1 watchdog「或 init.error」分支；
     // 代际校验在 _handlePlayStall 内置，已耗尽态幂等短路）
@@ -2458,6 +2577,10 @@ class DetailController extends GetxController {
     // 降级后真实出画（position 在走）：恢复连续降级预算（§5.2-1 连续语义）
     if (_degradeCount > 0 && (player?.firstFrameAt != null)) {
       _degradeCount = 0;
+    }
+    // 真实出画同理收口恢复链：失败链以成功出画结束，后续失败重新计数
+    if (_recovery.attempts > 0 && (player?.firstFrameAt != null)) {
+      _recovery.reset();
     }
     // 每 5 秒记录一次进度
     final seconds = position.inSeconds;
@@ -2886,6 +3009,7 @@ class DetailController extends GetxController {
     _closed = true;
     _record();
     _disarmFirstFrameWatch(); // 宿主销毁：在飞 watchdog 一并取消
+    _stopHealthWatch();
     _dsWorker?.dispose();
     _musicIndexWorker?.dispose();
     // 字幕会话状态销毁（cue 表释放；position 监听随内核解绑，无独立订阅）
