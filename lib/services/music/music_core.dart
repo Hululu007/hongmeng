@@ -95,10 +95,189 @@ abstract class MusicCore {
   }
 
   static MusicCore create() {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return AndroidMusicCore();
+    final MusicCore platformCore =
+        defaultTargetPlatform == TargetPlatform.android
+            ? AndroidMusicCore()
+            : DesktopMusicCore();
+    // 加密轨（CENC）just_audio/Exo 无解密能力：统一经切换核按轨
+    // 分流到 MPV 核（SOURCE-COMPAT #37），平台核行为不变
+    return SwitchingMusicCore(platformCore);
+  }
+}
+
+/// 本轨是否必须走 MPV 核：带 CENC 内容密钥的轨道（番茄听书原生
+/// 专辑）只有 libmpv 的 lavf 解密能播（SOURCE-COMPAT #37）。纯
+/// 函数，契约测试钉住。
+bool musicTrackNeedsMpv(MusicTrack track) => track.keyHex.isNotEmpty;
+
+/// 双引擎切换核（SOURCE-COMPAT #37）：明文轨走平台核（Android
+/// just_audio / 桌面 media_kit），加密轨走 [MpvMusicCore]。切换
+/// 时先停另一核防双声；事件双路汇入同一 [events]（非活跃核已停、
+/// 不产事件）。MusicController 只持一个 MusicCore，选引擎收口
+/// 在此，控制器与媒体会话（MusicMediaHandler 只经控制器发布）
+/// 零感知。
+class SwitchingMusicCore extends MusicCore {
+  SwitchingMusicCore(this._plain);
+
+  final MusicCore _plain;
+  MpvMusicCore? _mpv;
+  MusicCore? _active;
+  final List<StreamSubscription> _subs = [];
+  bool _disposed = false;
+
+  MpvMusicCore get _ensureMpv => _mpv ??= MpvMusicCore();
+
+  void _bindOnce() {
+    if (_subs.isNotEmpty) return;
+    _subs.add(_plain.events.listen(emit));
+    _subs.add(_ensureMpv.events.listen(emit));
+  }
+
+  @override
+  Future<void> load(MusicTrack track,
+      {bool autoplay = true, Duration? initialPosition}) async {
+    _bindOnce();
+    final target = musicTrackNeedsMpv(track) ? _ensureMpv : _plain;
+    if (_active != null && _active != target) {
+      await _active!.stop(); // 换引擎先掐旧声，防双声叠播
     }
-    return DesktopMusicCore();
+    _active = target;
+    await target.load(track,
+        autoplay: autoplay, initialPosition: initialPosition);
+  }
+
+  MusicCore get _current => _active ?? _plain;
+
+  @override
+  Future<void> play() => _current.play();
+
+  @override
+  Future<void> pause() => _current.pause();
+
+  @override
+  Future<void> seek(Duration position) => _current.seek(position);
+
+  @override
+  Future<void> stop() async {
+    await _plain.stop();
+    final mpv = _mpv;
+    if (mpv != null) await mpv.stop();
+    _active = null;
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    await _plain.dispose();
+    await _mpv?.dispose();
+    unawaited(_events.close());
+  }
+}
+
+/// MPV 音乐核（media_kit，SOURCE-COMPAT #37）：专供 CENC 加密轨
+/// ——装载时把内容密钥经 `Media.extras` 的 `demuxer-lavf-o` 交
+/// ffmpeg mov 解封装器解密，与 MpvKernel.setDataSource 同法。
+/// 事件接线与 [DesktopMusicCore] 同构（fork Player 流 + 500ms
+/// 位置轮询）。Android 上 media_kit 随本体打包（MpvKernel 同路），
+/// 可直接建 Player；后台保活/通知仍走 MusicMediaHandler 的发布
+/// 通道（与引擎无关），锁屏控键经 MusicController 转发到本核。
+class MpvMusicCore extends MusicCore {
+  Player? _player;
+  final List<StreamSubscription> _subs = [];
+  Timer? _posTimer;
+  bool _disposed = false;
+  bool _completedFired = false;
+
+  Future<Player> get _p async => _player ??= await Player.create();
+
+  @override
+  Future<void> load(MusicTrack track,
+      {bool autoplay = true, Duration? initialPosition}) async {
+    final p = await _p;
+    if (_subs.isEmpty) {
+      _subs.addAll([
+        p.stream.playing.listen((playing) {
+          if (_disposed) return;
+          emit(playing ? const MusicCorePlaying() : const MusicCorePaused());
+        }),
+        p.stream.buffering.listen((buffering) {
+          if (!_disposed && buffering) emit(const MusicCoreBuffering());
+        }),
+        p.stream.completed.listen((completed) {
+          // 一次播完只发一次（与 AndroidMusicCore 同口径：completed
+          // 态残留期间的杂散事件不得让连播状态机重入跳歌）
+          if (_disposed || !completed || _completedFired) return;
+          _completedFired = true;
+          emit(const MusicCoreCompleted());
+        }),
+        p.stream.duration.listen((d) {
+          if (!_disposed) emit(MusicCoreDuration(d.inMilliseconds));
+        }),
+        p.stream.error.listen((msg) {
+          if (!_disposed && msg.isNotEmpty) emit(MusicCoreError(msg));
+        }),
+      ]);
+    }
+    _posTimer ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (_disposed) return;
+      emit(MusicCorePosition(p.state.position.inMilliseconds));
+    });
+    _completedFired = false;
+    emit(const MusicCoreBuffering());
+    // 请求头注入与 DesktopMusicCore 同法（fork Media 无 httpHeaders）
+    final headers = Map<String, String>.of(track.headers)
+      ..remove('user-agent')
+      ..remove('User-Agent')
+      ..remove('USER-AGENT');
+    final ua = track.headers['user-agent'] ??
+        track.headers['User-Agent'] ??
+        track.headers['USER-AGENT'] ??
+        BrowserUa.winShort;
+    p.setMediaHeader(
+      userAgent: ua,
+      headers: headers.isEmpty ? null : headers,
+    );
+    await p.open(
+      Media(
+        track.url,
+        start: initialPosition,
+        extras: track.keyHex.isEmpty
+            ? null
+            : {'demuxer-lavf-o': 'decryption_key=${track.keyHex}'},
+      ),
+      play: autoplay,
+    );
+  }
+
+  @override
+  Future<void> play() async => (await _p).play();
+
+  @override
+  Future<void> pause() async => (await _p).pause();
+
+  @override
+  Future<void> seek(Duration position) async => (await _p).seek(position);
+
+  @override
+  Future<void> stop() async {
+    _posTimer?.cancel();
+    _posTimer = null;
+    await (await _p).stop();
+  }
+
+  @override
+  Future<void> dispose() async {
+    _disposed = true;
+    _posTimer?.cancel();
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    await (await _p).dispose();
+    unawaited(_events.close());
   }
 }
 

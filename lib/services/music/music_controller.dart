@@ -253,6 +253,7 @@ class MusicController extends GetxService {
           audioExt: ext ?? '',
           lrc: resolved.lrc,
           pic: resolved.pic,
+          keyHex: resolved.keyHex,
         );
       }
     }
@@ -429,14 +430,20 @@ class MusicController extends GetxService {
           }
         }
       }
-      // music:// 显式音频声明（resolver 已剥前缀）：无后缀也放行
-      if (ext == null && !result.musicHint) return null;
+      // music:// 显式音频声明（resolver 已剥前缀）：无后缀也放行；
+      // CENC 加密产物（keyHex 非空，SOURCE-COMPAT #37）同为源显式
+      // 音频声明——加密流常是 .mp4 容器，后缀白名单故意不含裸 mp4，
+      // 不放行则整本原生专辑被判「非音频」全队跳过
+      if (ext == null && !result.musicHint && result.keyHex.isEmpty) {
+        return null;
+      }
       return track.resolved(
           url: url,
           headers: headers,
           audioExt: ext ?? '',
           lrc: result.lrc,
-          pic: result.pic);
+          pic: result.pic,
+          keyHex: result.keyHex);
     } on TimeoutException {
       return null;
     } catch (e) {

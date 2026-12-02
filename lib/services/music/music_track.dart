@@ -137,6 +137,13 @@ class MusicTrack {
   /// 不出歌词入口）。随收藏持久化
   final String lrc;
 
+  /// CENC 加密流的内容密钥（hex 串，SOURCE-COMPAT #37）：非空 =
+  /// 本轨是加密音频（番茄听书原生专辑），只能由 MPV 核经
+  /// `demuxer-lavf-o decryption_key` 解密播放，音乐核据此选引擎
+  /// （[musicTrackNeedsMpv]）。不进收藏 JSON：密钥按章下发、可能
+  /// 轮换，落盘恢复必然失效——加密轨不可收藏（见 [canFavorite]）。
+  final String keyHex;
+
   MusicTrack({
     required this.id,
     required this.url,
@@ -162,6 +169,7 @@ class MusicTrack {
     this.mergeVodId,
     this.sourceType,
     this.lrc = '',
+    this.keyHex = '',
   }) : addedAt = addedAt ?? DateTime.now();
 
   /// 已解析音频直链（收藏判定链第 1+2 步：direct 产物在构造时已保证）
@@ -173,9 +181,10 @@ class MusicTrack {
   bool get isLocal => isLocalFileRef(url);
 
   /// 可收藏 = 已解析音频直链且非本地（本地轨已在本地分区，收藏是自引用；
-  /// 升级篇 §4.1——url 非空会误判可收藏，须显式排除）。下载入口同判
+  /// 升级篇 §4.1——url 非空会误判可收藏，须显式排除）。下载入口同判。
+  /// 加密轨（keyHex 非空）另排除：密钥不落盘，收藏恢复后必失效
   bool get canFavorite =>
-      isResolved && !dead && url.isNotEmpty && !isLocal;
+      isResolved && !dead && url.isNotEmpty && !isLocal && keyHex.isEmpty;
 
   /// 懒解析成功后的回填副本（url 覆盖为直链，pending 清空）：
   /// [lrc] 歌词与 [pic] 单曲封面随直链产物回填（pic 非空才覆盖专辑大图）
@@ -186,6 +195,7 @@ class MusicTrack {
     int durationMs = 0,
     String lrc = '',
     String pic = '',
+    String keyHex = '',
   }) =>
       MusicTrack(
         id: musicTrackId(url),
@@ -212,6 +222,7 @@ class MusicTrack {
         mergeVodId: mergeVodId,
         sourceType: sourceType,
         lrc: lrc,
+        keyHex: keyHex,
       );
 
   /// 懒解析产物非音频 → 置灰副本（自动跳过）
@@ -238,6 +249,7 @@ class MusicTrack {
         lineName: lineName,
         mergeVodId: mergeVodId,
         sourceType: sourceType,
+        keyHex: keyHex,
       );
 
   /// 起播失败置灰副本（失效检测，不自动删除）
@@ -265,6 +277,7 @@ class MusicTrack {
         lineName: lineName,
         mergeVodId: mergeVodId,
         sourceType: sourceType,
+        keyHex: keyHex,
       );
 
   // ===== 序列化（收藏盒 JsonUtils.encode / parseStrict 消费）=====
