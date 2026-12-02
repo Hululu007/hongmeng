@@ -47,5 +47,13 @@ void main() {
       expect(page, contains('bookComments'));
       expect(page, contains('directoryChapters'));
     });
+
+    test('听书钮直开听书详情页（任意 bookId 不按 kind 设门）', () {
+      final page = File(
+        'lib/pages/fanqie/fanqie_novel_detail_page.dart',
+      ).readAsStringSync();
+      expect(page, contains('FanqieAudioDetailPage'));
+      expect(page, contains("'听书'"));
+    });
   });
 }

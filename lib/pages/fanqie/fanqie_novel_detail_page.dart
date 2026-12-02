@@ -36,6 +36,7 @@ import '../../services/media/novel_download_service.dart';
 import '../../services/site/site_service.dart' show SiteTuple;
 import '../../utils/app_colors.dart';
 import '../detail/detail_controller.dart' show DetailArgs;
+import 'fanqie_audio_detail_page.dart';
 import 'widgets/home_design.dart';
 import 'widgets/home_media_card.dart';
 
@@ -211,6 +212,21 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
         vod: _vod,
         autoReader: true,
         initialEpisode: chapterTitle,
+      ),
+    );
+  }
+
+  /// 听书（凡人详情页同位钮）：直开听书详情页——其数据层
+  /// （bookTones＋directoryChapters 听书 tab）不按条目 kind
+  /// 设门、任意 bookId 可取；文本书的音色组成即智能朗读
+  /// （genreType=0 逐音色 TTS 流，audio_extra 模型口径）。
+  /// 上游对个别文本书回空集时听书页落空态、不假播。
+  void _openAudio() {
+    Get.to<void>(
+      () => FanqieAudioDetailPage(
+        bookId: widget.bookId,
+        title: _title,
+        cover: _cover,
       ),
     );
   }
@@ -695,6 +711,13 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
               Icons.download_outlined,
               '下载',
               _openDsDetail,
+            ),
+            const SizedBox(width: 6),
+            _barSideButton(
+              palette,
+              Icons.headphones_outlined,
+              '听书',
+              _openAudio,
             ),
             const SizedBox(width: 10),
             Expanded(
