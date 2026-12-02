@@ -16,6 +16,7 @@ import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
 import 'package:ds_player/plugin/player_kernel/models/data_status.dart';
 import 'package:ds_player/services/player/kernel_switcher.dart';
+import 'package:ds_player/services/player/playback_error.dart';
 import 'package:ds_player/services/media/net_speed.dart';
 import 'package:ds_player/services/media/traffic_stat.dart';
 import 'package:ds_player/services/player/pip_service.dart';
@@ -323,7 +324,7 @@ class LiveController extends GetxController {
       _loadEpg();
     } catch (e) {
       loading.value = false;
-      error.value = '电视源拉取失败：$e';
+      error.value = siteUserFacingError(e, fallback: '电视源拉取失败，请稍后重试');
     }
   }
 
@@ -458,7 +459,7 @@ class LiveController extends GetxController {
     } catch (e) {
       if (seq != _playSeq) return; // 过期链的失败不弹不写（新链接管）
       resolving.value = false;
-      SmartDialog.showToast('播放失败：$e');
+      SmartDialog.showToast(siteUserFacingError(e));
     }
   }
 
@@ -610,7 +611,7 @@ class LiveController extends GetxController {
       } catch (e) {
         if (seq != _playSeq) return;
         resolving.value = false;
-        SmartDialog.showToast('播放失败：$e');
+        SmartDialog.showToast(siteUserFacingError(e));
       }
       return;
     }
@@ -642,7 +643,7 @@ class LiveController extends GetxController {
       );
     } catch (e) {
       if (seq != _playSeq) return; // 过期链的失败不弹（新链接管）
-      SmartDialog.showToast('播放失败：$e');
+      SmartDialog.showToast(siteUserFacingError(e));
     } finally {
       // 过期时由新代际链管理 resolving，勿清（防把新链的加载态误清）
       if (seq == _playSeq) resolving.value = false;

@@ -42,6 +42,7 @@ import 'package:ds_player/services/media/net_speed.dart';
 import 'package:ds_player/services/player/kernel_factory.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/player/kernel_switcher.dart';
+import 'package:ds_player/services/player/playback_error.dart';
 import 'package:ds_player/services/player/playback_recovery.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:ds_player/services/diag/degrade_policy.dart';
@@ -568,7 +569,8 @@ class DetailController extends GetxController {
       playEpisode(lineIndex.value, episodeIndex.value, seekSeconds: pos);
     } catch (e) {
       loading.value = false;
-      error.value = '加载失败：$e';
+      // 异常原文不直出：经站点收口出中文（分层口径见 playback_error）
+      error.value = siteUserFacingError(e, fallback: '加载失败，请稍后重试');
     }
   }
 
@@ -973,7 +975,9 @@ class DetailController extends GetxController {
       } else if (e is TimeoutException) {
         SmartDialog.showToast('解析超时，该源响应过慢，可重试或切换线路/源');
       } else {
-        SmartDialog.showToast('播放失败：$e');
+        // 异常原文不直出（火蚁口径对齐）：经站点收口——中文定版文案
+        // 透传、英文/栈类按五类分层出中文
+        SmartDialog.showToast(siteUserFacingError(e));
         if (Pref.proxyPlayEnabled) {
           SmartDialog.showToast('代理不可用，可关闭代理播放');
         }
@@ -1831,7 +1835,7 @@ class DetailController extends GetxController {
         },
       );
     } catch (e) {
-      SmartDialog.showToast('切换失败：$e');
+      SmartDialog.showToast(siteUserFacingError(e, fallback: '切换失败，请稍后重试'));
     } finally {
       // 走 playEpisode 分支时它已递增代际（自管 resolving），勿误清
       if (seq == _playSeq) resolving.value = false;
