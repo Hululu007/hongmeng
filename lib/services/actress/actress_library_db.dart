@@ -356,6 +356,10 @@ List<String> splitActressTags(String raw) {
   return out;
 }
 
+/// 副表过滤（分类/标签）的 EXISTS/IN 形态分界（成员数）：
+/// 见 actressWorks 内的实测注记。
+const actressWorksExistsThreshold = 20000;
+
 /// 作品分页（分类/标签/演员/搜索四种过滤可叠加其一，页面每次
 /// 只给一种）：排序有发行日期列时按日期倒序，否则按 vod_id。
 Future<List<ActressWork>> actressWorks(
@@ -370,14 +374,35 @@ Future<List<ActressWork>> actressWorks(
 }) async {
   final clauses = <String>[];
   final args = <Object?>[];
+  final keyword = search.trim();
+
+  // 副表过滤按成员密度分形态（优化批母库实测定案）：成员多
+  // 时 IN 形要物化整集再逐行回表＋临时排序（「有码」25 万
+  // 成员实测 43 秒起、忙时 240 秒未完），EXISTS 形顺
+  // vod_pubdate 索引出序、逐行主键探副表、攒满一页即停
+  // （0.4 秒）；成员少时反过来——EXISTS 要顺索引走大半库
+  // （153 成员实测 2.7 秒），IN 形探针＋小排序更快（0.14
+  // 秒）。先走副表索引数一遍成员（毫秒级），过线走 EXISTS。
+  Future<int> memberCount(String sql, String value) async {
+    final rows = await q(sql, [value]);
+    return rows.isEmpty ? 0 : _int(rows.first.values.first);
+  }
+
   if (category.isNotEmpty) {
     if (shape.slim && shape.videoColumns.contains('category')) {
       clauses.add('v.category = ?');
       args.add(category);
     } else if (shape.hasVideoCategory) {
+      final members = await memberCount(
+        'SELECT COUNT(*) FROM video_category WHERE main_category = ?',
+        category,
+      );
       clauses.add(
-        'v.vod_id IN (SELECT vod_id FROM video_category '
-        'WHERE main_category = ?)',
+        members >= actressWorksExistsThreshold
+            ? 'EXISTS (SELECT 1 FROM video_category vc '
+                  'WHERE vc.vod_id = v.vod_id AND vc.main_category = ?)'
+            : 'v.vod_id IN (SELECT vod_id FROM video_category '
+                  'WHERE main_category = ?)',
       );
       args.add(category);
     } else if (shape.videoColumns.contains('type_name')) {
@@ -387,8 +412,16 @@ Future<List<ActressWork>> actressWorks(
   }
   if (tag.isNotEmpty) {
     if (!shape.slim && shape.hasVideoTag) {
+      final members = await memberCount(
+        'SELECT COUNT(*) FROM video_tag WHERE tag_name = ?',
+        tag,
+      );
       clauses.add(
-        'v.vod_id IN (SELECT vod_id FROM video_tag WHERE tag_name = ?)',
+        members >= actressWorksExistsThreshold
+            ? 'EXISTS (SELECT 1 FROM video_tag vt '
+                  'WHERE vt.vod_id = v.vod_id AND vt.tag_name = ?)'
+            : 'v.vod_id IN (SELECT vod_id FROM video_tag '
+                  'WHERE tag_name = ?)',
       );
       args.add(tag);
     } else if (shape.slim && shape.videoColumns.contains('tags')) {
@@ -403,7 +436,6 @@ Future<List<ActressWork>> actressWorks(
     );
     args.add(actressName);
   }
-  final keyword = search.trim();
   if (keyword.isNotEmpty) {
     final like = '%$keyword%';
     final key = avCodeKeyOf(keyword);
@@ -423,8 +455,17 @@ Future<List<ActressWork>> actressWorks(
     if (shape.slim && shape.videoColumns.contains('category'))
       'v.category AS category',
   ];
+  // 搜索分支钉死扫描计划（优化批实测）：有 vod_pubdate 索引
+  // 时规划器爱顺索引出序逐行验 LIKE——命中稀疏在新片区时要
+  // 走大半库逐行回表（SSIS 母库实测：2025 年后命中为 0、顺
+  // 索引走 52 秒起），全表扫＋临时排序反而稳（1.1 秒）。带
+  // 关键词且按日期出序时给 videos 记 NOT INDEXED（只禁
+  // videos 自身索引，副表 EXISTS/IN 探针不受影响）。
+  final fromTable = keyword.isNotEmpty && shape.hasPubdate
+      ? 'videos v NOT INDEXED'
+      : 'videos v';
   final rows = await q(
-    'SELECT ${select.join(', ')} FROM videos v '
+    'SELECT ${select.join(', ')} FROM $fromTable '
     '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
     'ORDER BY ${shape.hasPubdate ? 'v.vod_pubdate DESC, ' : ''}v.vod_id ASC '
     'LIMIT ? OFFSET ?',
