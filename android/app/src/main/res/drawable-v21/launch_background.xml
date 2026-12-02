@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- 开屏（系统 LaunchTheme 层，API 21+ 实际生效件）：与 drawable/launch_background.xml
+     逐字同构——深古铜底 + 八卦胶片卷定稿图居中。
+     教训（2026-12-02 白屏定案）：资源限定符解析下 API≥21 设备优先取本 v21 件、
+     遮蔽 drawable/ 无限定件；本件曾长期停在 Flutter 模板原样（系统默认底色
+     ＋bitmap 被注释），浅色外观下即整窗白色——图标批只改了无限定件、真机从未生效。
+     两件必须同改同验，守卫见 test/arch3/startup_launch_contract_test.dart。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="?android:colorBackground" />
-
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1A1208" />
+        </shape>
+    </item>
+    <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+            android:src="@drawable/launch_icon" />
+    </item>
 </layer-list>
