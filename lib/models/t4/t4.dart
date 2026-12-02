@@ -296,6 +296,23 @@ class T4PlayLine {
   const T4PlayLine({required this.name, required this.episodes});
 }
 
+/// 集名清洗（火蚁 displayEpisodeTitle 口径对齐，2026-12-02）：源给的
+/// 集名本身是链接形态（含 `://` 或以媒体后缀结尾）时不是人读名——
+/// 选集列表会整列裸露 URL；这类一律改用「第N集」（[index] 为 1 起
+/// 序号）。普通名原样返回。纯函数，可单测。
+String episodeDisplayName(String rawName, int index) {
+  final name = rawName.trim();
+  if (name.isEmpty) return '第$index集';
+  final lower = name.toLowerCase();
+  const mediaSuffixes = [
+    '.m3u8', '.mp4', '.mkv', '.ts', '.flv', '.mpd', '.avi', '.mov', '.rmvb',
+  ];
+  if (lower.contains('://') || mediaSuffixes.any(lower.endsWith)) {
+    return '第$index集';
+  }
+  return name;
+}
+
 class T4Vod {
   final String vodId;
   final String vodName;
@@ -446,7 +463,9 @@ class T4Vod {
           final url = hasPrefix ? parts.sublist(1).join('\$') : item;
           if (url.isEmpty) continue;
           idx++;
-          final name = hasPrefix ? parts.first.trim() : '第$idx集';
+          // 集名本身是 URL 形态时清洗成「第N集」（episodeDisplayName）
+          final name =
+              hasPrefix ? episodeDisplayName(parts.first, idx) : '第$idx集';
           episodes.add(T4Episode(name: name, url: url));
         }
       }
