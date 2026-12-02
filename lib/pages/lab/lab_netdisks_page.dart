@@ -280,7 +280,7 @@ class _LabNetdisksPageState extends State<LabNetdisksPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('删除网盘账号', style: TextStyle(fontSize: 16)),
         content: Text(
-          '确定删除「${a.name}」吗？删除后会一并移除对应的网盘站点。',
+          '会一并移除「${a.name}」对应的网盘站点；历史/收藏不受影响。',
           style: const TextStyle(fontSize: 13),
         ),
         actions: [
