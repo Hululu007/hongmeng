@@ -4,7 +4,7 @@
 //
 // 通道形态：字符串入出（六方法结果本就是 JSON 字符串，Binder String 直传零
 // 转换）；大载荷（proxyLocal 的 MB 级响应体）走文件中转，此处只回元数据。
-package com.dsplayer.ds_player.qjs;
+package com.hongmeng.player.qjs;
 
 interface IQjsEngine {
     /// 健康检查 → {"success":true,"python":..} 形态对齐 py：{"success":true,"pid":N}
