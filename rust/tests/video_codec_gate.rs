@@ -223,7 +223,12 @@ async fn unrecognized_payload_keeps_legacy_raw_response_compatibility() {
     for mode in ["mode=stream", ""] {
         let (status, body) = request_video(&server, mode).await;
         assert_eq!(status, 500, "{mode}: {body}");
-        assert_eq!(body["error"], "视频取流失败，请稍后重试", "{mode}: {body}");
+        // The grouped v5 shape is recognized and the target episode's entry
+        // answered, but it carries no playable model of its own (only the
+        // decoy `other` branch): that is a conclusive NotFound (缺源), which
+        // since the missing-source split reports its own message instead of
+        // the generic chain-failure one. The decoy URL must still not leak.
+        assert_eq!(body["error"], "本集暂无可播放的源", "{mode}: {body}");
         assert!(!body.to_string().contains("other.mp4"), "{mode}: {body}");
     }
 }
@@ -284,6 +289,95 @@ async fn fallback_bytevc2_only_is_served_flagged_and_inconclusive_stays_an_error
     .await;
     let dir = TempDir::new("video-codec-fallback-unknown");
     let server = build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
+    for mode in ["mode=stream", ""] {
+        let (status, body) = request_video(&server, mode).await;
+        assert_eq!(status, 500, "{mode}: {body}");
+        assert_eq!(body["error"], "视频取流失败，请稍后重试", "{mode}: {body}");
+    }
+}
+
+/// F3: the model's own list already decides the rejection (every tier
+/// bytevc2) and the model carries a fallback_api, so the chain probes
+/// the fallback. The probe answering 503 decides nothing; its
+/// indecision must not downgrade the decided rejection into the
+/// generic chain-failure message. 鸿蒙口径与游戏版/凡人不同处：定局的
+/// CodecRejected 在本树走 bytevc2 救援路径出源（打 codec 标），游戏版
+/// 是终局拒绝——两边共同的性质是「不被未定局吞成整链失效」。
+#[tokio::test]
+async fn decided_codec_rejection_survives_an_inconclusive_fallback_probe() {
+    let model = json!({
+        "key_seed": "AAAA",
+        "fallback_api": "https://example.invalid/fallback",
+        "video_list": [{
+            "main_url": REJECTED_URL,
+            "codec_type": "bytevc2",
+            "encrypt_info": {"encrypt": true}
+        }]
+    });
+    let upstream = MockUpstream::start(move |req| {
+        if req.path == "/fallback" {
+            return MockReply::status(503);
+        }
+        MockReply::json(json!({"data": {"video_model": model}}))
+    })
+    .await;
+    let dir = TempDir::new("video-codec-decided-fallback-unknown");
+    let server = build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
+    fqapi_core::upstream::reset_playback_route_state_for_tests();
+    let (status, body) = request_video(&server, "mode=stream").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["video_url"], REJECTED_URL, "{body}");
+    assert_eq!(body["codec"], "bytevc2", "{body}");
+    let requests = upstream.requests();
+    assert!(requests.iter().any(|r| r.path == "/fallback"));
+    assert!(requests.iter().all(|r| !r.path.ends_with(".mp4")));
+}
+
+/// F2: every door before tab answers a business rejection body (HTTP
+/// 200, success=false). A rejection is that door declining, not a
+/// usable body: the ladder must count it as a door failure and walk
+/// on instead of the whole chain dying on the first door's refusal.
+#[tokio::test]
+async fn door_business_rejection_walks_the_rest_of_the_ladder() {
+    let playable = json!({"data": {"video_model": {
+        "key_seed": "AAAA",
+        "video_list": {"video_1": {"main_url": ALLOWED_URL, "codec_type": "h264"}}
+    }}});
+    let upstream = MockUpstream::start(move |req| {
+        if req.path == "/reading/bookapi/video_tab/multi_video_model/v1/" {
+            return MockReply::json(playable.clone());
+        }
+        MockReply::json(json!({"success": false, "code": 1001, "message": "rejected"}))
+    })
+    .await;
+    let dir = TempDir::new("video-door-rejection");
+    let server = build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
+    fqapi_core::upstream::reset_playback_route_state_for_tests();
+    let (status, body) = request_video(&server, "mode=stream").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["video_url"], ALLOWED_URL, "{body}");
+    let requests = upstream.requests();
+    // The v5 door was consulted (and refused) before tab answered.
+    assert!(requests
+        .iter()
+        .any(|r| r.path == "/novel/player/multi_video_model/player/v1"));
+    assert!(requests
+        .iter()
+        .any(|r| r.path == "/reading/bookapi/video_tab/multi_video_model/v1/"));
+}
+
+/// F2 guard: when every door rejects, the chain still ends in the
+/// generic message — a rejection only stops being chain-fatal when a
+/// later door actually answers.
+#[tokio::test]
+async fn all_doors_business_rejection_keeps_the_generic_message() {
+    let upstream = MockUpstream::start(|_| {
+        MockReply::json(json!({"success": false, "code": 1001, "message": "rejected"}))
+    })
+    .await;
+    let dir = TempDir::new("video-door-rejection-all");
+    let server = build_server(&dir, Some(upstream.origin.clone()), &[], &[], &pool_json(5)).await;
+    fqapi_core::upstream::reset_playback_route_state_for_tests();
     for mode in ["mode=stream", ""] {
         let (status, body) = request_video(&server, mode).await;
         assert_eq!(status, 500, "{mode}: {body}");
