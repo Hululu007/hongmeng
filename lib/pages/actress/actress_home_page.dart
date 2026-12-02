@@ -249,18 +249,29 @@ class _ActressHomePageState extends State<ActressHomePage> {
         ],
         if (_categories.isNotEmpty) ...[
           const ActressSectionHeader(title: '分类'),
-          _chipWrap(
-            context,
-            [for (final c in _categories) ('${c.name}（${c.count}）', c.name)],
-            (name) => _openLocalWorks('分类：$name', category: name),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+            child: ActressFilterGrid(
+              items: [
+                for (final c in _categories)
+                  (label: c.name, sub: '${c.count} 部', value: c.name),
+              ],
+              onTap: (name) =>
+                  _openLocalWorks('分类：$name', category: name),
+            ),
           ),
         ],
         if (_tags.isNotEmpty) ...[
           const ActressSectionHeader(title: '标签'),
-          _chipWrap(
-            context,
-            [for (final t in _tags) ('${t.name}（${t.count}）', t.name)],
-            (name) => _openLocalWorks('标签：$name', tag: name),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+            child: ActressFilterGrid(
+              items: [
+                for (final t in _tags)
+                  (label: t.name, sub: '${t.count} 部', value: t.name),
+              ],
+              onTap: (name) => _openLocalWorks('标签：$name', tag: name),
+            ),
           ),
         ],
         if (_latest.isNotEmpty) ...[
@@ -286,28 +297,6 @@ class _ActressHomePageState extends State<ActressHomePage> {
         ],
         const SizedBox(height: Ds.sp6),
       ],
-    );
-  }
-
-  Widget _chipWrap(
-    BuildContext context,
-    List<(String label, String value)> chips,
-    void Function(String value) onTap,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
-      child: Wrap(
-        spacing: Ds.sp3,
-        runSpacing: Ds.sp3,
-        children: [
-          for (final chip in chips)
-            ActionChip(
-              label: Text(chip.$1, style: const TextStyle(fontSize: 11)),
-              visualDensity: VisualDensity.compact,
-              onPressed: () => onTap(chip.$2),
-            ),
-        ],
-      ),
     );
   }
 
@@ -398,27 +387,32 @@ class _ActressHomePageState extends State<ActressHomePage> {
                   child: Text('这个源暂时没拉到分类'),
                 );
               }
-              return _chipWrap(
-                context,
-                [for (final c in cats) (c.name, c.tid)],
-                (tid) {
-                  final cat = cats.firstWhere((c) => c.tid == tid);
-                  Get.to(
-                    () => ActressWorksListPage(
-                      title: '${site.name} · ${cat.name}',
-                      localItems: false,
-                      site: site,
-                      loader: (page) async {
-                        final result = await _service.categoryWorks(
-                          site,
-                          tid,
-                          pg: page,
-                        );
-                        return result.works;
-                      },
-                    ),
-                  );
-                },
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Ds.sp6),
+                child: ActressFilterGrid(
+                  items: [
+                    for (final c in cats)
+                      (label: c.name, sub: '', value: c.tid),
+                  ],
+                  onTap: (tid) {
+                    final cat = cats.firstWhere((c) => c.tid == tid);
+                    Get.to(
+                      () => ActressWorksListPage(
+                        title: '${site.name} · ${cat.name}',
+                        localItems: false,
+                        site: site,
+                        loader: (page) async {
+                          final result = await _service.categoryWorks(
+                            site,
+                            tid,
+                            pg: page,
+                          );
+                          return result.works;
+                        },
+                      ),
+                    );
+                  },
+                ),
               );
             },
           ),

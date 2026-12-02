@@ -159,6 +159,81 @@ class ActressPersonCard extends StatelessWidget {
   }
 }
 
+/// 分类/标签筛选网格（本地分类、本地标签、在线分类三处共用）：
+/// 三列等宽规整网格，格内上行分类名（fsBody、单行省略）、下行
+/// 计数次级小字（fsCaption、text2、「N 部」），卡面/圆角/间距
+/// 全走 Ds 令牌——替掉旧的 Wrap＋内容定宽 ActionChip 片墙
+/// （计数揉在标签里、每片宽度参差，用户点名不好看）。
+class ActressFilterGrid extends StatelessWidget {
+  const ActressFilterGrid({
+    super.key,
+    required this.items,
+    required this.onTap,
+  });
+
+  /// 每项：label 名称、sub 次级小字（无计数时空串）、value
+  /// 点选回传值（分类名或在线分类 tid）。
+  final List<({String label, String sub, String value})> items;
+  final void Function(String value) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: Ds.sp3,
+        crossAxisSpacing: Ds.sp3,
+        childAspectRatio: 2.1,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final item = items[i];
+        return Card(
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            onTap: () => onTap(item.value),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Ds.sp4,
+                vertical: Ds.sp3,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Ds.fsBody,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                  if (item.sub.isNotEmpty) ...[
+                    const SizedBox(height: Ds.sp1),
+                    Text(
+                      item.sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Ds.fsCaption,
+                        color: AppColors.text2,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// 空态（图标 + 中文说明 + 可选动作钮）。
 class ActressEmptyState extends StatelessWidget {
   const ActressEmptyState({
