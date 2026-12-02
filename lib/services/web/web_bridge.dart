@@ -18,7 +18,7 @@ import 'package:ds_player/services/music/music_controller.dart'
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
 import 'package:ds_player/services/site/site_service.dart'
-    show SiteController, SiteTuple;
+    show SiteController, SiteTuple, SourceProfile;
 import 'package:ds_player/services/web/web_ds_js.dart' show dsJsSource;
 import 'package:ds_player/services/web/web_resolvers.dart';
 import 'package:ds_player/services/web/web_store.dart';
@@ -229,6 +229,8 @@ class DsBridge {
             : _openVodSpec(a, controller);
       case 'info':
         return _infoCall(method, a);
+      case 'profiles':
+        return _profilesCall(method, a);
       case 'pan':
         return _panCall(method, a, controller);
       case 'player':
@@ -771,6 +773,90 @@ class DsBridge {
       if (out.length >= historyMax) break;
     }
     return out;
+  }
+
+  // ============ profiles 域（配置档管理，配置助手页消费） ============
+  // 与 MCP profile 工具同一套实现（SiteController 配置档）：方法语义与
+  // 返回字段逐字对齐 profiles_list / profile_add / profile_activate /
+  // profile_refresh / profile_remove（mcp_tools/source_admin_tools.dart）。
+
+  /// 配置档条目 → 桥面字段（纯函数，单测直入）。catpaw：基线
+  /// SourceProfile 无 kind 归一字段，恒 false（页面据此打「接口」标，
+  /// 仅标签差异，增删切换语义不受影响）。
+  @visibleForTesting
+  static Map<String, dynamic> profileEntryOf(SourceProfile p) => {
+    'id': p.id,
+    'name': p.name,
+    'url': p.url,
+    'enabled': p.enabled,
+    'lastRefresh': p.lastRefresh,
+    'catpaw': false,
+  };
+
+  /// list 载荷组装（纯函数，单测直入）：顶层字段与 MCP profiles_list 同名
+  @visibleForTesting
+  static Map<String, dynamic> profilesPayload({
+    required List<SourceProfile> profiles,
+    required String activeProfileId,
+    required bool noProfileMode,
+  }) => {
+    'activeProfileId': activeProfileId,
+    'noProfileMode': noProfileMode,
+    'count': profiles.length,
+    'list': [for (final p in profiles) profileEntryOf(p)],
+  };
+
+  Future<dynamic> _profilesCall(String method, Map<dynamic, dynamic> a) async {
+    final c = SiteController.to;
+    switch (method) {
+      case 'list':
+        return profilesPayload(
+          profiles: c.profiles,
+          activeProfileId: c.activeProfileId.value,
+          noProfileMode: c.isNoProfileMode,
+        );
+      case 'add':
+        final url = a['url']?.toString() ?? '';
+        if (url.isEmpty) throw 'url 不能为空';
+        final err = await c.addAndActivateProfile(
+          url,
+          name: a['name']?.toString(),
+        );
+        if (err != null) throw err;
+        return {
+          'activeProfileId': c.activeProfileId.value,
+          'siteCount': c.sites.length,
+        };
+      case 'apply':
+        final id = a['id']?.toString() ?? '';
+        if (c.profiles.every((p) => p.id != id)) {
+          throw '配置档不存在: $id';
+        }
+        await c.activateProfile(id);
+        return {
+          'activeProfileId': c.activeProfileId.value,
+          'siteCount': c.sites.length,
+        };
+      case 'refresh':
+        final id = a['id']?.toString().isNotEmpty == true
+            ? a['id'].toString()
+            : c.activeProfileId.value;
+        final ok = await c.refreshProfile(id);
+        return {'id': id, 'ok': ok, 'siteCount': c.sites.length};
+      case 'remove':
+        final id = a['id']?.toString() ?? '';
+        if (c.profiles.every((p) => p.id != id)) {
+          throw '配置档不存在: $id';
+        }
+        c.removeProfile(id);
+        return {
+          'removed': id,
+          'activeProfileId': c.activeProfileId.value,
+          'profileCount': c.profiles.length,
+        };
+      default:
+        throw 'unknown profiles method: $method';
+    }
   }
 
   // ============ pan 域（网盘降级实现，设计 §4.6） ============

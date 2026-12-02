@@ -186,6 +186,16 @@ var ds = {
     remove: function(k, ns){ return call('store', 'remove', { key: k, ns: ns || '' }); },
     keys: function(ns){ return call('store', 'keys', { ns: ns || '' }); }
   },
+  /* 配置档（接口配置一键管理）：与 MCP profile 工具同一套实现
+     （SiteController 配置档），字段口径逐字对齐 profiles_list/
+     profile_add/profile_activate/profile_refresh/profile_remove */
+  profiles: {
+    list: function(){ return call('profiles', 'list', {}); },
+    add: function(url, name){ return call('profiles', 'add', { url: url, name: name }); },
+    apply: function(id){ return call('profiles', 'apply', { id: id }); },
+    refresh: function(id){ return call('profiles', 'refresh', { id: id }); },
+    remove: function(id){ return call('profiles', 'remove', { id: id }); }
+  },
   openVod: function(vod){ return call('openVod', 'openVod', vod || {}); },
   play: function(spec){ return call('fmplay', 'play', spec || {}); },
   tab: function(n){ return call('nav', 'tab', { name: n }); },
