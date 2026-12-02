@@ -16,12 +16,22 @@ class ActressPlayPage extends StatelessWidget {
     required this.lines,
     this.startIndex = 0,
     this.service,
+    this.historyKey = '',
+    this.historyTitle = '',
+    this.historyCover = '',
+    this.resumeAcrossLines = false,
   });
 
   final String title;
   final List<ActressPlayLine> lines;
   final int startIndex;
   final ActressOnlineService? service;
+
+  /// 记忆播放参数，透传 [ActressPlayerHost]（空 historyKey＝不记）。
+  final String historyKey;
+  final String historyTitle;
+  final String historyCover;
+  final bool resumeAcrossLines;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +47,10 @@ class ActressPlayPage extends StatelessWidget {
         lines: lines,
         startIndex: startIndex,
         service: service,
+        historyKey: historyKey,
+        historyTitle: historyTitle,
+        historyCover: historyCover,
+        resumeAcrossLines: resumeAcrossLines,
       ),
     );
   }
