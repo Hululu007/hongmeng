@@ -8,13 +8,21 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
+
 import 'package:ds_player/pages/lab/lab_sniff_page.dart'
     show LabSniffPageArgs;
 import 'package:ds_player/pages/sniff/sniff_runner.dart' show SniffRunner;
 import 'package:ds_player/router/app_pages.dart' show Routes;
+import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/drpy3/drpy3_service.dart';
 import 'package:ds_player/services/gateway/mcp_jobs.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
+import 'package:ds_player/services/gateway/mcp_tools/source_structure_check.dart';
+import 'package:ds_player/services/py_plugin/py_source_store.dart';
+import 'package:ds_player/services/site/site_checker.dart'
+    show engineUnavailableReason;
+import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -40,7 +48,11 @@ String? sourceSyncKindForPath(String path) {
 /// 写完的文件必须立刻重登记；引擎侧另有 mtime 指纹重载兜底）。qjs
 /// 另逐出该源 worker——syncQjsLocalSources 只刷站行，worker 内的
 /// 模块/字节码缓存不失效，不逐出则改完的 JS 下次调用仍跑旧码（与
-/// drpy3 的 Drpy3SpiderClient.invalidate 同理）。返回是否同步成功。
+/// drpy3 的 Drpy3SpiderClient.invalidate 同理）。**dr2 同病同治**：
+/// dr2 本地源实际走 QJS 引擎（dr2local_ 前缀站行、引擎是 qjs-online
+/// 底子），syncDr2LocalSources 同样只刷站行——写后按 dr2local_<stem>
+/// 逐出 worker，与 qjs 的 local_js_<stem> 同口径（2026-12-02 单核
+/// 对齐，此前 dr2 写后不逐出是缺口）。返回是否同步成功。
 Future<bool> syncLocalSourceAfterWrite(String path) async {
   final kind = sourceSyncKindForPath(path);
   if (kind == null || !Get.isRegistered<SiteController>()) return false;
@@ -50,6 +62,7 @@ Future<bool> syncLocalSourceAfterWrite(String path) async {
       await c.syncDrpy3LocalSources();
     } else if (kind == 'dr2') {
       await c.syncDr2LocalSources();
+      _unloadQjsWorkerForPath(path, keyPrefix: 'dr2local_');
     } else if (kind == 'qjs') {
       await c.syncQjsLocalSources();
       _unloadQjsWorkerForPath(path);
@@ -64,15 +77,17 @@ Future<bool> syncLocalSourceAfterWrite(String path) async {
   }
 }
 
-/// 逐出某本地 JS 源的 worker（键规则与 QjsSourceStore 一致：
-/// local_js_<文件名去 .js 后缀>）。无 worker 时为空操作。
-void _unloadQjsWorkerForPath(String path) {
+/// 逐出某本地 JS 源的 worker（键规则与各 SourceStore 一致：
+/// qjs = local_js_<stem>（QjsSourceStore）、dr2 = dr2local_<stem>
+/// （Dr2SourceStore.localKeyPrefix），stem 均为文件名去 .js 后缀）。
+/// 无 worker 时为空操作。
+void _unloadQjsWorkerForPath(String path, {String keyPrefix = 'local_js_'}) {
   try {
     var stem = path.replaceAll('\\', '/').split('/').last;
     if (stem.toLowerCase().endsWith('.js')) {
       stem = stem.substring(0, stem.length - 3);
     }
-    final key = 'local_js_$stem';
+    final key = '$keyPrefix$stem';
     if (QjsBackend.useIpc && !QjsBackend.ipcUnavailable) {
       QjsIpcSession.instance.unload(key);
     } else {
@@ -108,11 +123,21 @@ final List<McpToolDef> devTools = [
     desc: '写入/更新本地源文件（spider 树内，如 dr3/我的源.js）。写后按'
         '目录种类自动扫描入库（dr3/dr2/js/hipy/html 全种类）——壳子'
         '「设置-源管理」立即可见、免重装免重启（懒装载：切到该源才真正'
-        '加载；js 另逐出旧 worker、py 引擎按文件指纹重载，改完即生效）。'
-        '返回 {written, bytes, siteSynced, syncKind}',
+        '加载；js/dr2 另逐出旧 worker、py 引擎按文件指纹重载，改完即'
+        '生效）。validate=true 时先按源种分道做结构预检（影视/听书各'
+        '自的查法，zone 指定走哪道），不过检给中文原因、不落盘。'
+        '返回 {written, bytes, siteSynced, syncKind[, structure]}',
     inputSchema: mcpSchema(const {
       'path': {'type': 'string', 'description': 'spider 相对路径'},
       'content': {'type': 'string', 'description': '文件全文'},
+      'validate': {
+        'type': 'boolean',
+        'description': 'true=写前按源种做结构预检，不过检不落盘（默认 false）',
+      },
+      'zone': {
+        'type': 'string',
+        'description': '预检分道：video（影视）/audio（听书）；省略按文件头与文件名推断',
+      },
     }, required: ['path', 'content']),
     control: true,
     destructive: false,
@@ -120,6 +145,19 @@ final List<McpToolDef> devTools = [
     execute: (args, {onProgress}) => mcpJson(() async {
       final path = args['path']?.toString() ?? '';
       final content = args['content']?.toString() ?? '';
+      SourceStructureResult? structure;
+      if (args['validate'] == true ||
+          args['validate']?.toString() == 'true') {
+        structure = validateSpiderFile(
+          path: path,
+          content: content,
+          zone: args['zone']?.toString(),
+        );
+        if (!structure.ok) {
+          throw StateError('结构预检不过（${structure.kind}）：'
+              '${structure.problems.join('；')}——未落盘，先修结构再写');
+        }
+      }
       final f = File(McpSourcePaths.resolve(path));
       f.parent.createSync(recursive: true);
       f.writeAsStringSync(content, flush: true);
@@ -129,6 +167,7 @@ final List<McpToolDef> devTools = [
         'bytes': content.length,
         'siteSynced': synced,
         'syncKind': sourceSyncKindForPath(path),
+        if (structure != null) 'structure': structure.toJson(),
       };
     }),
   ),
@@ -221,6 +260,190 @@ final List<McpToolDef> devTools = [
             json = '${json.substring(0, 8192)}…（截断，总长 ${json.length} 字符）';
           }
           return {'ok': true, 'method': method, 'result': json};
+        },
+      );
+    }),
+  ),
+  McpToolDef(
+    name: 'py_run',
+    title: 'py 源草稿试跑',
+    desc: '把未入库的 py 草稿直接试跑（不进站点表、不落 spider 树）——'
+        '草稿落引擎缓存目录、以外部路径登记装载，跑完注销+逐出+删文件。'
+        '试跑前先按影视/听书道做结构预检（zone 指定走哪道），不过检'
+        '直接给中文原因。method ∈ home/category/detail/search/play：'
+        '不给参数时自动链式取数（category 取 home 第一分类、detail '
+        '取分类第一条、play 取详情第一集），args 可显式给 tid/vodId/'
+        'wd/pg/playUrl/flag。返回逐环节结果 JSON（超 8KB 截断）。'
+        '跑通后再用 write_source 落盘入库。⚠️ 需要 py 引擎（市场'
+        '「环境」装 Python 引擎），未装时给中文原因',
+    inputSchema: mcpSchema(const {
+      'method': {
+        'type': 'string',
+        'description': 'home/category/detail/search/play',
+      },
+      'source': {'type': 'string', 'description': 'py 草稿全文（与 path 二选一）'},
+      'path': {'type': 'string', 'description': 'spider 相对路径（与 source 二选一）'},
+      'zone': {
+        'type': 'string',
+        'description': '预检分道：video（影视，默认）/audio（听书）',
+      },
+      'args': {
+        'type': 'object',
+        'description': 'tid/vodId/wd/pg/playUrl/flag（可选，省略走链式取数）',
+      },
+    }, required: ['method']),
+    control: true,
+    idempotent: false,
+    execute: (args, {onProgress}) => mcpJson(() async {
+      final method = args['method']?.toString() ?? 'home';
+      const methods = ['home', 'category', 'detail', 'search', 'play'];
+      if (!methods.contains(method)) {
+        throw StateError('不支持的 method: $method（${methods.join('/')}）');
+      }
+      final srcArg = args['source']?.toString();
+      final pathArg = args['path']?.toString();
+      String code;
+      var fakePath = 'hipy/agent_draft.py';
+      if (srcArg != null && srcArg.isNotEmpty) {
+        code = srcArg;
+      } else if (pathArg != null && pathArg.isNotEmpty) {
+        final f = File(McpSourcePaths.resolve(pathArg));
+        if (!f.existsSync()) throw StateError('文件不存在: $pathArg');
+        code = f.readAsStringSync();
+        fakePath = pathArg;
+      } else {
+        throw StateError('source 与 path 至少提供一个');
+      }
+      final check = validateSpiderFile(
+        path: fakePath,
+        content: code,
+        zone: args['zone']?.toString(),
+      );
+      if (!check.ok) {
+        throw StateError('草稿结构预检不过（${check.kind}）：'
+            '${check.problems.join('；')}');
+      }
+      final a = args['args'] is Map ? args['args'] as Map : const {};
+      String argOf(String k) => a[k]?.toString() ?? '';
+      // 引擎装载/调用可排队：软作业兜窗，超 20s 回 jobId 不丢结果
+      return runWithJobSoft(
+        kind: 'py_run',
+        label: 'py $method',
+        body: () async {
+          final dir = await PySourceStore.cacheDir();
+          final draftFile = File('${dir.path}/agent_draft.py');
+          await draftFile.writeAsString(code, flush: true);
+          final site = PySourceStore.siteFromLocalFile('agent_draft.py');
+          final unavailable = await engineUnavailableReason(site);
+          if (unavailable != null) {
+            try {
+              await draftFile.delete();
+            } catch (_) {}
+            throw StateError(unavailable);
+          }
+          PySourceStore.registerExternalLocalPaths({site.key: draftFile.path});
+          final client = T4Client(site);
+          try {
+            Future<T4Vod?> detailOf() async {
+              final vodId = argOf('vodId');
+              if (vodId.isNotEmpty) return client.detail(vodId);
+              final home = await client.home();
+              final tid = home?.classes
+                      .where((c) => c.typeId.isNotEmpty)
+                      .firstOrNull
+                      ?.typeId ??
+                  '';
+              if (tid.isEmpty) return null;
+              final page = await client.category(tid: tid, pg: 1);
+              final first = page.list
+                  .where((v) => v.isValid && v.vodId.isNotEmpty)
+                  .firstOrNull;
+              if (first == null) return null;
+              return client.detail(first.vodId);
+            }
+
+            Object? result;
+            switch (method) {
+              case 'home':
+                final h = await client.home();
+                result = {
+                  'classes':
+                      h == null ? [] : categoryListJson(h.classes),
+                  'filters': h == null ? {} : filtersJson(h.filters),
+                  'list': h == null ? [] : vodListJson(h.list),
+                };
+              case 'category':
+                var tid = argOf('tid');
+                if (tid.isEmpty) {
+                  final h = await client.home();
+                  tid = h?.classes
+                          .where((c) => c.typeId.isNotEmpty)
+                          .firstOrNull
+                          ?.typeId ??
+                      '';
+                }
+                if (tid.isEmpty) {
+                  throw StateError('拿不到分类 id（home 无分类且未给 tid）');
+                }
+                final page = await client.category(
+                    tid: tid, pg: int.tryParse(argOf('pg')) ?? 1);
+                result = {'tid': tid, 'list': vodListJson(page.list)};
+              case 'detail':
+                final vod = await detailOf();
+                if (vod == null) {
+                  throw StateError('详情为空（链式取数没拿到条目）');
+                }
+                result = {
+                  'vod_id': vod.vodId,
+                  'vod_name': vod.vodName,
+                  'lines': linesJson(vod.lines),
+                };
+              case 'search':
+                final wd = argOf('wd').isEmpty ? '测试' : argOf('wd');
+                final page = await client.search(wd,
+                    pg: int.tryParse(argOf('pg')) ?? 1);
+                result = {'wd': wd, 'list': vodListJson(page.list)};
+              case 'play':
+                var playUrl = argOf('playUrl');
+                var flag = argOf('flag');
+                if (playUrl.isEmpty) {
+                  final vod = await detailOf();
+                  final line = vod?.lines.firstOrNull;
+                  final ep = line?.episodes.firstOrNull;
+                  if (line == null || ep == null) {
+                    throw StateError('详情里没有可播集（且未给 playUrl）');
+                  }
+                  flag = line.name;
+                  playUrl = ep.url;
+                }
+                final raw =
+                    await client.playRaw(playUrl: playUrl, flag: flag);
+                result = {
+                  'flag': flag,
+                  'playUrl': playUrl,
+                  'raw': raw,
+                  'hasUrl': raw?['url']?.toString().isNotEmpty ?? false,
+                };
+            }
+            var json = jsonEncode(result);
+            if (json.length > 8192) {
+              json = '${json.substring(0, 8192)}…（截断，总长 ${json.length} 字符）';
+            }
+            return {
+              'ok': true,
+              'method': method,
+              'structure': check.toJson(),
+              'result': json,
+            };
+          } finally {
+            try {
+              await PySourceStore.evictInstanceOnce(site);
+            } catch (_) {}
+            PySourceStore.unregisterExternalLocalPaths([site.key]);
+            try {
+              await draftFile.delete();
+            } catch (_) {}
+          }
         },
       );
     }),
