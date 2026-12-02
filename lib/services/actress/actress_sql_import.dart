@@ -212,14 +212,17 @@ class ActressSqlImporter {
         }
       }
 
-      Stream<List<int>> byteStream = sqlFile.openRead();
+      // 字节计数挂在源文件原始流上（解压之前）：bytesRead 与
+      // totalBytes 同为源文件字节口径，进度比例才真实——挂在
+      // 解压之后数的是解压字节、对着压缩总量算比例，.sql.gz
+      // 时会虚报冲顶（XP 导入弹窗的进度条按此比例走，必须同
+      // 口径；二进制直导路本来就是解压前计数，两路对齐）。
+      Stream<List<int>> byteStream = sqlFile.openRead().map((chunk) {
+        bytesRead += chunk.length;
+        return chunk;
+      });
       if (isGz) byteStream = byteStream.transform(gzip.decoder);
-      final lines = _sqlTextLines(
-        byteStream.map((chunk) {
-          bytesRead += chunk.length;
-          return chunk;
-        }),
-      );
+      final lines = _sqlTextLines(byteStream);
       await for (final line in lines) {
         checkCancelled();
         for (final statement in splitter.addLine(line)) {
