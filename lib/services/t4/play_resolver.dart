@@ -1,7 +1,8 @@
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/browser_ua.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'dart:convert' show base64Url, jsonEncode, utf8;
-import 'dart:io' show HttpClient, HttpClientResponse;
+import 'dart:io' show HttpClient, HttpClientResponse, HttpHeaders;
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart' show FixAdService;
@@ -649,7 +650,9 @@ bool? hlsBySuffix(String candidate) {
 /// 复核。可用性 = 首跳状态 <400（3xx 有 Location 即上游活着）；isHls 判定
 /// 优先级（PLAYBACK-COMPAT-DESIGN §五）：① GET 首字节 #EXTM3U（Content-Type
 /// 乱标兜底）② Location/URL 后缀 ③ Content-Type mpegurl ④ null 交内核
-/// 既有推断 + 对立格式重试兜底。MPV/IJK 为 ffmpeg 自嗅探，提示对其无意义
+/// 既有推断 + 对立格式重试兜底。MPV/IJK 为 ffmpeg 自嗅探，提示对其无意义。
+/// 发包形态（SOURCE-COMPAT #36）：HEAD/GET 均带 BrowserUa，GET 另带
+/// Range: bytes=0-2047 只取首段
 Future<StreamProbe> probeStream(String url) async {
   // 短连接超时：探测跑在调用侧总闸（电视 5s）内，HEAD+GET 两跳要留余量
   const connTimeout = Duration(seconds: 3);
@@ -659,6 +662,10 @@ Future<StreamProbe> probeStream(String url) async {
     try {
       client = AppHttpClient.create(connectionTimeout: connTimeout);
       final req = await client.openUrl('GET', Uri.parse(url));
+      // 探针口径对齐火蚁（2026-12-02）：带浏览器 UA（无 UA 被 CDN
+      // 403 误杀）＋ Range 只取首段（不拉整包）；判定语义不变
+      req.headers.set(HttpHeaders.userAgentHeader, BrowserUa.platform);
+      req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-2047');
       // 探测只看首跳：默认跟随重定向会把 301/302 跟到目标域再判
       // （目标不可达即炸），而「有 30x 」本身就代表上游服务活着
       req.followRedirects = false;
@@ -686,6 +693,7 @@ Future<StreamProbe> probeStream(String url) async {
   try {
     final client = AppHttpClient.create(connectionTimeout: connTimeout);
     final req = await client.openUrl('HEAD', Uri.parse(url));
+    req.headers.set(HttpHeaders.userAgentHeader, BrowserUa.platform);
     req.followRedirects = false;
     final resp = await req.close();
     // HEAD 响应不 drain（无 body 可收，等它反而挂）；force close 断连

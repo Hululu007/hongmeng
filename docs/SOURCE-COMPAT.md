@@ -48,6 +48,7 @@
 | 33 | 详情「该影片没有可播放的线路」 | 蜘蛛只回 `vod_play_url`、不回 `vod_play_from`，`_parseLines` 要求两者同时非空，线路恒空（2026-12-02 播放诊断 G3） | play_from 缺失时按 play_url 组数合成线路名（单组「默认线路」、多组「线路N」）（`t4.dart`） | ✅ 已修（契约测试 G3 例；待 CI/真机验） |
 | 34 | 播放器空转到超时（假直链） | playerContent 未给 url 且无 parse/jx/js 时，状态机尾部兜底把请求 playUrl（集 id/页址）当媒体直链交给播放器（2026-12-02 播放诊断 G6） | url 空且 playUrl 非媒体后缀时明确抛 FormatException 失败（resolve 出口记日志）；playUrl 本身是媒体直链的合法形态保留兜底（`play_resolver.dart`） | ✅ 已修（契约测试 G6 组 2 例；待 CI/真机验） |
 | 35 | 线路名/选集串成 `[a, b]` 垃圾串；出现点开必空的假线路 | `vod_play_from`/`vod_play_url` 为 List 形态时 fromJson 直接 toString；线路组缺失/全空仍生成零集线路（2026-12-02 播放诊断 G7） | fromJson 对两字段 List 按 `$$$` 拼回标准串；`_parseLines` 零集线路不展示（`t4.dart`） | ✅ 已修（契约测试 G7 组 2 例；待 CI/真机验） |
+| 36 | 直链探针无 UA 被部分 CDN 403 误杀；GET 复核整包拉取浪费流量 | `probeStream` 发包不带 User-Agent、GET 不带 Range（2026-12-02 火蚁口径对齐 A3） | HEAD/GET 均带 `BrowserUa.platform`，GET 另带 `Range: bytes=0-2047`；判定语义（HEAD 404 必须 GET 复核等）不变（`play_resolver.dart`） | ✅ 已修（待 CI/真机验） |
 
 ## 三、已知不可用/不实现
 
