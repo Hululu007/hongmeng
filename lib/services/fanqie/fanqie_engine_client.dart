@@ -1,6 +1,7 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/utils/json_utils.dart';
 
+import '../../models/fanqie/chapter_media.dart' show AudioSource;
 import '../../models/fanqie/media_item.dart';
 import 'api_client.dart';
 import 'fanqie_sites.dart';
@@ -158,11 +159,11 @@ class FanqieSpiderClient {
           'url': 'pics://${images.map((e) => e.url).join('&&')}',
         };
       case 'audio':
-        final source = await _api.audioSource(itemId, bookId: bookId);
-        // CENC 加密流（原生专辑）需原生解密件喂 keyHex——DS 播放
-        // 内核无此通道，与短剧 CENC 同门，归二期承接；一期只放行
-        // 明文/TTS 流。此处回 null 让详情页走解析失败文案，不把
-        // 加密地址当直链喂播放器假播。
+        final source = await _audioSourceWithToneFallback(itemId, bookId);
+        // CENC 加密流（原生专辑）需解密件喂 keyHex——DS 播放宿主的
+        // PlayResolver 只消费 url/headers、无密钥字段，加密地址不能
+        // 当直链喂播放器假播，回 null 走解析失败文案。（短剧链已在
+        // 自有全屏页经 MPV lavf 通道承接；听书此路待同法接入。）
         if (source.keyHex.isNotEmpty || source.url.isEmpty) return null;
         return {'parse': 0, 'jx': 0, 'url': source.url};
       default:
@@ -174,5 +175,67 @@ class FanqieSpiderClient {
               'novel://${JsonUtils.encode({'title': '', 'content': text})}',
         };
     }
+  }
+
+  /// 听书取址 + 音色兜底（凡人口径，2026-12-02 真机报
+  /// 「播放失败：NO_THIS_TONE」补）：
+  /// 默认以 tone '0' 请求；纯 TTS 书没有默认音色、上游回
+  /// NO_THIS_TONE 时，取本书音色表（bookExtras.tones）第一个可选
+  /// 音色重试一次——顺序与凡人 _firstSelectableTone 一致
+  /// （ttsTones 优先、再 narratorTones，取第一个 id 非空者）。
+  /// 兜底全灭才算失败，且失败一律抛中文 ApiException：错误码
+  /// 不原样出界面（全线定版忌）。
+  Future<AudioSource> _audioSourceWithToneFallback(
+    String itemId,
+    String bookId,
+  ) async {
+    try {
+      return await _api.audioSource(itemId, bookId: bookId);
+    } on ApiException catch (e) {
+      if (!e.message.contains('NO_THIS_TONE')) {
+        throw ApiException(_chineseAudioError(e.message));
+      }
+      final tone = await _firstSelectableToneId(bookId);
+      if (tone == null) throw ApiException('本章该音色已下架');
+      try {
+        return await _api.audioSource(itemId, bookId: bookId, toneId: tone);
+      } on ApiException catch (retryError) {
+        throw ApiException(_chineseAudioError(retryError.message));
+      }
+    }
+  }
+
+  Future<String?> _firstSelectableToneId(String bookId) async {
+    try {
+      final tones = (await _api.bookExtras(bookId)).tones;
+      for (final tone in tones.ttsTones) {
+        if (tone.id.trim().isNotEmpty) return tone.id;
+      }
+      for (final tone in tones.narratorTones) {
+        if (tone.id.trim().isNotEmpty) return tone.id;
+      }
+    } catch (_) {
+      // 音色表取不到不另报错：由调用方回落「已下架」文案。
+    }
+    return null;
+  }
+
+  /// 听书错误码中文化（与凡人 audio_play_error 同口径）：认得出
+  /// 的给真原因，认不出的回通用文案；本来就是中文的原样保留。
+  static String _chineseAudioError(String message) {
+    if (message.contains('NO_THIS_TONE')) return '本章该音色已下架';
+    for (final marker in const [
+      '审核',
+      'UNDER_REVIEW',
+      'AUDITING',
+      'REVIEWING',
+    ]) {
+      if (message.contains(marker)) return '本章正在审核中，请先看其他章节';
+    }
+    if (message.trim().isNotEmpty &&
+        message.contains(RegExp(r'[一-鿿]'))) {
+      return message;
+    }
+    return '听书取址失败，请稍后重试';
   }
 }
