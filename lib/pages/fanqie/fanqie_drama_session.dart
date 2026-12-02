@@ -11,6 +11,11 @@
 /// 全屏往返保进度的机制：全屏只是内核视图把同一 kernel 挂到
 /// 全屏路由页再挂回来，会话层不参与、不重起播、不重 setDataSource
 /// ——本类刻意不提供任何「进/出全屏」方法。
+///
+/// 起播后挂 15 秒首帧看门狗（对齐凡人 F1，2026-12-02 短剧取流批
+/// 改挂）：源已交内核却一直不出首帧时按「本集加载超时无画面」
+/// 定性报错，不再无限黑屏/转圈；引擎的确证缺源（「本集暂无可
+/// 播放的源」）与整链取流失效分开报。
 library;
 
 import 'dart:async';
@@ -30,6 +35,7 @@ import 'package:ds_player/services/player/kernel_plugin.dart';
 import '../../models/fanqie/episode_source.dart';
 import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
+import '../../services/fanqie/drama_first_frame.dart';
 import '../../services/fanqie/drama_history.dart';
 import '../../services/fanqie/user_facing_error.dart';
 
@@ -131,6 +137,9 @@ class FanqieDramaSession extends ChangeNotifier {
   int _qualityIndex = 0;
   bool _started = false;
   final Map<String, EpisodeSource> _sourceCache = {};
+  final FirstFrameDeadline _firstFrameDeadline = FirstFrameDeadline();
+  Timer? _firstFrameTimer;
+  int _watchdogBaselineMs = 0;
   Timer? _tick;
   int _tickCount = 0;
   int _seq = 0;
@@ -217,6 +226,7 @@ class FanqieDramaSession extends ChangeNotifier {
     _switching = true;
     _started = true;
     final seq = ++_seq;
+    _disarmFirstFrameWatchdog();
     _snapshotHistory();
     _index = index;
     _loading = true;
@@ -256,6 +266,7 @@ class FanqieDramaSession extends ChangeNotifier {
       _source = source;
       _loading = false;
       notifyListeners();
+      _armFirstFrameWatchdog(seq);
       _recordHistory(
         seriesId: seriesId,
         episodeIndex: index,
@@ -267,6 +278,7 @@ class FanqieDramaSession extends ChangeNotifier {
       _preloadNext(index);
     } catch (e) {
       if (_disposed || seq != _seq) return;
+      _disarmFirstFrameWatchdog();
       _loading = false;
       _error = _episodeErrorText(e, attemptSource);
       notifyListeners();
@@ -288,12 +300,61 @@ class FanqieDramaSession extends ChangeNotifier {
     }());
   }
 
+  // ---------- 首帧看门狗（F1，对齐凡人） ----------
+
+  /// 内核是否已有播放进度：位置越过 arm 时的基线 500ms 以上，或已
+  /// 播完。DS 内核抽象没有 firstFrameRendered 信号（凡人原生播放器
+  /// 有），以位置推进作等价近似：续播 seek 落点只算基线、其后不再
+  /// 推进仍判卡死。
+  bool _kernelProgressed(PlayerKernel kernel) =>
+      kernel.isCompleted ||
+      kernel.positionInMilliseconds > _watchdogBaselineMs + 500;
+
+  /// 挂上首帧看门狗：源已交内核后 arm，到期仍没出首帧（含一直
+  /// buffering）就按「本集加载超时无画面」定性失败。此前这一段完全
+  /// 无界：内核既不出画也不发错误时，页面只剩黑屏/转圈无出口。
+  /// 进度判定走 _onTick 的位置推进（见 [_kernelProgressed]）。
+  void _armFirstFrameWatchdog(int seq) {
+    _firstFrameTimer?.cancel();
+    _watchdogBaselineMs = _kernel?.positionInMilliseconds ?? 0;
+    _firstFrameDeadline.arm(DateTime.now());
+    _firstFrameTimer = Timer(_firstFrameDeadline.timeout, () {
+      _firstFrameTimer = null;
+      if (_disposed || seq != _seq) return;
+      if (_error.isNotEmpty) return;
+      final kernel = _kernel;
+      if (kernel != null && _kernelProgressed(kernel)) {
+        _satisfyFirstFrameWatchdog();
+        return;
+      }
+      if (!_firstFrameDeadline.expired(DateTime.now())) return;
+      _loading = false;
+      _error = dramaStalledFirstFrameText;
+      notifyListeners();
+    });
+  }
+
+  void _satisfyFirstFrameWatchdog() {
+    _firstFrameDeadline.satisfy();
+    _firstFrameTimer?.cancel();
+    _firstFrameTimer = null;
+  }
+
+  void _disarmFirstFrameWatchdog() {
+    _firstFrameDeadline.disarm();
+    _firstFrameTimer?.cancel();
+    _firstFrameTimer = null;
+  }
+
   /// 错误文案：bytevc2 未就绪直接用就绪判定给的引导；引擎的 bytevc2
   /// 业务错误（救援路径也拣不到可达地址时）翻成装解码内核的引导；
-  /// MPV 备核失败（加密/bytevc2 集）点明缺插件；其余走统一中文口径。
+  /// MPV 备核失败（加密/bytevc2 集）点明缺插件；引擎确证缺源与整链
+  /// 取流失效分开报（对齐凡人 PlaybackIssue.missing 分层）；其余走
+  /// 统一中文口径。
   String _episodeErrorText(Object error, EpisodeSource? attemptSource) {
     if (error is _ByteVc2NotReady) return error.reason;
     final raw = error.toString();
+    if (raw.contains('本集暂无可播放的源')) return dramaMissingSourceText;
     if (raw.contains('暂不支持播放')) {
       return '这一集只有 bytevc2 编码的档位，需要带解码库的 MPV 内核'
           '才能播：请到插件中心 → 市场 → 「环境」安装或更新「MPV '
@@ -371,6 +432,9 @@ class FanqieDramaSession extends ChangeNotifier {
   void _onTick() {
     final kernel = _kernel;
     if (kernel == null || _loading || _error.isNotEmpty) return;
+    if (_firstFrameDeadline.pending && _kernelProgressed(kernel)) {
+      _satisfyFirstFrameWatchdog();
+    }
     _tickCount++;
     if (_tickCount % 8 == 0) _snapshotHistory(); // 约每 5 秒记一次
     if (kernel.isCompleted && !_switching) {
@@ -436,6 +500,7 @@ class FanqieDramaSession extends ChangeNotifier {
   /// 会话对象保留——宿主再次点播即重新备核起播。
   Future<void> close() async {
     _seq++;
+    _disarmFirstFrameWatchdog();
     _snapshotHistory();
     final kernel = _kernel;
     _kernel = null;
@@ -457,6 +522,7 @@ class FanqieDramaSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _seq++;
+    _disarmFirstFrameWatchdog();
     _tick?.cancel();
     _snapshotHistory();
     final kernel = _kernel;
