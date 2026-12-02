@@ -1,13 +1,16 @@
 import 'package:ds_player/pages/reader/page_compositor.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
+import 'package:ds_player/pages/reader/widgets/novel_curl_pager.dart';
 import 'package:ds_player/utils/reader_theme.dart';
 import 'package:flutter/widgets.dart';
 
 /// 翻页模式正文（READER-UPGRADE-DESIGN.md §6.1 + 用户实锤补章题）：
-/// 水平 PageView，置于固定章题（view 层 _ChapterHeader）之下——页面内
-/// 边距只含三向边距（topInset/章题高由外层 Column 消费）。
-/// 「左右滑动」= 默认推挤转场；「覆盖」= 离场页钉住补偿，**手势与点击
-/// 分区两者完全一致**（评审实锤：禁 vertical——并列语义要求手势相同）。
+/// 置于固定章题（view 层 _ChapterHeader）之下——页面内边距只含三向
+/// 边距（topInset/章题高由外层 Column 消费）。按 [mode] 分流：
+/// horizontal/cover → 水平 PageView（「左右滑动」= 默认推挤转场；
+/// 「覆盖」= 离场页钉住补偿）；simul → 卷页层 NovelCurlPager
+/// （2026-12-02 真实现）。**三者手势与点击分区完全一致**（评审实锤：
+/// 禁 vertical——并列语义要求手势相同）。
 class NovelPageBody extends StatelessWidget {
   const NovelPageBody({
     super.key,
@@ -17,6 +20,10 @@ class NovelPageBody extends StatelessWidget {
     required this.palette,
     required this.cover,
     required this.onPageChanged,
+    this.mode = ReaderPageMode.horizontal,
+    this.initialPage = 0,
+    this.resetKey = '',
+    this.curlHandle,
   });
 
   final PageController controller;
@@ -26,8 +33,32 @@ class NovelPageBody extends StatelessWidget {
   final bool cover;
   final ValueChanged<int> onPageChanged;
 
+  /// 翻页模式（决定 PageView/卷页层分流；scroll 不经本组件）
+  final ReaderPageMode mode;
+
+  /// simul 卷页层定位页（resetKey 变化时生效，与 PageView 的
+  /// initialPage 同口径）
+  final int initialPage;
+
+  /// simul 卷页层重置指纹（章/页数/模式）
+  final String resetKey;
+
+  /// simul 卷页层命令句柄（view 的 _pageBy 驱动动画翻页）
+  final CurlPagerHandle? curlHandle;
+
   @override
   Widget build(BuildContext context) {
+    if (mode == ReaderPageMode.simul) {
+      return NovelCurlPager(
+        pages: pages,
+        settings: settings,
+        palette: palette,
+        initialPage: initialPage,
+        resetKey: resetKey,
+        onPageChanged: onPageChanged,
+        handle: curlHandle,
+      );
+    }
     final style = PageLayoutStyle(
       fontSize: settings.fontSize,
       bold: settings.bold,

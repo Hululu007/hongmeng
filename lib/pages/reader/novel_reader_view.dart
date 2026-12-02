@@ -6,6 +6,7 @@ import 'package:ds_player/pages/detail/detail_controller.dart';
 import 'package:ds_player/pages/reader/page_compositor.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/pages/reader/widgets/chapter_picker_sheet.dart';
+import 'package:ds_player/pages/reader/widgets/novel_curl_pager.dart';
 import 'package:ds_player/pages/reader/widgets/novel_page_body.dart';
 import 'package:ds_player/pages/reader/widgets/reader_bottom_bar.dart';
 import 'package:ds_player/pages/reader/widgets/reader_chapter_sheet.dart';
@@ -47,6 +48,10 @@ class _NovelReaderViewState extends State<NovelReaderView>
   /// 翻页体系控制器（设计稿风险节：与滚动体系互斥——同一时刻只允许
   /// 一个活滚动体系，按 pageMode 单例持有，切换彻底 dispose 旧值）
   PageController? _pageController;
+
+  /// simul 卷页层命令句柄（_pageBy 驱动动画翻页；卷页层不用
+  /// PageController，见 novel_curl_pager.dart）
+  final CurlPagerHandle _curlHandle = CurlPagerHandle();
 
   String _pageBuildKey = '';
   int _pageIndex = 0;
@@ -458,10 +463,24 @@ class _NovelReaderViewState extends State<NovelReaderView>
   // ===== 翻页体系（P1b）=====
 
   /// 前/后翻页；章边界自动跨章（§6.4）。滚动模式映射翻章（§九）。
-  /// 仿真 = Pro 预留：落盘值命中时按翻页体系处理（cover 回落）。
+  /// simul 走卷页层句柄（动画提交后经 onPageChanged 同步 _pageIndex）；
+  /// 句柄拒绝（动画中）时本次按键忽略，与 PageView 动画中连点同效。
   void _pageBy(int dir) {
     if (!_paging(_reader.novelSettings.value)) {
       dir > 0 ? _reader.nextChapter() : _reader.prevChapter();
+      return;
+    }
+    if (_reader.novelSettings.value.pageMode == ReaderPageMode.simul) {
+      final next = _pageIndex + dir;
+      if (next >= 0 && next < _pageCount) {
+        _curlHandle.flip(dir);
+      } else if (next < 0) {
+        if (_reader.chapterIndex > 0) _reader.prevChapter();
+      } else {
+        if (_reader.chapterIndex < _reader.chapterTotal - 1) {
+          _reader.nextChapter();
+        }
+      }
       return;
     }
     final c = _pageController;
@@ -499,7 +518,8 @@ class _NovelReaderViewState extends State<NovelReaderView>
   /// 版心 = 屏 - 三向边距 - 固定章题 - 页脚占位（§6.2 + 用户实锤补章题：
   /// 滚动模式有固定章题而翻页没有，视觉割裂），指纹含 viewport 天然隔离
   /// 内嵌/全屏两套排版结果。horizontal/cover → PageView（cover = 出页
-  /// 钉住补偿）；simul = Pro 预留未实现，落盘值命中按 cover 回落。
+  /// 钉住补偿）；simul → 卷页层（NovelPageBody 按 mode 分流，定位页与
+  /// 重置指纹同 PageView 口径：initialPage/resetKey = 本 buildKey）。
   Widget _buildPaged(
     BuildContext context,
     NovelChapterContent content,
@@ -563,13 +583,16 @@ class _NovelReaderViewState extends State<NovelReaderView>
     }
     _pageCount = pages.length;
 
-    // 仿真 = Pro 预留（实现已裁撤）：落盘值命中按 cover 回落渲染
     final body = NovelPageBody(
       controller: _pageController!,
       pages: pages,
       settings: s,
       palette: p,
       cover: s.pageMode != ReaderPageMode.horizontal,
+      mode: s.pageMode,
+      initialPage: _pageIndex,
+      resetKey: buildKey,
+      curlHandle: _curlHandle,
       onPageChanged: (page) {
         _pageIndex = page;
         _reader.reportScrollRatio((page + 0.5) / _pageCount);
