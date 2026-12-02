@@ -7,11 +7,11 @@ android {
 
     defaultConfig {
         applicationId = "com.dsplayer.plugin.mpv"
-        versionCode = 6
+        versionCode = 7
         // 插件升版本双处同步：必须与 assets/plugin.json 的 pluginVersion 一起改
         //（convention 的 checkPluginVersion task 强制校验）
         // 1.0.2：libmpv 重编入 ff_dash_demuxer（DASH/MPD 原生播放，CI 构建含 libxml2）
-        versionName = "1.0.2"
+        versionName = "1.0.5"
     }
 }
 

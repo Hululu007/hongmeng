@@ -1,7 +1,7 @@
 {
   "name": "DsPlayer MPV 内核",
   "kind": "mpv-kernel",
-  "pluginVersion": "1.0.2",
+  "pluginVersion": "1.0.5",
   "component": "mpv",
   "componentVersion": "1.2.6",
   "installMode": "import"
