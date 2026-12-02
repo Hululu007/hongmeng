@@ -25,6 +25,7 @@ import '../../services/fanqie/fanqie_sites.dart';
 import '../../services/fanqie/fanqie_tone_selection.dart';
 import '../../services/fanqie/user_facing_error.dart';
 import '../../services/history_service.dart';
+import '../../services/resume_policy.dart';
 import '../../services/music/music_controller.dart';
 import '../../services/site/site_service.dart' show SiteTuple;
 import 'widgets/home_design.dart';
@@ -138,7 +139,7 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
     return idx;
   }
 
-  void _playChapter(int index) {
+  void _playChapter(int index, {int resumeSeconds = 0}) {
     if (index < 0 || index >= _chapters.length) return;
     unawaited(
       MusicController.to.openFromDetail(
@@ -147,9 +148,22 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
         episodes: _episodes,
         startIndex: index,
         lineName: '番茄听书',
+        // 秒级续播（凡人口径：历史记到章＋秒）：仅续听入口与点中
+        // 历史章时带位，其余点章从头
+        startPosition:
+            resumeSeconds > 0 ? Duration(seconds: resumeSeconds) : null,
       ),
     );
-    _recordHistory(index: index, positionSeconds: 0);
+    _recordHistory(index: index, positionSeconds: resumeSeconds);
+  }
+
+  /// 续听起点秒数：历史账的 position/duration 经续播清尾口径
+  /// （95%/剩≤2 秒视为听完、归 0 从头）折算。
+  int get _historyResumeSeconds {
+    final h = HistoryService.to.get(FanqieSites.audioKey, widget.bookId);
+    final pos = (h?['position'] as num?)?.toInt() ?? 0;
+    final dur = (h?['duration'] as num?)?.toInt() ?? 0;
+    return resumeStartFrom(pos, dur);
   }
 
   /// 历史章（上次听到哪章）：HistoryService 通用账（站点维度），
@@ -165,8 +179,11 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
     final idx = index ?? playing;
     if (idx == null) return;
     var pos = positionSeconds ?? 0;
+    var dur = 0;
     if (positionSeconds == null && Get.isRegistered<MusicController>()) {
+      // 退出补记：位置与总长一并落账，续听时才判得出清尾（95%）
       pos = MusicController.to.positionMs.value ~/ 1000;
+      dur = MusicController.to.durationMs.value ~/ 1000;
     }
     HistoryService.to.record(
       tuple: SiteTuple(
@@ -179,6 +196,7 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
       lineIndex: 0,
       episodeIndex: idx,
       positionSeconds: pos,
+      durationSeconds: dur > 0 ? dur : null,
     );
   }
 
@@ -322,7 +340,10 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
                               if (playing != null) {
                                 MusicController.to.openPlayerPage();
                               } else {
-                                _playChapter(_historyIndex);
+                                _playChapter(
+                                  _historyIndex,
+                                  resumeSeconds: _historyResumeSeconds,
+                                );
                               }
                             },
                       icon: const Icon(Icons.play_arrow, size: 20),
@@ -499,7 +520,12 @@ class _FanqieAudioDetailPageState extends State<FanqieAudioDetailPage> {
             ? originIndex == playing
             : originIndex == history;
         return OutlinedButton(
-          onPressed: () => _playChapter(originIndex),
+          // 点中历史章同样秒级续播；点别章从头
+          onPressed: () => _playChapter(
+            originIndex,
+            resumeSeconds:
+                originIndex == history ? _historyResumeSeconds : 0,
+          ),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             backgroundColor: current ? palette.soft : null,

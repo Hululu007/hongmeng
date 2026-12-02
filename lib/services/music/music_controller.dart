@@ -158,6 +158,7 @@ class MusicController extends GetxService {
     required String lineName,
     T4PlayResult? resolvedStart,
     bool mergeMode = false,
+    Duration? startPosition,
   }) async {
     if (episodes.isEmpty) return;
     videoForeground.value = false; // 音乐接管前台：挂件回显（融合篇 §三）
@@ -184,7 +185,7 @@ class MusicController extends GetxService {
     )..replaceAll(tracks, startIndex: startIndex);
     queue.assignAll(tracks);
     _artPath.value = '';
-    await _playAt(_q.index);
+    await _playAt(_q.index, resumePos: startPosition);
   }
 
   /// 「我的音乐」播放全部——收藏/本地两分区共用的泛化入口（升级篇 §4.5）：
@@ -314,11 +315,11 @@ class MusicController extends GetxService {
 
   // ============ 播放控制 ============
 
-  Future<void> _playAt(int i) async {
+  Future<void> _playAt(int i, {Duration? resumePos}) async {
     if (queue.isEmpty) return;
     _q.jump(i);
     index.value = _q.index;
-    await _startCurrent();
+    await _startCurrent(resumePos: resumePos);
   }
 
   /// 起播当前轨：占位先懒解析（非音频置灰自动跳过），再装载引擎
