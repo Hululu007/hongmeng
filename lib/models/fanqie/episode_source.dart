@@ -5,8 +5,8 @@
 /// 每档带自己的 `key_hex`（CENC 内容密钥，未加密为空串）。
 /// 全档都是 bytevc2 时引擎走救援路径出源并在回包打标：顶层
 /// `codec="bytevc2"`、档位行带 `codec` 字段——本模型据此分流到带
-/// 解码库的 MPV 内核路线（官方真解码路线：市场「MPV 播放内核」
-/// 1.0.5 内嵌 libbyteVC2dec.so）。编码（codec）与加密（key_hex）
+/// 解码库的 MPV 内核路线（官方真解码路线：内置/市场 1.0.5 内核
+/// 内嵌 libbyteVC2dec.so）。编码（codec）与加密（key_hex）
 /// 是正交两轴，见 [dramaSourceNeedsMpv]。
 library;
 

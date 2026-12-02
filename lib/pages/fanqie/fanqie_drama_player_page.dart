@@ -12,8 +12,9 @@
 /// 可解码档永远优先、CENC 档带 key_hex）。加密集强制 MPV 内核并经
 /// NetworkSource.decryptionKey 交 lavf 解密；全档 bytevc2 的集引擎
 /// 走救援路径出源并打 `codec=bytevc2` 标——本页播前过 MPV 解码就绪
-/// 判定（内核插件内嵌 libbyteVC2dec.so 才算就绪），未就绪给中文
-/// 引导去市场装/更新「MPV 播放内核」1.0.5（官方真解码路线）。
+/// 判定（内核内嵌 libbyteVC2dec.so 才算就绪）；1.0.5 内核已随本体
+/// 内置预置（官方真解码路线），未就绪给中文引导（重启生效为第一
+/// 口径，市场更新为第二出口）。
 library;
 
 import 'dart:async';
@@ -242,22 +243,23 @@ class _FanqieDramaPlayerPageState extends State<FanqieDramaPlayerPage> {
   }
 
   /// 错误文案：bytevc2 未就绪直接用就绪判定给的引导；引擎的 bytevc2
-  /// 业务错误（救援路径也拣不到可达地址时）翻成装解码内核的引导；
-  /// MPV 备核失败（加密/bytevc2 集）点明缺插件；其余走统一中文口径。
+  /// 业务错误（救援路径也拣不到可达地址时）翻成内置口径引导；
+  /// MPV 备核失败（加密/bytevc2 集）点明内核未就位；其余走统一中文口径。
   String _episodeErrorText(Object error, EpisodeSource? attemptSource) {
     if (error is _ByteVc2NotReady) return error.reason;
     final raw = error.toString();
     if (raw.contains('暂不支持播放')) {
       return '这一集只有 bytevc2 编码的档位，需要带解码库的 MPV 内核'
-          '才能播：请到插件中心 → 市场 → 「环境」安装或更新「MPV '
-          '播放内核」到 1.0.5（内含 bytevc2 解码库）后重试。';
+          '才能播。本应用已内置该内核（1.0.5），请重启应用后重试；'
+          '仍不行可到插件中心 → 市场 → 「环境」把「MPV 播放内核」'
+          '更新到 1.0.5 后重试。';
     }
     if (error is StateError &&
         attemptSource != null &&
         dramaSourceNeedsMpv(attemptSource)) {
-      return '这一集需要 MPV 播放插件（加密解密 / bytevc2 解码），但'
-          '插件未安装或加载失败；请到插件中心 → 市场 → 「环境」安装'
-          '「MPV 播放内核」1.0.5 后重试。';
+      return 'MPV 内核未就位（加密解密 / bytevc2 解码需要它）：本应用'
+          '已内置 MPV 内核，请重启应用后重试；仍不行到插件中心检查'
+          '「MPV 内核」开关是否已启用。';
     }
     return userFacingError(error);
   }
