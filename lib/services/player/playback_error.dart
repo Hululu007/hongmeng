@@ -1,5 +1,3 @@
-import 'dart:async' show TimeoutException;
-
 /// 播放报错分层（纯函数、无 IO，可单测）。
 ///
 /// 口径对齐火蚁（2026-12-02 用户令）：错误先按五类定性——网络/站源/
@@ -9,6 +7,8 @@ import 'dart:async' show TimeoutException;
 /// [siteUserFacingError] 收口才许上屏，不许 `$e` 直出（火蚁自身有
 /// 此病点，对齐时只取其分类、不取其外露）。
 library;
+
+import 'dart:async' show TimeoutException;
 
 /// 播放错误五类。
 enum PlaybackErrorKind { network, source, decode, permission, other }
