@@ -11,6 +11,7 @@ import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/py_zone_probe.dart';
+import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/services/drpy3/drpy3_source_store.dart';
 import 'package:ds_player/services/drpy3/drpy3_spider_client.dart';
 import 'package:ds_player/services/qjs_plugin/dr2_source_store.dart';
@@ -619,6 +620,9 @@ class SiteController extends GetxController {
     hikerSiteKeys.addAll(readHikerKeysFromBox());
     favoriteSiteKeys.addAll(readFavoriteKeysFromBox());
     pyZoneOverrides.addAll(readPyZoneOverridesFromBox());
+    // 站点健康账装载＋挂 T4Client 环节钩子（AI 一键修复的数据面，
+    // 2026-12-02；幂等，账本读坏不挡启动）
+    SiteHealthStore.instance.attach();
     _loadFromDb();
     // 启动时后台静默刷新当前 profile（不阻塞 UI，失败静默）
     // 错峰（PERF B2-4）：网络拉取 + 三重 JSON 往返是首帧后最重的活，
@@ -1953,6 +1957,8 @@ class SiteController extends GetxController {
     if (current.value?.key == key) {
       setCurrent(sites.firstOrNull);
     }
+    // 健康账同步清账：死账（含置顶针）不许残留
+    SiteHealthStore.instance.forget(key);
     _persistSites();
   }
 

@@ -5,6 +5,7 @@ import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/site/site_checker.dart';
+import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/site_trash.dart' show SiteTrash;
 import 'package:ds_player/utils/storage_pref.dart';
@@ -225,6 +226,8 @@ class SourceCheckController extends GetxController {
       results: delivered,
     )
       ..save();
+    // 检测结论折进站点健康账（AI 一键修复的检出面之一）
+    SiteHealthStore.instance.foldCheckReport(report);
     lastReport.value = report;
     unawaited(_loadTrashCount());
   }
@@ -474,6 +477,7 @@ class SourceCheckController extends GetxController {
           results: list,
         )
           ..save();
+        SiteHealthStore.instance.foldCheckReport(merged);
         lastReport.value = merged;
       }
       SmartDialog.dismiss(status: SmartStatus.loading);

@@ -61,6 +61,22 @@ class T4Client {
   /// 慢查询阈值：超过打 W 级（成功=I / 失败=timeout=E / 慢=W，docs/infra/LOGGER-DESIGN.md）
   static const _slowMs = 5000;
 
+  /// 逐站环节结果钩子（站点健康账 SiteHealthStore 在 attach 时挂）：
+  /// 每次 _timed 收口后回调（site, 原始 api 名, error——成功为 null）。
+  /// T4 层不反向依赖健康账实现，钩子本体自吞异常、不得影响主链。
+  static void Function(T4Site site, String api, Object? error)?
+      stepResultHook;
+
+  static void _notifyStepResult(T4Site site, String api, Object? error) {
+    final hook = stepResultHook;
+    if (hook == null) return;
+    try {
+      hook(site, api, error);
+    } catch (_) {
+      // 健康记账失败绝不拖垮取数主链
+    }
+  }
+
   String get _srcLabel =>
       '${site.name}${site.isPy ? '[py]' : site.isQjs ? '[qjs]' : site.isDrpy3 ? '[drpy3]' : site.isCms ? '[cms${site.cmsType}]' : site.isLegado ? '[legado]' : site.isIdj ? '[idj]' : site.isHiker ? '[hiker]' : site.isJar ? '[jar]' : site.isFanqie ? '[fanqie]' : ''}';
 
@@ -92,11 +108,13 @@ class T4Client {
             ? null
             : '响应体：$body',
       );
+      _notifyStepResult(site, api, null);
       return data;
     } catch (e) {
       sw.stop();
       LogBus.instance.log(LogLevel.error, 't4',
           '$_srcLabel · $api 失败 ${sw.elapsedMilliseconds}ms · $e');
+      _notifyStepResult(site, api, e);
       rethrow;
     }
   }
