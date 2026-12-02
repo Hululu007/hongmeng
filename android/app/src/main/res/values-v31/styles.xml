@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 31+ 系统开屏（SplashScreen API）：显式钉死品牌深古铜底 + 定稿图图标，
+         不再由系统从 windowBackground 推断（layer-list 在 31+ 开屏层只取色不可靠，
+         推断失败即回落默认白）。windowBackground 继续指 @drawable/launch_background
+         与 31 以下同构；cutout shortEdges 与 values-v27 对齐（v31 覆盖 v27 后不丢）。
+         守卫见 test/arch3/startup_launch_contract_test.dart。 -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowSplashScreenBackground">#1A1208</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_icon</item>
+    </style>
+</resources>
