@@ -7,6 +7,8 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
+import 'package:ds_player/pages/music/widgets/playback_options_sheet.dart';
+import 'package:ds_player/services/music/music_playback_options.dart';
 import 'package:ds_player/pages/music/widgets/lrc_view.dart';
 import 'package:ds_player/pages/music/widgets/queue_sheet.dart';
 import 'package:ds_player/pages/music/widgets/rotating_disc.dart';
@@ -347,9 +349,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _chips(BuildContext context, MusicController c) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      // chip 增至六枚（倍速/定时加入后）：窄屏横向可滚防溢出
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
           // 循环模式 chip（四档+随机循环切）
           Obx(
             () => _chip(
@@ -365,6 +370,25 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             () => showQueueSheet(context),
           ),
           const SizedBox(width: 10),
+          // 倍速 chip（凡人听书播放器口径）：显当前倍速，点开八档面板
+          Obx(
+            () => _chip(
+              Icons.speed_rounded,
+              '倍速 ${musicRateLabel(c.rate.value)}',
+              () => showMusicRateSheet(context),
+            ),
+          ),
+          const SizedBox(width: 10),
+          // 定时关闭 chip：分钟档倒计时中显剩余时间
+          Obx(
+            () => _chip(
+              Icons.timer_outlined,
+              musicSleepChipLabel(
+                  c.sleepMode.value, c.sleepRemainingSec.value),
+              () => showMusicSleepSheet(context),
+            ),
+          ),
+          const SizedBox(width: 10),
           _chip(
             Icons.download_outlined,
             '下载',
@@ -376,7 +400,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             '我的音乐',
             () => Get.to<void>(() => const MusicLibraryPage()),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

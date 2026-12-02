@@ -66,6 +66,9 @@ abstract class MusicCore {
 
   Future<void> seek(Duration position);
 
+  /// 倍速（凡人听书播放器口径 0.5–3.0，钳制在控制器侧）
+  Future<void> setRate(double rate);
+
   /// 释放当前轨道（清引擎），保留 core 实例
   Future<void> stop();
 
@@ -156,6 +159,9 @@ class SwitchingMusicCore extends MusicCore {
 
   @override
   Future<void> seek(Duration position) => _current.seek(position);
+
+  @override
+  Future<void> setRate(double rate) => _current.setRate(rate);
 
   @override
   Future<void> stop() async {
@@ -261,6 +267,9 @@ class MpvMusicCore extends MusicCore {
 
   @override
   Future<void> seek(Duration position) async => (await _p).seek(position);
+
+  @override
+  Future<void> setRate(double rate) async => (await _p).setRate(rate);
 
   @override
   Future<void> stop() async {
@@ -374,6 +383,9 @@ class AndroidMusicCore extends MusicCore {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
+  Future<void> setRate(double rate) => _player.setSpeed(rate);
+
+  @override
   Future<void> stop() {
     _loadSeq++; // 作废在途 load 轮：挂着的 setAudioSource 完成后不得再 play
     return _player.stop();
@@ -476,6 +488,9 @@ class DesktopMusicCore extends MusicCore {
 
   @override
   Future<void> seek(Duration position) async => (await _p).seek(position);
+
+  @override
+  Future<void> setRate(double rate) async => (await _p).setRate(rate);
 
   @override
   Future<void> stop() async {

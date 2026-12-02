@@ -88,6 +88,7 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
     required bool buffering,
     required int positionMs,
     required int durationMs,
+    double speed = 1.0,
   }) {
     playbackState.add(mas.PlaybackState(
       controls: [
@@ -103,7 +104,7 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
       playing: playing,
       updatePosition: Duration(milliseconds: positionMs),
       bufferedPosition: Duration(milliseconds: positionMs),
-      speed: 1.0,
+      speed: speed,
     ));
   }
 

@@ -1720,6 +1720,22 @@ abstract final class Pref {
   static set musicShuffle(bool v) =>
       _setting.put(SettingBoxKey.musicShuffle, v);
 
+  /// 音乐/听书倍速（凡人听书口径，钳制在 services/music 侧做）
+  static double get musicRate {
+    final v = _setting.get(SettingBoxKey.musicRate);
+    return v is num ? v.toDouble() : 1.0;
+  }
+
+  static set musicRate(double v) =>
+      _setting.put(SettingBoxKey.musicRate, v);
+
+  /// 音乐/听书定时关闭模式（MusicSleepMode index，0 = 关）
+  static int get musicSleepMode =>
+      _setting.get(SettingBoxKey.musicSleepMode, defaultValue: 0);
+
+  static set musicSleepMode(int v) =>
+      _setting.put(SettingBoxKey.musicSleepMode, v);
+
   /// 音乐悬浮球位置（相对比例 [dx, dy]）
   static List<double>? get musicFabPos {
     final v = _setting.get(SettingBoxKey.musicFabPos);

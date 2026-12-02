@@ -449,6 +449,12 @@ abstract final class SettingBoxKey {
   static const String musicRepeatMode = 'musicRepeatMode';
   /// 音乐随机开关（与四档循环叠加，UI 显示「随机」）
   static const String musicShuffle = 'musicShuffle';
+
+  /// 音乐/听书倍速（double，凡人听书播放器口径 0.5–3.0）
+  static const String musicRate = 'musicRate';
+
+  /// 音乐/听书定时关闭模式（MusicSleepMode index）
+  static const String musicSleepMode = 'musicSleepMode';
   /// 悬浮球位置（相对比例 [dx, dy]，参照日志悬浮钮）
   static const String musicFabPos = 'musicFabPos';
   /// 后台灵动岛悬浮窗（岛形胶囊形态退后台保留岛，需悬浮窗授权）

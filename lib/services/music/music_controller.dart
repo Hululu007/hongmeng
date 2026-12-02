@@ -1,4 +1,5 @@
-import 'dart:async' show StreamSubscription, TimeoutException, unawaited;
+import 'dart:async'
+    show StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:io' show Platform;
 
 import 'package:ds_player/models/common/play_repeat_mode.dart';
@@ -8,6 +9,7 @@ import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/music/media_notif.dart';
 import 'package:ds_player/services/music/music_core.dart';
+import 'package:ds_player/services/music/music_playback_options.dart';
 import 'package:ds_player/services/music/music_favorite_service.dart';
 import 'package:ds_player/services/music/music_media_handler.dart';
 import 'package:ds_player/services/music/music_queue.dart';
@@ -47,6 +49,15 @@ class MusicController extends GetxService {
   /// 循环模式 + 随机（四档复用 PlayRepeatMode 语义 + shuffle 叠加，设计 §三）
   final mode = PlayRepeatMode.listLoop.obs;
   final shuffle = false.obs;
+
+  /// 倍速（凡人听书播放器口径 0.5–3.0，落盘 Pref.musicRate）
+  final rate = 1.0.obs;
+
+  /// 定时关闭（凡人口径：分钟档倒计时 / 听完本章，两档互斥；
+  /// 落盘只存模式，倒计时剩余秒只活在进程内）
+  final sleepMode = MusicSleepMode.off.obs;
+  final sleepRemainingSec = 0.obs;
+  Timer? _sleepTimer;
 
   /// 前台挂件形态（融合篇 §七：悬浮球融合/岛形胶囊/关闭，三选一）
   final widgetForm = MusicWidgetForm.ball.obs;
@@ -107,6 +118,10 @@ class MusicController extends GetxService {
     mode.value = PlayRepeatMode
         .values[Pref.musicRepeatMode.clamp(0, PlayRepeatMode.values.length - 1)];
     shuffle.value = Pref.musicShuffle;
+    rate.value = clampMusicRate(Pref.musicRate);
+    sleepMode.value = musicSleepModeFromIndex(Pref.musicSleepMode);
+    sleepRemainingSec.value = musicSleepModeMinutes(sleepMode.value) * 60;
+    _syncSleepTimer();
     widgetForm.value = _loadWidgetForm();
   }
 
@@ -365,6 +380,11 @@ class MusicController extends GetxService {
       // 才可信并归因到当前轨（_engineReady）
       _engineReady = true;
       _errorStreak = 0;
+      // 倍速随轨重申：media_kit 换 Media 会复位 rate，起播成功后按
+      // 当前倍速重下（失败不拖垮起播链）
+      try {
+        await _ensureCore.setRate(rate.value);
+      } catch (_) {}
     } on TimeoutException {
       unawaited(_ensureCore.stop()); // 超时轮的装载可能仍挂在后台，掐掉防串音
       _onLoadError(track, '起播超时');
@@ -528,8 +548,65 @@ class MusicController extends GetxService {
     }
   }
 
+  // ============ 倍速与定时关闭（凡人听书播放器口径）============
+
+  /// 倍速：落盘＋活引擎即时生效＋通知栏外推速度同步
+  Future<void> setRate(double r) async {
+    final v = clampMusicRate(r);
+    rate.value = v;
+    Pref.musicRate = v;
+    final core = _core;
+    if (core != null) {
+      try {
+        await core.setRate(v);
+      } catch (_) {
+        // 倍速下发失败不拖垮播放链
+      }
+    }
+    _publishProgress(force: true);
+  }
+
+  /// 定时关闭：分钟档按「正在播放的时间」倒计时（暂停不走表），
+  /// 到点暂停并自动解除；听完本章在 [_onCompleted] 拦截连播
+  void setSleepMode(MusicSleepMode m) {
+    sleepMode.value = m;
+    Pref.musicSleepMode = m.index;
+    sleepRemainingSec.value = musicSleepModeMinutes(m) * 60;
+    _syncSleepTimer();
+  }
+
+  void _syncSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    if (musicSleepModeMinutes(sleepMode.value) > 0) {
+      _sleepTimer =
+          Timer.periodic(const Duration(seconds: 1), (_) => _sleepTick());
+    }
+  }
+
+  void _sleepTick() {
+    if (musicSleepModeMinutes(sleepMode.value) == 0) return;
+    if (playState.value != MusicPlayState.playing &&
+        playState.value != MusicPlayState.buffering) {
+      return; // 暂停不走表
+    }
+    if (sleepRemainingSec.value > 0) sleepRemainingSec.value--;
+    if (sleepRemainingSec.value <= 0) {
+      final label = musicSleepModeLabel(sleepMode.value);
+      setSleepMode(MusicSleepMode.off);
+      unawaited(pause());
+      SmartDialog.showToast('定时关闭：$label已到，已暂停播放');
+    }
+  }
+
   /// 单曲播完 → 循环模式状态机（设计 §三：四档复用 + 随机）
   Future<void> _onCompleted() async {
+    // 定时关闭·听完本章（凡人口径）：本章播完即停，不进连播状态机
+    if (sleepMode.value == MusicSleepMode.chapterEnd) {
+      setSleepMode(MusicSleepMode.off);
+      await _setStopped('定时关闭：本章已播完');
+      return;
+    }
     final next = _q.nextAfterComplete();
     if (next == null) {
       await _setStopped();
@@ -786,6 +863,7 @@ class MusicController extends GetxService {
       buffering: playState.value == MusicPlayState.buffering,
       positionMs: positionMs.value,
       durationMs: durationMs.value,
+      speed: rate.value,
     );
     if (force) updateIslandOverlay(); // 播放态切换跟随岛（进度不用逐秒推）
   }
@@ -817,6 +895,7 @@ class MusicController extends GetxService {
   @override
   void onClose() {
     _resolveSeq++;
+    _sleepTimer?.cancel();
     _coreSubs?.cancel();
     unawaited(_core?.dispose());
     super.onClose();
