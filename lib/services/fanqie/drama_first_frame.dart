@@ -52,3 +52,17 @@ const String dramaStalledFirstFrameText = '本集加载超时无画面，可以�
 /// PlaybackIssue.missing 的标题＋说明合行）：与整链取流失效分开报，
 /// 不让用户对着注定没源的集反复重试取流。
 const String dramaMissingSourceText = '本集暂无播放源：这一集暂时没有可播的地址，可以切换其他剧集，或稍后再试。';
+
+/// 切核拦口判定（2026-12-02 切核修复，纯函数）：当前集须 MPV
+/// （CENC 加密解密走 MPV 的 lavf 通道、bytevc2 解码库只在 MPV
+/// 内核内嵌，Exo 侧渲染器类未移植）时，切去任何非 MPV 内核必然
+/// 播不了——拦住切换并明示，不许装作能切然后黑屏报错。
+bool dramaKernelSwitchBlocked({
+  required bool sourceNeedsMpv,
+  required bool targetIsMpv,
+}) =>
+    sourceNeedsMpv && !targetIsMpv;
+
+/// 切核拦口的上屏文案（判定与文案同处，页面/测试共用一处口径）。
+const String dramaKernelSwitchBlockedText =
+    '本集是加密/bytevc2 编码，只能用 MPV 内核播放，无法切换到其它内核。';

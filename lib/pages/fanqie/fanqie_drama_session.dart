@@ -27,10 +27,12 @@ import 'package:ds_player/models/t4/t4.dart' show T4Quality;
 import 'package:ds_player/plugin/mpv_kernel/mpv_kernel.dart' show MpvKernel;
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
+import 'package:ds_player/plugin/player_kernel/kernel_view.dart';
 import 'package:ds_player/plugin/player_kernel/models/data_source.dart';
 import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/services/player/kernel_factory.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
+import 'package:ds_player/services/player/kernel_switcher.dart';
 
 import '../../models/fanqie/episode_source.dart';
 import '../../models/fanqie/media_item.dart';
@@ -387,6 +389,64 @@ class FanqieDramaSession extends ChangeNotifier {
     unawaited(playEpisode(target.target!));
   }
 
+  /// 底栏切核（改挂自原短剧播放页的 _switchKernel）：先过
+  /// bytevc2/CENC 拦口，再由 KernelSwitcher 以「实际在播核」收口切换，
+  /// resume 同源（地址＋解密密钥）同位置续播、保原播放态。
+  /// 会话内无首帧看门狗挂点：原页面版的 disarm/rearm 在此以 ++_seq
+  /// 作废在途起播/切档判定替代（下方 seq 快照校验）。
+  Future<void> _switchKernel(KernelId target) async {
+    final kernel = _kernel;
+    if (kernel == null || _switching) return;
+    final source = _source;
+    if (source != null &&
+        dramaKernelSwitchBlocked(
+          sourceNeedsMpv: dramaSourceNeedsMpv(source),
+          targetIsMpv: target == KernelId.mpv,
+        )) {
+      _toast(dramaKernelSwitchBlockedText);
+      return;
+    }
+    final actual = kernelIdOf(kernel);
+    if (KernelSwitcher.settleIfCurrent(actual: actual, target: target)) {
+      return;
+    }
+    _switching = true;
+    final seq = ++_seq;
+    final position = kernel.positionInMilliseconds;
+    final wasPlaying = kernel.playerStatus.value.isPlaying;
+    try {
+      await KernelSwitcher.switchKernel(
+        current: kernel,
+        target: target,
+        currentKey: actual,
+        resume: (fresh) async {
+          _kernel = fresh;
+          _kernelIsMpv = fresh is MpvKernel;
+          if (!_disposed) notifyListeners();
+          final src = _source;
+          if (src != null) {
+            await fresh.setDataSource(
+              NetworkSource(
+                videoSource: src.url,
+                decryptionKey: src.keyHex,
+              ),
+              isLive: false,
+              autoplay: wasPlaying,
+              seekTo:
+                  position > 0 ? Duration(milliseconds: position) : null,
+            );
+          }
+        },
+      );
+      if (_disposed || seq != _seq) return;
+    } catch (e) {
+      if (_disposed || seq != _seq) return;
+      _toast('切换内核失败：${userFacingError(e)}');
+    } finally {
+      _switching = false;
+    }
+  }
+
   void onQualityChanged(int qualityIndex) {
     final source = _source;
     if (source == null) return;
@@ -492,6 +552,7 @@ class FanqieDramaSession extends ChangeNotifier {
             ],
       qualityIndex: () => _qualityIndex,
       onQualityChanged: onQualityChanged,
+      onKernelPick: _switchKernel,
       onHostBackRequest: onClose,
     );
   }
