@@ -22,8 +22,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 /// 翻页模式（docs/reader/READER-UPGRADE-DESIGN.md §六）：顺序即落盘 index。
 /// 仅全屏沉浸生效；内嵌预览恒滚动（§6.1.1，窄条高度下一页只装几行字）。
-/// simul = **Pro 预留口子**（2026-10-02 拍板裁撤实现，UI 置灰带 PRO 角标）：
-/// 枚举值保留——落盘 index 兼容 + 未来恢复入口；存量值命中按 cover 回落。
+/// simul = 仿真卷页：2026-10-02 曾拍板裁撤（只留枚举口子），2026-12-02
+/// 用户令恢复并已真实现（widgets/novel_curl_pager.dart），四模式全可选。
 enum ReaderPageMode { scroll, horizontal, cover, simul }
 
 /// 小说阅读设置（docs/reader/READER-DESIGN.md §4.3 + 升级稿 §四模型扩展）：
@@ -159,10 +159,11 @@ class NovelReaderSettings {
       pageMargin: numv('pageMargin', 24, 8, 48),
       vMarginTop: numv('vMarginTop', 16, 8, 48),
       vMarginBottom: numv('vMarginBottom', 16, 8, 48),
-      // pageMode clamp 到可选用域 0–2：simul(3) = Pro 预留口子不可选，
-      // 越界/手改/存量 simul 值统一在此回落 cover（view 层兜底双保险）
+      // pageMode clamp 到全枚举域 0–3：四模式全可选（simul 已于
+      // 2026-12-02 解禁真实现）；越界/手改值仍在此夹回域内
       pageMode: ReaderPageMode.values[
-          ((m['pageMode'] as num?)?.toInt() ?? 0).clamp(0, 2)],
+          ((m['pageMode'] as num?)?.toInt() ?? 0)
+              .clamp(0, ReaderPageMode.values.length - 1)],
       keepAwake: m['keepAwake'] == true,
       showClock: m['showClock'] != false,
       showProgress: m['showProgress'] != false,

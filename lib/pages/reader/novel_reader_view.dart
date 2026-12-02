@@ -217,13 +217,15 @@ class _NovelReaderViewState extends State<NovelReaderView>
     SmartDialog.showToast('阅读亮度：${(next * 100).round()}%');
   }
 
-  /// 翻页模式循环：滚动 → 左右滑动 → 覆盖（§九；仿真 = Pro 预留不进循环）
+  /// 翻页模式循环：滚动 → 左右滑动 → 覆盖 → 仿真（§九；仿真 2026-12-02
+  /// 解禁后纳入循环）
   void _cyclePageMode() {
     final s = _reader.novelSettings.value;
     const order = [
       ReaderPageMode.scroll,
       ReaderPageMode.horizontal,
       ReaderPageMode.cover,
+      ReaderPageMode.simul,
     ];
     final next = order[(order.indexOf(s.pageMode) + 1) % order.length];
     _reader.updateNovelSettings(s.copyWith(pageMode: next));

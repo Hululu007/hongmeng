@@ -454,11 +454,8 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
       children: [
         const _SectionLabel('翻页模式'),
         _PageModeSeg(
-          // simul = Pro 预留：落盘值命中时按 cover 显示选中态（view 层
-          // 同款回落），三可选项恒有归属
-          value: s.pageMode == ReaderPageMode.simul
-              ? ReaderPageMode.cover
-              : s.pageMode,
+          // 四模式全可选（simul 2026-12-02 解禁）：选中态直映落盘值
+          value: s.pageMode,
           onChanged: (m) => update2(reader, (n) => n.copyWith(pageMode: m)),
         ),
         _SwitchRow(
@@ -1120,10 +1117,9 @@ class _ThemeCard extends StatelessWidget {
   }
 }
 
-/// 翻页模式段选（§3.4：滚动/左右滑动/覆盖 + 仿真 Pro 预留）。
-/// TV ←→ 移动焦点即切换（radio 语义）；仿真 = 置灰 + 右上角橙色 PRO
-/// 角标 + 点击 toast（不进焦点链）——实现已裁撤（2026-10-02 拍板），
-/// 枚举口子保留在 ReaderPageMode.simul，落盘值按 cover 回落。
+/// 翻页模式段选（§3.4：滚动/左右滑动/覆盖/仿真四项全可选）。
+/// TV ←→ 移动焦点即切换（radio 语义）；仿真曾是 Pro 预留（2026-10-02
+/// 裁撤），2026-12-02 用户令恢复真实现后与余三项同权进焦点链。
 class _PageModeSeg extends StatelessWidget {
   const _PageModeSeg({required this.value, required this.onChanged});
 
@@ -1184,6 +1180,7 @@ class _PageModeSeg extends StatelessWidget {
         opt(ReaderPageMode.scroll, _PageModeIconKind.scroll, '滚动'),
         opt(ReaderPageMode.horizontal, _PageModeIconKind.swipe, '左右滑动'),
         opt(ReaderPageMode.cover, _PageModeIconKind.cover, '覆盖'),
+        opt(ReaderPageMode.simul, _PageModeIconKind.book, '仿真'),
       ],
     );
   }

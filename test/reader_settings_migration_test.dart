@@ -111,17 +111,17 @@ void main() {
     });
 
     test('ReaderPageMode 顺序即落盘 index', () {
-      // simul = Pro 预留口子（实现已裁撤，UI 置灰）：枚举保留在末尾做
-      // 落盘兼容 + 未来恢复入口；fromJson 对可选用域 clamp 0–2（越界/
-      // 手改/存量 simul 一律回落 cover）
+      // simul 曾是 Pro 预留口子（实现裁撤、fromJson clamp 0–2 回落
+      // cover）；2026-12-02 分流阅读器批解禁真实现：clamp 放开到全
+      // 枚举域 0–3，落盘 simul(3) 原样读回 simul
       expect(
         ReaderPageMode.values.map((e) => e.name).toList(),
         ['scroll', 'horizontal', 'cover', 'simul'],
       );
-      // 落盘 simul(3) → 回落 cover
+      // 落盘 simul(3) → simul（解禁后不再回落）
       expect(
         NovelReaderSettings.fromJson(const {'pageMode': 3}).pageMode,
-        ReaderPageMode.cover,
+        ReaderPageMode.simul,
       );
     });
 
