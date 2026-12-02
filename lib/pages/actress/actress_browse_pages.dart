@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/actress/actress_library_db.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
+import 'package:ds_player/services/actress/actress_prefs.dart';
 
 import 'actress_person_page.dart';
 import 'actress_widgets.dart';
@@ -30,6 +31,7 @@ class ActressRosterPage extends StatelessWidget {
             actressQueryFnOf(db),
             offset: (page - 1) * 60,
             limit: 60,
+            sort: ActressPrefs.rosterSort.value,
           );
         },
         itemBuilder: (context, person) => ActressPersonCard(

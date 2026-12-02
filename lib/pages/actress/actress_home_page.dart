@@ -9,10 +9,12 @@ import 'package:ds_player/services/actress/actress_library_db.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/actress/actress_online_service.dart';
+import 'package:ds_player/services/actress/actress_prefs.dart';
 import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_browse_pages.dart';
 import 'actress_db_manage_page.dart';
+import 'actress_settings_page.dart';
 import 'actress_person_page.dart';
 import 'actress_search_page.dart';
 import 'actress_widgets.dart';
@@ -58,7 +60,11 @@ class _ActressHomePageState extends State<ActressHomePage> {
       if (db != null && shape != null) {
         final q = actressQueryFnOf(db);
         _counts = await actressCounts(q);
-        _roster = await actressRoster(q, limit: 12);
+        _roster = await actressRoster(
+          q,
+          limit: 12,
+          sort: ActressPrefs.rosterSort.value,
+        );
         _categories = await actressCategories(q, shape);
         _tags = await actressTags(q, shape, limit: 24);
         _latest = await actressWorks(q, shape, limit: 12);
@@ -66,8 +72,9 @@ class _ActressHomePageState extends State<ActressHomePage> {
     }
     if (!mounted) return;
     setState(() => _loading = false);
-    // 在线分类懒拉（第一个站先行，其余点开段时按需）。
-    if (_onlineSites.isNotEmpty) {
+    // 在线分类懒拉（第一个站先行，其余点开段时按需）；
+    // 在线段被设置关掉时不预拉。
+    if (_onlineSites.isNotEmpty && ActressPrefs.onlineEnabled.value) {
       unawaited(_loadOnlineCategories(_onlineSites.first));
     }
   }
@@ -97,6 +104,17 @@ class _ActressHomePageState extends State<ActressHomePage> {
             icon: const Icon(Icons.storage_outlined, size: 20),
             tooltip: '数据库管理',
             onPressed: () => Get.to(() => const ActressDbManagePage()),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined, size: 20),
+            tooltip: '演员库设置',
+            onPressed: () async {
+              await Get.to(() => const ActressSettingsPage());
+              // 设置页可能改了排序/导入了新库：回来整页重读。
+              if (!mounted) return;
+              setState(() => _loading = true);
+              unawaited(_load());
+            },
           ),
         ],
       ),
@@ -286,6 +304,19 @@ class _ActressHomePageState extends State<ActressHomePage> {
   }
 
   Widget _onlineBody(BuildContext context) {
+    if (!ActressPrefs.onlineEnabled.value) {
+      return ActressEmptyState(
+        icon: Icons.cloud_off_outlined,
+        message: '在线源已在演员库设置里关闭。\n本地库不受影响，需要在线分类时去设置里打开。',
+        actionText: '去设置打开',
+        onAction: () async {
+          await Get.to(() => const ActressSettingsPage());
+          if (!mounted) return;
+          setState(() => _loading = true);
+          unawaited(_load());
+        },
+      );
+    }
     final oneWk = _service.findOneWkSite();
     if (_onlineSites.isEmpty) {
       return const ActressEmptyState(
