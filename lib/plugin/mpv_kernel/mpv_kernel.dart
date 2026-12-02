@@ -313,6 +313,11 @@ class MpvKernel extends PlayerKernel with AudioNormalizationMixin {
           ...Pref.initLiveBuffer()
         else
           ...Pref.initBuffer(speed),
+        // CENC 加密流（番茄短剧加密档等）：把内容密钥经 lavf 选项交
+        // ffmpeg 的 mov 解封装器解密（`decryption_key` 是其 AVOption，
+        // hex 串）。仅 NetworkSource 带密钥时出现；明文流零影响。
+        if (dataSource is NetworkSource && dataSource.decryptionKey.isNotEmpty)
+          'demuxer-lavf-o': 'decryption_key=${dataSource.decryptionKey}',
       };
       if (dataSource.audioSource case final rawAudio? when rawAudio.isNotEmpty) {
         final audio = stripUrlFragment(rawAudio);

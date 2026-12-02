@@ -17,10 +17,19 @@ class NetworkSource extends DataSource {
   /// 忽略此字段
   final bool? hlsHint;
 
+  /// CENC 内容密钥（hex）：非空 = 流是 CENC 加密的（如番茄短剧的
+  /// 加密档），只有 MPV 内核能消费（经 `demuxer-lavf-o` 的
+  /// `decryption_key` 交 ffmpeg 解密，见 MpvKernel.setDataSource）；
+  /// Exo/IJK 忽略本字段——宿主遇非空密钥须强制 MPV（与
+  /// PlaybackPlan.decryptionKey 的「强制 mpv」语义同口径）。
+  /// 空串 = 明文流（缺省）。
+  final String decryptionKey;
+
   NetworkSource({
     required super.videoSource,
     super.audioSource,
     this.hlsHint,
+    this.decryptionKey = '',
   });
 }
 
