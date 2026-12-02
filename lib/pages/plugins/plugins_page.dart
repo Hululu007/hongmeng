@@ -1,4 +1,5 @@
 import 'dart:async' show StreamSubscription;
+import 'dart:typed_data' show Uint8List;
 import 'dart:io'
     show Directory, File, InternetAddressType, NetworkInterface, Platform,
         Process;
@@ -38,6 +39,7 @@ import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/services/diag/device_env.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
+import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
 import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
@@ -486,12 +488,31 @@ class _PluginsPageState extends State<PluginsPage>
     try {
       final res = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['apk', 'zip', 'json'],
+        allowedExtensions: ['apk', 'zip', 'json', 'exe'],
       );
       final file = res.singleOrNull;
       final path = file?.path;
       if (path == null) return;
       if (!mounted) return; // FilePicker async gap 后用 context 弹各类确认
+      // .exe 站点/直播插件包：读字节交 intake 同路（与外部打开、
+      // 「+」面板插件包行同一条链：嗅探 → 确认框 → FxpLoader），
+      // 不走下方组件包 inspectImport 分流（缺口 B2）。
+      if (path.toLowerCase().endsWith('.exe')) {
+        final Uint8List bytes;
+        try {
+          bytes = await File(path).readAsBytes();
+        } catch (_) {
+          SmartDialog.showToast('读取插件包失败，请稍后重试');
+          return;
+        }
+        final handled =
+            await PluginIntakeService.handleIncoming(file!.name, bytes);
+        if (!handled) {
+          SmartDialog.showToast('该文件不是站点插件包，无法导入');
+        }
+        await _query(refresh: true);
+        return;
+      }
       // —— 按包种类分流（2026-09-28 全类型本地导入：与市场安装同语义，
       // 整合包 APK 除外）。市场安装不走此路（有自己的更新语义）——
       var wasRunning = false;
@@ -1115,8 +1136,9 @@ class _PluginsPageState extends State<PluginsPage>
     final ok = await confirmAction(
       context,
       content:
-          '导入插件包（.apk / .zip / .json）\n\n'
+          '导入插件包（.apk / .zip / .json / .exe）\n\n'
           '按包内容自动识别类型，安装到对应位置（与市场安装同语义）。\n\n'
+          '· 站点/直播插件包（.exe）：走插件包安装确认，直播源装后进电视页选源\n'
           '· 组件包：$_importableNames\n'
           '· 源码包（dr2/dr3/hipy/js 目录或带 source.json）解压到 '
           '$spiderRoot\n'
