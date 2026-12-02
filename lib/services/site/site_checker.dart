@@ -9,6 +9,7 @@ import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/services/t4/play_resolver.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage.dart';
@@ -48,7 +49,7 @@ class SiteCheckOptions {
   final int concurrency; // HTTP 桶并发 1–32，默认 16（引擎桶恒 1 不受它管，D6）
   final int stepTimeoutSec; // 每步超时 3–30s，默认 10（D5）
   final String keyword; // 搜索词，默认「爱」（D10）
-  final bool playCheck; // 播放验证（默认关；可测但不计分，D4）
+  final bool playCheck; // 播放验证（默认关；不计结构分，但开启时走真流验证并卡 healthy 门，D4 修订）
   final int slowMs; // 慢速阈值 ms，默认 8000（仅角标不改判定）
 
   const SiteCheckOptions({
@@ -120,6 +121,9 @@ class SiteCheckStep {
   final String? error; // 超时(xxxms)/HTTP xxx/空数据/异常消息
   final String? skipped; // 跳过原因 / 附加标注（容错通过）
   final bool? playable; // detail 步附加：选集非空（不计分）
+  final bool? streamOk; // play 步附加：真流验证（true=出真链且探活过；
+  // false=解析失败/空链/探活不过；null=未验或验不了——解析/嗅探型待
+  // 播放侧、阅读型无真流概念）
 
   const SiteCheckStep({
     required this.step,
@@ -129,6 +133,7 @@ class SiteCheckStep {
     this.error,
     this.skipped,
     this.playable,
+    this.streamOk,
   });
 
   SiteCheckStep copyWith({int? costMs}) => SiteCheckStep(
@@ -139,6 +144,7 @@ class SiteCheckStep {
         error: error,
         skipped: skipped,
         playable: playable,
+        streamOk: streamOk,
       );
 
   Map<String, Object?> toJson() => {
@@ -149,6 +155,7 @@ class SiteCheckStep {
         if (error != null) 'error': error,
         if (skipped != null) 'skipped': skipped,
         if (playable != null) 'playable': playable,
+        if (streamOk != null) 'streamOk': streamOk,
       };
 
   static SiteCheckStep fromJson(Map<dynamic, dynamic> m) => SiteCheckStep(
@@ -159,6 +166,7 @@ class SiteCheckStep {
         error: m['error']?.toString(),
         skipped: m['skipped']?.toString(),
         playable: m['playable'] is bool ? m['playable'] as bool : null,
+        streamOk: m['streamOk'] is bool ? m['streamOk'] as bool : null,
       );
 }
 
@@ -176,6 +184,11 @@ class SiteCheckResult {
   final List<SiteCheckStep> steps;
   final int checkedAt; // ms epoch
 
+  /// 真播验证结论（play 步开启时才有值）：true=真能播；false=播不了；
+  /// null=未验（playCheck 关）或验不了（解析/嗅探型/阅读型/超时）。
+  /// 报告口径与 okSteps 的「结构过」分开记——见 checkVerdictWithPlay。
+  final bool? playVerified;
+
   const SiteCheckResult({
     required this.siteKey,
     this.siteName = '',
@@ -187,6 +200,7 @@ class SiteCheckResult {
     this.slow = false,
     required this.steps,
     required this.checkedAt,
+    this.playVerified,
   });
 
   Map<String, Object?> toJson() => {
@@ -199,6 +213,7 @@ class SiteCheckResult {
         'costMs': costMs,
         'slow': slow,
         'checkedAt': checkedAt,
+        if (playVerified != null) 'playVerified': playVerified,
         'steps': steps.map((s) => s.toJson()).toList(),
       };
 
@@ -216,6 +231,8 @@ class SiteCheckResult {
             .whereType<Map>()
             .map(SiteCheckStep.fromJson)
             .toList(),
+        playVerified:
+            m['playVerified'] is bool ? m['playVerified'] as bool : null,
       );
 }
 
@@ -281,6 +298,21 @@ String checkVerdictOf({required int okSteps, required int totalSteps}) {
   if (totalSteps <= 0 || okSteps <= 0) return SiteVerdict.dead;
   if (totalSteps - okSteps <= 1) return SiteVerdict.healthy;
   return SiteVerdict.partial;
+}
+
+/// 真播门（D4 修订，play 步开启时叠加在结构三态之上）：**healthy
+/// 必须真能播**——[streamOk]=true 才放行结构判定；=false（解析失败/
+/// 空链/探活不过）或 =null（验不了：解析/嗅探型待播放侧、超时未出
+/// 结果）时 healthy 一律降 partial（「结构过但没验到真播」不许冒充
+/// 可用）。partial/dead 不受影响。纯函数，契约测试直入。
+String checkVerdictWithPlay({
+  required int okSteps,
+  required int totalSteps,
+  required bool? streamOk,
+}) {
+  final base = checkVerdictOf(okSteps: okSteps, totalSteps: totalSteps);
+  if (streamOk == true) return base;
+  return base == SiteVerdict.healthy ? SiteVerdict.partial : base;
 }
 
 /// trash 文件名 / UiActions id 安全化（§3.3）：白名单
@@ -408,7 +440,8 @@ Duration? siteCheckStepLimit(
 
 /// 单源四步检测（§2.1 链式真实 ID + 跳过链 + 占位过滤）。每步独立超时
 /// （Future 层 `.timeout()`，不动 T4Client 协议层）。[opt.playCheck] 开启时
-/// 详情通过后追加 play 步（取第一集，判定含 url/jx/parse 任一，不计分 D4）。
+/// 详情通过后追加 play 步（取第一集走 PlayResolver 全链 + probeStream
+/// 探活真验，不计结构分但卡 healthy 真播门，D4 修订）。
 /// [cancelled]：批量停止探针（每步之间检查）——命中立即返回占位结果，
 /// 在途等待从「跑完剩余全部步（最坏 5×stepTimeout）」缩到「当前 1 步超时」；
 /// 占位结果由调度器 stale() 丢弃，不会进报告。
@@ -607,23 +640,70 @@ Future<SiteCheckResult> checkOne(
           playable: ok && _episodeCountOf(vod!) > 0,
         );
       });
-      // (5) 播放验证（D4 可选默认关，不计分）：详情通过后取第一集
+      // (5) 播放验证（D4 修订：可选默认关，不计结构分，但卡真播门）：
+      // 详情通过后取第一集走 PlayResolver 全链（jx/嗅探/直链判定与
+      // 播放侧同路），直链再 probeStream 探活——出真链且探活过才
+      // streamOk=true；解析/嗅探型检测侧验不了真流（streamOk=null，
+      // 标注待播放侧）；阅读型（小说/漫画）无真流概念，以解析出内容
+      // 地址为准。旧口径「playRaw 字段非空即过」作废（healthy≠能播
+      // 的老坑，2026-12-02 用户令改真验）。
       if (stopped()) return aborted();
       if (opt.playCheck && vod != null) {
         final ep = _firstEpisodeOf(vod!);
         if (ep != null) {
           await runStep('play', () async {
-            final json = await client.playRaw(playUrl: ep.$2, flag: ep.$1);
-            final ok = json != null &&
-                ((json['url']?.toString().isNotEmpty ?? false) ||
-                    (json['jx']?.toString().isNotEmpty ?? false) ||
-                    (json['parse']?.toString().isNotEmpty ?? false));
-            return SiteCheckStep(
-              step: 'play',
-              ok: ok,
-              costMs: 0,
-              error: ok ? null : '无直链返回',
-            );
+            final resolver = PlayResolver(client);
+            T4PlayResult r;
+            try {
+              r = await resolver.resolve(playUrl: ep.$2, flag: ep.$1);
+            } catch (e) {
+              return SiteCheckStep(
+                step: 'play',
+                ok: false,
+                costMs: 0,
+                error: '播放解析失败：$e',
+                streamOk: false,
+              );
+            }
+            switch (r.type) {
+              case PlayType.direct:
+                if (r.url.isEmpty) {
+                  return const SiteCheckStep(
+                    step: 'play',
+                    ok: false,
+                    costMs: 0,
+                    error: '解析出空直链',
+                    streamOk: false,
+                  );
+                }
+                final probe = await probeStream(r.url);
+                return SiteCheckStep(
+                  step: 'play',
+                  ok: probe.playable,
+                  costMs: 0,
+                  error: probe.playable ? null : '真链探活失败（地址不可达）',
+                  streamOk: probe.playable,
+                  skipped: probe.playable ? '真播验证通过' : null,
+                );
+              case PlayType.novel:
+              case PlayType.pics:
+                final ok = r.url.isNotEmpty;
+                return SiteCheckStep(
+                  step: 'play',
+                  ok: ok,
+                  costMs: 0,
+                  error: ok ? null : '无内容地址返回',
+                  skipped: '阅读型源，无真流验证',
+                );
+              case PlayType.parse:
+              case PlayType.sniff:
+                return const SiteCheckStep(
+                  step: 'play',
+                  ok: true,
+                  costMs: 0,
+                  skipped: '解析/嗅探型，真流待播放侧验证',
+                );
+            }
           });
         }
       }
@@ -685,13 +765,20 @@ Future<SiteCheckResult> checkOne(
     siteKey: site.key,
     siteName: site.name,
     siteType: typeBadgeOf(site),
-    verdict: checkVerdictOf(okSteps: okSteps, totalSteps: totalSteps),
+    verdict: playStep == null
+        ? checkVerdictOf(okSteps: okSteps, totalSteps: totalSteps)
+        : checkVerdictWithPlay(
+            okSteps: okSteps,
+            totalSteps: totalSteps,
+            streamOk: playStep.streamOk,
+          ),
     okSteps: okSteps,
     totalSteps: totalSteps,
     costMs: costMs,
     slow: costMs > opt.slowMs,
     steps: steps,
     checkedAt: DateTime.now().millisecondsSinceEpoch,
+    playVerified: playStep?.streamOk,
   );
 }
 
