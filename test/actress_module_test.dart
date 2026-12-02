@@ -32,7 +32,25 @@ import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_package.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+/// path_provider 打桩：模块装载链的 py_local 同步走
+/// appSupportDirPath、web_local 与挂载副本走 path_provider，测试
+/// 进程无平台实现，不打桩整链必挂 MissingPluginException
+/// （Run 3 CI 实败，2026-12-02 接手批按 backup_service_test 的
+/// 既有打法补齐）。
+class _FakePathProviderPlatform extends PathProviderPlatform {
+  _FakePathProviderPlatform(this.root);
+  final String root;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => root;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root;
+}
 
 const _fx = 'test/fixtures/actress';
 
@@ -46,8 +64,11 @@ class FakeSqlExecutor implements SqlImportExecutor {
 
   void _apply(String sql) {
     executed.add(sql);
+    // 拆分器交付的语句带尾分号（真 SQLite 容忍），假执行器建表
+    // 正则必须同样容忍——原正则以 \)\s*$ 收尾，分号一挡全表认不出
+    // （Run 3 CI 两例 SQL 导入实败的根因，2026-12-02 接手批修）。
     final create = RegExp(
-      r'CREATE TABLE(?: IF NOT EXISTS)?\s+"?(\w+)"?\s*\(([\s\S]*)\)\s*$',
+      r'CREATE TABLE(?: IF NOT EXISTS)?\s+"?(\w+)"?\s*\(([\s\S]*)\)\s*;?\s*$',
     ).firstMatch(sql.trim());
     if (create != null) {
       final cols = <String>[];
@@ -141,6 +162,8 @@ void main() {
     temp = await Directory.systemTemp.createTemp('dsplayer_actress_test');
     support = Directory('${temp.path}/support');
     await GStorage.init(dir: temp.path);
+    appSupportDirPath = temp.path;
+    PathProviderPlatform.instance = _FakePathProviderPlatform(temp.path);
     FxpLoader.debugSupportDirectoryProvider = () async => support;
     ActressLibraryDb.debugDocumentsProvider = () async => temp;
     MountedLibraryStore.debugDirectoryProvider = () async => temp;
@@ -382,6 +405,15 @@ void main() {
     );
 
     ActressQueryFn fakeQ = (sql, [args]) async {
+      // 名单聚合分支必须排在 COUNT 分支之前：名单 SQL 内嵌
+      // COUNT(*) 子查询，先命中计数分支会把整张名单吞成一行
+      // （Run 3 CI 实败，2026-12-02 接手批调整分支序）。
+      if (sql.contains('GROUP BY a.name')) {
+        return [
+          {'name': '测试演员甲', 'avatar': 'https://img.example/a1.jpg', 'works': 3},
+          {'name': '测试演员乙', 'avatar': '', 'works': 1},
+        ];
+      }
       if (sql.contains('FROM videos') && sql.contains('COUNT(*)')) {
         return [
           {'c': 2},
@@ -398,13 +430,9 @@ void main() {
           {'c': 2},
         ];
       }
-      if (sql.contains('GROUP BY a.name')) {
-        return [
-          {'name': '测试演员甲', 'avatar': 'https://img.example/a1.jpg', 'works': 3},
-          {'name': '测试演员乙', 'avatar': '', 'works': 1},
-        ];
-      }
-      if (sql.contains('FROM video_category')) {
+      // 分类 SQL 的表名经 _ident 加了引号（FROM "video_category"），
+      // 分支判定要容忍引号形态（Run 3 CI 实败点）。
+      if (sql.contains('video_category')) {
         return [
           {'name': '测试分类', 'c': 2},
         ];
