@@ -285,6 +285,87 @@ void main() {
     });
   });
 
+  group('actressWorks 副表过滤形态分治（件四）', () {
+    const shape = ActressDbShape(
+      slim: false,
+      tables: {
+        'videos',
+        'actresses',
+        'video_actress',
+        'video_category',
+        'video_tag',
+      },
+      videoColumns: {'vod_id', 'title', 'pic_url', 'vod_pubdate'},
+      actressColumns: {'cate_id', 'name', 'avatar'},
+    );
+
+    Future<({String sql, List<Object?>? args})> runWorks({
+      int members = 0,
+      String category = '',
+      String tag = '',
+      String search = '',
+      ActressDbShape? useShape,
+    }) async {
+      String? sql;
+      List<Object?>? args;
+      Future<List<Map<String, Object?>>> q(
+        String s, [
+        List<Object?>? a,
+      ]) async {
+        if (s.startsWith('SELECT COUNT(*) FROM video_category') ||
+            s.startsWith('SELECT COUNT(*) FROM video_tag')) {
+          return [
+            {'c': members},
+          ];
+        }
+        sql = s;
+        args = a;
+        return const [];
+      }
+
+      await actressWorks(
+        q,
+        useShape ?? shape,
+        category: category,
+        tag: tag,
+        search: search,
+      );
+      return (sql: sql!, args: args);
+    }
+
+    test('大分类（成员过线）→ EXISTS 顺索引形', () async {
+      final r = await runWorks(members: 250000, category: '有码');
+      expect(r.sql, contains('EXISTS (SELECT 1 FROM video_category vc'));
+      expect(r.args, ['有码', 60, 0]);
+    });
+
+    test('小分类 → IN 形', () async {
+      final r = await runWorks(members: 153, category: '中文有码');
+      expect(r.sql, contains('v.vod_id IN (SELECT vod_id FROM video_category'));
+    });
+
+    test('大标签 → EXISTS 形', () async {
+      final r = await runWorks(members: 180000, tag: 'ハイビジョン');
+      expect(r.sql, contains('EXISTS (SELECT 1 FROM video_tag vt'));
+    });
+
+    test('带关键词＋有日期列 → NOT INDEXED 钉死扫描计划', () async {
+      final r = await runWorks(search: 'SSIS');
+      expect(r.sql, contains('FROM videos v NOT INDEXED'));
+    });
+
+    test('带关键词但无日期列 → 不加 NOT INDEXED', () async {
+      const noPub = ActressDbShape(
+        slim: false,
+        tables: {'videos', 'actresses', 'video_actress'},
+        videoColumns: {'vod_id', 'title', 'pic_url'},
+        actressColumns: {'cate_id', 'name', 'avatar'},
+      );
+      final r = await runWorks(search: 'SSIS', useShape: noPub);
+      expect(r.sql, isNot(contains('NOT INDEXED')));
+    });
+  });
+
   group('本地线网页形态（件五）', () {
     const shape = ActressDbShape(
       slim: false,
