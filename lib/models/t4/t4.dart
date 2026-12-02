@@ -555,6 +555,13 @@ class T4PlayResult {
   final String? rawUrl;
   final Map<String, String>? rawHeaders;
 
+  /// CENC 加密流的内容密钥（hex 串，SOURCE-COMPAT #37）：源侧 play
+  /// 产物以 `key_hex` 下发（番茄听书原生专辑/短剧加密档同形态），
+  /// 只有 MPV 路能消费（经 `demuxer-lavf-o` 的 `decryption_key` 交
+  /// ffmpeg 解密，与 [NetworkSource.decryptionKey] 同口径）。明文
+  /// 产物恒空串。
+  final String keyHex;
+
   const T4PlayResult({
     required this.type,
     this.url = '',
@@ -570,6 +577,7 @@ class T4PlayResult {
     this.subs = const [],
     this.rawUrl,
     this.rawHeaders,
+    this.keyHex = '',
   });
 
   T4PlayResult copyWith({PlayType? type, String? url, List<T4Quality>? qualities}) =>
@@ -588,6 +596,7 @@ class T4PlayResult {
         subs: subs,
         rawUrl: rawUrl,
         rawHeaders: rawHeaders,
+        keyHex: keyHex,
       );
 }
 

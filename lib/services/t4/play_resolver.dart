@@ -145,6 +145,9 @@ class PlayResolver {
     final headers = _parseHeaders(json['headers'] ?? json['header']);
     final danmaku = _stringOf(json['danmaku']) ?? '';
     final js = _stringOf(json['js']);
+    // CENC 内容密钥（SOURCE-COMPAT #37）：源侧以 key_hex 下发，
+    // 随 direct 产物走，消费方（音乐核/MPV）据此解密；明文恒空
+    final keyHex = keyHexOf(json);
     final parseExtra = _parseStringMap(json['parse_extra']);
     // 源侧字幕下发（SUBTITLE-DESIGN.md §八 P2）：[{name,url,lang,format}]
     // 可选数组，缺失/形态不符解析为空表（服务端支持前零感）
@@ -213,6 +216,7 @@ class PlayResolver {
             lrc: lrc,
             pic: pic,
             musicHint: musicHint,
+            keyHex: keyHex,
           ),
           client.site.api,
         );
@@ -229,6 +233,7 @@ class PlayResolver {
           lrc: lrc,
           pic: pic,
           musicHint: musicHint,
+          keyHex: keyHex,
         ),
         client.site.api,
       );
@@ -487,6 +492,7 @@ class PlayResolver {
       subs: result.subs,
       rawUrl: result.url,
       rawHeaders: result.headers,
+      keyHex: result.keyHex,
     );
   }
 
@@ -547,6 +553,7 @@ class PlayResolver {
       subs: result.subs,
       rawUrl: result.rawUrl ?? result.url,
       rawHeaders: result.rawHeaders ?? result.headers,
+      keyHex: result.keyHex,
     );
   }
 
@@ -617,6 +624,15 @@ class PlayResolver {
       }
     }
     return map?.map((k, v) => MapEntry(k, v?.toString() ?? ''));
+  }
+
+  /// play 产物里的 CENC 内容密钥（SOURCE-COMPAT #37）：键名
+  /// `key_hex`（番茄系源下发形态），容忍源侧误用驼峰 `keyHex`；
+  /// 缺失/非字符串/空白一律空串（明文产物）。
+  static String keyHexOf(Map<String, dynamic> json) {
+    final raw = json['key_hex'] ?? json['keyHex'];
+    if (raw is! String) return '';
+    return raw.trim();
   }
 
   static int _intOf(dynamic v) {

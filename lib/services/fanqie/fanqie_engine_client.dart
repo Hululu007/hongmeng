@@ -160,12 +160,22 @@ class FanqieSpiderClient {
         };
       case 'audio':
         final source = await _audioSourceWithToneFallback(itemId, bookId);
-        // CENC 加密流（原生专辑）需解密件喂 keyHex——DS 播放宿主的
-        // PlayResolver 只消费 url/headers、无密钥字段，加密地址不能
-        // 当直链喂播放器假播，回 null 走解析失败文案。（短剧链已在
-        // 自有全屏页经 MPV lavf 通道承接；听书此路待同法接入。）
-        if (source.keyHex.isNotEmpty || source.url.isEmpty) return null;
-        return {'parse': 0, 'jx': 0, 'url': source.url};
+        // 取不到地址是真失败：抛中文 ApiException 走宿主报错分层，
+        // 不回 null——resolver 对 null 的兜底会把章节令牌当直链，
+        // 宿主再经嗅探/push 兜底最终弹「暂不支持该链接」把真因盖住
+        // （SOURCE-COMPAT #37）。
+        if (source.url.isEmpty) {
+          throw ApiException('本章暂无可播放的音频');
+        }
+        // CENC 加密流（原生专辑）：地址＋密钥一并下发（key_hex），
+        // PlayResolver 收进 T4PlayResult.keyHex，音乐链据此选 MPV
+        // 核解密（demuxer-lavf-o decryption_key，与短剧会话同法）。
+        return {
+          'parse': 0,
+          'jx': 0,
+          'url': source.url,
+          if (source.keyHex.isNotEmpty) 'key_hex': source.keyHex,
+        };
       default:
         final text = await _api.contentText(itemId, tab: _tab);
         return {

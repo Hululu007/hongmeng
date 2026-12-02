@@ -49,6 +49,7 @@
 | 34 | 播放器空转到超时（假直链） | playerContent 未给 url 且无 parse/jx/js 时，状态机尾部兜底把请求 playUrl（集 id/页址）当媒体直链交给播放器（2026-12-02 播放诊断 G6） | url 空且 playUrl 非媒体后缀时明确抛 FormatException 失败（resolve 出口记日志）；playUrl 本身是媒体直链的合法形态保留兜底（`play_resolver.dart`） | ✅ 已修（契约测试 G6 组 2 例；待 CI/真机验） |
 | 35 | 线路名/选集串成 `[a, b]` 垃圾串；出现点开必空的假线路 | `vod_play_from`/`vod_play_url` 为 List 形态时 fromJson 直接 toString；线路组缺失/全空仍生成零集线路（2026-12-02 播放诊断 G7） | fromJson 对两字段 List 按 `$$$` 拼回标准串；`_parseLines` 零集线路不展示（`t4.dart`） | ✅ 已修（契约测试 G7 组 2 例；待 CI/真机验） |
 | 36 | 直链探针无 UA 被部分 CDN 403 误杀；GET 复核整包拉取浪费流量 | `probeStream` 发包不带 User-Agent、GET 不带 Range（2026-12-02 火蚁口径对齐 A3） | HEAD/GET 均带 `BrowserUa.platform`，GET 另带 `Range: bytes=0-2047`；判定语义（HEAD 404 必须 GET 复核等）不变（`play_resolver.dart`） | ✅ 已修（待 CI/真机验） |
+| 37 | 番茄听书原生专辑（真人演播）点集弹「暂不支持该链接」 | 章节音源是 CENC 加密流（`AudioSource.keyHex` 非空），`FanqieSpiderClient.playRaw` 无密钥通道只能回 null；resolver 对 null 的兜底把章节令牌 `bookId:itemId` 当 direct 直链，宿主嗅探分支嗅探失败后经 `push://` 兜底、无 push_agent 抛出默认文案被映射成「暂不支持该链接」（2026-12-02 真机实锤《官场之权力争锋》1138 章全灭） | 全链开 keyHex 通道：play 产物带 `key_hex` → `T4PlayResult.keyHex` → `MusicTrack.keyHex` → 音乐核按轨选引擎（加密轨走 MPV 核 `Media(extras:{demuxer-lavf-o: decryption_key=…})`，与短剧会话同法）；playRaw 音频 url 为空改抛中文 ApiException，不再回 null 让令牌冒充直链（`fanqie_engine_client.dart`、`play_resolver.dart`、`t4.dart`、`music_track.dart`、`music_core.dart`） | ✅ 已修（契约测试 fanqie_audio_contract；真机听书起播待验） |
 
 ## 三、已知不可用/不实现
 
