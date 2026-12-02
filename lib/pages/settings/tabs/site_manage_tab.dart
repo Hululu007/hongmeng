@@ -11,6 +11,8 @@ import 'package:ds_player/pages/shared/site_repair_chip.dart';
 import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/services/site/site_repair_task.dart';
 import 'package:ds_player/pages/shared/zone_site_picker.dart';
+import 'package:ds_player/pages/shared/profile_url_dialog.dart'
+    show showProfileUrlDialog;
 import 'package:ds_player/utils/site_zone.dart';
 import 'package:ds_player/utils/storage_pref.dart' show Pref;
 import 'package:ds_player/pages/live/live_page.dart';
@@ -37,7 +39,6 @@ import 'package:ds_player/utils/site_backup.dart';
 import 'package:ds_player/utils/site_trash.dart' show SiteTrash;
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:path/path.dart' as p;
 import 'package:flutter/services.dart'
     show rootBundle, Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -1834,10 +1835,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
     SmartDialog.showToast(ok ? '已刷新 ${p.name}' : '刷新失败，保留旧站点集');
   }
 
-  /// 编辑接口（名称+配置地址均可改；地址可查看/复制/更新——失效了也能改回来）
-  /// 名称+地址 弹窗（新建/编辑共用；字段顺序统一：地址在上、名称在下）。
-  /// [liveFields] = 电视地址场景：加 ua/epg 字段（todo4#1/20，播放 UA
-  /// 以配置值优先，其次设置全局 UA，见 resolvePlayHeaders）
+  /// 名称+地址 弹窗已抽为公共函数 [showProfileUrlDialog]
+  /// （pages/shared/profile_url_dialog.dart——选站弹层导入面板的
+  /// 「添加接口」行同源复用）；此处仅转发，四个调用点（编辑接口/
+  /// 添加接口/电视地址）语义不变。
   Future<({String name, String url, String ua, String epg})?> _nameUrlDialog({
     required String title,
     String name = '',
@@ -1849,101 +1850,20 @@ class _SiteManageTabState extends State<SiteManageTab> {
     String nameLabel = '名称',
     String confirmText = '保存',
     bool pickFile = false,
-  }) async {
-    final nameCtrl = TextEditingController(text: name);
-    final urlCtrl = TextEditingController(text: url);
-    final uaCtrl = TextEditingController(text: ua);
-    final epgCtrl = TextEditingController(text: epg);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 16)),
-        // 可滚动：电视表单（地址+名称+ua+epg）聚焦弹键盘后内容超屏，
-        // 不包会 RenderFlex overflow（2026-09-20 实锤 25px）
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClearableTextField(
-                controller: urlCtrl,
-                autofocus: url.isEmpty || isTvKeyboardSemantics,
-                maxLines: 3,
-                minLines: 1,
-                decoration: InputDecoration(
-                  labelText: '地址',
-                  hintText: urlHint,
-                ),
-              ),
-              // 本地接口文件（2026-09-21 需求纠偏：入口在「接口配置·添加接口」
-              // 而非手动源）：PathPicker 选 sdcard 上的配置 json → 物理路径写入
-              // file:// 地址。不走 file_picker——它返回的是 cache 拷贝路径，
-              // 系统清缓存后接口刷新即失效；SAF 解码是真实路径，刷新重读即改即生效
-              if (pickFile)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      final phys = await PathPicker.pickFile();
-                      if (phys == null) return; // 用户取消静默；解析失败已由封装 toast 引导
-                      urlCtrl.text = 'file://$phys';
-                      if (nameCtrl.text.trim().isEmpty) {
-                        nameCtrl.text = p.basenameWithoutExtension(phys);
-                      }
-                      SmartDialog.showToast('已选本地配置，点「$confirmText」验证');
-                    },
-                    icon: const Icon(Icons.folder_open, size: 18),
-                    label: const Text(
-                      '从 sdcard 选本地配置',
-                      style: TextStyle(fontSize: 12.5),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 10),
-              ClearableTextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: nameLabel),
-              ),
-              if (liveFields) ...[
-                const SizedBox(height: 10),
-                ClearableTextField(
-                  controller: uaCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'User-Agent（选填）',
-                    hintText: '如 okhttp/3.12.13；留空用设置里的全局 UA',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ClearableTextField(
-                  controller: epgCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'EPG 地址（选填）',
-                    hintText: 'https://.../epg?ch={name}&date={date}',
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back<bool>(result: false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Get.back<bool>(result: true),
-            child: Text(confirmText),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return null;
-    return (
-      name: nameCtrl.text.trim(),
-      url: urlCtrl.text.trim(),
-      ua: uaCtrl.text.trim(),
-      epg: epgCtrl.text.trim(),
-    );
-  }
+  }) =>
+      showProfileUrlDialog(
+        context,
+        title: title,
+        name: name,
+        url: url,
+        ua: ua,
+        epg: epg,
+        liveFields: liveFields,
+        urlHint: urlHint,
+        nameLabel: nameLabel,
+        confirmText: confirmText,
+        pickFile: pickFile,
+      );
 
   Future<void> _rename(SourceProfile p) async {
     final r = await _nameUrlDialog(
