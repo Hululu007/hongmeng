@@ -1,0 +1,474 @@
+/// 番茄短剧/漫剧播放会话（2026-12-02 详情页内联播放批抽取）。
+///
+/// 原 FanqieDramaPlayerPage（独立全屏页）的整条播放链——取址、
+/// bytevc2 就绪门、备核、切集、切档、进度记忆、自动接集——原样
+/// 抽到本会话类，由短剧详情页持有：详情页页首原地挂内核视图播，
+/// 全屏走内核视图自带的全屏路由（同一内核实例展开，进度天然
+/// 不丢），不再 push 独立播放页。会话与页面解耦：页面只负责
+/// 宿主布局与选集面，会话负责起播编排；取址/备核/就绪判定/历史
+/// 读写都可注入，契约测试以假体直测起播参数与切档保位。
+///
+/// 全屏往返保进度的机制：全屏只是内核视图把同一 kernel 挂到
+/// 全屏路由页再挂回来，会话层不参与、不重起播、不重 setDataSource
+/// ——本类刻意不提供任何「进/出全屏」方法。
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ChangeNotifier, VoidCallback;
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+
+import 'package:ds_player/models/t4/t4.dart' show T4Quality;
+import 'package:ds_player/plugin/mpv_kernel/mpv_kernel.dart' show MpvKernel;
+import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
+import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
+import 'package:ds_player/plugin/player_kernel/models/data_source.dart';
+import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
+import 'package:ds_player/services/player/kernel_factory.dart';
+import 'package:ds_player/services/player/kernel_plugin.dart';
+
+import '../../models/fanqie/episode_source.dart';
+import '../../models/fanqie/media_item.dart';
+import '../../services/fanqie/api_client.dart';
+import '../../services/fanqie/drama_history.dart';
+import '../../services/fanqie/user_facing_error.dart';
+
+/// 取址注入点（缺省走引擎 `/api/v1/videos/{itemId}`）。
+typedef FanqieSourceResolver = Future<EpisodeSource> Function(Chapter episode);
+
+/// 备核注入点（缺省：needMpv 走 MPV 指定备核，其余走用户设置内核）。
+typedef FanqieKernelFactoryFn = Future<PlayerKernel> Function(bool needMpv);
+
+/// bytevc2 解码就绪判定注入点（缺省走 KernelPluginManager）。
+typedef FanqieByteVc2ReadinessFn =
+    Future<({bool ready, String? reason})> Function();
+
+/// 历史进度写入注入点（缺省走 DramaHistory.record）。
+typedef FanqieHistoryRecorder =
+    void Function({
+      required String seriesId,
+      required int episodeIndex,
+      required int positionSeconds,
+      required int durationSeconds,
+      required String title,
+      required String cover,
+    });
+
+/// 竖滑切集目标判定（纯函数，契约测试直测）：返回目标集索引；
+/// 已到边界时 target 为 null、boundaryTip 给出到界文案（与原播放页
+/// 的 toast 文案逐字一致）。
+({int? target, String? boundaryTip}) dramaSwipeTarget({
+  required int index,
+  required int episodeCount,
+  required bool up,
+}) {
+  if (up) {
+    if (index >= episodeCount - 1) {
+      return (target: null, boundaryTip: '已经是最后一集了');
+    }
+    return (target: index + 1, boundaryTip: null);
+  }
+  if (index <= 0) {
+    return (target: null, boundaryTip: '已经是第一集了');
+  }
+  return (target: index - 1, boundaryTip: null);
+}
+
+/// bytevc2 解码未就绪（携带可直接上屏的中文引导，由
+/// KernelPluginManager.byteVc2DecodeReadiness 给出）。
+class _ByteVc2NotReady implements Exception {
+  final String reason;
+  const _ByteVc2NotReady(this.reason);
+
+  @override
+  String toString() => reason;
+}
+
+class FanqieDramaSession extends ChangeNotifier {
+  FanqieDramaSession({
+    required this.seriesId,
+    required this.tab,
+    required this.title,
+    required this.cover,
+    required this.episodes,
+    FanqieSourceResolver? resolveSource,
+    FanqieKernelFactoryFn? createKernel,
+    FanqieByteVc2ReadinessFn? byteVc2Readiness,
+    FanqieHistoryRecorder? recordHistory,
+    DramaHistoryEntry? Function(String seriesId)? historyEntryOf,
+    void Function(String message)? toast,
+    bool enableTick = true,
+  }) : _resolveSource = resolveSource,
+       _createKernel = createKernel,
+       _byteVc2Readiness = byteVc2Readiness,
+       _recordHistory = recordHistory ?? DramaHistory.record,
+       _historyEntryOf = historyEntryOf ?? DramaHistory.entryOf,
+       _toast = toast ?? SmartDialog.showToast,
+       _enableTick = enableTick;
+
+  final String seriesId;
+
+  /// 目录/取址用的 ApiClient tab 名（漫剧/短剧，与详情页同口径）。
+  final String tab;
+  final String title;
+  final String cover;
+  final List<Chapter> episodes;
+
+  final FanqieSourceResolver? _resolveSource;
+  final FanqieKernelFactoryFn? _createKernel;
+  final FanqieByteVc2ReadinessFn? _byteVc2Readiness;
+  final FanqieHistoryRecorder _recordHistory;
+  final DramaHistoryEntry? Function(String seriesId) _historyEntryOf;
+  final void Function(String message) _toast;
+  final bool _enableTick;
+
+  PlayerKernel? _kernel;
+  bool _kernelIsMpv = false;
+  int _index = 0;
+  bool _loading = false;
+  String _error = '';
+  EpisodeSource? _source;
+  int _qualityIndex = 0;
+  bool _started = false;
+  final Map<String, EpisodeSource> _sourceCache = {};
+  Timer? _tick;
+  int _tickCount = 0;
+  int _seq = 0;
+  bool _switching = false;
+  bool _disposed = false;
+
+  PlayerKernel? get kernel => _kernel;
+  int get index => _index;
+  bool get loading => _loading;
+  String get error => _error;
+  EpisodeSource? get source => _source;
+  int get qualityIndex => _qualityIndex;
+
+  /// 是否已起播过（宿主据此在页首挂/卸播放区）。
+  bool get started => _started;
+
+  Chapter get episode => episodes[_index];
+
+  /// 首次激活：起播第 [initialIndex] 集（带历史续播判定），并启动
+  /// 进度记忆/自动接集的节拍器。重复调用只切集不起新节拍器。
+  Future<void> start(int initialIndex) async {
+    if (episodes.isEmpty) return;
+    _started = true;
+    if (_enableTick && _tick == null) {
+      _tick = Timer.periodic(
+        const Duration(milliseconds: 600),
+        (_) => _onTick(),
+      );
+    }
+    await playEpisode(
+      initialIndex.clamp(0, episodes.length - 1),
+      seekToHistory: true,
+    );
+  }
+
+  // ---------- 取址与起播 ----------
+
+  Future<EpisodeSource> _resolve(Chapter episode) async {
+    final cached = _sourceCache[episode.itemId];
+    if (cached != null) return cached;
+    final override = _resolveSource;
+    final EpisodeSource source;
+    if (override != null) {
+      source = await override(episode);
+    } else {
+      final map = await ApiClient.instance.content(episode.itemId, tab: tab);
+      source = EpisodeSource.fromResponse(map);
+    }
+    _sourceCache[episode.itemId] = source;
+    return source;
+  }
+
+  /// 按需备好内核：needMpv 的集必须 MPV（lavf 解密通道与 bytevc2
+  /// 解码库都只在 MPV 一侧，判定见 dramaSourceNeedsMpv）；其余用
+  /// 用户设置选的内核。已备内核够用时不换（避免切集重建）。
+  Future<PlayerKernel> _ensureKernel(bool needMpv) async {
+    final current = _kernel;
+    if (current != null && (_kernelIsMpv || !needMpv)) return current;
+    final override = _createKernel;
+    final PlayerKernel next;
+    if (override != null) {
+      next = await override(needMpv);
+    } else if (needMpv) {
+      // 抛错（MPV 插件未装/加载失败）由调用方翻成真原因文案。
+      next = await KernelFactory.createByKernel(KernelId.mpv);
+    } else {
+      next = await KernelFactory.create();
+    }
+    if (current != null && !current.isClosed) current.releasePlayCount();
+    _kernel = next;
+    _kernelIsMpv = next is MpvKernel;
+    return next;
+  }
+
+  Future<({bool ready, String? reason})> _readiness() {
+    final override = _byteVc2Readiness;
+    if (override != null) return override();
+    return KernelPluginManager.byteVc2DecodeReadiness();
+  }
+
+  Future<void> playEpisode(int index, {bool seekToHistory = false}) async {
+    if (_switching || _disposed) return;
+    if (index < 0 || index >= episodes.length) return;
+    _switching = true;
+    _started = true;
+    final seq = ++_seq;
+    _snapshotHistory();
+    _index = index;
+    _loading = true;
+    _error = '';
+    _qualityIndex = 0;
+    notifyListeners();
+    EpisodeSource? attemptSource;
+    try {
+      final source = attemptSource = await _resolve(episode);
+      if (_disposed || seq != _seq) return;
+      if (source.isBytevc2) {
+        // bytevc2 分流门：解码靠 MPV 内核插件内嵌的 libbyteVC2dec.so，
+        // 未就绪直接给引导文案（不让内核拿 undecodable 流空转报错）。
+        final readiness = await _readiness();
+        if (_disposed || seq != _seq) return;
+        if (!readiness.ready) throw _ByteVc2NotReady(readiness.reason!);
+        // 顺手预热宿主装载（Exo 扩展的库来源）；MPV 路不依赖它，
+        // 失败不阻塞起播。
+        unawaited(KernelPluginManager.ensureByteVc2Loaded());
+      }
+      final kernel = await _ensureKernel(dramaSourceNeedsMpv(source));
+      if (_disposed || seq != _seq) return;
+      await kernel.setDataSource(
+        NetworkSource(videoSource: source.url, decryptionKey: source.keyHex),
+        isLive: false,
+        autoplay: true,
+      );
+      if (_disposed || seq != _seq) return;
+      if (seekToHistory) {
+        final history = _historyEntryOf(seriesId);
+        if (history != null &&
+            history.episodeIndex == index &&
+            history.hasResumePoint) {
+          unawaited(kernel.seekTo(Duration(seconds: history.positionSeconds)));
+        }
+      }
+      _source = source;
+      _loading = false;
+      notifyListeners();
+      _recordHistory(
+        seriesId: seriesId,
+        episodeIndex: index,
+        positionSeconds: 0,
+        durationSeconds: 0,
+        title: title,
+        cover: cover,
+      );
+      _preloadNext(index);
+    } catch (e) {
+      if (_disposed || seq != _seq) return;
+      _loading = false;
+      _error = _episodeErrorText(e, attemptSource);
+      notifyListeners();
+    } finally {
+      _switching = false;
+    }
+  }
+
+  /// 下一集取址预热（只拉地址不建第二个内核，切集时直接命中缓存）。
+  void _preloadNext(int index) {
+    final next = index + 1;
+    if (next >= episodes.length) return;
+    unawaited(() async {
+      try {
+        await _resolve(episodes[next]);
+      } catch (_) {
+        // 预热失败不提示，真正切过去时再报错。
+      }
+    }());
+  }
+
+  /// 错误文案：bytevc2 未就绪直接用就绪判定给的引导；引擎的 bytevc2
+  /// 业务错误（救援路径也拣不到可达地址时）翻成装解码内核的引导；
+  /// MPV 备核失败（加密/bytevc2 集）点明缺插件；其余走统一中文口径。
+  String _episodeErrorText(Object error, EpisodeSource? attemptSource) {
+    if (error is _ByteVc2NotReady) return error.reason;
+    final raw = error.toString();
+    if (raw.contains('暂不支持播放')) {
+      return '这一集只有 bytevc2 编码的档位，需要带解码库的 MPV 内核'
+          '才能播：请到插件中心 → 市场 → 「环境」安装或更新「MPV '
+          '播放内核」到 1.0.5（内含 bytevc2 解码库）后重试。';
+    }
+    if (error is StateError &&
+        attemptSource != null &&
+        dramaSourceNeedsMpv(attemptSource)) {
+      return '这一集需要 MPV 播放插件（加密解密 / bytevc2 解码），但'
+          '插件未安装或加载失败；请到插件中心 → 市场 → 「环境」安装'
+          '「MPV 播放内核」1.0.5 后重试。';
+    }
+    return userFacingError(error);
+  }
+
+  // ---------- 切集 / 切档 ----------
+
+  /// 中区竖滑切集（内核视图只在全屏实例放行此手势，判据见
+  /// episodeSwipeAllowed；内联实例挂同一回调也不会被触发）。
+  void swipe(bool up) {
+    final target = dramaSwipeTarget(
+      index: _index,
+      episodeCount: episodes.length,
+      up: up,
+    );
+    if (target.target == null) {
+      _toast(target.boundaryTip!);
+      return;
+    }
+    unawaited(playEpisode(target.target!));
+  }
+
+  void onQualityChanged(int qualityIndex) {
+    final source = _source;
+    if (source == null) return;
+    if (qualityIndex < 0 || qualityIndex >= source.variants.length) return;
+    unawaited(_switchVariant(source.variants[qualityIndex], qualityIndex));
+  }
+
+  Future<void> _switchVariant(EpisodeVariant variant, int qualityIndex) async {
+    final kernel = _kernel;
+    if (kernel == null) return;
+    if (variant.isBytevc2) {
+      // 切到 bytevc2 档同样过解码就绪门：未就绪不切档、给引导 toast。
+      final readiness = await _readiness();
+      if (_disposed) return;
+      if (!readiness.ready) {
+        _toast(readiness.reason!);
+        return;
+      }
+      unawaited(KernelPluginManager.ensureByteVc2Loaded());
+    }
+    final seq = ++_seq;
+    final position = kernel.positionInMilliseconds;
+    try {
+      final target = await _ensureKernel(dramaVariantNeedsMpv(variant));
+      if (_disposed || seq != _seq) return;
+      await target.setDataSource(
+        NetworkSource(videoSource: variant.url, decryptionKey: variant.keyHex),
+        isLive: false,
+        autoplay: true,
+        seekTo: position > 0 ? Duration(milliseconds: position) : null,
+      );
+      if (_disposed || seq != _seq) return;
+      _qualityIndex = qualityIndex;
+      notifyListeners();
+    } catch (e) {
+      if (_disposed || seq != _seq) return;
+      _toast('切换清晰度失败：${userFacingError(e)}');
+    }
+  }
+
+  // ---------- 播完自动接集 + 进度记忆 ----------
+
+  void _onTick() {
+    final kernel = _kernel;
+    if (kernel == null || _loading || _error.isNotEmpty) return;
+    _tickCount++;
+    if (_tickCount % 8 == 0) _snapshotHistory(); // 约每 5 秒记一次
+    if (kernel.isCompleted && !_switching) {
+      if (_index < episodes.length - 1) {
+        unawaited(playEpisode(_index + 1));
+      } else {
+        _snapshotHistory(finished: true);
+      }
+    }
+  }
+
+  void _snapshotHistory({bool finished = false}) {
+    final kernel = _kernel;
+    if (kernel == null) return;
+    _recordHistory(
+      seriesId: seriesId,
+      episodeIndex: _index,
+      positionSeconds: finished
+          ? (kernel.durationInMilliseconds ~/ 1000)
+          : kernel.positionInMilliseconds ~/ 1000,
+      durationSeconds: kernel.durationInMilliseconds ~/ 1000,
+      title: title,
+      cover: cover,
+    );
+  }
+
+  // ---------- 宿主接线 ----------
+
+  /// 内核视图配置（内联宿主与全屏展开共用同一份）：回调全部闭包
+  /// 到会话实时状态（index/source 现读），全屏路由页复制走的也是
+  /// 这批回调——切集/切档在全屏里照常打到同一会话、同一内核。
+  /// 标题只给剧名不带集数：全屏实例的配置在进屏时被复制冻结，
+  /// 带集数会在全屏切集后停在旧集数误导用户（DS 详情页同病已避）。
+  KernelViewConfig buildViewConfig({
+    required VoidCallback onClose,
+    required VoidCallback onShowEpisodes,
+  }) {
+    final source = _source;
+    return KernelViewConfig(
+      title: title,
+      coverUrl: cover,
+      onSwipeEpisode: swipe,
+      onPrevEpisode: _index > 0
+          ? () => unawaited(playEpisode(_index - 1))
+          : null,
+      onNextEpisode: _index < episodes.length - 1
+          ? () => unawaited(playEpisode(_index + 1))
+          : null,
+      onShowEpisodes: onShowEpisodes,
+      qualities: source == null || source.variants.length <= 1
+          ? null
+          : [
+              for (final variant in source.variants)
+                T4Quality(name: variant.name, url: variant.url),
+            ],
+      qualityIndex: () => _qualityIndex,
+      onQualityChanged: onQualityChanged,
+      onHostBackRequest: onClose,
+    );
+  }
+
+  /// 关闭播放（宿主返回键/关闭钮）：存档进度后停播并释放内核，
+  /// 会话对象保留——宿主再次点播即重新备核起播。
+  Future<void> close() async {
+    _seq++;
+    _snapshotHistory();
+    final kernel = _kernel;
+    _kernel = null;
+    _kernelIsMpv = false;
+    _source = null;
+    _loading = false;
+    _error = '';
+    _started = false;
+    notifyListeners();
+    if (kernel != null) {
+      try {
+        await kernel.pause();
+      } catch (_) {}
+      if (!kernel.isClosed) kernel.releasePlayCount();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _seq++;
+    _tick?.cancel();
+    _snapshotHistory();
+    final kernel = _kernel;
+    _kernel = null;
+    if (kernel != null) {
+      unawaited(() async {
+        try {
+          await kernel.pause();
+        } catch (_) {}
+        if (!kernel.isClosed) kernel.releasePlayCount();
+      }());
+    }
+    super.dispose();
+  }
+}
