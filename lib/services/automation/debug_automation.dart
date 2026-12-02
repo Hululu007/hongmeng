@@ -17,6 +17,7 @@ import 'package:ds_player/models/t4/t4.dart'
     show PlayType, T4Episode, T4PlayResult, T4Site, T4Vod;
 import 'package:ds_player/pages/action/action_entry.dart'
     show executeSpecialAction;
+import 'package:ds_player/pages/agent/agent_chat_controller.dart';
 import 'package:ds_player/pages/agent/agent_controller.dart';
 import 'package:ds_player/pages/agent/agent_pane.dart';
 import 'package:ds_player/pages/detail/binge_mode.dart' show BingeMode;
@@ -2576,9 +2577,17 @@ abstract final class DebugAutomation {
     }
   }
 
-  /// agent_send 实现：向活跃 Agent 页的 WebView 注入文本并派发 Enter。
-  /// 结果落 logcat（send 脚本返回值），无页面/无输入框时如实提示。
+  /// agent_send 实现：原生助手面（DSH 式）优先——经 AgentChatController
+  /// 直接投递（等同在输入框发送，生成中自动转插话）；控制器不在时退
+  /// 回旧 WebView 注入路（NextChat 面退役后恒为空，仅兼容保留）。
+  /// 结果落 logcat，无页面时如实提示。
   static Future<void> _agentSendText(String text) async {
+    final chat = AgentChatController.current;
+    if (chat != null) {
+      chat.deliverExternalText(text);
+      _toast('agent_send: 已投递原生助手面');
+      return;
+    }
     final web = AgentPane.activeWebView;
     if (web == null) {
       _toast('Agent 页未打开（先 agent_open）');
@@ -2594,12 +2603,15 @@ abstract final class DebugAutomation {
   }
 
   /// agent_eval 实现：WebView 内执行任意 JS，结果打 LogBus（logpull 可取）。
-  /// 防泄露：结果截 600 字符（读 localStorage 摘要时不会落全量 token/key）
+  /// 防泄露：结果截 600 字符（读 localStorage 摘要时不会落全量 token/key）。
+  /// 原生助手面没有 WebView，本指令在原生面下不支持（如实回执，不假装）。
   static Future<void> _agentEval(String expr) async {
     final web = AgentPane.activeWebView;
     if (web == null) {
       LogBus.instance.log(LogLevel.warn, 'dsdebug',
-          'agent_eval: Agent 页未打开（先 tab 5 进 AI 页）');
+          AgentChatController.current != null
+              ? 'agent_eval: 原生助手面无 WebView，本指令不支持（改用 agent_send / ui tap）'
+              : 'agent_eval: Agent 页未打开（先 tab 5 进 AI 页）');
       return;
     }
     try {

@@ -5,6 +5,8 @@ import 'package:ds_player/pages/common/focus/tv_slider.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
+import 'package:ds_player/pages/settings/agent_prompt_presets_page.dart';
+import 'package:ds_player/services/agent/agent_prompt_presets.dart';
 import 'package:ds_player/services/agent/llm_client.dart';
 import 'package:ds_player/services/agent/source_risk_scanner.dart'
     show SourceRiskScanner;
@@ -12,6 +14,7 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 设置页「AI 助手」分组（docs/agent/AGENT-DESIGN.md §7）：
@@ -191,6 +194,52 @@ class _AgentTabState extends State<AgentTab> {
               Audit.log('pref.set', target: 'AI 助手凭据', after: const {'cleared': 'true'});
               SmartDialog.showToast('已清空');
               setState(() {});
+            },
+          ),
+        ]),
+        _group(context, '助手行为（原生助手面）', [
+          ListTile(
+            dense: true,
+            title: const Text('DeepSeek 一键预设', style: TextStyle(fontSize: 13)),
+            subtitle: const Text('基址切到 api.deepseek.com、模型设为 deepseek-chat（Key 保持不变）',
+                style: TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.bolt_outlined, size: 18),
+            onTap: () {
+              Pref.agentBaseUrl = 'https://api.deepseek.com';
+              Pref.agentModel = 'deepseek-chat';
+              _baseUrlCtrl.text = 'https://api.deepseek.com';
+              _modelCtrl.text = 'deepseek-chat';
+              unawaited(SourceRiskScanner.syncAiConfiguredFlag());
+              Audit.log('pref.set', target: 'AI 预设', after: const {'v': 'deepseek'});
+              SmartDialog.showToast('已套用 DeepSeek 预设');
+              setState(() {});
+            },
+          ),
+          ListTile(
+            dense: true,
+            title: const Text('新对话默认自动允许工具',
+                style: TextStyle(fontSize: 13)),
+            subtitle: const Text('开启后新会话免逐次审批（有风险：助手可直接执行工具）；'
+                    '单个会话内仍可随时关回，审批卡里也可只对本对话开启',
+                style: TextStyle(fontSize: 11)),
+            trailing: Switch(
+              value: Pref.agentAutoAllowDefault,
+              onChanged: (v) {
+                Pref.agentAutoAllowDefault = v;
+                setState(() {});
+              },
+            ),
+          ),
+          ListTile(
+            dense: true,
+            title: const Text('提示词预设', style: TextStyle(fontSize: 13)),
+            subtitle: Text(
+                '按模型附加系统提示词，起轮时拼进系统提示（当前 ${AgentPromptPresetStore.load().length} 条）',
+                style: const TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () async {
+              await Get.to(() => const AgentPromptPresetsPage());
+              if (mounted) setState(() {});
             },
           ),
         ]),
