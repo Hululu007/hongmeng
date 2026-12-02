@@ -1,6 +1,8 @@
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/common/density.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
+import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/common/widgets/pill_button.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -22,7 +24,9 @@ class CategoryChipsBar extends StatelessWidget {
     this.funnel = false,
     this.onExpand,
     this.preExpand,
-    this.height = 28,
+    // 高 36（点播对齐凡人批笔2：凡人分类 chip 高 36，原 28 太矮）；
+    // 仅默认值变，显式传高的调用方不受影响
+    this.height = 36,
     this.actionsScope,
   });
 
@@ -118,7 +122,7 @@ class CategoryChipsBar extends StatelessWidget {
                 // 已选中且有筛选：按钮内嵌筛选漏斗（点击任意位置都弹筛选
                 // 面板，漏斗为视觉指示）；未选中点击正常切换
                 return Center(
-                  child: PillButton(
+                  child: _CategoryChip(
                     tabs[i].name,
                     key: CategoryChipsBar.keyOf(scope, i),
                     selected: selected,
@@ -161,6 +165,89 @@ class CategoryChipsBar extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 分类栏专用 chip（点播对齐凡人批笔2）：高 36、横向内边距 14，
+/// 选中态渐变填充——照凡人分类 chip 的渐变形态，但色值走本主题
+/// 主色深浅两档（cs.primary → HSL 明度 -0.10），不引进凡人的
+/// teal 硬编码（鸿蒙主题令牌优先，与演员库批「界面照搬、主题
+/// 不搬」同口径）。未选 = surfaceContainerHigh 浅底 + 次级文字。
+/// 只用在 [CategoryChipsBar] 内：全局 PillButton 不动，筛选面板/
+/// 选集/弹层等其它胶囊保持原样。
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip(
+    this.label, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final hsl = HSLColor.fromColor(cs.primary);
+    final deep = hsl
+        .withLightness((hsl.lightness - 0.10).clamp(0.0, 1.0))
+        .toColor();
+    // 焦点/点按结构与 PillButton 同款（DsFocusable 描边 + InkWell
+    // 水波），底形换成固定高 36 的渐变/浅底容器
+    return DsFocusable(
+      onActivate: onTap,
+      showBadge: false,
+      borderRadius: Ds.r3,
+      child: Container(
+        height: 36,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Ds.r3),
+          color: selected ? null : cs.surfaceContainerHigh,
+          gradient: selected
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [cs.primary, deep],
+                  stops: const [0, 1],
+                )
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Ds.r3),
+            ),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: Ds.fsTitle,
+                      height: 1.4,
+                      fontWeight: selected ? FontWeight.w600 : null,
+                      color: selected ? cs.onPrimary : AppColors.text2,
+                    ),
+                  ),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 4),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

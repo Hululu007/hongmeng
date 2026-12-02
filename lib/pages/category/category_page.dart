@@ -47,7 +47,8 @@ class _CategoryPageState extends State<CategoryPage> {
         // 单 tab 无切换语义，不渲染 chips 行
         bottom: args.tabs.length > 1
             ? PreferredSize(
-                preferredSize: const Size.fromHeight(28),
+                // 分类栏高 36（点播对齐凡人批笔2，CategoryChipsBar 默认高同步）
+                preferredSize: const Size.fromHeight(36),
                 child: Obx(() => CategoryChipsBar(
                       scope: args.tag,
                       tabs: controller.chipTabs,
