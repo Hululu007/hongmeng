@@ -18,7 +18,24 @@ import 'package:ds_player/services/jar_plugin/jar_source_store.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/json_utils.dart';
+import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+/// path_provider 打桩：装载链的 py_local 同步走 appSupportDirPath、
+/// web_local 走 path_provider，测试进程无平台实现，不打桩整链必挂
+/// MissingPluginException（Run 3 CI 实败，2026-12-02 接手批按
+/// backup_service_test 的既有打法补齐）。
+class _FakePathProviderPlatform extends PathProviderPlatform {
+  _FakePathProviderPlatform(this.root);
+  final String root;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => root;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root;
+}
 
 void main() {
   late Directory temp;
@@ -31,6 +48,8 @@ void main() {
     temp = await Directory.systemTemp.createTemp('dsplayer_jar_test');
     support = Directory('${temp.path}/support');
     await GStorage.init(dir: temp.path);
+    appSupportDirPath = temp.path;
+    PathProviderPlatform.instance = _FakePathProviderPlatform(temp.path);
     FxpLoader.debugSupportDirectoryProvider = () async => support;
   });
 

@@ -19,7 +19,26 @@ import 'package:ds_player/services/fxp_plugin/fxp_package.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/live_profiles.dart';
 import 'package:ds_player/services/t4/live_service.dart';
+import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import 'helpers/test_env.dart' show resetBoxes;
+
+/// path_provider 打桩：装载链的 py_local 同步走 appSupportDirPath、
+/// web_local 走 path_provider，测试进程无平台实现，不打桩整链必挂
+/// MissingPluginException（Run 3 CI 实败，2026-12-02 接手批按
+/// backup_service_test 的既有打法补齐）。
+class _FakePathProviderPlatform extends PathProviderPlatform {
+  _FakePathProviderPlatform(this.root);
+  final String root;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => root;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root;
+}
 
 void main() {
   late Directory temp;
@@ -38,6 +57,8 @@ void main() {
     temp = await Directory.systemTemp.createTemp('dsplayer_fxp_live_test');
     support = Directory('${temp.path}/support');
     await GStorage.init(dir: temp.path);
+    appSupportDirPath = temp.path;
+    PathProviderPlatform.instance = _FakePathProviderPlatform(temp.path);
     FxpLoader.debugSupportDirectoryProvider = () async => support;
   });
 
@@ -53,8 +74,12 @@ void main() {
 
   tearDown(() async {
     Get.reset();
-    await GStorage.site.clear();
-    await GStorage.setting.clear();
+    // 不能只 clear box：site/setting 的 L1 JSON 备份不清，下一用例
+    // 新建 SiteController 时会把上一用例的站行/直播条目整箱「复活」
+    // （Run 3 CI 实败：fxp_yuntu 串进混合包用例、直播条目跨用例残留；
+    // 走 helpers/test_env 的 resetBoxes——清箱＋备份 discard＋排空，
+    // 与仓内既有隔离口径一致）。
+    await resetBoxes(['site', 'setting']);
     final root = Directory('${support.path}/fxp_plugins');
     if (await root.exists()) await root.delete(recursive: true);
   });
