@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:ds_player/common/constants.dart';
 import 'package:ds_player/services/agent/agent_ui_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
@@ -585,6 +586,18 @@ abstract final class MarketManager {
     // 类别条目与普通条目同路安装，不再短路拒装（此前「一期不从
     // 市场安装」是引擎未落树时的临时口径，用户 17:26 令四区站点
     // 适配支持后废止）。
+    // 归属守卫（2026-12-03 兼容标记批，与平台/架构守卫同层）：凡人系
+    // 的包（data 载荷 / 白名单外模块）鸿蒙装载器不认——一切直调通道
+    // 统一在此拒绝、流量不发生。判定唯一出口 marketCompatOf（与列表
+    // 红点同源）；此处只拦 familyBlock，设备门由下面既有守卫各管一段。
+    final compat = marketCompatOf(
+      e,
+      abiBlocked: abiBlockedFor(e),
+      appVersion: Constants.appVersion,
+    );
+    if (compat.familyBlock) {
+      throw Exception('「${e.name}」${compat.reason}');
+    }
     // 平台守卫（MARKET-PLATFORM-ADAPT-DESIGN §五 安装拦截链的第四层前置）：
     // UI 三层（列表徽标/详情 footer/_installOffer toast 拒）之外的一切直调
     // 通道（debug_automation mktinstall / 未来新入口）统一在此拒绝——
