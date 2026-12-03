@@ -39,6 +39,11 @@ abstract final class SettingBoxKey {
   /// 凡人主题下的界面风格（'classic'=经典 / 'archive'=档案，
   /// FanrenStyleTokens 密度档消费，缺省 classic 同凡人新装口径）
   static const String themeStyle = 'themeStyle';
+  /// 当前启用的 .dsskin 皮肤 id（空串/缺失＝未启用；键名与官方
+  /// 快照字符串实证一致，DS 内核对齐第四段 I19，DsSkinStore 消费）
+  static const String skinActiveId = 'skinActiveId';
+  /// 已导入皮肤 id 注册表（List<String>；同为官方键名实证）
+  static const String skinPacks = 'skinPacks';
   static const String dynamicColor = 'dynamicColor';
   static const String schemeVariant = 'schemeVariant';
   static const String customColor = 'customColor';

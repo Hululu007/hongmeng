@@ -57,7 +57,10 @@ import 'package:ds_player/services/qjs_plugin/qjs_engine_host.dart'
 import 'package:ds_player/services/t4/parse_manager.dart';
 import 'package:ds_player/services/t4/sniffer.dart' show SnifferService;
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/models/common/theme/ds_skin.dart'
+    show DsSkin, DsSkinPaletteResolved;
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/utils/ds_skin_store.dart';
 import 'package:ds_player/utils/fanren_theme.dart';
 import 'package:ds_player/utils/box_backup.dart';
 import 'package:ds_player/utils/pc_flat_support.dart';
@@ -736,6 +739,11 @@ class MyApp extends StatelessWidget {
     // 不参与（凡人 createTheme 即固定配色）；切回 'ds' 走下方原路，
     // 与移植前逐值一致
     if (Pref.themeSkin == 'fanren') return _fanrenThemes();
+    // .dsskin 皮肤（DS 内核对齐第四段 I19）：启用皮肤时整套配色
+    // 走皮肤 palette，优先于下方种子色路；停用（恢复默认）即回
+    // 原路逐值不变。皮肤读取容错——记录损坏按未启用处理
+    final skin = DsSkinStore.activeSkin;
+    if (skin != null) return _skinThemes(skin);
     final dynamicColor = dynamicColorActive;
     final seedIndex = Pref.customColor.clamp(0, colorThemeTypes.length - 1);
     AppColors.applyThemeColor(seedIndex);
@@ -792,6 +800,44 @@ class MyApp extends StatelessWidget {
         brightness: Brightness.dark,
         style: style,
         backgroundEnabled: bg,
+      ),
+    );
+  }
+
+  /// .dsskin 皮肤双套生成：以皮肤 accent 作种子生成 scheme 后按
+  /// palette 逐位覆写关键槽（亮套用亮色段、暗套用 tokensDark
+  /// 覆盖合并后的配色）；组件面仍走 ThemeUtils.getThemeData 的
+  /// DS 纪律（焦点视觉/弹窗定宽等不因皮肤而变）。applyThemeColor
+  /// 照常调用，色板态与原路同值，停用皮肤切回不残留
+  static (ThemeData, ThemeData) _skinThemes(DsSkin skin) {
+    AppColors.applyThemeColor(
+      Pref.customColor.clamp(0, colorThemeTypes.length - 1),
+    );
+    final variant = Pref.schemeVariant;
+    ColorScheme schemeOf(DsSkinPaletteResolved p, Brightness b) {
+      return p.accent.asColorSchemeSeed(variant, b).copyWith(
+        primary: p.accent,
+        onPrimary: p.onAccent,
+        secondary: p.accent2,
+        surface: p.surface,
+        onSurface: p.ink,
+        surfaceContainer: p.surfaceAlt,
+        surfaceContainerLow: p.surfaceAlt,
+        outline: p.border,
+        outlineVariant: p.border,
+        scrim: p.scrim,
+      );
+    }
+
+    return (
+      ThemeUtils.lightTheme = ThemeUtils.getThemeData(
+        colorScheme: schemeOf(skin.paletteFor(dark: false), .light),
+        isDynamic: false,
+      ),
+      ThemeUtils.darkTheme = ThemeUtils.getThemeData(
+        isDark: true,
+        colorScheme: schemeOf(skin.paletteFor(dark: true), .dark),
+        isDynamic: false,
       ),
     );
   }

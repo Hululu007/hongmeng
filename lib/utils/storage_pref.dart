@@ -45,6 +45,15 @@ abstract final class Pref {
 
   static set themeSkin(String v) => _setting.put(SettingBoxKey.themeSkin, v);
 
+  /// 当前启用的 .dsskin 皮肤 id（''＝未启用、走界面主题）。
+  /// 皮肤启用时 AppColors 皮肤轨与 MyApp 皮肤配色分支优先于
+  /// themeSkin 双轨消费（DS 内核对齐第四段 I19，DsSkinStore 落账）
+  static String get skinActiveId =>
+      _setting.get(SettingBoxKey.skinActiveId, defaultValue: '');
+
+  static set skinActiveId(String v) =>
+      _setting.put(SettingBoxKey.skinActiveId, v);
+
   /// 凡人主题界面风格：'classic'=经典（默认，同凡人新装口径）/
   /// 'archive'=档案。仅 themeSkin=fanren 时消费（FanrenStyleTokens）
   static String get themeStyle =>

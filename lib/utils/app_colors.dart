@@ -1,6 +1,8 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:ds_player/models/common/theme/ds_skin.dart';
 import 'package:ds_player/models/common/theme/theme_color_type.dart';
+import 'package:ds_player/utils/ds_skin_store.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/material.dart'
     show Color, Brightness, HSLColor, BoxShadow, Offset, Border;
@@ -97,29 +99,79 @@ abstract final class AppColors {
     }
   }
 
+  /// 当前启用的 .dsskin 皮肤（DS 内核对齐第四段 I19）：皮肤轨
+  /// 优先于凡人/放映手册双轨——启用皮肤时本类的映射令牌先查
+  /// 皮肤配色，皮肤没有的令牌位（gold/success/warning/danger）
+  /// 回落原双轨（皮肤格式无此四位，与凡人轨 warning 沿用手册值
+  /// 同纪律，明示在案、不编造）。存储未就绪回落 null。
+  static DsSkin? get _activeSkin {
+    try {
+      return DsSkinStore.activeSkin;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static DsSkinPaletteResolved? get _skinPalette {
+    final skin = _activeSkin;
+    if (skin == null) return null;
+    try {
+      return skin.paletteFor(dark: isDark);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 当前是否启用了 .dsskin 皮肤。
+  static bool get isDsSkin => _skinPalette != null;
+
   // ===== 双轨令牌（凡人皮肤时走凡人轨，放映手册轨逐值不变）=====
   // warning 在凡人主题里没有对应令牌（其 scheme 无警告色位），凡人
   // 皮肤下沿用放映手册值，明示在案、不编造新色。
   static Color get bgApp =>
-      isFanrenSkin ? (isDark ? _bgAppFD : _bgAppFL) : (isDark ? _bgAppD : _bgAppL);
-  static Color get bgSurface => isFanrenSkin
-      ? (isDark ? _bgSurfaceFD : _bgSurfaceFL)
-      : (isDark ? _bgSurfaceD : _bgSurfaceL);
-  static Color get bgHover => isFanrenSkin
-      ? (isDark ? _bgHoverFD : _bgHoverFL)
-      : (isDark ? _bgHoverD : _bgHoverL);
+      _skinPalette?.canvas ??
+      (isFanrenSkin ? (isDark ? _bgAppFD : _bgAppFL) : (isDark ? _bgAppD : _bgAppL));
+  static Color get bgSurface =>
+      _skinPalette?.surface ??
+      (isFanrenSkin
+          ? (isDark ? _bgSurfaceFD : _bgSurfaceFL)
+          : (isDark ? _bgSurfaceD : _bgSurfaceL));
+  static Color get bgHover =>
+      _skinPalette?.surfaceAlt ??
+      (isFanrenSkin
+          ? (isDark ? _bgHoverFD : _bgHoverFL)
+          : (isDark ? _bgHoverD : _bgHoverL));
   /// 低对比容器底（封面缺图占位等）：语义等同 Material 的 surfaceVariant，
   /// 复用 hover 档，双轨与凡人轨都跟着走，不新增色值。
   static Color get surfaceVariant => bgHover;
-  static Color get border => isFanrenSkin
-      ? (isDark ? _borderFD : _borderFL)
-      : (isDark ? _borderD : _borderL);
+  static Color get border =>
+      _skinPalette?.border ??
+      (isFanrenSkin
+          ? (isDark ? _borderFD : _borderFL)
+          : (isDark ? _borderD : _borderL));
   static Color get text1 =>
-      isFanrenSkin ? (isDark ? _text1FD : _text1FL) : (isDark ? _text1D : _text1L);
+      _skinPalette?.ink ??
+      (isFanrenSkin ? (isDark ? _text1FD : _text1FL) : (isDark ? _text1D : _text1L));
   static Color get text2 =>
-      isFanrenSkin ? (isDark ? _text2FD : _text2FL) : (isDark ? _text2D : _text2L);
+      _skinPalette?.inkWeak ??
+      (isFanrenSkin ? (isDark ? _text2FD : _text2FL) : (isDark ? _text2D : _text2L));
   static Color get text3 =>
-      isFanrenSkin ? (isDark ? _text3FD : _text3FL) : (isDark ? _text3D : _text3L);
+      _skinPalette?.inkFaint ??
+      (isFanrenSkin ? (isDark ? _text3FD : _text3FL) : (isDark ? _text3D : _text3L));
+
+  /// 皮肤第二强调色（palette.accent2）：皮肤未启用时回落主色。
+  static Color get accent2 => _skinPalette?.accent2 ?? primary;
+
+  /// 主色面上的前景色（palette.onAccent）：皮肤未启用时回落
+  /// 白（凡人暗金上取其深画布色保对比）。
+  static Color get onAccent =>
+      _skinPalette?.onAccent ??
+      (isFanrenSkin
+          ? (isDark ? _bgAppFD : _text1FL)
+          : const Color(0xFFFFFFFF));
+
+  /// 遮罩色（palette.scrim）：皮肤未启用时回落通用半透明黑。
+  static Color get scrim => _skinPalette?.scrim ?? const Color(0x8A000000);
   static Color get gold =>
       isFanrenSkin ? (isDark ? _goldFD : _goldFL) : (isDark ? _goldD : _goldL);
   static Color get success => isFanrenSkin
@@ -142,14 +194,19 @@ abstract final class AppColors {
   /// 当前主题主色：夜场自动提亮（原朱红在暗底对比度 <3:1）。
   /// 凡人皮肤下恒为凡人金（浅 #9C7C1C / 深 #D4AF37 逐字值，不走
   /// 提亮规则、不受色板下标影响——凡人 createTheme 即固定双值）
-  static Color get primary => isFanrenSkin
-      ? (isDark ? _goldFD : _goldFL)
-      : (isDark ? resolvePrimary(_primary, Brightness.dark) : _primary);
+  static Color get primary =>
+      _skinPalette?.accent ??
+      (isFanrenSkin
+          ? (isDark ? _goldFD : _goldFL)
+          : (isDark ? resolvePrimary(_primary, Brightness.dark) : _primary));
 
   /// 当前主题渐变（渐变系列主题非空），品牌强调位装饰用；
   /// 夜场对每个 stop 应用提亮。凡人主题无品牌渐变（其粉紫渐变是
-  /// 首页 MoyiStyle 专属件、已随番茄簇落 pages/fanqie），回 null
+  /// 首页 MoyiStyle 专属件、已随番茄簇落 pages/fanqie），回 null；
+  /// 皮肤启用时同样回 null——皮肤的画布渐变在 gradients.canvas，
+  /// 由 DS 首页脸画布位单独消费，不冒充品牌渐变
   static List<Color>? get primaryGradient {
+    if (_skinPalette != null) return null;
     if (isFanrenSkin) return null;
     final g = _primaryGradient;
     if (g == null || !isDark) return g;
@@ -192,21 +249,36 @@ abstract final class AppColors {
   // ===== 卡片影/描边语义助手：日场单层柔影，夜场无影（用 border 表达）=====
   // 凡人皮肤：其卡片全程 elevation 0、无影、双轨都靠 0.6 发丝描边
   // （createTheme cardTheme 原样），故凡人轨双值覆盖本节两助手
-  static List<BoxShadow>? get cardShadow => isFanrenSkin
-      ? null
-      : isDark
-      ? null
-      : [
-          BoxShadow(
-            color: _text1L.withValues(alpha: 0.06), // 柔影 rgba(22,22,26,.06)
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ];
+  static List<BoxShadow>? get cardShadow {
+    // 皮肤轨：shadows.card 为准——显式 null 或缺键＝无影（皮肤
+    // 作者未给卡片阴影即无影，与夜间段 null 语义一致）
+    final skin = _activeSkin;
+    if (skin != null) {
+      final spec = skin.tokensFor(dark: isDark).shadows['card'];
+      return spec == null ? null : [spec.toBoxShadow()];
+    }
+    return isFanrenSkin
+        ? null
+        : isDark
+        ? null
+        : [
+            BoxShadow(
+              color: _text1L.withValues(alpha: 0.06), // 柔影 rgba(22,22,26,.06)
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ];
+  }
 
-  static Border? get cardBorder => isFanrenSkin
-      ? Border.all(color: border, width: 0.6)
-      : isDark
-      ? Border.all(color: _borderD, width: 1)
-      : null;
+  static Border? get cardBorder {
+    final skinPalette = _skinPalette;
+    if (skinPalette != null) {
+      return Border.all(color: skinPalette.border, width: 1);
+    }
+    return isFanrenSkin
+        ? Border.all(color: border, width: 0.6)
+        : isDark
+        ? Border.all(color: _borderD, width: 1)
+        : null;
+  }
 }
