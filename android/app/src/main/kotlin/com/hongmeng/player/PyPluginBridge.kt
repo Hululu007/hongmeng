@@ -193,6 +193,16 @@ object PyPluginBridge {
                     // 此分支从未注册，ping() 恒 notImplemented，业务 call 不受影响）
                     asyncCall(result) { requireService().ping() }
                 }
+                "stats" -> {
+                    // 插件进程自报（AIDL 第 8 法，插件 >=1.2.3）：pid/VmRSS，
+                    // 进程管理面按需消费。旧插件无此事务 → 回包 null/异常，
+                    // 统一回 success:false envelope（Dart 侧解析为「不支持」），
+                    // 不影响其余方法互通
+                    asyncCall(result) {
+                        requireService().stats()
+                            ?: """{"success":false,"error":"stats unsupported"}"""
+                    }
+                }
                 "hostImportance" -> {
                     // 宿主进程重要性（pystate 诊断，2026-09-28）：BIND_IMPORTANT 下
                     // 插件重要性跟随宿主，宿主值即插件档位；getRunningAppProcesses

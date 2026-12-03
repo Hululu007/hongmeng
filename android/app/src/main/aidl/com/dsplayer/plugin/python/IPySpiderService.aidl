@@ -27,4 +27,10 @@ interface IPySpiderService {
     // "traceback"} 写入 output fd，恒返回 {"success":true,"file":true,"size":n}。
     String execCode(String fileName, String code, String workDir,
         in ParcelFileDescriptor output);
+
+    // 插件进程自报（官方插件 1.2.3 追加，逆向档案 §3.1 第 8 法）：插件
+    // 进程自报 pid 与内存（VmRSS），供宿主进程管理面按需消费。返回
+    // {"success":true,"pid":<pid>,"vmRssKb":<KB>}。只追加在末尾（事务码
+    // 按声明序分配）；旧插件无此事务，宿主侧回退为不支持，不影响互通。
+    String stats();
 }

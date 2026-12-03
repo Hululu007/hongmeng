@@ -253,6 +253,14 @@ abstract final class PyPluginManager {
   /// 引擎健康检查 → {"success":true,"python":"3.12.12","engine":"1.0.0"}
   static Future<Map<String, dynamic>?> ping() async => _parseJson(await _callRaw('ping', {}));
 
+  /// 插件进程自报（AIDL 第 8 法 stats，插件 >=1.2.3）：
+  /// → {"success":true,"pid":<pid>,"vmRssKb":<KB>}，供进程管理面按需
+  /// 消费（内存观测/诊断）。旧插件无此事务：宿主桥回 success:false
+  /// envelope、本方法原样回该 map（success != true 即不支持），通道
+  /// 异常/回包空解析为 null。
+  static Future<Map<String, dynamic>?> stats() async =>
+      _parseJson(await _callRaw('stats', {}));
+
   /// 宿主进程重要性（pystate 诊断）：BIND_IMPORTANT 时插件档位=宿主档位。
   /// 返回 ActivityManager importance 原始值（100=前台/125=前台服务/200=可见
   /// /300=服务/400+=缓存），失败 -1。

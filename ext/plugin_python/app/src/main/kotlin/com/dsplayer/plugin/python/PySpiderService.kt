@@ -354,6 +354,30 @@ class PySpiderService : Service() {
             return null
         }
 
+        override fun stats(): String {
+            // 进程自报（AIDL 第 8 法，插件 1.2.3 起）：pid 取本进程，
+            // VmRSS 读 /proc/self/status（常驻内存口径，与官方自报同义）。
+            // 读不到 VmRSS 时回 -1（字段保留，消费方按未知处理），不让
+            // 诊断通道因读 /proc 失败而整体失败。
+            val pid = Process.myPid()
+            var vmRssKb = -1L
+            try {
+                File("/proc/self/status").useLines { lines ->
+                    for (line in lines) {
+                        if (line.startsWith("VmRSS:")) {
+                            vmRssKb = line.removePrefix("VmRSS:")
+                                .trim().removeSuffix("kB").trim()
+                                .toLongOrNull() ?: -1L
+                            break
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "stats read VmRSS failed: $e")
+            }
+            return """{"success":true,"pid":$pid,"vmRssKb":$vmRssKb}"""
+        }
+
         override fun setFsGuardMode(mode: String?): String {
             // 写入开关（宿主插件中心 py 卡片）：off=全放行（开关开）/
             // audit=写删只记日志（默认）/ hard=拦截越界写删（严格诊断，
