@@ -2,6 +2,8 @@ import 'dart:io' show Platform;
 
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart'
     show BinaryPluginInfo;
+import 'package:ds_player/services/fxp_plugin/fxp_package.dart'
+    show fxpKnownModuleIds;
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/utils/json_utils.dart';
 
@@ -611,6 +613,161 @@ bool marketEntryVisible(
   required bool abiBlocked,
 }) =>
     installed || (entry.adaptsToCurrentPlatform() && !abiBlocked);
+
+/// 条目归属（2026-12-03 用户定版：插件市场要区分鸿蒙与鸿蒙影视的
+/// 插件）：home = 鸿蒙本家（DS 系原生条目，索引 id/type 形态）；
+/// common = 通用（FXP .exe 共用格式、鸿蒙装载器认的载荷形态）；
+/// foreign = 凡人系（鸿蒙影视/凡人那套的包，鸿蒙装载器不认）。
+const String kMarketFamilyHome = 'home';
+const String kMarketFamilyCommon = 'common';
+const String kMarketFamilyForeign = 'foreign';
+
+/// 归属词表 → 展示名（model 层单一来源，列表圆点旁文案/详情共用）
+String marketFamilyLabel(String family) => switch (family) {
+      kMarketFamilyHome => '鸿蒙（DS 系）',
+      kMarketFamilyForeign => '凡人系',
+      _ => '通用',
+    };
+
+/// FXP 条目的 pluginId 命名空间段（com.fanren.plugin.<段>.* 的 <段>）：
+/// 索引层面唯一能看见的载荷形态信号（py / jar / live / module /
+/// idj / hiker / data）。非 FXP 条目与段数不足时返回 ''。
+String fxpPluginNamespace(String pluginId) {
+  final parts = pluginId.split('.');
+  return parts.length >= 4 ? parts[3] : '';
+}
+
+/// 兼容判定结果：usable = 本机能装能用（绿点）；否则红点 + [reason]
+/// 中文原因。[familyBlock] = 归属层面的不能用（他家包、装载器不认），
+/// 与设备层面的平台/架构/版本门区分（安装拦截与文案口径不同）。
+class MarketCompatVerdict {
+  final bool usable;
+  final String family;
+  final String? reason;
+  final bool familyBlock;
+
+  const MarketCompatVerdict({
+    required this.usable,
+    required this.family,
+    this.reason,
+    this.familyBlock = false,
+  });
+
+  bool get blocked => !usable;
+}
+
+/// 条目兼容判定（纯函数：市场列表圆点 / 详情兼容行 / 安装守卫共用
+/// 唯一出口，防各消费点各判一套漂移）。判定只用索引可见信号——
+/// 索引没有归属/兼容字段（2026-12-03 实拉 fanren-apk-plugins
+/// index.json 201 条全量核对），归属按条目形态分：DS 原生条目
+/// （id/type）= 本家；FXP 条目按 pluginId 命名空间段判载荷形态。
+/// 设备门（平台/架构/minApp）复用既有门文案口径；[platformKey] /
+/// [processAbi] 可注入（测试与非 Android 宿主），缺省取当前进程。
+MarketCompatVerdict marketCompatOf(
+  MarketEntry e, {
+  required bool abiBlocked,
+  required String appVersion,
+  String? platformKey,
+  String? processAbi,
+}) {
+  if (e.isFxp) {
+    // 归属先判：载荷形态是鸿蒙装载器认不认的硬边界（格式层
+    // parseFxpPackage 只收 py/jar/m3u/icon/hiker/module/idj 载荷、
+    // 模块只认 fxpKnownModuleIds）——索引段与之对不上的包下载完
+    // 也装不上，先在列表层判红、不让用户白下流量。
+    final ns = fxpPluginNamespace(e.id);
+    if (ns == 'data') {
+      return const MarketCompatVerdict(
+        usable: false,
+        family: kMarketFamilyForeign,
+        familyBlock: true,
+        reason: '这是凡人系的数据包（data 载荷），鸿蒙的装载器不认这种'
+            '载荷，无法安装',
+      );
+    }
+    if (ns == 'module') {
+      final moduleId = e.id.split('.').last;
+      if (!fxpKnownModuleIds.contains(moduleId)) {
+        return MarketCompatVerdict(
+          usable: false,
+          family: kMarketFamilyForeign,
+          familyBlock: true,
+          reason: '这是凡人系的模块包，模块「$moduleId」不在鸿蒙认领'
+              '名单（${fxpKnownModuleIds.join(' / ')}）内，无法安装',
+        );
+      }
+    }
+    return _marketDeviceGates(
+      e,
+      kMarketFamilyCommon,
+      abiBlocked: abiBlocked,
+      appVersion: appVersion,
+      platformKey: platformKey,
+      processAbi: processAbi,
+    );
+  }
+  return _marketDeviceGates(
+    e,
+    kMarketFamilyHome,
+    abiBlocked: abiBlocked,
+    appVersion: appVersion,
+    platformKey: platformKey,
+    processAbi: processAbi,
+  );
+}
+
+/// 设备门收口（平台 → 架构 → minApp）：任一不过即红点，原因复用
+/// 既有门的中文口径。平台判定与 [MarketEntry.adaptsToCurrentPlatform]
+/// 同规则，但按注入的 [platformKey] 算（缺省 = 当前进程平台键），
+/// 保证判定与原因在任何宿主上自洽。
+MarketCompatVerdict _marketDeviceGates(
+  MarketEntry e,
+  String family, {
+  required bool abiBlocked,
+  required String appVersion,
+  String? platformKey,
+  String? processAbi,
+}) {
+  final key =
+      platformKey ?? BinaryPluginInfo.platformKeyOf(Platform.operatingSystem);
+  final platformOk = e.isApk
+      ? key == 'android'
+      : e.platforms.isEmpty || (key != null && e.platforms.contains(key));
+  if (!platformOk) {
+    return MarketCompatVerdict(
+      usable: false,
+      family: family,
+      reason: _marketPlatformReason(e),
+    );
+  }
+  if (abiBlocked) {
+    return MarketCompatVerdict(
+      usable: false,
+      family: family,
+      reason: e.abiMismatchLabel(processAbi) ?? '当前设备架构不支持该插件',
+    );
+  }
+  if (e.minAppBlocked(appVersion)) {
+    return MarketCompatVerdict(
+      usable: false,
+      family: family,
+      reason: '需升级 App 至 v${e.minApp} 后再安装',
+    );
+  }
+  return MarketCompatVerdict(usable: true, family: family);
+}
+
+/// 平台不适配原因（与 [MarketEntry.platformMismatchLabel] 同词表，
+/// 按条目声明生成、不依赖当前进程平台）：apk / 声明含 android →
+/// 「仅移动端」；其余按声明词表「仅 Windows」等。
+String _marketPlatformReason(MarketEntry e) {
+  if (e.isApk || e.platforms.contains('android')) {
+    return '仅移动端，当前设备不支持安装';
+  }
+  if (e.platforms.isEmpty) return '当前平台不支持安装';
+  return '仅 ${e.platforms.map(marketPlatformLabel).join('·')}，'
+      '当前设备不支持安装';
+}
 
 /// import（binary 服务）条目 ↔ 本地 binary 实体匹配（MarketManager.probeLocal
 /// 兜底消费）。[entities] = 本地扫描结果 (name, version) 列表；[recordName] =
