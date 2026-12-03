@@ -1,6 +1,6 @@
 # 桥接式内核插件设计（IJK 内核首发）
 
-> 状态：已实施（Ali 部分待立项） ｜ 最后更新：2026-09-23 ｜ 关联版本：v0.4.9 ｜ 关联代码：lib/services/kernel_bridge.dart
+> 状态：已实施（Ali 部分待立项） ｜ 最后更新：2026-12-03 ｜ 关联版本：v0.4.9 ｜ 关联代码：lib/services/kernel_bridge.dart
 > 关联文档：docs/plugin/PLUGIN-DESIGN.md（插件体系）、docs/player/CONTROL-BAR-UNIFY-DESIGN.md §6（内核接入清单）。
 
 ## 1. 背景与决策
@@ -38,7 +38,9 @@ IjkVideoView <── Texture(textureId) <── SurfaceProducer <──┤      
 
 本体 `android/.../kernel_bridge/IKernelBridge.kt` ↔ 插件 `plugin_ijk/app/src/main/kotlin/com/dsplayer/ds_player/kernel_bridge/IKernelBridge.kt` **同包名同源码复制**（python AIDL stub 同款惯例）。改接口必须插件同步改并双双发版。
 
-方法：`init(context, nativeLibDir)` / `setEventSink` / `setSurface(Surface?)` / `setDataSource(url, headers, options)` / `play` / `pause` / `seekTo(ms)` / `setSpeed` / `release`。
+方法：`init(context, nativeLibDir)` / `setEventSink` / `setSurface(Surface?)` / `setDataSource(url, headers, options)` / `play` / `pause` / `seekTo(ms)` / `setSpeed` / `release` / `prepareNext(url, headers, options, surface?)` / `commitPrepared()` / `releasePrepared()`。
+
+预加载三法（2026-12-03 补齐，官方 1.2.7 IKernelBridge 同形态，档案§3.4）：内核级「备好下一集再提交」，与 Dart 页级「下一集取址预热」（只解析地址）分层、勿混。桥内双槽：主槽在播、预备槽独立实例只 prepare（不出声、不发事件，回调按槽身份把门）；`commitPrepared` 整槽升主并补发 prepared/videoSize；直调 `setDataSource` 或 `release` 时未提交预备项自动作废。消费点在 Dart 内核层：`IjkKernel.setDataSource` 按 URL 命中预备项改走 commit、未命中先 release；预备的发起点是播放链的解析预取（DetailController._prefetchNext、FanqieDramaSession._preloadNext 在下一集地址解析完成后调 `PlayerKernel.prepareNextSource`，能力位 `supportsKernelPreload` 仅桥接内核为 true）。
 事件 type 约定：`prepared` / `position` / `state`(started/paused/bufferingStart/bufferingEnd) / `buffering` / `completed` / `error` / `videoSize` / `firstFrame` / `seekComplete`。
 options 约定：`{hwDecode: bool, isLive: bool}`（hwDecode → mediacodec(+hevc/auto-rotate/handle-resolution-change)；isLive → rtsp_transport tcp + fast）。
 

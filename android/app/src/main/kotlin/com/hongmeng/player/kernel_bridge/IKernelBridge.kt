@@ -34,6 +34,21 @@ interface IKernelBridge {
 
     /** 释放桥内播放器实例（桥对象本身保留，setDataSource 时懒重建） */
     fun release()
+
+    /** 预备下一集（官方 1.2.7 预加载三法之一，档案§3.4）：在独立的
+     *  预备实例上走 setDataSource+prepare（解复用/缓冲先行），不切
+     *  画面、不出声、不发事件；[surface] 为当前画面（可 null，提交
+     *  时以桥内最新 setSurface 为准重绑）。已有未提交的预备项先
+     *  释放再备新的。 */
+    fun prepareNext(url: String, headers: Map<String, String>, options: Map<String, Any?>, surface: android.view.Surface?)
+
+    /** 提交预备项：预备实例升为主实例（旧主实例释放），宿主随后
+     *  照常 play/seek；无预备项时无操作。 */
+    fun commitPrepared()
+
+    /** 丢弃预备项（切到别集/换内核/预备失效）：只释放预备实例，
+     *  主实例不受影响；无预备项时无操作。 */
+    fun releasePrepared()
 }
 
 fun interface IKernelEventSink {

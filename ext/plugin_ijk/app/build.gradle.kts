@@ -7,14 +7,18 @@ android {
 
     defaultConfig {
         applicationId = "com.dsplayer.plugin.ijk"
-        versionCode = 3
+        versionCode = 4
         // 插件升版本双处同步：必须与 assets/plugin.json 的 pluginVersion 一起改
         //（convention 的 checkPluginVersion task 强制校验）
         // 1.0.0：首个版本——桥接式内核插件（DexClassLoader 同进程桥接，
         // docs/player/BRIDGE-KERNEL-DESIGN.md），承载 CarGuo 修正版 ijkplayer
         // 1.0.2：桥 options 透传 FORMAT 类 setOption——protocol_whitelist
         // 放行 rtmp 系直播协议（ffmpeg 编译白名单默认不含，真机黑屏实锤）
-        versionName = "1.0.2"
+        // 1.0.3：IKernelBridge 预加载三法（prepareNext/commitPrepared/
+        // releasePrepared，官方 1.2.7 对齐）——桥内双槽（主+预备），
+        // 接口变更须与本体同版（旧本体调不到三法、旧插件被新本体调
+        // 三法会 NoSuchMethod，双双升版防错配）
+        versionName = "1.0.3"
         // ABI 必须在本工程显式声明：so 来自依赖 AAR（非工程 jniLibs），
         // convention 的 afterEvaluate abiFilters 注入对此不生效（实锤——
         // 缺此行产物带全 5 ABI；mpv 未踩中是因其 so 在工程 jniLibs 内）

@@ -116,6 +116,25 @@ object KernelBridgeHost {
                 )
                 result.success(true)
             }
+            "prepareNext" -> {
+                bridge?.prepareNext(
+                    call.argument<String>("url") ?: "",
+                    call.argument<Map<String, String>>("headers") ?: emptyMap(),
+                    call.argument<Map<String, Any?>>("options") ?: emptyMap(),
+                    producer?.surface,
+                )
+                result.success(true)
+            }
+            "commitPrepared" -> {
+                bridge?.commitPrepared()
+                result.success(true)
+            }
+            "releasePrepared" -> {
+                try {
+                    bridge?.releasePrepared()
+                } catch (_: Throwable) {}
+                result.success(true)
+            }
             "play" -> { bridge?.play(); result.success(true) }
             "pause" -> { bridge?.pause(); result.success(true) }
             "seekTo" -> {
