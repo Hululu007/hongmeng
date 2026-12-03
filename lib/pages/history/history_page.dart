@@ -8,8 +8,12 @@ import 'package:ds_player/utils/duration_utils.dart';
 import 'package:ds_player/common/widgets/vod_card.dart'
     show VodCardLayout, vodCardLayoutFromPref;
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
+import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/fanqie/fanqie_sites.dart';
 import 'package:ds_player/services/history_service.dart';
+import 'package:ds_player/utils/site_zone.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -86,18 +90,16 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
           // 清空按钮仅全量态显示（语义同收藏页裁决）。
           // ⚠️ 必须先读 Rx 再判 scopeFiltered：&& 短路会让过滤态的 Obx
           // 零依赖 → GetX improper use 红条盖 AppBar（2026-10-03 实锤）
-          Obx(
-            () {
-              // ignore: invalid_use_of_protected_member
-              final hasItems = service.histories.value.isNotEmpty;
-              if (scopeFiltered || !hasItems) return const SizedBox.shrink();
-              return IconButton(
-                tooltip: '清空历史',
-                icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: _confirmClear,
-              );
-            },
-          ),
+          Obx(() {
+            // ignore: invalid_use_of_protected_member
+            final hasItems = service.histories.value.isNotEmpty;
+            if (scopeFiltered || !hasItems) return const SizedBox.shrink();
+            return IconButton(
+              tooltip: '清空历史',
+              icon: const Icon(Icons.delete_outline, size: 20),
+              onPressed: _confirmClear,
+            );
+          }),
         ],
       ),
       body: SafeArea(
@@ -144,8 +146,30 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
               vodRemarks: item['vodRemarks']?.toString() ?? '',
             );
             void open() {
+              final siteKey =
+                  (item['site'] is Map
+                      ? item['site']['key']?.toString()
+                      : null) ??
+                  '';
+              // 听书分流（2026-12-03 全来源统一）：番茄听书条目回番茄
+              // 听书页——虚拟站不在站点表、byKey 查不到，必须先于
+              // 「原源已删除」判；站点听书条目进站点听书详情页。
+              if (siteKey == FanqieSites.audioKey) {
+                Get.to<void>(
+                  () => FanqieAudioDetailPage(
+                    bookId: vod.vodId,
+                    title: vod.vodName,
+                    cover: vod.vodPic,
+                  ),
+                );
+                return;
+              }
               if (site == null) {
                 SmartDialog.showToast('原源已删除，无法打开');
+                return;
+              }
+              if (siteZoneOf(site) == SiteZone.audio) {
+                Get.to<void>(() => SiteAudioDetailPage(site: site, vod: vod));
                 return;
               }
               Get.toNamed(

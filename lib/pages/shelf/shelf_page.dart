@@ -11,8 +11,10 @@ import 'package:ds_player/common/widgets/vod_card.dart'
 import 'package:ds_player/common/widgets/vod_grid.dart';
 import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
+import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
 import 'package:ds_player/services/fanqie/fanqie_sites.dart';
+import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/media/image_cache.dart';
@@ -194,9 +196,7 @@ class _ShelfPageState extends State<ShelfPage> {
             },
           ),
         ),
-        actions: [
-          TextButton(onPressed: Get.back, child: const Text('关闭')),
-        ],
+        actions: [TextButton(onPressed: Get.back, child: const Text('关闭'))],
       ),
     );
   }
@@ -519,8 +519,9 @@ class _ShelfPageState extends State<ShelfPage> {
         SmartDialog.showToast('原源信息缺失，请重新收藏');
         return;
       }
-      // 听书条目分发（2026-12-02 阅读移植批）：番茄听书回听书详情页；
-      // 站点听书回 DS 详情页由音乐接管承接（不自动进阅读器）
+      // 听书条目分发（2026-12-02 阅读移植批立番茄路；2026-12-03
+      // 全来源统一补站点路）：番茄听书回番茄听书详情页；站点听书进
+      // 站点听书详情页（同形态），不再回 DS 详情页靠音乐接管承接
       if (item.sourceKind == 'audio') {
         if (siteKey == FanqieSites.audioKey) {
           Get.to<void>(
@@ -531,17 +532,20 @@ class _ShelfPageState extends State<ShelfPage> {
             ),
           );
         } else {
-          Get.toNamed(
-            Routes.detail,
-            arguments: DetailArgs(
-              siteKey: siteKey,
+          final site = SiteController.to.byKey(siteKey);
+          if (site == null) {
+            SmartDialog.showToast('原源已删除，无法打开');
+            return;
+          }
+          Get.to<void>(
+            () => SiteAudioDetailPage(
+              site: site,
               vod: T4Vod(
                 vodId: item.vodId,
                 vodName: item.vodName,
                 vodPic: item.vodPic,
                 vodRemarks: '',
               ),
-              autoReader: false,
             ),
           );
         }
@@ -650,9 +654,7 @@ class _ShelfPageState extends State<ShelfPage> {
     // ignore: invalid_use_of_protected_member
     final books = NovelDownloadService.to.items.value.values;
     final item = books
-        .where(
-          (e) => e.kind == ShelfKind.online && e.doneCount == 0,
-        )
+        .where((e) => e.kind == ShelfKind.online && e.doneCount == 0)
         .firstOrNull;
     if (item == null) {
       SmartDialog.showToast('书架无可在线阅读的书');
