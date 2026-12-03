@@ -66,6 +66,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         }
       },
       'music.library': () => Get.to<void>(MusicLibraryPage.new),
+      'music.player.stop': () {
+        unawaited(MusicController.to.stopAndClear());
+        Get.back();
+      },
       'music.close': Get.back,
     });
   }
@@ -399,6 +403,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             Icons.library_music_rounded,
             '我的音乐',
             () => Get.to<void>(() => const MusicLibraryPage()),
+          ),
+          const SizedBox(width: 10),
+          // 停止 chip：与迷你条停止钮/长按菜单「关闭音乐」同图标同语义；
+          // 停播清队列后顺退本页（留页只剩未在播放空壳）
+          _chip(
+            Icons.stop_circle_outlined,
+            '停止',
+            () async {
+              await c.stopAndClear();
+              Get.back();
+            },
           ),
           ],
         ),
