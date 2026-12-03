@@ -164,6 +164,12 @@
 | [docs/lab/LAB-SNIFF-MODE.md](lab/LAB-SNIFF-MODE.md) | 实验室·嗅探测试双模式：后台（屏外自动，默认）/ 前台（可交互 WebView，手动点播放触发资源后取回直链——应对播放器加密站） | 已实施 | 2026-10-17 |
 | [docs/lab/NETDISKS-DESIGN.md](lab/NETDISKS-DESIGN.md) | 实验室·网盘管理（ds.netdisks 跟官方补齐）：Emby/WebDAV/Alist 服务器账号——实验室页与配置助手桥同一份数据、密码只出掩码、三型连通性实测、官方 nd_spider.py 成站进片库 | 已实施 | 2026-12-02 |
 
+### miniapp/ · 小程序宿主（ant 式）
+
+| 路径 | 一句话说明 | 状态 | 最后更新 |
+|---|---|---|---|
+| [docs/miniapp/MINIAPP-FORMAT.md](miniapp/MINIAPP-FORMAT.md) | 小程序包格式与桥子集定版：清单字段口径（id 三名/allowlist 双读/权限归一）、包限额、注入三层、S1 桥子集逐面表、服务/Node 型已知差异 | 部分实施（S1 骨架已落，S2–S5 待续） | 2026-12-04 |
+
 ### archive/ · 被取代 / 降级为背景资料
 
 | 路径 | 一句话说明 | 状态 | 最后更新 |

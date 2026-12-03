@@ -1,0 +1,1 @@
+{"appId":"com.hongmeng.hello","description":"宿主 S1 骨架验收样包：环境/存储/UI 三面真调，未接面与未声明权限各验一种失败形态","entry":"index.html","name":"Hello 小程序","permissions":["ui","storage","source"],"renderer":"webview","version":"1.0.0","versionCode":1}
