@@ -195,6 +195,31 @@ void main() {
       expect(parseHongguoWebDetail('<html>没有数据</html>'), isNull);
     });
 
+    test('网页详情：现行回包形状——标题只有 series_name、集数为字符串', () {
+      // 2026-12-03 实拉《狂龙出山》详情页的真实字段形状：
+      // seriesDetail 无 series_title、标题在 series_name，
+      // episode_cnt/accessible_episode_cnt 均为字符串数字。
+      final body =
+          '<script>window._ROUTER_DATA = ${jsonEncode({
+            'loaderData': {
+              'detail_page': {
+                'seriesDetail': {
+                  'series_id': '7710579125362101272',
+                  'series_name': '狂龙出山，我在城里打拼成为枭雄',
+                  'episode_cnt': '100',
+                  'accessible_episode_cnt': '5',
+                  'vid_list': ['v1_aaa', 'v1_bbb'],
+                },
+              },
+            },
+          })}</script>';
+      final detail = parseHongguoWebDetail(body);
+      expect(detail, isNotNull);
+      expect(detail!.title, '狂龙出山，我在城里打拼成为枭雄');
+      expect(detail.episodeCount, 100);
+      expect(detail.vids, ['v1_aaa', 'v1_bbb']);
+    });
+
     test('搜索：嵌套 video_data 行、非数字 ID 与重复 ID 出局、集数文案解析', () {
       final body = jsonEncode({
         'searchList': [
@@ -238,6 +263,30 @@ void main() {
         'https://cdn.example.com/bak.mp4',
       ]);
       expect(parseHongguoPlayerAddresses('<html></html>'), isEmpty);
+    });
+
+    test('取流回包：main_url 顶层形（实拉真形）与 data 包裹形都认、空回 null', () {
+      // 2026-12-03 实拉 fallback-play-info 真回包：main_url 在顶层。
+      expect(
+        parseHongguoFallbackMainUrl(
+          jsonEncode({
+            'main_url': 'https://cdn.example.com/real.mp4',
+            'url_expire': 1796279154,
+            'base_resp': {'StatusCode': 0},
+          }),
+        ),
+        'https://cdn.example.com/real.mp4',
+      );
+      expect(
+        parseHongguoFallbackMainUrl(
+          jsonEncode({
+            'data': {'main_url': 'https://cdn.example.com/wrapped.mp4'},
+          }),
+        ),
+        'https://cdn.example.com/wrapped.mp4',
+      );
+      expect(parseHongguoFallbackMainUrl(jsonEncode({'data': {}})), isNull);
+      expect(parseHongguoFallbackMainUrl('不是JSON'), isNull);
     });
 
     Map<String, dynamic> signedPayload({

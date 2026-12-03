@@ -205,7 +205,8 @@ Map<String, dynamic>? extractHongguoRouterData(String body) {
 }
 
 /// 网页详情解析：_ROUTER_DATA → loaderData.detail_page（或 detail_*
-/// 节）.seriesDetail——series_title/episode_cnt/vid_list。
+/// 节）.seriesDetail——标题（实拉证：现行回包用 series_name，
+/// series_title 仅作兜底）/episode_cnt/vid_list。
 /// 标题空或 vid 表空回 null；vid 逐个验形态、保序去重。
 HongguoWebDetail? parseHongguoWebDetail(String body) {
   final data = extractHongguoRouterData(body);
@@ -230,7 +231,9 @@ HongguoWebDetail? parseHongguoWebDetail(String body) {
     }
   }
   if (detail.isEmpty) return null;
-  final title = _stringOf(detail['series_title'] ?? detail['title']);
+  final title = _stringOf(
+    detail['series_title'] ?? detail['series_name'] ?? detail['title'],
+  );
   final rawVids = detail['vid_list'];
   if (title.isEmpty || rawVids is! List) return null;
   final vids = <String>[];
@@ -334,6 +337,18 @@ List<String> parseHongguoPlayerAddresses(String body) {
   return addresses;
 }
 
+/// fallback-play-info 回包解析：main_url 取正片地址。
+/// 2026-12-03 实拉证：现行回包 main_url 在顶层、无 data 包裹
+/// （{"main_url": ..., "url_expire": ..., "base_resp": {...}}）；
+/// data 包裹形作兜底兼容。空/缺失回 null。
+String? parseHongguoFallbackMainUrl(String body) {
+  final payload = JsonUtils.parseMap(body);
+  if (payload == null) return null;
+  final data = _asMap(payload['data']);
+  final mainUrl = _stringOf(payload['main_url'] ?? data['main_url']);
+  return mainUrl.isEmpty ? null : mainUrl;
+}
+
 bool _isHttpMedia(String value) {
   if (!value.startsWith('http://') && !value.startsWith('https://')) {
     return false;
@@ -357,7 +372,9 @@ HongguoSignedEpisodes? parseSignedVideoEpisodes(
   if (videoData.isEmpty) return null;
   final owner = _stringOf(videoData['series_id_str'] ?? videoData['series_id']);
   if (owner.isNotEmpty && owner != seriesId) return null;
-  final title = _stringOf(videoData['series_title'] ?? videoData['title']);
+  final title = _stringOf(
+    videoData['series_title'] ?? videoData['series_name'] ?? videoData['title'],
+  );
   final rows = videoData['video_list'];
   if (rows is! List || rows.isEmpty) return null;
   final byIndex = <int, String>{};
@@ -492,11 +509,8 @@ class HongguoWebClient {
           )
           .timeout(_requestTimeout);
       if (response.statusCode != 200) return null;
-      final payload = JsonUtils.parseMap(response.body);
-      if (payload == null) return null;
-      final data = _asMap(payload['data']);
-      final mainUrl = _stringOf(data['main_url']);
-      if (mainUrl.isEmpty) return null;
+      final mainUrl = parseHongguoFallbackMainUrl(response.body);
+      if (mainUrl == null) return null;
       final variants = <EpisodeVariant>[];
       if (RegExp(r'^\d+$').hasMatch(vid)) {
         variants.add(
