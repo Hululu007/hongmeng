@@ -3,7 +3,7 @@ import 'dart:io' show File;
 
 import 'package:crypto/crypto.dart' show sha1;
 import 'package:ds_player/utils/json_utils.dart';
-import 'dart:async' show TimeoutException, unawaited;
+import 'dart:async' show TimeoutException, Timer, unawaited;
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart';
@@ -428,9 +428,53 @@ abstract final class PyPluginManager {
     }());
   }
 
+  // ============ 进程级按需释放（清单 H4 核实补齐） ============
+
+  /// 空闲释放窗口：全部调用收尾后无新调用持续此时长才解绑。
+  static const _idleReleaseDelay = Duration(seconds: 90);
+  static Timer? _idleReleaseTimer;
+  static int _inflight = 0;
+
+  static void _trackCallStart() {
+    _inflight++;
+    _idleReleaseTimer?.cancel();
+    _idleReleaseTimer = null;
+  }
+
+  /// 调用收尾记账：归零且未开抗杀保活时排程空闲解绑。解绑后插件服务
+  /// onUnbind 自停、进程自灭（PySpiderService onDestroy 既有链），
+  /// 内存随进程回收；新调用先取消计时、再走 ensureBound 重绑
+  /// （重绑链现成，含 wake 绕行）。keepAlive 开 = 用户明示保活，
+  /// 永不排程；Windows worker 通道不走绑定语义，不参与。
+  static void _trackCallEnd() {
+    if (_inflight > 0) _inflight--;
+    if (_inflight > 0 || PlatformUtils.isWindows) return;
+    if (Pref.pyKeepAlive || !_bound) return;
+    _idleReleaseTimer?.cancel();
+    _idleReleaseTimer = Timer(_idleReleaseDelay, () {
+      _idleReleaseTimer = null;
+      if (_inflight > 0 || Pref.pyKeepAlive || !_bound) return;
+      _bound = false;
+      unawaited(() async {
+        try {
+          await _channel.invokeMethod('unbind');
+        } catch (_) {}
+      }());
+    });
+  }
+
   // ============ 内部 ============
 
   static Future<String> _callRaw(String method, Map<String, dynamic> args) async {
+    _trackCallStart();
+    try {
+      return await _callRawBody(method, args);
+    } finally {
+      _trackCallEnd();
+    }
+  }
+
+  static Future<String> _callRawBody(String method, Map<String, dynamic> args) async {
     final err = await ensureBound();
     if (err != null) throw PyPluginException(err);
     // PC 分叉（PC-PY-EXEC-DESIGN §5.3-1）：HTTP worker 通道，连接失败的
