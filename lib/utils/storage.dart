@@ -38,6 +38,11 @@ abstract final class GStorage {
   /// 值 = AgentChatSession JSON 串（agent_chat_store.dart 消费）
   static late Box<dynamic> agentChats;
 
+  /// 变身包账本（DS 内核对齐第三段）：设置双账（settings:<命名空间>）、
+  /// 变身账本 journal、已装插件分账（installed@<包id>）同盒分键，
+  /// services/transform/ 消费。外壳级账（身份/权限）不入此盒。
+  static late Box<dynamic> transform;
+
   /// 删除全部 box 文件（最终保底：仅当隔离自愈后仍无法 init 时使用）。
   /// G1（BACKUP-RESTORE-DESIGN §四）：删除前先把整个 hive/ 目录 rename 为
   /// `hive-rescue-<13位ts>`——init 失败可能只是瞬时故障误判，rename 而非
@@ -224,6 +229,7 @@ abstract final class GStorage {
       _openSafe('musicLocal', hivePath, () => Hive.openBox('musicLocal')),
       _openSafe('webStore', hivePath, () => Hive.openBox('webStore')),
       _openSafe('agentChats', hivePath, () => Hive.openBox('agentChats')),
+      _openSafe('transform', hivePath, () => Hive.openBox('transform')),
     ]);
     setting = results[0];
     localCache = results[1];
@@ -237,6 +243,7 @@ abstract final class GStorage {
     musicLocal = results[9];
     webStore = results[10];
     agentChats = results[11];
+    transform = results[12];
   }
 
   /// 搜索历史（最近在前，去重）
