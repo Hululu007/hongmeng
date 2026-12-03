@@ -27,10 +27,13 @@ import 'package:material_ui/material_ui.dart';
 /// 取巧复用点播页推送链 pushContentViaAgent：push_agent 源直达详情页自动播）。
 /// 卡片顺序由用户拍板定稿（2026-10-20）：编程测试→Linux 沙盒→py 源管理
 /// →壳转 T4→嗅探测试。
+/// ⑧ 小程序（J8 宿主 S1）：ant 式小程序宿主的已装列表入口——宿主本体
+/// 不依赖顶层区域裁决，先挂实验室（立项书 §三），卡片追加在末尾不动
+/// 既定顺序。
 /// 本页同时作为常驻底部导航 tab（`showLabTab`，默认关）与路由页
 /// `Routes.lab` 存在——tab 形态下由壳提供底栏，路由形态下自带 AppBar 返回。
 /// UiActions id：lab.sniff / lab.playground / lab.sandbox / lab.pysources /
-/// lab.t4 / lab.netdisks / lab.transform
+/// lab.t4 / lab.netdisks / lab.transform / lab.miniapp
 class LabPage extends StatefulWidget {
   const LabPage({super.key});
 
@@ -61,6 +64,7 @@ class _LabPageState extends State<LabPage> {
       'lab.t4': _openShellT4,
       'lab.netdisks': _openNetdisks,
       'lab.transform': _openTransform,
+      'lab.miniapp': _openMiniApps,
     });
     // 剪贴板预填：恰为 http(s) 链接时省一次粘贴（push_sheet 同款语义）
     () async {
@@ -160,6 +164,9 @@ class _LabPageState extends State<LabPage> {
   /// 设置/图标）随包切换的入口页；地基段只有内置包与空包
   void _openTransform() => Get.to(() => const TransformPackPage());
 
+  /// ⑧ 小程序（J8 宿主 S1）：已装小程序列表（导入/打开/卸载）
+  void _openMiniApps() => Get.toNamed(Routes.miniApps);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -198,6 +205,8 @@ class _LabPageState extends State<LabPage> {
           _transformCard(cs),
           const SizedBox(height: 8),
           _sniffCard(context, cs),
+          const SizedBox(height: 8),
+          _miniAppCard(cs),
         ],
       ),
     );
@@ -550,6 +559,39 @@ class _LabPageState extends State<LabPage> {
               onPressed: _openTransform,
               icon: const Icon(Icons.arrow_forward, size: 16),
               label: const Text('进入变身包', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// ⑧ 小程序（J8 宿主 S1）：ant 式小程序宿主——装 zip 包/文件夹，
+  /// 在壳内 WebView 容器里跑（window.ant 桥）；宿主本体先行，
+  /// 顶层区域未裁前挂实验室入口（立项书 §三解耦口径）
+  Widget _miniAppCard(ColorScheme cs) {
+    return _card(
+      cs,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _cardTitle(Icons.widgets_outlined, '小程序', cs, badge: '新'),
+          const SizedBox(height: 4),
+          Text(
+            '安装 ant 式小程序包（zip/文件夹），在壳内运行；'
+            'S1 骨架已通：清单校验/安装/本地服务/桥（环境/存储/UI），'
+            '数据源与播放桥在后续段补齐',
+            style: TextStyle(fontSize: 11, color: cs.outline),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 36,
+            child: FilledButton.tonalIcon(
+              onPressed: _openMiniApps,
+              icon: const Icon(Icons.arrow_forward, size: 16),
+              label:
+                  const Text('进入小程序', style: TextStyle(fontSize: 12.5)),
             ),
           ),
         ],
