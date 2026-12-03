@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../../models/fanqie/media_item.dart';
 import '../../../services/fanqie/api_client.dart';
 import '../../../services/fanqie/app_log.dart';
+import '../../../services/media/image_cache.dart';
 import 'cover_tag_chip.dart';
+import 'story_cover_image.dart';
 import 'media_card.dart' show mediaLengthLabel;
 import 'home_design.dart';
 import 'moyi_detail_theme.dart';
@@ -51,6 +52,18 @@ String homeScoreText(double score) => score == score.roundToDouble()
 /// CachedNetworkImage（包内已声明的 cached_network_image_ce），
 /// 并把凡人原版的失败退避重试（2s/6s、共 3 次、换 key 强制重发）
 /// 一并接回。DS 站源封面仍走 T4Image，不动。
+///
+/// 2026-12-03 四区封面全缺再定根（REPORT_COVER_ALL_MISSING）：
+/// 上面这笔在真机仍全灭——逐 tab 实拉回包封面全在、CDN 裸拉 200、
+/// 解析/快照/改写层逐层排除，断点在 CE 栈的**下载通道**本身：
+/// cached_network_image 的文件服务在 Android 上走 dart:io，而字节
+/// CDN 按 TLS 指纹风控 dart:io（image_cache.dart 内有同型实证
+/// 注释：部分图床 dart:io 带 Referer 仍 403）。故字节源再换：
+/// [StoryCoverImage] 以 T4ImageCache.fetch（内存→磁盘→Android
+/// 原生下载通道）取字节解码——只借 T4 的**通道**，URL 仍经
+/// absoluteUrl 原样直传、不经 T4Image 的蜘蛛尾缀解析（2026-12-02
+/// 教训不变）。毒化记忆改由重试前的 T4ImageCache.invalidate
+/// 对账（见 _onLoadError），不再是整会话定格。退避重试口径不变。
 class StoryCover extends StatefulWidget {
   final MediaItem item;
   final int cacheWidth;
@@ -152,23 +165,45 @@ class _StoryCoverState extends State<StoryCover> {
       ),
     );
     if (item.cover.isEmpty) return fallback;
-    return CachedNetworkImage(
+    final fadeDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return Image(
       // 换 key 强制重建：同一地址失败后不换 key，图片组件不会重新发请求。
       key: ValueKey('story-cover-attempt-$_attempt'),
-      imageUrl: ApiClient.instance.absoluteUrl(item.cover),
+      image: StoryCoverImage(
+        ApiClient.instance.absoluteUrl(item.cover),
+        targetWidth: widget.cacheWidth.clamp(1, 1200),
+      ),
       fit: widget.fit,
       alignment: widget.alignment,
-      memCacheWidth: widget.cacheWidth.clamp(1, 1200),
-      fadeInDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      placeholder: (_, _) => fallback,
-      errorBuilder: (_, _, _) => fallback,
-      errorListener: _onLoadError,
+      frameBuilder: (context, child, frame, wasSynchronous) {
+        if (wasSynchronous) return child;
+        // 加载中先铺占位、首帧到达淡入（旧 CE 栈 placeholder＋
+        // fadeInDuration 的等价形态）。
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            fallback,
+            AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: fadeDuration,
+              child: child,
+            ),
+          ],
+        );
+      },
+      errorBuilder: (context, error, stackTrace) {
+        // errorBuilder 在构建期调用：排重试/落日志推迟到帧后执行，
+        // 不在 build 里做副作用（处置本体见 _onLoadError）。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _onLoadError(error);
+        });
+        return fallback;
+      },
     );
   }
 }
-
 
 /// An original geometric cover is useful even when an upstream image fails.
 class _CoverArtwork extends CustomPainter {
