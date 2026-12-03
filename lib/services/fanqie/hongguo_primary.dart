@@ -672,7 +672,7 @@ class HongguoPrimaryResolver {
           );
         }
       } catch (_) {
-        resolution = null;
+        // 直用失败不算故障，转按名搜。
       }
     }
     if (resolution == null) {
@@ -693,7 +693,7 @@ class HongguoPrimaryResolver {
           }
         }
       } catch (_) {
-        resolution = null;
+        // 搜索/复核任一环故障都只算本剧未命中（已负缓存）。
       }
     }
     _seriesCache[seriesId] = resolution;
