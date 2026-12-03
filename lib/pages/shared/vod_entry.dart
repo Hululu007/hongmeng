@@ -9,6 +9,7 @@ import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_comic_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_novel_detail_page.dart';
 import 'package:ds_player/pages/search/search_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
@@ -178,6 +179,15 @@ Future<void> openVod(
   // 分支已分发）。
   if (isNovelDetailTarget(site, vod)) {
     openNovelDetailPage(site, vod);
+    return;
+  }
+  // 漫画区分发（2026-12-03 漫画全来源统一批，用户令「不管什么
+  // 漫画源一律进番茄漫画阅读器」）：漫画区源条目落番茄漫画详情
+  // 页，判据走 siteZoneOf 单点（与上方听书分支同点）。影视区站
+  // 的分流漫画事前不可判型，不在此列——仍进站点自身详情，解析
+  // 出 pics 后由阅读链自动全屏进番茄漫画阅读器。
+  if (siteZoneOf(site) == SiteZone.comic) {
+    Get.to<void>(() => FanqieComicDetailPage(site: site, vod: vod));
     return;
   }
   Get.toNamed(
