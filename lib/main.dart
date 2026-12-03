@@ -43,6 +43,7 @@ import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/utils/data_guard.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/aisub/aisub_module_manager.dart';
+import 'package:ds_player/services/dsh/dsh_module_manager.dart';
 import 'package:ds_player/services/netdisk/netdisk_station_sync.dart';
 import 'package:ds_player/services/netdisk/netdisk_store.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
@@ -387,6 +388,7 @@ Future<void> _bootstrap() async {
     ..put(ActressModuleManager()) // 演员库模块管理器（先于 intake 注册：装载器对账折算模块运行态的消费端）
     ..put(HikerModuleManager()) // 海阔小程序模块管理器（同上：装载器对账折算的消费端）
     ..put(AisubModuleManager()) // AI 实时字幕模块管理器（同上：装载器对账折算的消费端）
+    ..put(DshModuleManager()) // DSH 本机引擎模块管理器（同上：装载器对账折算的消费端）
     ..put(PluginIntakeService()) // 鸿蒙插件包 intake（.exe 装载器启动对账；.exe/.idjplugin 消费在 PyIncomingService 分发段）
     ..put(MusicFavoriteService())
     ..put(LocalMusicService())

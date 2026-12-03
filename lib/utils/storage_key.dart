@@ -338,6 +338,10 @@ abstract final class SettingBoxKey {
   static const String aisubDisplayMode = 'aisubDisplayMode';
   /// AI 实时字幕识别语种缺省（模型目录 code，如 'en'，aisub 模块批）
   static const String aisubLang = 'aisubLang';
+  /// DSH 本机引擎环境状态（JSON 对象 {phase/safeMode/error}，
+  /// DSH 三档批：DshModuleManager 读写；只落稳定态，下载/启动等
+  /// 瞬时态不落盘）
+  static const String dshEngineState = 'dshEngineState';
   /// 演员库在线段开关（默认开；关后主页在线段停用，本地库不
   /// 受影响，演员库设置批：ActressPrefs 读写）
   static const String actressOnlineEnabled = 'actressOnlineEnabled';

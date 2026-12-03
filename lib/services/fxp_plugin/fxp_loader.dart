@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/aisub/aisub_module_manager.dart';
+import 'package:ds_player/services/dsh/dsh_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_rule.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
@@ -694,14 +695,17 @@ class FxpLoader {
         final moduleJsonText = utf8.decode(
           parsed.files['$fxpModuleDir/module.json']!,
         );
-        // 清单验明按 moduleId 分流：三模块清单格式不同（演员库
+        // 清单验明按 moduleId 分流：四模块清单格式不同（演员库
         // sources 源表 / 海阔 rules 规则表 / aisub native 原生件
-        // 表），各走各的解析器。
+        // 表 / dsh 引擎与破甲配对表），各走各的解析器。
         final moduleName = manifest.moduleId == HikerModuleManager.moduleId
             ? _validateHikerModule(moduleJsonText, manifest, parsed.files)
             : manifest.moduleId == AisubModuleManager.moduleId
                 ? _validateAisubModule(moduleJsonText, manifest, parsed.files)
-                : _validateActressModule(moduleJsonText, manifest);
+                : manifest.moduleId == DshModuleManager.moduleId
+                    ? _validateDshModule(
+                        moduleJsonText, manifest, parsed.files)
+                    : _validateActressModule(moduleJsonText, manifest);
         modules.add(
           FxpInstalledModule(
             moduleId: manifest.moduleId,
@@ -832,6 +836,7 @@ class FxpLoader {
     await _syncModuleManager();
     await _syncHikerModuleManager();
     await _syncAisubModuleManager();
+    await _syncDshModuleManager();
     // idj 段：账内 idj 载荷交 IdjPluginStore 安装（引擎账对账
     // 建站）；覆盖装删了 idj 载荷/换了插件 id 的，旧插件一并卸载。
     await _syncIdjInstall(account, oldAccount: oldAccount);
@@ -993,6 +998,45 @@ class FxpLoader {
     return descriptor.name;
   }
 
+  /// DSH 本机引擎模块清单落盘前验明：描述可解析、id 对得上、引擎
+  /// 版本有声明、**破甲配对自洽**（purge 的 dshTarget 与包内引擎
+  /// 版本逐字一致——补丁按载体键对宿主形态打，错配就是漂移，
+  /// 整包拒装）、声明的安装器文件真在包内（运行时装配全靠它，
+  /// 缺了装上也是死模块），返回展示名。运行时清单（url/sha）不
+  /// 在此硬验：发布侧未备齐时包仍可装，下载口由管理器按清单
+  /// 如实关掉并提示（与 aisub 模型后下同口径）。
+  String _validateDshModule(
+    String moduleJsonText,
+    FxpManifest manifest,
+    Map<String, List<int>> files,
+  ) {
+    final descriptor = parseDshModuleDescriptor(moduleJsonText);
+    if (descriptor == null) {
+      throw const FormatException('模块包的 module.json 清单读不出来');
+    }
+    if (descriptor.id != manifest.moduleId) {
+      throw FormatException(
+          '模块清单 id（${descriptor.id}）与包头声明（${manifest.moduleId}）对不上');
+    }
+    if (descriptor.engineVersion.isEmpty) {
+      throw const FormatException('DSH 模块包缺少引擎版本声明');
+    }
+    if (!dshPairingMatches(
+      engineVersion: descriptor.engineVersion,
+      purgeTarget: descriptor.purgeTarget,
+    )) {
+      throw FormatException(
+          'DSH 模块包内破甲插件配对不上：dsh-purge 的目标宿主'
+          '（${descriptor.purgeTarget}）与包内引擎版本'
+          '（${descriptor.engineVersion}）不一致，已拒装整包');
+    }
+    if (descriptor.installerFile.isNotEmpty &&
+        files['$fxpModuleDir/${descriptor.installerFile}'] == null) {
+      throw FormatException('模块包缺少安装器文件：${descriptor.installerFile}');
+    }
+    return descriptor.name;
+  }
+
   /// 模块管理器同步（装/卸/启动对账三处共用）：把全量账里的
   /// 模块记录折算成 ActressModuleRecord 推给管理器——管理器不
   /// 自建账，账变它就变（卸载后记录消失即注销激活与导航槽）。
@@ -1081,6 +1125,36 @@ class FxpLoader {
         }
       }
       await AisubModuleManager.instance.applyRecords(records);
+    } catch (_) {
+      // 模块激活失败不回滚已装好的包：页面侧会按未装降级提示。
+    }
+  }
+
+  /// DSH 本机引擎模块管理器同步（与另三模块同步并行，装/卸/启动
+  /// 对账三处共用）：只把 dsh 模块记录折算成 DshModuleRecord 推给
+  /// DshModuleManager——四管理器各认各的 moduleId、互不串账。
+  Future<void> _syncDshModuleManager() async {
+    if (!DshModuleManager.isRegistered) return;
+    try {
+      final accounts = await listInstalled();
+      final records = <DshModuleRecord>[];
+      for (final a in accounts) {
+        for (final m in a.modules) {
+          if (m.moduleId != DshModuleManager.moduleId) continue;
+          final dir = await pluginDir(a.pluginId);
+          records.add(
+            DshModuleRecord(
+              pluginId: a.pluginId,
+              moduleId: m.moduleId,
+              name: m.name,
+              version: a.version,
+              dirPath: dir.path,
+              files: m.files,
+            ),
+          );
+        }
+      }
+      await DshModuleManager.instance.applyRecords(records);
     } catch (_) {
       // 模块激活失败不回滚已装好的包：页面侧会按未装降级提示。
     }
@@ -1276,6 +1350,7 @@ class FxpLoader {
     await _syncModuleManager();
     await _syncHikerModuleManager();
     await _syncAisubModuleManager();
+    await _syncDshModuleManager();
     return true;
   }
 
@@ -1418,6 +1493,7 @@ class FxpLoader {
     await _syncModuleManager();
     await _syncHikerModuleManager();
     await _syncAisubModuleManager();
+    await _syncDshModuleManager();
     // idj 段对账同为引擎账折算、不依赖 SiteController，恒执行：
     // 账在插件不在（引擎未就绪时装的）→ 从落盘载荷补装。
     await _syncIdjPlugins(accounts);

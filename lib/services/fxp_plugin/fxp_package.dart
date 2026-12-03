@@ -75,10 +75,12 @@ const String fxpIdjDir = 'assets/stations/idj';
 /// 壳内预埋页面认领的模块 id 集：actress = 演员库（演员库模块批）；
 /// hiker = 海阔小程序（海阔模块批，用户 2026-12-02 裁定按模块口径
 /// 与演员库同格扩例）；aisub = AI 实时字幕（aisub 模块批，用户
-/// 2026-12-02 令自研：ASR 原生件与模型全在插件侧，主包只认 id）。
-/// 三模块的清单格式与管理器各走各的解析器（见装载器模块段按
+/// 2026-12-02 令自研：ASR 原生件与模型全在插件侧，主包只认 id）；
+/// dsh = DSH 本机引擎（DSH 三档批，用户 2026-12-02 定版第三档本机
+/// 引擎做模块：桥接层与安装器随包、运行时首启下载，主包只认 id）。
+/// 四模块的清单格式与管理器各走各的解析器（见装载器模块段按
 /// moduleId 分流），本集合只管「认不认」。
-const Set<String> fxpKnownModuleIds = {'actress', 'hiker', 'aisub'};
+const Set<String> fxpKnownModuleIds = {'actress', 'hiker', 'aisub', 'dsh'};
 
 /// 直播站行 kind 词表（规格单第五节）：liveM3u = m3u 地址或包内 m3u
 /// 载荷；livePlatform = 平台地址。两者都只认 lives 地址形态，校验见
