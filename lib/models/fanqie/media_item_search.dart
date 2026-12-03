@@ -203,8 +203,18 @@ List<SearchTab> parseSearchTabs(Map<String, dynamic> payload, {int? tabType}) {
         if (videoData is List && videoData.isNotEmpty) {
           for (final child in videoData) {
             if (child is! Map) continue;
-            final merged = Map<String, dynamic>.from(item);
-            merged.addAll(Map<String, dynamic>.from(child));
+            // 与 parseMediaItems 同款摊平：短剧模板卡（`show_type=407`）把
+            // 标题/封面/剧 id 放在 `video_data[].video_detail`
+            // （`series_title`/`series_cover`/`series_id`）里，子项顶层没有。
+            // 搜索路此前只合并父+子两层，模板卡进搜索结果（首页分类页的
+            // 搜索兜底正是吃这条路）就只剩 cell 级 id、封面标题全丢
+            // （2026-12-03 真机「短剧没图片」修复）。
+            final detail = child['video_detail'];
+            final merged = Map<String, dynamic>.from(item)
+              ..addAll(
+                detail is Map ? Map<String, dynamic>.from(detail) : const {},
+              )
+              ..addAll(Map<String, dynamic>.from(child));
             final media = MediaItem.fromRaw(merged);
             if (media.id.isNotEmpty) items.add(media);
           }

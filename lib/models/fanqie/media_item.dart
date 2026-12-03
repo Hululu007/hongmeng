@@ -306,8 +306,21 @@ class MediaItem {
             'cover',
             'cover_url',
             'poster',
+            // 听书条目的封面有时只落在音频版封面字段里（`audio_thumb_url_hd`
+            // 是签名图、`audio_thumb_uri` 是源图直址）：主封面键全缺时拿它
+            // 兜底，否则条目明明有封面却被画成占位。排在最后，不抢已有
+            // 键位的优先级（2026-12-03 真机「听书卡全占位」修复）。
+            'audio_thumb_url_hd',
+            'audio_thumb_uri',
           ]) ??
-          _firstString(bd, ['thumb_url', 'cover', 'cover_url', 'poster']) ??
+          _firstString(bd, [
+            'thumb_url',
+            'cover',
+            'cover_url',
+            'poster',
+            'audio_thumb_url_hd',
+            'audio_thumb_uri',
+          ]) ??
           '',
       author:
           _firstString(item, ['author', 'author_name']) ??
