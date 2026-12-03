@@ -586,6 +586,8 @@ abstract final class SettingBoxKey {
   static const String showAllPlatformPlugins = 'showAllPlatformPlugins';
   /// 服务配置（drpys/T4-PHP/node 等）
   static const String servicesRepo = 'servicesRepo';
+  /// 网关实时日志页开关（/logs.html，官方 1.2.5 同形态默认关）
+  static const String gatewayLogsEnabled = 'gatewayLogsEnabled';
   /// MCP 遥控开关与令牌
   static const String mcpControlEnabled = 'mcpControlEnabled';
   static const String mcpToken = 'mcpToken';

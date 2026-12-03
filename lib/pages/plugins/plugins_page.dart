@@ -1441,6 +1441,12 @@ class _PluginsPageState extends State<PluginsPage>
           McpServer.instance.notifyToolsChanged();
         },
       ),
+      switchRow(
+        '网关实时日志页',
+        '局域网 /logs.html 实时看网关日志（gw_debug.log）；日志含请求地址，默认关',
+        Pref.gatewayLogsEnabled,
+        (v) => setDlg(() => Pref.gatewayLogsEnabled = v),
+      ),
     ];
 
     Widget configHint() => Text(

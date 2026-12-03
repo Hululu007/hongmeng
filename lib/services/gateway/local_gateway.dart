@@ -14,6 +14,7 @@ import 'package:ds_player/services/infra/port_reaper.dart';
 import 'package:ds_player/services/gateway/agent_gateway.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart';
 import 'package:ds_player/services/gateway/gateway_home.dart';
+import 'package:ds_player/services/gateway/gateway_logs.dart';
 import 'package:ds_player/services/gateway/t4_export.dart';
 import 'package:flutter/widgets.dart' show FocusManager;
 import 'package:ds_player/utils/storage_pref.dart';
@@ -192,6 +193,9 @@ class LocalGateway {
   /// 桌面早期调用（根未就位）写 sdcard 恒失败静默，无副作用
   static String _gwLogPath = '/sdcard/dsplayer/gw_debug.log';
 
+  /// gw_debug.log 落盘路径（网关实时日志页 GatewayLogs 读尾/推送用）。
+  static String get gwLogFilePath => _gwLogPath;
+
   void gwLog(String m) {
     debugPrint(m);
     try {
@@ -254,6 +258,19 @@ class LocalGateway {
         req.response.headers.set(
             HttpHeaders.contentTypeHeader, 'text/html; charset=utf-8');
         req.response.write(await GatewayHome.render());
+      } else if (path == '/logs.html' || path == '/logs/stream') {
+        // 网关实时日志页（清单 F2，官方 1.2.5 同形态、默认关）：日志行
+        // 含请求 URL 等排障信息，不随门户页只读水位开放——开关关 = 403
+        if (!Pref.gatewayLogsEnabled) {
+          req.response.statusCode = 403;
+          req.response.write('gateway logs disabled');
+        } else if (path == '/logs.html') {
+          req.response.headers.set(
+              HttpHeaders.contentTypeHeader, 'text/html; charset=utf-8');
+          req.response.write(await GatewayLogs.render());
+        } else {
+          await GatewayLogs.stream(req);
+        }
       } else if (path.startsWith('/remote/key/')) {
         // 网页遥控器按键（GATEWAY-HOME-DESIGN §九）：合成 KeyEvent，
         // 受 mcpControlEnabled 门控（局域网控制面总闸）

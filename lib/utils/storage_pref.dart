@@ -1349,6 +1349,15 @@ abstract final class Pref {
 
   static set mcpControlEnabled(bool v) => _setting.put(SettingBoxKey.mcpControlEnabled, v);
 
+  /// 网关实时日志页开关（官方 1.2.5 同形态，默认关）：开 = 局域网
+  /// `/logs.html` 可看 gw_debug.log 实时推送；关 = 两端点 403。
+  /// 日志含请求 URL 等排障信息，故不随门户页的只读水位默认开放。
+  static bool get gatewayLogsEnabled =>
+      _setting.get(SettingBoxKey.gatewayLogsEnabled, defaultValue: false);
+
+  static set gatewayLogsEnabled(bool v) =>
+      _setting.put(SettingBoxKey.gatewayLogsEnabled, v);
+
   /// 壳转 T4 服务总开关（docs/lab/SHELL-TO-T4-DESIGN.md §六）：关 =
   /// `/t4.json` 与 `/t4/<key>` 两端点 404。默认开（与 /api 源代理同水位）
   static bool get shellT4Enabled =>
