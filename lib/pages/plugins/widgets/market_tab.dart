@@ -22,7 +22,6 @@ import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/plugin_market/market_model.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
-import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -51,6 +50,10 @@ class _MarketTabState extends State<MarketTab> {
   /// 搜索框默认收起（横幅放大镜按钮唤出，2026-10-13 用户拍板）
   String _kw = '';
   bool _searchOpen = false;
+
+  /// 「只看能装」开关（2026-12-03 兼容标记口径）：默认关 = 全部条目
+  /// 可浏览、靠圆点区分；开 = 只留绿点条目（已装豁免）。
+  bool _onlyUsable = false;
 
   @override
   void initState() {
@@ -107,20 +110,18 @@ class _MarketTabState extends State<MarketTab> {
     final merged = MarketManager.merged();
     final sources = MarketManager.sources;
     final byId = {for (final m in merged) m.id: m};
-    // 平台 + 架构预过滤（MARKET-PLATFORM-ADAPT-DESIGN §4.1）：「全部架构」关 =
-    // 只显示适配当前平台、且进程 ABI 受支持（abiBlocked——32 位壳默认不看
-    // arm64-only 插件）或已安装（豁免）的条目；开 = 全部。摘要条与 chips
-    // 计数同口径（数字变小是预期，避免与列表割裂）。
-    final showAll = Pref.showAllPlatformPlugins;
-    final visible = showAll
+    // 可见性（2026-12-03 兼容标记口径，用户定版「区分＋标记、不是
+    // 下架」）：不适配条目不再默认隐藏——全部条目可浏览，靠卡片圆点
+    // 区分（能用绿 / 不能用红 + 原因），装时拦截说明。原「全部架构」
+    // 平台+架构预过滤（MARKET-PLATFORM-ADAPT-DESIGN §4.1）与此口径
+    // 冲突，废止（Pref 键保留兼容、UI 摘除）；「只看能装」打开时才
+    // 过滤红点条目，已装条目豁免（防卸载入口不可达）。
+    final visible = _onlyUsable
         ? merged
-        : merged
-            .where((m) => marketEntryVisible(
-                  m.best.entry,
-                  installed: _localState(m.id, byId).$2,
-                  abiBlocked: MarketManager.abiBlockedFor(m.best.entry),
-                ))
-            .toList();
+            .where((m) =>
+                _localState(m.id, byId).$2 || _compatOf(m.best.entry).usable)
+            .toList()
+        : merged;
     final upCount = visible.where((m) => _localState(m.id, byId).$3).length;
     UiActions.bindScope('market', {
       'market.add': () => showMarketAddSheet(context),
@@ -142,9 +143,9 @@ class _MarketTabState extends State<MarketTab> {
       'market.filter.catComic': () => setState(() => _category = 'comic'),
       'market.filter.catLive': () => setState(() => _category = 'live'),
       'market.filter.catHiker': () => setState(() => _category = 'hiker'),
-      // 全部架构开关（自动化 toggle；_installOffer 兜底拒直驱不适配条目）
-      'market.filter.allArch': () => setState(
-          () => Pref.showAllPlatformPlugins = !Pref.showAllPlatformPlugins),
+      // 只看能装开关（自动化 toggle；_installOffer 兜底拒直驱不适配条目）
+      'market.filter.usableOnly': () =>
+          setState(() => _onlyUsable = !_onlyUsable),
       for (final m in merged) ...{
         'market.detail.${m.id}': () => _detailSheet(context, m),
         'market.install.${m.id}': () => _installBest(m),
@@ -237,6 +238,25 @@ class _MarketTabState extends State<MarketTab> {
     );
   }
 
+  /// 条目兼容判定（圆点 / 过滤 / 置灰共用；判定唯一出口在 model 层
+  /// marketCompatOf，本处只喂设备侧参数）
+  MarketCompatVerdict _compatOf(MarketEntry e) => marketCompatOf(
+        e,
+        abiBlocked: MarketManager.abiBlockedFor(e),
+        appVersion: Constants.appVersion,
+      );
+
+  /// 兼容圆点（绿 = 本机能用、红 = 不能用；日夜双主题走 AppColors
+  /// 令牌 success/danger，不硬编码色值）
+  Widget _compatDot(MarketCompatVerdict v) => Container(
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: v.usable ? AppColors.success : AppColors.danger,
+        ),
+      );
+
   /// (本地版本, 已安装, 有更新, 置灰原因)
   (String, bool, bool, String?) _localState(
     String id,
@@ -269,6 +289,14 @@ class _MarketTabState extends State<MarketTab> {
     // 条目恒未装，点装在安装链给中文原因，此处不置灰
     if (m0?.best.entry.isFxp ?? false) {
       final st = MarketManager.local[id];
+      // 归属红点（2026-12-03 兼容标记批）：凡人系包（data 载荷 /
+      // 白名单外模块）未装时置灰 + 中文原因，按钮文案走既有「不支持」
+      // 口径；已装豁免（凡人系包本机装不上、已装集恒空，此豁免只为
+      // 与其余条目口径完整一致）
+      if (st == null) {
+        final compat = _compatOf(m0!.best.entry);
+        if (compat.familyBlock) return ('', false, false, compat.reason);
+      }
       return (st?.$2 ?? '', st != null, false, null);
     }
     // 架构门（MARKET-ABI-ADAPT-DESIGN §四）：内置矩阵（descriptor 的
@@ -431,33 +459,31 @@ class _MarketTabState extends State<MarketTab> {
               chip('update', '可更新', count: up),
               chip('installed', '已安装', count: installedCount),
               chip('notinst', '未安装'),
-              // 「全部架构」开关（MARKET-PLATFORM-ADAPT-DESIGN §4.1）：
-              // 默认关 = 平台预过滤；开 = 显示全部（不适配仍置灰禁装）
+              // 「只看能装」开关（2026-12-03 兼容标记口径）：默认关 =
+              // 全部条目可浏览、红点区分；开 = 只留绿点（已装豁免）。
+              // 原「全部架构」预过滤开关与标记口径冲突，随之摘除。
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: FilterChip(
                   label: Text(
-                    '全部架构',
+                    '只看能装',
                     style: TextStyle(
                       fontSize: 12.5,
-                      fontWeight: Pref.showAllPlatformPlugins
-                          ? FontWeight.w600
-                          : null,
-                      color: Pref.showAllPlatformPlugins
+                      fontWeight: _onlyUsable ? FontWeight.w600 : null,
+                      color: _onlyUsable
                           ? cs.onPrimaryContainer
                           : cs.onSurfaceVariant,
                     ),
                   ),
-                  selected: Pref.showAllPlatformPlugins,
+                  selected: _onlyUsable,
                   showCheckmark: false,
                   visualDensity: VisualDensity.compact,
                   side: BorderSide(
-                    color: Pref.showAllPlatformPlugins
+                    color: _onlyUsable
                         ? Colors.transparent
                         : cs.outlineVariant,
                   ),
-                  onSelected: (v) => setState(
-                      () => Pref.showAllPlatformPlugins = v),
+                  onSelected: (v) => setState(() => _onlyUsable = v),
                 ),
               ),
             ],
@@ -491,6 +517,7 @@ class _MarketTabState extends State<MarketTab> {
   ) {
     final (localVer, installed, up, blockReason) = _localState(m.id, byId);
     final e = m.best.entry;
+    final compat = _compatOf(e);
     final installing = MarketManager.isInstalling(m.id);
     final mismatch = e.platformMismatchLabel();
     final meta = [
@@ -542,6 +569,11 @@ class _MarketTabState extends State<MarketTab> {
                         children: [
                           Row(
                             children: [
+                              // 兼容圆点（2026-12-03 用户定版）：绿 =
+                              // 本机能用（本家/通用），红 = 不能用；
+                              // 归属见卡片底行、原因见下方原因行/详情页
+                              _compatDot(compat),
+                              const SizedBox(width: 7),
                               Flexible(
                                 child: Text(
                                   e.name,
@@ -623,7 +655,9 @@ class _MarketTabState extends State<MarketTab> {
                       ),
                     ],
                   ),
-                ] else if (installed && blockReason != null) ...[
+                ] else if (blockReason != null) ...[
+                  // 不能用的原因行（2026-12-03 起未装条目同显：红点
+                  // 条目可浏览、原因当场可见，不必点进详情才知道）
                   const SizedBox(height: 6),
                   Text(
                     blockReason,
@@ -641,6 +675,9 @@ class _MarketTabState extends State<MarketTab> {
                           // 单一来源 marketCategoryLabel（环境/应用/站点插件/
                           // 小说源/听书源/漫画源）
                           marketCategoryLabel(e.category),
+                          // 归属（2026-12-03）：与名称行圆点成对——绿点
+                          // 分本家（鸿蒙 DS 系）与通用，红点是凡人系
+                          marketFamilyLabel(compat.family),
                           if (e.tags.isNotEmpty) e.tags.join('/'),
                         ].join(' · '),
                         maxLines: 1,
@@ -825,6 +862,14 @@ class _MarketTabState extends State<MarketTab> {
     final mismatch = e.platformMismatchLabel();
     if (mismatch != null) {
       SmartDialog.showToast('「${e.name}」$mismatch，当前设备不支持安装');
+      return;
+    }
+    // 归属兜底（2026-12-03 兼容标记批）：凡人系包（红点）点装给中文
+    // 原因、不进下载（与 install() 入口守卫同口径，此处先行给干净
+    // 提示，防直驱路径落进下载弹窗再报失败）
+    final compat = _compatOf(e);
+    if (compat.familyBlock) {
+      SmartDialog.showToast('「${e.name}」${compat.reason}');
       return;
     }
     // 架构守卫（与平台守卫同层，MARKET-ABI-ADAPT-DESIGN §四）：UiActions
@@ -1049,6 +1094,7 @@ class _MarketTabState extends State<MarketTab> {
     final cs = Theme.of(context).colorScheme;
     final selected = ValueNotifier<MarketOffer>(m.best);
     final e = m.best.entry;
+    final compat = _compatOf(e);
     await showAppSheet<void>(
       context,
       title: m.name,
@@ -1111,6 +1157,28 @@ class _MarketTabState extends State<MarketTab> {
                       ],
                     ),
                   ],
+                ),
+              ),
+            ],
+          ),
+          // 兼容性行（2026-12-03）：圆点 + 归属 + 结论/原因——红点
+          // 条目点开先看清为什么装不了，不许点装才报错
+          _sectionTitle(context, '兼容性'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: _compatDot(compat),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  compat.usable
+                      ? '本机可用 · ${marketFamilyLabel(compat.family)}'
+                      : '本机不可用 · ${marketFamilyLabel(compat.family)}'
+                          '：${compat.reason}',
+                  style: const TextStyle(fontSize: 12.5, height: 1.6),
                 ),
               ),
             ],
@@ -1268,17 +1336,20 @@ class _MarketTabState extends State<MarketTab> {
       footer: ValueListenableBuilder<MarketOffer>(
         valueListenable: selected,
         builder: (context, sel, _) {
-          // 不适配条目 footer 置灰（§4.2：浏览 ≠ 可装）；原因按声明词表
+          // 不适配条目 footer 置灰（§4.2：浏览 ≠ 可装）；原因按声明词表。
+          // 归属红点同口径（2026-12-03）：选中来源是凡人系包时置灰
+          // 「本机不可用」，原因在上方兼容性行明示。
           final selMismatch = sel.entry.platformMismatchLabel();
+          final selFamilyBlock = _compatOf(sel.entry).familyBlock;
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: SizedBox(
               width: double.infinity,
-              child: selMismatch != null
+              child: selMismatch != null || selFamilyBlock
                   ? FilledButton.icon(
                       onPressed: null,
                       icon: const Icon(Icons.block, size: 16),
-                      label: Text(selMismatch),
+                      label: Text(selFamilyBlock ? '本机不可用' : selMismatch!),
                     )
                   : FilledButton.icon(
                       onPressed: MarketManager.isInstalling(m.id)
