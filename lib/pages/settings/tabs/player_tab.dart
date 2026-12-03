@@ -13,6 +13,7 @@ import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/music/island_overlay.dart';
 import 'package:ds_player/services/music/music_controller.dart';
+import 'package:ds_player/services/music/music_playback_options.dart';
 import 'package:ds_player/services/music/music_widget_spec.dart';
 import 'package:ds_player/services/t4/danmaku_match_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -327,6 +328,28 @@ class _PlayerTabState extends State<PlayerTab> {
               SmartDialog.showToast(
                   '已${v ? '开启' : '关闭'}：下一次详情页起播生效，不打断当前播放');
               setState(() {});
+            },
+          ),
+          _numberTile(
+            '听书跳过片头（秒）',
+            Pref.musicSkipHeadSeconds,
+            (v) {
+              GStorage.setting.put('musicSkipHeadSeconds', v);
+              if (Get.isRegistered<MusicController>()) {
+                MusicController.to.skipHeadSec.value =
+                    clampMusicSkipSeconds(v);
+              }
+            },
+          ),
+          _numberTile(
+            '听书跳过片尾（秒）',
+            Pref.musicSkipTailSeconds,
+            (v) {
+              GStorage.setting.put('musicSkipTailSeconds', v);
+              if (Get.isRegistered<MusicController>()) {
+                MusicController.to.skipTailSec.value =
+                    clampMusicSkipSeconds(v);
+              }
             },
           ),
           Obx(() {

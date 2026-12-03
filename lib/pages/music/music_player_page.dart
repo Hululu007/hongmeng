@@ -393,6 +393,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             ),
           ),
           const SizedBox(width: 10),
+          // 跳过片头/片尾 chip：显当前值（双零显功能名），点开双滑条面板
+          Obx(
+            () => _chip(
+              Icons.fast_forward_rounded,
+              musicSkipLabel(c.skipHeadSec.value, c.skipTailSec.value),
+              () => showMusicSkipSheet(context),
+            ),
+          ),
+          const SizedBox(width: 10),
           _chip(
             Icons.download_outlined,
             '下载',
