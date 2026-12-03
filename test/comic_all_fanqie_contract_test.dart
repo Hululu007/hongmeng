@@ -77,6 +77,8 @@ void main() {
     test('详情页起读经 autoReader；书架联动 sourceKind=comic；无假下载钮', () {
       final s = src('lib/pages/fanqie/fanqie_comic_detail_page.dart');
       expect(s.contains('autoReader: true'), isTrue);
+      expect(s.contains('readerConduit: true'), isTrue,
+          reason: '借道详情页在阅读器退出后自退、不作落点');
       expect(s.contains("sourceKind: 'comic'"), isTrue);
       expect(s.contains('T4Client(widget.site).detail'), isTrue,
           reason: '数据走 T4 详情链全源统一');

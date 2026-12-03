@@ -14,10 +14,12 @@
 /// FanqieSpiderClient 适配（bookDetail 富元数据＋目录拍平），
 /// 第三方漫画源经各自引擎同路——一页承接全来源，不为番茄
 /// 单开数据口。起读接线与小说页同机制：主钮/点章经
-/// Routes.detail（DetailArgs.autoReader）直进全屏番茄漫画
-/// 阅读器（ReaderController 的 pics 形态：条漫/翻页双模式、
-/// 章内页码记忆）；退出阅读器落 DS 详情页，换源在那里直办
-/// （本页换源钮亦直达同一 DS 详情）。漫画下载链未通（下载工
+/// Routes.detail（DetailArgs.autoReader＋readerConduit 借道
+/// 标记）直进全屏番茄漫画阅读器（ReaderController 的 pics
+/// 形态：条漫/翻页双模式、章内页码记忆）；借道详情页在阅读器
+/// 退出后自退、落回本页，不作落点（小说统一落点批 391ca6ff
+/// 的 DetailController 借道退出机制，漫画同批对齐）。换源经
+/// 本页换源钮直达 DS 详情页在面内办。漫画下载链未通（下载工
 /// 只收小说正文），本页不设下载钮、不假装可下。
 library;
 
@@ -179,7 +181,8 @@ class _FanqieComicDetailPageState extends State<FanqieComicDetailPage> {
   // ---------- 起读 / DS 详情承接 ----------
 
   /// 进阅读器：detail 路由 + autoReader（解析出 pics 内容后自动
-  /// 跳全屏漫画阅读路由）；点章时以章名定位初始集。
+  /// 跳全屏漫画阅读路由）+ readerConduit 借道标记（借道页在阅读
+  /// 器退出后自退、落回本页，不作落点）；点章时以章名定位初始集。
   void _read({String? chapterTitle}) {
     Get.toNamed(
       Routes.detail,
@@ -187,6 +190,7 @@ class _FanqieComicDetailPageState extends State<FanqieComicDetailPage> {
         siteKey: widget.site.key,
         vod: _vod,
         autoReader: true,
+        readerConduit: true,
         initialEpisode: chapterTitle,
       ),
     );
