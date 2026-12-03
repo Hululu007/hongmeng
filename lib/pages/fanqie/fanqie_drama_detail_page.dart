@@ -25,6 +25,7 @@ import '../../models/fanqie/media_item.dart';
 import '../../models/fanqie/series_detail.dart';
 import '../../services/fanqie/api_client.dart';
 import '../../services/fanqie/drama_history.dart';
+import '../../services/fanqie/hongguo_primary.dart';
 import '../../services/fanqie/user_facing_error.dart';
 import 'fanqie_drama_session.dart';
 import 'widgets/home_design.dart';
@@ -123,6 +124,9 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
       title: _title,
       cover: _cover,
       episodes: _episodes,
+      // 短剧取流红果升正路（2026-12-03 用户令）：会话取址先问红果
+      // 裁决器，未命中自动回落番茄阶梯，来源标在播放区下展示。
+      hongguoPrimary: HongguoPrimaryResolver(),
     );
     session.addListener(_onSessionChanged);
     _session = session;
@@ -414,6 +418,16 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
       padding: EdgeInsets.zero,
       children: [
         if (_playerActive && _session != null) _playerArea(),
+        if (_playerActive &&
+            _session != null &&
+            _session!.sourceRouteLabel.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              '来源：${_session!.sourceRouteLabel}',
+              style: TextStyle(fontSize: 12, color: palette.muted),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           child: Column(

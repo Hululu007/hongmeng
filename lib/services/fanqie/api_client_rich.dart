@@ -750,6 +750,19 @@ extension ApiClientRich on ApiClient {
     }
   }
 
+  /// Series detail, raw decoded envelope.
+  ///
+  /// [seriesDetail] parses the payload into display fields and drops
+  /// `data.video_data.video_list`; the Hongguo primary resolver needs that
+  /// full episode vid table, so this returns the envelope untouched.
+  /// Failures throw (the resolver treats any failure as a miss).
+  Future<Map<String, dynamic>> seriesRawPayload(String seriesId) async {
+    final response = await _get(
+      _url('/api/v1/series/${Uri.encodeComponent(seriesId)}', {}),
+    );
+    return _decodeEnvelope(response.statusCode, response.bodyBytes);
+  }
+
   Future<List<RelatedSeries>> relatedSeries(String seriesId) async {
     final response = await _get(
       _url('/api/v1/series/${Uri.encodeComponent(seriesId)}/related', {}),
