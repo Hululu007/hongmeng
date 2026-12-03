@@ -13,6 +13,8 @@ import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_novel_detail_page.dart';
+import 'package:ds_player/pages/shared/vod_entry.dart' show openNovelDetailPage;
 import 'package:ds_player/services/fanqie/fanqie_sites.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
@@ -549,6 +551,37 @@ class _ShelfPageState extends State<ShelfPage> {
             ),
           );
         }
+        return;
+      }
+      // 小说条目统一落点（2026-12-03）：番茄小说详情页（番茄虚拟
+      // 站直构番茄形态、站点源经 openNovelDetailPage 分发站点
+      // 形态），不再借道 DS 详情页直跳阅读器。漫画条目不走此路
+      // （全屏形态不同构，仍走下方详情）。
+      if (item.sourceKind == 'novel') {
+        if (siteKey == FanqieSites.novelKey) {
+          Get.to<void>(
+            () => FanqieNovelDetailPage(
+              bookId: item.vodId,
+              title: item.vodName,
+              cover: item.vodPic,
+            ),
+          );
+          return;
+        }
+        final site = SiteController.to.byKey(siteKey);
+        if (site == null) {
+          SmartDialog.showToast('原源已删除，无法打开');
+          return;
+        }
+        openNovelDetailPage(
+          site,
+          T4Vod(
+            vodId: item.vodId,
+            vodName: item.vodName,
+            vodPic: item.vodPic,
+            vodRemarks: '',
+          ),
+        );
         return;
       }
       Get.toNamed(
