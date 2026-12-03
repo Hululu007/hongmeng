@@ -42,7 +42,10 @@ import 'package:ds_player/pages/lab/lab_page.dart';
 import 'package:ds_player/pages/lab/lab_sniff_page.dart';
 import 'package:ds_player/pages/lab/sandbox_page.dart';
 import 'package:ds_player/pages/lab/shell_t4_page.dart';
+import 'package:ds_player/pages/miniapp/mini_app_host_page.dart';
+import 'package:ds_player/pages/miniapp/mini_app_list_page.dart';
 import 'package:ds_player/pages/workspace/workspace_page.dart';
+import 'package:ds_player/services/miniapp/mini_app_manifest.dart';
 import 'package:get/get.dart';
 
 abstract final class Routes {
@@ -65,6 +68,10 @@ abstract final class Routes {
   /// 实验室网盘管理页（Emby/WebDAV/Alist 服务器账号，官方 1.2.7 同名
   /// 路由 /lab/netdisks；docs/lab/NETDISKS-DESIGN.md）
   static const String labNetdisks = '/lab/netdisks';
+  /// 小程序已装列表页（J8 宿主 S1；docs/miniapp/MINIAPP-FORMAT.md）
+  static const String miniApps = '/miniapp';
+  /// 小程序容器页（arguments = MiniAppManifest）
+  static const String miniAppHost = '/miniapp/host';
   static const String sourceScan = '/source-scan';
   static const String sandbox = '/lab/sandbox';
   /// 壳转 T4 配置页（docs/lab/SHELL-TO-T4-DESIGN.md）
@@ -171,6 +178,15 @@ abstract final class Routes {
     GetPage(
         name: labNetdisks,
         page: () => const RouteBackdrop(child: LabNetdisksPage())),
+    // 小程序宿主（J8 S1）：已装列表与容器页
+    GetPage(
+        name: miniApps,
+        page: () => const RouteBackdrop(child: MiniAppListPage())),
+    GetPage(
+        name: miniAppHost,
+        page: () => RouteBackdrop(
+            child: MiniAppHostPage(
+                manifest: Get.arguments as MiniAppManifest))),
     // 智能安装·AI 风险扫描（2026-10-14）：ImportGate 智能安装按钮转发入口
     GetPage(
         name: sourceScan,
