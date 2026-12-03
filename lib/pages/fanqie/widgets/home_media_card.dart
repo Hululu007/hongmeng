@@ -7,6 +7,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../../models/fanqie/media_item.dart';
 import '../../../services/fanqie/api_client.dart';
+import '../../../services/fanqie/app_log.dart';
 import 'cover_tag_chip.dart';
 import 'media_card.dart' show mediaLengthLabel;
 import 'home_design.dart';
@@ -82,12 +83,16 @@ class _StoryCoverState extends State<StoryCover> {
   int _attempt = 0;
   Timer? _retryTimer;
 
+  /// 终局失败只落一次日志（同一封面地址不刷屏）；换封面时重置。
+  bool _loggedFinalFailure = false;
+
   @override
   void didUpdateWidget(StoryCover oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.item.cover != widget.item.cover) {
       _cancelRetry();
       _attempt = 0;
+      _loggedFinalFailure = false;
     }
   }
 
@@ -105,7 +110,22 @@ class _StoryCoverState extends State<StoryCover> {
   void _onLoadError(Object _) {
     if (!mounted) return;
     if (widget.item.cover.isEmpty) return;
-    if (_attempt >= StoryCover.maxAttempts - 1) return;
+    if (_attempt >= StoryCover.maxAttempts - 1) {
+      // 重试耗尽仍无图：这是「有封面地址但加载失败」，与「条目根本没
+      // 有封面字段」（cover 为空、压根不发请求）是两回事，必须能在
+      // 应用日志里分开看（2026-12-03 封面修复：此前两者在界面上都是
+      // 同一张占位图，无法定根）。只记 host，不落完整签名地址。
+      if (!_loggedFinalFailure) {
+        _loggedFinalFailure = true;
+        final host = Uri.tryParse(widget.item.cover)?.host ?? '';
+        AppLog.w(
+          'cover',
+          '封面加载失败（有地址无图）kind=${widget.item.kind} '
+              'id=${widget.item.id} host=$host',
+        );
+      }
+      return;
+    }
     if (_retryTimer != null) return; // 同一次失败只排一个重试
     final delays = widget.retryDelays;
     final delay = delays.isEmpty
