@@ -1,7 +1,9 @@
 /// 番茄条目点击分发（首页/搜索共用）。
 ///
 /// 小说 → 番茄小说详情页（凡人 DetailPage 形态，起读经 detail
-/// 路由 autoReader）；漫画 → DS 详情页（番茄虚拟站接既有漫画链）；
+/// 路由 autoReader）；漫画 → 番茄漫画详情页（同形态，起读经
+/// detail 路由 autoReader 直进番茄漫画阅读器，2026-12-03
+/// 漫画全来源统一批换面，原落 DS 通用详情页的形态已退役）；
 /// 听书 → 番茄听书详情页（凡人口径：书详情＋点章经音乐链
 /// 起播＋胶囊承接，2026-12-02 换面，原借道 DS 通用视频详情
 /// 页的形态已退役）；播放类（短剧/漫剧/影视）→ 番茄短剧
@@ -18,6 +20,7 @@ import '../../router/app_pages.dart';
 import '../../services/fanqie/fanqie_sites.dart';
 import '../detail/detail_controller.dart' show DetailArgs;
 import 'fanqie_audio_detail_page.dart';
+import 'fanqie_comic_detail_page.dart';
 import 'fanqie_drama_detail_page.dart';
 import 'fanqie_novel_detail_page.dart';
 
@@ -47,10 +50,28 @@ void openFanqieItem(BuildContext context, MediaItem item) {
     );
     return;
   }
+  // 漫画：进番茄漫画详情页（与小说页同形态：页头/简介/目录/
+  // 书架丸，2026-12-03 漫画全来源统一批；起读经 detail 路由
+  // autoReader 直进番茄漫画阅读器。此前落穿到下方 DS 通用
+  // 详情链（视频形态详情＋内嵌预览），与用户「不管什么漫画源
+  // 一律进番茄漫画阅读器」令不符，已摘）。
+  if (item.kind == 'manga') {
+    Get.to<void>(
+      () => FanqieComicDetailPage(
+        site: FanqieSites.comic(),
+        vod: T4Vod(
+          vodId: item.id,
+          vodName: item.title,
+          vodPic: item.cover,
+          vodRemarks: item.ep,
+        ),
+      ),
+    );
+    return;
+  }
   // 小说：进番茄小说详情页（凡人 DetailPage 形态：页头/简介/
   // 目录/书评/书架丸，2026-12-02 移植批；起读经 detail 路由
-  // autoReader 直进阅读器。漫画全屏形态与小说阅读路由不同构，
-  // 仍走下方 DS 详情链）。
+  // autoReader 直进阅读器）。
   if (item.kind == 'book') {
     Get.to<void>(
       () => FanqieNovelDetailPage(
