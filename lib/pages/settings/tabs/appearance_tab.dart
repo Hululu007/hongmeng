@@ -12,6 +12,7 @@ import 'package:ds_player/common/widgets/confirm.dart' show confirmAction;
 import 'package:ds_player/common/widgets/states.dart' show LoadingAnim;
 import 'package:ds_player/common/widgets/vod_grid.dart' show VodSkeletonGrid;
 import 'package:ds_player/pages/actress/actress_nav_toggle.dart';
+import 'package:ds_player/pages/settings/skin_page.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/netdisk/netdisk_store.dart';
@@ -23,6 +24,7 @@ import 'package:ds_player/plugin/player_kernel/utils/fullscreen.dart'
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/utils/ds_skin_store.dart';
 import 'package:ds_player/utils/fanren_theme.dart' show FanrenThemeStyle;
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
@@ -360,6 +362,24 @@ class _AppearanceTabState extends State<AppearanceTab> {
             selected: {Pref.themeSkin == 'fanren' ? 'fanren' : 'ds'},
             onSelectionChanged: (s) => _setThemeSkin(s.first),
           ),
+        ),
+        // 皮肤（.dsskin，DS 内核对齐第四段 I19）：导入/应用/恢复
+        // 在皮肤管理页；启用皮肤优先于上方界面主题，副标题报当前
+        // 启用皮肤名（无＝未启用）
+        ListTile(
+          dense: true,
+          title: const Text('皮肤（.dsskin）', style: TextStyle(fontSize: 13)),
+          subtitle: Text(
+            DsSkinStore.activeSkin == null
+                ? '未启用，使用界面主题'
+                : '使用中：${DsSkinStore.activeSkin!.name}',
+            style: const TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () async {
+            await Get.to<void>(() => const SkinPage());
+            if (mounted) setState(() {});
+          },
         ),
         // 凡人界面风格（其自家第二外观轴：圆角/留白/装饰编号的密度
         // 差）：仅凡人主题下出现，放映手册无此轴、不占行
