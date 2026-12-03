@@ -13,6 +13,7 @@ import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_comic_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_novel_detail_page.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart' show openNovelDetailPage;
 import 'package:ds_player/services/fanqie/fanqie_sites.dart';
@@ -580,6 +581,46 @@ class _ShelfPageState extends State<ShelfPage> {
             vodName: item.vodName,
             vodPic: item.vodPic,
             vodRemarks: '',
+          ),
+        );
+        return;
+      }
+      // 漫画条目统一落点（2026-12-03 漫画全来源统一批）：落番茄
+      // 漫画详情页（内含续读判定与起读），不再借道 DS 详情页直
+      // 跳阅读器（上方小说分支注释「漫画仍走下方详情」的旧口径
+      // 就此摘除）。「去下载（选章）」语境（autoReader=false）
+      // 仍走下方 DS 详情，与小说下载口径一致；漫画下载链本身
+      // 未通属既有缺口，不在本批。原源已删给中文提示（照小说
+      // 分支口径），不落 DS 详情报错面。
+      if (item.sourceKind == 'comic' && autoReader) {
+        if (siteKey == FanqieSites.comicKey) {
+          Get.to<void>(
+            () => FanqieComicDetailPage(
+              site: FanqieSites.comic(),
+              vod: T4Vod(
+                vodId: item.vodId,
+                vodName: item.vodName,
+                vodPic: item.vodPic,
+                vodRemarks: '',
+              ),
+            ),
+          );
+          return;
+        }
+        final site = SiteController.to.byKey(siteKey);
+        if (site == null) {
+          SmartDialog.showToast('原源已删除，无法打开');
+          return;
+        }
+        Get.to<void>(
+          () => FanqieComicDetailPage(
+            site: site,
+            vod: T4Vod(
+              vodId: item.vodId,
+              vodName: item.vodName,
+              vodPic: item.vodPic,
+              vodRemarks: '',
+            ),
           ),
         );
         return;
