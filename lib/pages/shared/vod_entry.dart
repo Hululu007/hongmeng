@@ -7,8 +7,12 @@ library;
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
+import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
 import 'package:ds_player/pages/search/search_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/fanqie/fanqie_sites.dart';
+import 'package:ds_player/utils/site_zone.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -111,6 +115,29 @@ Future<void> openVod(
     // preventDuplicates: false：源内搜索页等场景 push /search 时当前路由
     // 可能与搜索相关，默认 true 会被静默吞掉（同 folder 分支先例）
     Get.toNamed(Routes.search, arguments: kw, preventDuplicates: false);
+    return;
+  }
+  // 听书区分发（2026-12-03 用户令「听书不管什么来源一律进番茄听书
+  // 播放面」）：听书区源的普通条目不落 DS 通用详情页（视频形态页），
+  // 番茄听书虚拟站回番茄听书详情页、其余站点进站点听书详情页（同
+  // 形态）。判据走 site_zone 单点 siteZoneOf/isAudioSite，与
+  // DetailController._isMusicSite 判定式同源。一处覆盖全部 openVod
+  // 调用方：听书区浏览面、全局/源内搜索、分类、目录、收藏夹、点播页。
+  if (siteZoneOf(site) == SiteZone.audio) {
+    if (site.key == FanqieSites.audioKey) {
+      Get.to<void>(
+        () => FanqieAudioDetailPage(
+          bookId: vod.vodId,
+          title: vod.vodName,
+          cover: vod.vodPic,
+        ),
+      );
+    } else {
+      Get.to<void>(
+        () =>
+            SiteAudioDetailPage(site: site, vod: vod, categoryTid: categoryTid),
+      );
+    }
     return;
   }
   Get.toNamed(
