@@ -253,4 +253,4 @@ void main() {
 
 /// 测试用包册（与装配层 knownPacks 同内容，避免测试反向依赖装配层
 /// 的静态初始化时机）。
-const kTestPacks = [builtinPackManifest, emptyPackManifest];
+final kTestPacks = [builtinPackManifest, emptyPackManifest];
