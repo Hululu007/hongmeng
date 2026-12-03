@@ -3,6 +3,8 @@ import 'dart:collection' show UnmodifiableListView;
 
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/web/webview_page.dart' show WebviewPageArgs;
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -11,6 +13,8 @@ import 'package:ds_player/services/miniapp/mini_app_host.dart';
 import 'package:ds_player/services/miniapp/mini_app_manifest.dart';
 import 'package:ds_player/services/miniapp/mini_app_runtime.dart';
 import 'package:ds_player/services/miniapp/mini_app_sdk.dart';
+import 'package:ds_player/services/miniapp/mini_app_sources.dart';
+import 'package:ds_player/services/site/site_service.dart' show SiteController;
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as iaw;
@@ -22,6 +26,13 @@ import 'package:material_ui/material_ui.dart';
 /// 上重写（魔蚁底本 mini_app_host_page.dart 用 webview_flutter，
 /// 引擎不同，只承接其行为面：启动实例→挂桥→加载→生命周期
 /// 事件→外链确认→退出）。
+///
+/// S2 接线：桥注入 T4MiniAppSourceProvider（source.* 走 T4 链，
+/// imageBaseUrl＝实例本地服务基址供 proxy:// 封面改写）并把
+/// provider.proxyFetch 挂到实例服务的 /pyproxy 路由（实例复用，
+/// 每次打开重挂）；player.open 落 [_openPlayer]（站点意图开
+/// 详情页定位分集、裸地址走 push_agent，详情页 pop 时回桥
+/// notifyPlayerClosed 复位会话态）。
 ///
 /// SDK 注入三层（立项书 §五.1 探针结论，见格式文档）：
 /// ① 服务端注入（本地包主路径，MiniAppServer 写进 <head>）；
@@ -77,12 +88,17 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
       final instance = await _host.runtime.ensureRunning(widget.manifest);
       final storage = await _host.store.storageOf(widget.manifest.appId);
       if (!mounted) return;
+      // S2 数据源：走本壳 T4 链；封面 proxy:// 改写到本实例的
+      // 本地服务，/pyproxy 取数回调同挂这一个 provider。
+      final provider = T4MiniAppSourceProvider(imageBaseUrl: instance.baseUrl);
+      instance.server.proxyFetch = provider.proxyFetch;
       late final MiniAppBridge bridge;
       bridge = MiniAppBridge(
         manifest: widget.manifest,
         storage: storage,
         launchOptions: widget.launchOptions,
         systemInfoExtra: {'isTV': PlatformUtils.isTv},
+        sourceProvider: provider,
         callbacks: MiniAppBridgeCallbacks(
           evaluateJavascript: (js) async {
             final controller = _controller;
@@ -107,6 +123,7 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
           confirm: _confirm,
           actionSheet: _actionSheet,
           log: (message) => debugPrint(message),
+          openPlayer: _openPlayer,
         ),
       );
       _bridge = bridge;
@@ -165,6 +182,60 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
       ),
     );
     return result ?? -1;
+  }
+
+  /// player.open 的宿主落点（S2）：不另起播放账——站点意图开
+  /// 现行详情页（DetailArgs），取流/切线/切核全走详情页现行
+  /// 解析链；裸地址意图与推送面同路（push_agent 站详情页）。
+  /// 详情页 pop 后回桥 notifyPlayerClosed 复位会话态。
+  /// 已知边界：DetailArgs 只有 initialEpisode（按集名在详情
+  /// 页线路内定位），桥认出的线路名带不过去——多线路同名集
+  /// 的落点以详情页自身定位为准，此点如实登记。
+  Future<bool> _openPlayer(MiniAppPlayIntent intent) async {
+    if (!mounted) return false;
+    final DetailArgs args;
+    if (intent.isEpisode) {
+      final summary = intent.vodSummary;
+      args = DetailArgs(
+        siteKey: intent.siteKey,
+        vod: summary != null
+            ? T4Vod.fromJson(summary)
+            : T4Vod(
+                vodId: intent.vodId,
+                vodName: intent.title.isEmpty ? '小程序播放' : intent.title,
+              ),
+        initialEpisode: intent.episodeName.isEmpty
+            ? null
+            : intent.episodeName,
+      );
+    } else {
+      T4Site? pushAgent;
+      try {
+        pushAgent = SiteController.to.pushAgent;
+      } catch (_) {
+        pushAgent = null;
+      }
+      if (pushAgent == null) {
+        SmartDialog.showToast('未找到 push_agent 源，无法打开播放');
+        return false;
+      }
+      args = DetailArgs(
+        siteKey: pushAgent.key,
+        vod: T4Vod(
+          vodId: intent.url,
+          vodName: intent.title.isEmpty ? '小程序播放' : intent.title,
+        ),
+      );
+    }
+    final nav = Get.toNamed(
+      Routes.detail,
+      arguments: args,
+      preventDuplicates: false,
+    );
+    if (nav != null) {
+      unawaited(nav.then((_) => _bridge?.notifyPlayerClosed()));
+    }
+    return true;
   }
 
   /// 导航口径（S1）：自家服务源内放行；miniapp:// 跨应用 S3 后开，
