@@ -144,7 +144,7 @@ class TransformManager {
     }
     _journal = TransformJournal(
       activePackId: pack.id,
-      stagedKernel: staged?.packId,
+      stagedKernel: staged.packId,
       iconAlias: pack.icon.aliasSuffix,
       appliedAtIso: DateTime.now().toIso8601String(),
     );
