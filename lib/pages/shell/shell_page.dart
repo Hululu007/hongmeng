@@ -19,7 +19,6 @@ import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/pages/actress/actress_home_page.dart';
-import 'package:ds_player/pages/fanqie/fanqie_home_page.dart';
 import 'package:ds_player/pages/drive/drive_page.dart';
 import 'package:ds_player/pages/agent/agent_pane.dart';
 import 'package:ds_player/pages/live/live_page.dart';
@@ -30,6 +29,7 @@ import 'package:ds_player/pages/shelf/shelf_page.dart';
 import 'package:ds_player/pages/vod/vod_controller.dart';
 import 'package:ds_player/pages/vod/vod_page.dart';
 import 'package:ds_player/pages/shell/scoped_vod_page.dart';
+import 'package:ds_player/pages/shell/transform_home_slot.dart';
 import 'package:ds_player/models/common/custom_tab.dart';
 import 'package:ds_player/models/common/custom_tab_icons.dart';
 import 'package:ds_player/models/common/ui_form.dart';
@@ -616,7 +616,7 @@ class _ShellPageState extends State<ShellPage> {
   //
   // 顺序必须与 [ShellController.pageSlotIds] 逐项对齐。
   List<Widget> get _pages => [
-    if (_shell.showHomeTab.value) const FanqieHomePage(),
+    if (_shell.showHomeTab.value) const TransformHomeSlot(),
     if (_shell.media) ...const [VodPage(), LivePage()],
     if (_shell.media)
       for (final c in _shell.enabledCustomTabs)
