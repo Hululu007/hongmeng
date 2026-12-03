@@ -1335,6 +1335,9 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // 变身包桌面图标切换桥（清单 K10）：别名启停＋回读核验，
+        // 实现在 TransformIconPlugin（独立文件，本处只注册一行）
+        TransformIconPlugin.register(this, flutterEngine)
     }
 
     /** TTS 引擎懒初始化（com.hongmeng/tts）：就绪后兑现排队中的一次调用 */

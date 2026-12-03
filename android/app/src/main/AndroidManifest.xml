@@ -135,19 +135,48 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- 桌面入口已迁至下方 activity-alias（变身包图标切换）：
+                 MainActivity 本体不再直接挂 LAUNCHER filter，避免桌面
+                 双图标；am start -n .../.MainActivity 组件直启不经
+                 filter，调试口令不受影响 -->
+            <!-- 外部导入（文件/深链）全部走 ImportGateActivity 独立任务
+                 （docs/ui/IMPORT-BACK-NAV-DESIGN.md），本 activity 不再
+                 直接接收任何 VIEW/SEND，避免导入请求打断正在使用的主任务 -->
+        </activity>
+        <!-- 变身包图标别名（DS 内核对齐第三段，清单 K9；做法与鸿蒙影视
+             线 S1 同构）：每套变身包一个别名，切换＝启用目标别名＋禁用
+             其余（原生 TransformIconPlugin 通道），桌面图标与名称随之
+             换、包名不变（applicationId 恒定）。默认别名对应内置包、
+             初始启用；空包别名初始禁用。图标与名称先用现行鸿蒙素材
+             占位登记（@mipmap/ic_launcher／「鸿蒙」），各包真图真名
+             随素材后换、登记面不变。TV 桌面（leanback）与手机桌面
+             并存口径随 filter 一并迁入别名，不变。 -->
+        <activity-alias
+            android:name=".IconDefaultAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="鸿蒙"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
-                <!-- TV 启动器（leanback 桌面）可见，与手机 LAUNCHER 并存
-                     （一体包双入口，docs/ui/TV-FOCUS-NAV-DESIGN.md §八）；
-                     仅追加 category，am start -n 调试口令不受影响 -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- MainActivity 仅保留 launcher 入口：外部导入（文件/深链）全部
-                 走 ImportGateActivity 独立任务（docs/ui/IMPORT-BACK-NAV-DESIGN.md），
-                 本 activity 不再直接接收任何 VIEW/SEND，避免导入请求打断
-                 正在使用的主任务 -->
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconPackAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="鸿蒙"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- 外部导入的中转门（docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md）：
              独立 taskAffinity 使外部 VIEW/SEND/深链永不复用主任务——正在用的
              DsPlayer 零打扰；gate 完成/取消/返回键 finish 后 task 空自动显示
