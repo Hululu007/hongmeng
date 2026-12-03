@@ -10,6 +10,7 @@ import 'package:ds_player/common/widgets/vod_card.dart'
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_comic_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_novel_detail_page.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart'
     show isNovelDetailTarget, openNovelDetailPage;
@@ -180,6 +181,18 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
                 );
                 return;
               }
+              // 漫画分流（2026-12-03 全来源统一）：番茄漫画条目回
+              // 番茄漫画详情页——虚拟站同听书/小说口径先于「原源
+              // 已删除」判（本站点表查不到虚拟站）。
+              if (siteKey == FanqieSites.comicKey) {
+                Get.to<void>(
+                  () => FanqieComicDetailPage(
+                    site: FanqieSites.comic(),
+                    vod: vod,
+                  ),
+                );
+                return;
+              }
               if (site == null) {
                 SmartDialog.showToast('原源已删除，无法打开');
                 return;
@@ -192,6 +205,14 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
               // （与 openVod 的 isNovelDetailTarget 同点）。
               if (isNovelDetailTarget(site, vod)) {
                 openNovelDetailPage(site, vod);
+                return;
+              }
+              // 漫画区分流（2026-12-03 全来源统一）：漫画区站点条目
+              // 进番茄漫画详情页（与 openVod 同点判据 siteZoneOf）。
+              if (siteZoneOf(site) == SiteZone.comic) {
+                Get.to<void>(
+                  () => FanqieComicDetailPage(site: site, vod: vod),
+                );
                 return;
               }
               Get.toNamed(
