@@ -8,12 +8,17 @@
 /// 详情页（内嵌阅读器预览形态），与凡人书详情面不符；本页是
 /// 凡人形态的正落点（听书侧 FanqieAudioDetailPage 同批先例）。
 ///
-/// 起读接线：主钮/点章经 Routes.detail（DetailArgs.autoReader）
-/// 直进全屏阅读器——阅读器控制器域挂在 detail 路由上（app_pages
-/// binding），本页不另立阅读宿主；退出阅读器落回 DS 详情页
-/// （换源/下载在那里面内直办，本页两钮亦直达同一 DS 详情）。
-/// 漫画不走本页：漫画全屏形态与小说阅读路由不同构，仍走原
-/// DS 详情链（见移植报告第五节）。
+/// 起读接线：主钮/点章经 Routes.detail 借道进全屏阅读器——
+/// 阅读器控制器域挂在 detail 路由上（app_pages binding），本页
+/// 不另立阅读宿主；借道带 DetailArgs.readerConduit，阅读器退出
+/// 后借道页自退、落回本页（2026-12-03 小说统一落点批：DS 通用
+/// 详情页不再作小说落点）。
+///
+/// 站点形态（2026-12-03 同批扩围）：命名构造 .site 承接小说区
+/// 第三方源与分流小说——详情/目录走该站 T4 详情，形态与番茄
+/// 形态同页；番茄专属块（书评/听书/在读数）无数据自然不显，
+/// 换源走小说区源表同名找书。漫画不走本页：漫画全屏形态与
+/// 小说阅读路由不同构，仍走原 DS 详情链（见移植报告第五节）。
 library;
 
 import 'dart:async';
@@ -33,8 +38,11 @@ import '../../services/fanqie/fanqie_sites.dart';
 import '../../services/fanqie/user_facing_error.dart';
 import '../../services/history_service.dart';
 import '../../services/media/novel_download_service.dart';
-import '../../services/site/site_service.dart' show SiteTuple;
+import '../../services/site/site_service.dart' show SiteController, SiteTuple;
+import '../../services/t4/t4_client.dart';
+import '../shared/zone_source_sheet.dart';
 import '../../utils/app_colors.dart';
+import '../../utils/site_zone.dart';
 import '../detail/detail_controller.dart' show DetailArgs;
 import 'fanqie_audio_detail_page.dart';
 import 'widgets/home_design.dart';
@@ -59,11 +67,27 @@ class FanqieNovelDetailPage extends StatefulWidget {
     required this.bookId,
     required this.title,
     required this.cover,
-  });
+  }) : siteKey = null;
+
+  /// 站点形态：[siteKey] 为小说区第三方源/分流来源站的 key，
+  /// [bookId] 此时是该站的 vodId；详情与目录走该站 T4 详情。
+  const FanqieNovelDetailPage.site({
+    super.key,
+    required String siteKey,
+    required String vodId,
+    required String title,
+    required String cover,
+  }) : siteKey = siteKey,
+       bookId = vodId,
+       title = title,
+       cover = cover;
 
   final String bookId;
   final String title;
   final String cover;
+
+  /// 非空 = 站点形态（见 .site 构造）；null = 番茄形态。
+  final String? siteKey;
 
   @override
   State<FanqieNovelDetailPage> createState() => _FanqieNovelDetailPageState();
@@ -77,11 +101,21 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
   bool _loadingMoreComments = false;
   String _error = '';
 
+  /// 站点形态的原始详情（借道起读/收藏的 vod 本体，含播放线）。
+  T4Vod? _siteVod;
+
+  bool get _isSiteMode => widget.siteKey != null;
+
+  /// 本页账目键：番茄形态 = 番茄小说虚拟站，站点形态 = 来源站。
+  String get _sourceKey => widget.siteKey ?? FanqieSites.novelKey;
+
   String get _title => _detail.title.isNotEmpty ? _detail.title : widget.title;
 
   String get _cover => _detail.cover.isNotEmpty ? _detail.cover : widget.cover;
 
-  T4Vod get _vod => T4Vod(
+  T4Vod get _vod =>
+      _siteVod ??
+      T4Vod(
         vodId: widget.bookId,
         vodName: _title,
         vodPic: _cover,
@@ -100,15 +134,26 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
       _loading = true;
       _error = '';
     });
+    if (_isSiteMode) {
+      try {
+        await _loadSite();
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = userFacingError(e);
+        });
+      }
+      return;
+    }
     try {
       final results = await Future.wait<Object>([
         ApiClient.instance.bookDetail(widget.bookId),
         ApiClient.instance.directoryChapters(widget.bookId),
         // 书评取不到不连坐详情（吞错回空页，区块自然不显）
-        ApiClient.instance.bookComments(widget.bookId).then<Object>(
-          (v) => v,
-          onError: (_) => const BookCommentPage(),
-        ),
+        ApiClient.instance
+            .bookComments(widget.bookId)
+            .then<Object>((v) => v, onError: (_) => const BookCommentPage()),
       ]);
       if (!mounted) return;
       final volumes = results[1] as List<List<Chapter>>;
@@ -125,6 +170,48 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
         _error = userFacingError(e);
       });
     }
+  }
+
+  /// 站点形态装载：来源站 T4 详情 → 本页展示模型。目录取首条
+  /// 播放线的集列表（与借道详情页的默认线路同序，起读章序一致）；
+  /// 番茄专属数据（书评/字数/在读数）本站没有，字段留空自然不显。
+  Future<void> _loadSite() async {
+    final site = SiteController.to.byKey(widget.siteKey!);
+    if (site == null) {
+      throw StateError('来源站点已不存在，请返回重新打开');
+    }
+    final vod = await T4Client(site).detail(widget.bookId);
+    if (!mounted) return;
+    if (vod == null) {
+      throw StateError('详情加载失败，请稍后重试');
+    }
+    final lines = vod.lines;
+    final episodes = lines.isEmpty ? const <T4Episode>[] : lines.first.episodes;
+    final tags = <String>[
+      for (final t in vod.vodClass.split(RegExp(r'[,，/、]')))
+        if (t.trim().isNotEmpty) t.trim(),
+    ];
+    setState(() {
+      _siteVod = vod;
+      _detail = BookDetail(
+        bookId: vod.vodId,
+        title: vod.vodName,
+        author: BookAuthor(name: vod.director),
+        abstract: vod.content,
+        cover: vod.vodPic,
+        category: vod.vodClass,
+        tags: tags,
+        lastChapterTitle: episodes.isEmpty
+            ? vod.vodRemarks
+            : episodes.last.name,
+        score: vod.score,
+      );
+      _chapters = [
+        for (final ep in episodes)
+          Chapter(itemId: ep.url, title: ep.name, volumeName: ''),
+      ];
+      _loading = false;
+    });
   }
 
   Future<void> _loadMoreComments() async {
@@ -157,22 +244,33 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
 
   // ---------- 阅读史 / 书架 ----------
 
-  /// 历史章（上次读到哪章）：与听书页同账（HistoryService 通用账）。
+  /// 历史章（上次读到哪章）：与听书页同账（HistoryService 通用账，
+  /// 按本页账目键 _sourceKey 记——站点形态与借道详情页同账）。
   int get _historyIndex {
-    final h = HistoryService.to.get(FanqieSites.novelKey, widget.bookId);
+    final h = HistoryService.to.get(_sourceKey, widget.bookId);
     final idx = (h?['episodeIndex'] as num?)?.toInt() ?? -1;
     return (idx >= 0 && idx < _chapters.length) ? idx : 0;
   }
 
   bool get _isFav =>
       Get.isRegistered<FavoriteService>() &&
-      FavoriteService.to.isFav(FanqieSites.novelKey, widget.bookId);
+      FavoriteService.to.isFav(_sourceKey, widget.bookId);
 
   /// 书架丸（凡人口径）：收藏切换＋统一书柜在线条目联动，与
   /// DetailController.toggleFavorite 同账（收藏→书架生成在线
   /// 条目、取消→摘标记），toast 回执。
   void _toggleShelf() {
-    final site = FanqieSites.novel();
+    final T4Site site;
+    if (_isSiteMode) {
+      final found = SiteController.to.byKey(widget.siteKey!);
+      if (found == null) {
+        SmartDialog.showToast('来源站点已不存在');
+        return;
+      }
+      site = found;
+    } else {
+      site = FanqieSites.novel();
+    }
     final tuple = SiteTuple(
       key: site.key,
       api: site.api,
@@ -192,28 +290,34 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
           sourceKind: 'novel',
         );
       } else {
-        NovelDownloadService.to
-            .removeOnlineEntry(tuple: tuple, vodId: widget.bookId);
+        NovelDownloadService.to.removeOnlineEntry(
+          tuple: tuple,
+          vodId: widget.bookId,
+        );
       }
     }
     setState(() {});
     SmartDialog.showToast(fav ? '已加入书架' : '已移出书架');
   }
 
-  // ---------- 起读 / DS 详情承接 ----------
+  // ---------- 起读 / 换源 ----------
 
-  /// 进阅读器：detail 路由 + autoReader（解析出阅读内容后自动
-  /// 跳全屏阅读路由）；点章时以章名定位初始集。
-  void _read({String? chapterTitle}) {
-    Get.toNamed(
+  /// 进阅读器：detail 路由借道 + autoReader（解析出阅读内容后
+  /// 自动跳全屏阅读器）；借道带 readerConduit——阅读器退出后
+  /// 借道页自退、落回本页。点章时以章名定位初始集。返回后刷新
+  /// 本页进度文案（继续阅读章序跟上）。
+  Future<void> _read({String? chapterTitle}) async {
+    await Get.toNamed(
       Routes.detail,
       arguments: DetailArgs(
-        siteKey: FanqieSites.novelKey,
+        siteKey: _sourceKey,
         vod: _vod,
         autoReader: true,
         initialEpisode: chapterTitle,
+        readerConduit: true,
       ),
     );
+    if (mounted) setState(() {});
   }
 
   /// 听书（凡人详情页同位钮）：直开听书详情页——其数据层
@@ -231,13 +335,61 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
     );
   }
 
-  /// 换源/下载：进同一本书的 DS 详情页在面内直办（本页不复制
-  /// DetailController 的换源/下载编排）。
+  /// 下载（仅番茄形态）：进同一本书的 DS 详情页在面内直办选章
+  /// 下载（本页不复制 DetailController 的下载编排）。这是用户
+  /// 显式点按的承接面，不是小说的默认落点。
   void _openDsDetail() {
     Get.toNamed(
       Routes.detail,
       arguments: DetailArgs(siteKey: FanqieSites.novelKey, vod: _vod),
     );
+  }
+
+  /// 换源（站点形态）：小说区源表选新源 → 新源按书名搜索、
+  /// 精确同名命中才整页换过去（形态随新源：番茄虚拟站回番茄
+  /// 形态，其余仍站点形态）；未命中如实提示，不冒充换源成功。
+  Future<void> _switchSourceSite() async {
+    final entry = await showZoneSourceSheet(
+      context,
+      zone: SiteZone.novel,
+      currentSiteKey: _sourceKey,
+    );
+    if (entry == null || !mounted) return;
+    if (entry.site.key == _sourceKey) return;
+    SmartDialog.showLoading(msg: '正在 ${entry.site.name} 找《$_title》');
+    try {
+      final page = await T4Client(entry.site).search(_title);
+      T4Vod? hit;
+      for (final v in page.list) {
+        if (v.vodName.trim() == _title.trim()) {
+          hit = v;
+          break;
+        }
+      }
+      SmartDialog.dismiss();
+      if (!mounted) return;
+      if (hit == null) {
+        SmartDialog.showToast('未在「${entry.site.name}」找到同名书');
+        return;
+      }
+      final Widget page2 = entry.isFanqie
+          ? FanqieNovelDetailPage(
+              bookId: hit.vodId,
+              title: hit.vodName,
+              cover: hit.vodPic,
+            )
+          : FanqieNovelDetailPage.site(
+              siteKey: entry.site.key,
+              vodId: hit.vodId,
+              title: hit.vodName,
+              cover: hit.vodPic,
+            );
+      Get.off<void>(() => page2);
+    } catch (e) {
+      SmartDialog.dismiss();
+      if (!mounted) return;
+      SmartDialog.showToast(userFacingError(e));
+    }
   }
 
   // ---------- 视图 ----------
@@ -325,7 +477,9 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
         ],
         const SizedBox(height: 24),
         Text(
-          '书籍 ID：${widget.bookId}',
+          _isSiteMode
+              ? '来源：${SiteController.to.byKey(widget.siteKey!)?.name ?? widget.siteKey}'
+              : '书籍 ID：${widget.bookId}',
           style: TextStyle(fontSize: 11.5, color: palette.muted),
         ),
       ],
@@ -707,21 +861,32 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
         child: Row(
           children: [
-            _barSideButton(palette, Icons.swap_horiz, '换源', _openDsDetail),
-            const SizedBox(width: 6),
             _barSideButton(
               palette,
-              Icons.download_outlined,
-              '下载',
-              _openDsDetail,
+              Icons.swap_horiz,
+              '换源',
+              _isSiteMode
+                  ? () => unawaited(_switchSourceSite())
+                  : _openDsDetail,
             ),
-            const SizedBox(width: 6),
-            _barSideButton(
-              palette,
-              Icons.headphones_outlined,
-              '听书',
-              _openAudio,
-            ),
+            // 下载（选章）与听书是番茄形态专属承接：站点形态无
+            // 番茄听书数据、选章下载面未迁，本批不显（见报告登记）。
+            if (!_isSiteMode) ...[
+              const SizedBox(width: 6),
+              _barSideButton(
+                palette,
+                Icons.download_outlined,
+                '下载',
+                _openDsDetail,
+              ),
+              const SizedBox(width: 6),
+              _barSideButton(
+                palette,
+                Icons.headphones_outlined,
+                '听书',
+                _openAudio,
+              ),
+            ],
             const SizedBox(width: 10),
             Expanded(
               child: FilledButton.icon(
