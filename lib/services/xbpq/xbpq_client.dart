@@ -224,20 +224,29 @@ class XbpqContentClient {
 
   /// 列表链接 → 详情取页目标：URL/路径按主页基址补全；裸数字 id
   /// 且分类url 是 MacCMS provide/vod 模板时，按 API 协议组
-  /// ac=detail&ids= 地址（见文件头口径）；其余原样补全。
+  /// ac=detail&ids= 地址（见文件头口径）——模板的查询参数只保留
+  /// 非协议、非占位符的固定参数（ac/t/pg/wd 与一切 {占位符}
+  /// 参数剥除）；其余原样补全。
   String _detailTargetOf(String link) {
     final isBareId = RegExp(r'^\d+$').hasMatch(link);
-    if (isBareId && rule.categoryUrl.contains('ac=videolist')) {
-      final base = rule.categoryUrl.replaceAll(
-        RegExp(r'[?&](t|pg|ac)=[^&]*'),
-        '',
-      );
-      final sep = base.contains('?')
-          ? (base.endsWith('?') || base.endsWith('&') ? '' : '&')
-          : '?';
-      return _resolve(rule.homeUrl, '${base}${sep}ac=detail&ids=$link');
+    if (!isBareId || !rule.categoryUrl.contains('ac=videolist')) {
+      return _resolve(rule.homeUrl, link);
     }
-    return _resolve(rule.homeUrl, link);
+    final q = rule.categoryUrl.indexOf('?');
+    final path = q < 0 ? rule.categoryUrl : rule.categoryUrl.substring(0, q);
+    final kept = <String>[];
+    if (q >= 0) {
+      for (final pair in rule.categoryUrl.substring(q + 1).split('&')) {
+        if (pair.isEmpty || pair.contains('{')) continue;
+        final key = pair.split('=').first;
+        if (key == 'ac' || key == 't' || key == 'pg' || key == 'wd') {
+          continue;
+        }
+        kept.add(pair);
+      }
+    }
+    final query = [...kept, 'ac=detail', 'ids=$link'].join('&');
+    return _resolve(rule.homeUrl, '$path?$query');
   }
 
   // ---------------------------------------------------------------------
@@ -366,6 +375,31 @@ class XbpqContentClient {
   /// 集表提取：返回「组」列（单提模式按 $$$ 分组；块模式恒一
   /// 组）。过滤词在此统一执行（命中即弃，广告/跳转集）。
   List<List<XbpqEpisode>> _episodeGroups(String region, String pageUrl) {
+    var groups = _groupsFromArrayRule(region, pageUrl);
+    // 播放列表（集块规则）在场且播放数组没出集时补一手切块
+    // （只有播放列表、无播放数组的规则形态，如欲含春类）。
+    if (groups.isEmpty && rule.playList.isNotEmpty) {
+      final listRule = XbpqAnchorRule.parse(rule.playList);
+      if (listRule != null) {
+        final episodes = <XbpqEpisode>[];
+        for (final block in listRule.blocks(region)) {
+          episodes.addAll(_episodeFromBlock(block, pageUrl));
+        }
+        if (episodes.isNotEmpty) groups = [episodes];
+      }
+    }
+    final filter = rule.playFilter.trim();
+    if (filter.isNotEmpty) {
+      groups = [
+        for (final g in groups)
+          g.where((e) => !e.url.contains(filter)).toList(),
+      ]..removeWhere((g) => g.isEmpty);
+    }
+    return groups;
+  }
+
+  /// 播放数组路径的组提取（规则缺失/截空回空列）。
+  List<List<XbpqEpisode>> _groupsFromArrayRule(String region, String pageUrl) {
     final arrayRule = XbpqAnchorRule.parse(rule.playArray);
     if (arrayRule == null) return const [];
     List<List<XbpqEpisode>> groups;
@@ -389,24 +423,6 @@ class XbpqContentClient {
               _episodesFromGroup(group.trim(), pageUrl),
         ]..removeWhere((g) => g.isEmpty);
       }
-    }
-    // 播放列表（集块规则）在场且上面没出集时补一手切块。
-    if (groups.isEmpty && rule.playList.isNotEmpty) {
-      final listRule = XbpqAnchorRule.parse(rule.playList);
-      if (listRule != null) {
-        final episodes = <XbpqEpisode>[];
-        for (final block in listRule.blocks(region)) {
-          episodes.addAll(_episodeFromBlock(block, pageUrl));
-        }
-        if (episodes.isNotEmpty) groups = [episodes];
-      }
-    }
-    final filter = rule.playFilter.trim();
-    if (filter.isNotEmpty) {
-      groups = [
-        for (final g in groups)
-          g.where((e) => !e.url.contains(filter)).toList(),
-      ]..removeWhere((g) => g.isEmpty);
     }
     return groups;
   }

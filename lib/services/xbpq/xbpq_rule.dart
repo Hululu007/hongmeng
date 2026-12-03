@@ -139,9 +139,10 @@ class XbpqAnchorRule {
   }
 
   /// 块切分：以前锚的每次出现为一块的起点，块内容止于其后第一
-  /// 个后锚（或下一块起点、或文本尾）。列表「数组」与播放
-  /// 「播放数组」的重复条目形态共用此法：
-  /// - `<dl>&&</dl>`：按 `<dl>` 切、止于 `</dl>`；
+  /// 个后锚之末（或下一块起点、或文本尾）——含后锚本身，是为了
+  /// `">&&</a>` 这类标题规则能在块内命中尾锚。列表「数组」与
+  /// 播放「播放数组」的重复条目形态共用此法：
+  /// - `<dl>&&</dl>`：按 `<dl>` 切、止于 `</dl>` 之末；
   /// - `<div class="movie-item">&&<div class="movie-item">`：
   ///   前后锚同文，块止于下一块起点（后锚命中即下一块起点）；
   /// - `"vod_id":&&,"vod_content"`：JSON 文本同理。
@@ -157,7 +158,7 @@ class XbpqAnchorRule {
       if (i + 1 < starts.length) to = starts[i + 1].start;
       if (endRe != null) {
         final m = endRe.firstMatch(text.substring(from));
-        if (m != null && from + m.start < to) to = from + m.start;
+        if (m != null && from + m.start < to) to = from + m.end;
       }
       if (to >= from) out.add(text.substring(from, to));
     }
