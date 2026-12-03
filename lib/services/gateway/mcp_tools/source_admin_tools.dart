@@ -283,8 +283,8 @@ final List<McpToolDef> sourceAdminTools = [
   McpToolDef(
     name: 'profiles_list',
     title: '配置档列表',
-    desc: '源配置档（profile）列表：id/名称/接口 URL/是否启用/上次刷新时间，'
-        '附当前启用档 id 与无档模式标记',
+    desc: '源配置档（profile）列表：id/名称/接口 URL/是否启用/上次刷新时间/'
+        '猫源标记（catpaw，kind 归一真值），附当前启用档 id 与无档模式标记',
     inputSchema: emptySchema,
     execute: (args, {onProgress}) => mcpJson(() async {
       final c = SiteController.to;
@@ -300,6 +300,7 @@ final List<McpToolDef> sourceAdminTools = [
               'url': p.url,
               'enabled': p.enabled,
               'lastRefresh': p.lastRefresh,
+              'catpaw': p.isCatpaw,
             }
         ],
       };

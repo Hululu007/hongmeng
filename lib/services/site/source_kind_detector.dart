@@ -59,6 +59,15 @@ enum SpiderEngineKind {
   final String label;
 }
 
+/// 配置档 kind 归一值（官方 ds.profiles 的 kind 字段口径，档案§1.1）：
+/// 刷新拉到配置后按配置形态归一落 SourceProfile.kind，桥面 list 据此
+/// 回 catpaw 布尔。空串 = 未归一（旧账/纯手动档/形态不明，不装确定）。
+abstract final class ProfileKind {
+  static const String catpaw = 'catpaw';
+  static const String tvbox = 'tvbox';
+  static const String unknown = '';
+}
+
 /// 内容区 token → SiteZone（drama 折回影视、live 独立不折）。
 SiteZone? siteZoneOfToken(String? token) => switch (token) {
   'video' || 'drama' => SiteZone.video,
@@ -793,6 +802,65 @@ abstract final class SourceKindDetector {
       conflicts: conflicts,
       excluded: content.excluded,
     );
+  }
+
+  // ============ 入口四：配置档 kind 归一（profile） ============
+
+  /// 配置档 kind 归一（纯函数）：官方口径「URL 后缀推断已在刷新时归一
+  /// 成 kind」（档案§1.1）——判据与本识别器内容优先纪律同源，不另立
+  /// 第二套：① 配置形态（内容，强信号）：CatPaw 分节形态（顶层无
+  /// sites 数组、分节对象内含 sites 数组，CatPawOpen /config 协议
+  /// 形态）→ catpaw；平铺形态看顶层 spider 的 URL 后缀——`.js`
+  /// （CatVod/CatPaw 的 node 蜘蛛）→ catpaw、`.jar` → tvbox；
+  /// ② 配置 URL 后缀（弱信号，仅形态信号缺位时定）：路径以 `/config`
+  /// 结尾（CatPawOpen 服务的配置端点）→ catpaw。
+  /// 形态与后缀都无信号 → [ProfileKind.unknown]，不装确定。
+  static String profileKindOfConfig(
+    Map<String, dynamic> config, {
+    String url = '',
+  }) {
+    final byUrl = _catpawUrlSuffix(url) ? ProfileKind.catpaw : null;
+    if (config['sites'] is List) {
+      // 平铺形态：spider URL 后缀是官方命名的推断信号（内容压声明：
+      // spider 明确 js/jar 时 URL 后缀不覆写）
+      final suffix = _spiderSuffixOf(config['spider']?.toString() ?? '');
+      if (suffix == 'js') return ProfileKind.catpaw;
+      if (suffix == 'jar') return ProfileKind.tvbox;
+      return byUrl ?? ProfileKind.tvbox;
+    }
+    // 分节形态：任一顶层分节对象内含 sites 数组（video/read 等分节
+    // 各带 sites）
+    for (final v in config.values) {
+      if (v is Map && v['sites'] is List) return ProfileKind.catpaw;
+    }
+    return byUrl ?? ProfileKind.unknown;
+  }
+
+  /// spider 字段 → 文件后缀（js/jar）：TVBox spider 常带 `;md5;<hex>`
+  /// 尾巴，先剥尾与 query 再取后缀；无后缀返回空串。
+  static String _spiderSuffixOf(String spider) {
+    var s = spider.trim();
+    if (s.isEmpty) return '';
+    final semi = s.indexOf(';');
+    if (semi >= 0) s = s.substring(0, semi).trim();
+    final q = s.indexOf('?');
+    if (q >= 0) s = s.substring(0, q);
+    final dot = s.lastIndexOf('.');
+    if (dot < 0) return '';
+    return s.substring(dot + 1).toLowerCase();
+  }
+
+  /// 配置 URL 是否带 CatPawOpen 配置端点后缀（路径以 /config 结尾，
+  /// 忽略 query 与尾斜杠、大小写不敏感）。
+  static bool _catpawUrlSuffix(String url) {
+    var u = url.trim();
+    if (u.isEmpty) return false;
+    final q = u.indexOf('?');
+    if (q >= 0) u = u.substring(0, q);
+    while (u.endsWith('/')) {
+      u = u.substring(0, u.length - 1);
+    }
+    return u.toLowerCase().endsWith('/config');
   }
 }
 

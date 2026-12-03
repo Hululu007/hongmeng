@@ -787,9 +787,10 @@ class DsBridge {
   // 契约补齐（逆向对账，见 REPORT_DS_OFFICIAL_RE §一），MCP 工具本身
   // 只切换不刷新——桥面以页面契约为准。
 
-  /// 配置档条目 → 桥面字段（纯函数，单测直入）。catpaw：基线
-  /// SourceProfile 无 kind 归一字段，恒 false（页面据此打「接口」标，
-  /// 仅标签差异，增删切换语义不受影响）。
+  /// 配置档条目 → 桥面字段（纯函数，单测直入）。catpaw：读
+  /// SourceProfile.kind 归一真值（刷新时按配置形态归一落账，判据
+  /// 单点在 SourceKindDetector.profileKindOfConfig；未归一的旧账/
+  /// 纯手动档 kind 为空串 → false，下次刷新自动补齐）。
   @visibleForTesting
   static Map<String, dynamic> profileEntryOf(SourceProfile p) => {
     'id': p.id,
@@ -797,7 +798,7 @@ class DsBridge {
     'url': p.url,
     'enabled': p.enabled,
     'lastRefresh': p.lastRefresh,
-    'catpaw': false,
+    'catpaw': p.isCatpaw,
   };
 
   /// list 载荷组装（纯函数，单测直入）：顶层字段与 MCP profiles_list 同名

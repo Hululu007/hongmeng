@@ -11,6 +11,7 @@ import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/py_zone_probe.dart';
+import 'package:ds_player/services/site/source_kind_detector.dart';
 import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/services/drpy3/drpy3_source_store.dart';
 import 'package:ds_player/services/drpy3/drpy3_spider_client.dart';
@@ -70,13 +71,24 @@ class SourceProfile {
   final bool enabled; // 当前启用（全局有且仅一个 true）
   final int lastRefresh; // 上次刷新时间戳（ms）
 
+  /// 配置形态归一值（官方 ds.profiles 的 kind 字段，档案§1.1）：
+  /// [ProfileKind] 值（catpaw/tvbox），刷新拉到配置时由
+  /// [SourceKindDetector.profileKindOfConfig] 按配置形态归一落账；
+  /// 空串 = 未归一（旧账升级/纯手动档/形态不明）。旧账 fromMap 缺键
+  /// 回空串，下次刷新自动补齐，不迁移不丢档。
+  final String kind;
+
   SourceProfile({
     required this.id,
     required this.name,
     this.url = '',
     this.enabled = false,
     this.lastRefresh = 0,
+    this.kind = '',
   });
+
+  /// 是否猫源档（桥面 list 的 catpaw 字段唯一出口）
+  bool get isCatpaw => kind == ProfileKind.catpaw;
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -84,6 +96,7 @@ class SourceProfile {
     'url': url,
     'enabled': enabled,
     'lastRefresh': lastRefresh,
+    'kind': kind,
   };
 
   factory SourceProfile.fromMap(Map map) => SourceProfile(
@@ -92,6 +105,7 @@ class SourceProfile {
     url: map['url']?.toString() ?? '',
     enabled: map['enabled'] == true,
     lastRefresh: map['lastRefresh'] is int ? map['lastRefresh'] as int : 0,
+    kind: map['kind']?.toString() ?? '',
   );
 
   SourceProfile copyWith({
@@ -99,12 +113,14 @@ class SourceProfile {
     String? url,
     bool? enabled,
     int? lastRefresh,
+    String? kind,
   }) => SourceProfile(
     id: id,
     name: name ?? this.name,
     url: url ?? this.url,
     enabled: enabled ?? this.enabled,
     lastRefresh: lastRefresh ?? this.lastRefresh,
+    kind: kind ?? this.kind,
   );
 }
 
@@ -1412,6 +1428,15 @@ class SiteController extends GetxController {
       try {
         final data = configMapOf(await T4Request.get(url));
         if (data != null) {
+          // kind 归一同 refreshProfile 口径（迁移也算一次刷新落账）
+          final kind = SourceKindDetector.profileKindOfConfig(
+            data,
+            url: p.url,
+          );
+          if (kind != p.kind) {
+            final ki = profiles.indexWhere((e) => e.id == p.id);
+            if (ki >= 0) profiles[ki] = profiles[ki].copyWith(kind: kind);
+          }
           _storeLives(data);
           _storeParses(p.id, data);
           final result = _parseConfigInto(
@@ -1495,6 +1520,21 @@ class SiteController extends GetxController {
       if (data == null) {
         debugPrint('[DSDEBUG] refreshProfile: configMapOf null');
         return false;
+      }
+      // kind 归一（官方 ds.profiles 口径，档案§1.1）：刷新拿到配置即
+      // 按配置形态归一落账——判据单点在 SourceKindDetector（与爬虫
+      // 识别同一判据文件，不另立第二套）。拉取成功即落：站点解析
+      // 失败也不回滚（标签记的是档的形态，不是这批站点的成败）
+      final kind = SourceKindDetector.profileKindOfConfig(
+        data,
+        url: profile.url,
+      );
+      if (kind != profile.kind) {
+        final ki = profiles.indexWhere((p) => p.id == id);
+        if (ki >= 0) {
+          profiles[ki] = profiles[ki].copyWith(kind: kind);
+          _persistProfiles();
+        }
       }
       _storeLives(data);
       _storeParses(id, data);
