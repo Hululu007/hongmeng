@@ -1,6 +1,9 @@
 import 'dart:async' show unawaited;
+import 'dart:convert' show utf8;
+import 'dart:io';
 
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:ds_player/services/transform/transform_manager.dart';
 import 'package:ds_player/services/transform/transform_pack.dart';
 import 'package:ds_player/services/transform/transform_pack_service.dart';
@@ -13,9 +16,13 @@ import 'package:material_ui/material_ui.dart';
 /// 六段，失败整单回滚、中文原因 toast）。
 /// 已登记内置包、空包（自切换闭环验收用）与 DS 包（第四段：
 /// 界面段已接通运行时消费——DS 包带 DS 形态首页脸与 .dsskin
-/// 皮肤消费口）；子生态段仍只有清单键、没有真内容——卡片上
-/// 如实标注，不假装。
-/// UiActions id：transform.apply.<包id> / transform.restore
+/// 皮肤消费口）；外部清单文件可经右上角导入登记进包账
+/// （第五段 K1：六段＋核心名称＋内核协议种凭据全量校验，
+/// 坏清单中文拒绝零副作用；导入包带「外部导入」标、可删，
+/// 在用包先切换才能删）；子生态段仍只有清单键、没有真
+/// 内容——卡片上如实标注，不假装。
+/// UiActions id：transform.apply.<包id> / transform.restore /
+/// transform.import / transform.remove.<包id>
 class TransformPackPage extends StatefulWidget {
   const TransformPackPage({super.key});
 
@@ -29,10 +36,18 @@ class _TransformPackPageState extends State<TransformPackPage> {
   @override
   void initState() {
     super.initState();
+    _bindActions();
+  }
+
+  void _bindActions() {
     UiActions.bindScope('transform_pack', {
       for (final pack in TransformPackService.knownPacks)
         'transform.apply.${pack.id}': () => unawaited(_apply(pack)),
       'transform.restore': () => unawaited(_restore()),
+      'transform.import': () => unawaited(_import()),
+      for (final pack in TransformPackService.knownPacks)
+        if (TransformPackService.isImportedPack(pack.id))
+          'transform.remove.${pack.id}': () => unawaited(_remove(pack)),
     });
   }
 
@@ -55,6 +70,86 @@ class _TransformPackPageState extends State<TransformPackPage> {
     } catch (e) {
       if (!mounted) return;
       SmartDialog.showToast('变身失败：$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 导入外部清单文件（.json，单份清单对象或清单数组）：
+  /// 校验全过才登记，坏清单中文原因 toast、包表零变化。
+  Future<void> _import() async {
+    if (_busy) return;
+    final res = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (res.isEmpty) return;
+    final path = res.files.single.path;
+    if (path == null) {
+      SmartDialog.showToast('读不到所选文件内容，请换一个文件');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final text = utf8.decode(await File(path).readAsBytes());
+      final imported = await TransformPackService.importPackFromText(text);
+      if (!mounted) return;
+      _bindActions();
+      setState(() {});
+      SmartDialog.showToast(
+        imported.length == 1
+            ? '已导入变身包「${imported.single.name}」'
+            : '已导入变身包 ${imported.length} 个',
+      );
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      SmartDialog.showToast(e.message);
+    } on StateError catch (e) {
+      if (!mounted) return;
+      SmartDialog.showToast(e.message);
+    } catch (_) {
+      if (!mounted) return;
+      SmartDialog.showToast('清单文件读取失败，请换一个文件重试');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 删除外部导入包（确认后摘账；在用包由装配层拒绝并给
+  /// 中文原因）。
+  Future<void> _remove(TransformPackManifest pack) async {
+    if (_busy) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除变身包'),
+        content: Text('删除外部导入的变身包「${pack.name}」？删除后需重新导入才能再用。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await TransformPackService.removeImportedPack(pack.id);
+      if (!mounted) return;
+      _bindActions();
+      setState(() {});
+      SmartDialog.showToast('已删除变身包「${pack.name}」');
+    } on StateError catch (e) {
+      if (!mounted) return;
+      SmartDialog.showToast(e.message);
+    } catch (_) {
+      if (!mounted) return;
+      SmartDialog.showToast('删除失败，请稍后重试');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -89,6 +184,13 @@ class _TransformPackPageState extends State<TransformPackPage> {
       appBar: AppBar(
         titleSpacing: 16,
         title: const Text('变身包'),
+        actions: [
+          IconButton(
+            onPressed: _busy ? null : _import,
+            icon: const Icon(Icons.upload_file_outlined, size: 20),
+            tooltip: '导入清单',
+          ),
+        ],
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(12, 12, 12, 24 + safeBottom),
@@ -103,7 +205,9 @@ class _TransformPackPageState extends State<TransformPackPage> {
               '整套变身：内核、界面、市场、设置、桌面图标随包一起切换，'
               '两套设置互不覆盖；切换失败自动整单回滚。已登记内置包、'
               '空包与 DS 包（界面段已接通：DS 包带 DS 首页脸与皮肤'
-              '消费；子生态段仍留接口、暂无真内容）。',
+              '消费；子生态段仍留接口、暂无真内容）。右上角可导入'
+              '外部清单文件（.json）登记新包，坏清单会被中文拒绝、'
+              '不进包表。',
               style: TextStyle(fontSize: 12.5, color: cs.onPrimaryContainer),
             ),
           ),
@@ -166,8 +270,10 @@ class _TransformPackPageState extends State<TransformPackPage> {
               if (isActive) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: cs.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
@@ -175,6 +281,26 @@ class _TransformPackPageState extends State<TransformPackPage> {
                   child: Text(
                     '使用中',
                     style: TextStyle(fontSize: 10, color: cs.primary),
+                  ),
+                ),
+              ],
+              if (TransformPackService.isImportedPack(pack.id)) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.secondaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '外部导入',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: cs.onSecondaryContainer,
+                    ),
                   ),
                 ),
               ],
@@ -203,6 +329,18 @@ class _TransformPackPageState extends State<TransformPackPage> {
               ),
             ),
           ),
+          if (TransformPackService.isImportedPack(pack.id)) ...[
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              height: 32,
+              child: TextButton.icon(
+                onPressed: _busy || isActive ? null : () => _remove(pack),
+                icon: const Icon(Icons.delete_outline, size: 15),
+                label: const Text('删除此导入包', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ],
         ],
       ),
     );
