@@ -2,6 +2,7 @@ import 'package:ds_player/utils/json_utils.dart';
 
 import 'core_gateway.dart';
 import 'transform_icon_switcher.dart';
+import 'transform_ui_gateway.dart';
 import 'transform_kv.dart';
 import 'transform_market_binding.dart';
 import 'transform_pack.dart';
@@ -63,10 +64,13 @@ typedef TransformMarketSwitcher = Future<void> Function(
 );
 
 /// 变身切换编排（清单 K2；编排顺序与回滚口径与鸿蒙影视线 S1 同构）：
-/// 校验清单 → 验芯＋暂存 → 设置换账 → 市场绑定＋整集换源 →
-/// 图标切换 → 账本最后落字。中间任何一步失败：按反序把设置/
-/// 市场/图标/暂存全部退回原包，账本一字不动，抛中文原因。
+/// 校验清单 → 验芯＋暂存 → 设置换账 → 界面切换（首页脸＋皮肤，
+/// 第四段接通）→ 市场绑定＋整集换源 → 图标切换 → 账本最后落字。
+/// 中间任何一步失败：按反序把界面/设置/市场/图标/暂存全部退回
+/// 原包，账本一字不动，抛中文原因。
 /// 恢复内置＝对内置包跑同一条编排（无特殊通道）。
+/// [uiGateway] 为可选注入：地基段的旧装配/旧测试不传时界面步
+/// 整体跳过（与第三段行为逐字一致）；生产装配恒传。
 class TransformManager {
   TransformManager({
     required TransformKv kv,
@@ -76,13 +80,15 @@ class TransformManager {
     required CoreGateway gateway,
     required TransformMarketSwitcher marketSwitcher,
     required List<TransformPackManifest> knownPacks,
+    TransformUiGateway? uiGateway,
   })  : _kv = kv,
         _settings = settings,
         _marketBinding = marketBinding,
         _iconSwitcher = iconSwitcher,
         _gateway = gateway,
         _marketSwitcher = marketSwitcher,
-        _knownPacks = knownPacks;
+        _knownPacks = knownPacks,
+        _uiGateway = uiGateway;
 
   static const _journalKey = 'journal';
 
@@ -93,6 +99,7 @@ class TransformManager {
   final CoreGateway _gateway;
   final TransformMarketSwitcher _marketSwitcher;
   final List<TransformPackManifest> _knownPacks;
+  final TransformUiGateway? _uiGateway;
 
   TransformJournal? _journal;
 
@@ -112,13 +119,14 @@ class TransformManager {
     _journal = TransformJournal.fromJson(_kv.get(_journalKey));
   }
 
-  /// 启动恢复：按账本把设置账/市场绑定/图标重新对齐到在用包
+  /// 启动恢复：按账本把设置账/界面/市场绑定/图标重新对齐到在用包
   /// （原生别名态本身跨重启持久，此处重对齐是防漂移的保险；
   /// 内核暂存属进程内记账，重启后由下次切换重建，不在此恢复）。
   Future<void> restoreFromJournal() async {
     await loadJournal();
     final pack = activePack;
     await _settings.switchTo(pack.settings);
+    await _uiGateway?.applyUi(pack);
     _marketBinding.bind(pack);
     await _marketSwitcher(pack);
     await _iconSwitcher.switchTo(pack);
@@ -135,6 +143,7 @@ class TransformManager {
       await _gateway.verifyKernel(pack);
       staged = await _gateway.stageKernel(pack);
       await _settings.switchTo(pack.settings);
+      await _uiGateway?.applyUi(pack);
       _marketBinding.bind(pack);
       await _marketSwitcher(pack);
       await _iconSwitcher.switchTo(pack);
@@ -163,6 +172,9 @@ class TransformManager {
     try {
       _marketBinding.bind(prev);
       await _marketSwitcher(prev);
+    } catch (_) {}
+    try {
+      await _uiGateway?.applyUi(prev);
     } catch (_) {}
     try {
       await _settings.switchTo(prev.settings);

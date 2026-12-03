@@ -20,6 +20,7 @@ class TransformIconException implements Exception {
 const Map<String, String> knownIconAliases = {
   'IconDefaultAlias': builtinPackId,
   'IconPackAlias': 'sample',
+  'IconDsAlias': 'ds',
 };
 
 /// 桌面图标切换接缝：生产实现走原生通道；测试用记录型假实现。

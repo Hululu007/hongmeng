@@ -108,10 +108,12 @@ class TransformKernelSpec {
 class TransformUiSpec {
   const TransformUiSpec({required this.homeLayoutKey, required this.themeKey});
 
-  /// 首页布局键（如 builtin）。
+  /// 首页布局键（builtin＝番茄首页 / ds＝DS 形态首页；第四段
+  /// 接通运行时消费，登记表见 TransformUiRuntime）。
   final String homeLayoutKey;
 
-  /// 主题键（如 builtin）。
+  /// 主题键（builtin＝不带包驱动皮肤 / skin:<皮肤id>＝应用该
+  /// .dsskin 皮肤，第四段 I19；用户手动选的皮肤不归包管）。
   final String themeKey;
 
   Map<String, dynamic> toJson() => {
@@ -389,5 +391,35 @@ final TransformPackManifest emptyPackManifest = TransformPackManifest(
   icon: const TransformIconSpec(
     aliasSuffix: 'IconPackAlias',
     launcherLabel: '鸿蒙',
+  ),
+);
+
+/// DS 包（第四段）：变身目标＝DS 官方形态整套。界面段带 DS
+/// 形态首页脸（homeLayoutKey='ds'，构成对官方 1.2.7 档案自写），
+/// 主题键 builtin——不强带皮肤：皮肤由用户导入 .dsskin 后手动
+/// 应用，或由后续包以 skin:<id> 引用。内核仍走本壳 DS 桥
+/// （ds_native、桥级与内置同）：本壳的「DS 形态」是按官方
+/// 协议/构成自写的实现，不含官方包本体。设置独立命名空间
+/// 'ds'、市场自带「DS 市场」源集、图标走 IconDsAlias
+/// （桌面名「DS」），与内置/空包各账并存互不覆盖。
+final TransformPackManifest dsPackManifest = TransformPackManifest(
+  id: 'ds',
+  name: 'DS',
+  version: '1.2.7',
+  kernel: const TransformKernelSpec(
+    protocol: TransformKernelProtocol.dsNative,
+    bridgeApi: kDsBridgeApiLevel,
+  ),
+  ui: const TransformUiSpec(homeLayoutKey: 'ds', themeKey: 'builtin'),
+  market: const TransformMarketSpec(
+    indexUrl:
+        'https://raw.githubusercontent.com/hoyittvggfh45/fanren-apk-plugins/main/index.json',
+    section: 'ds',
+    displayName: 'DS 市场',
+  ),
+  settings: const TransformSettingsSpec(namespace: 'ds'),
+  icon: const TransformIconSpec(
+    aliasSuffix: 'IconDsAlias',
+    launcherLabel: 'DS',
   ),
 );

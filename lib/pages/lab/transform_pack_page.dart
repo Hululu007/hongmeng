@@ -8,11 +8,13 @@ import 'package:ds_player/utils/app_colors.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 变身包（DS 内核对齐第三段·地基）：列已登记的变身包，整单切换 /
-/// 恢复内置。切换走 TransformManager 编排（内核＋界面＋市场＋设置
-/// ＋图标＋子生态六段，失败整单回滚、中文原因 toast）。
-/// 地基段只有内置包与空包两份登记（自切换闭环验收用）；界面段与
-/// 子生态段目前只有清单键、没有真内容——卡片上如实标注，不假装。
+/// 变身包：列已登记的变身包，整单切换 / 恢复内置。切换走
+/// TransformManager 编排（内核＋界面＋市场＋设置＋图标＋子生态
+/// 六段，失败整单回滚、中文原因 toast）。
+/// 已登记内置包、空包（自切换闭环验收用）与 DS 包（第四段：
+/// 界面段已接通运行时消费——DS 包带 DS 形态首页脸与 .dsskin
+/// 皮肤消费口）；子生态段仍只有清单键、没有真内容——卡片上
+/// 如实标注，不假装。
 /// UiActions id：transform.apply.<包id> / transform.restore
 class TransformPackPage extends StatefulWidget {
   const TransformPackPage({super.key});
@@ -99,8 +101,9 @@ class _TransformPackPageState extends State<TransformPackPage> {
             ),
             child: Text(
               '整套变身：内核、界面、市场、设置、桌面图标随包一起切换，'
-              '两套设置互不覆盖；切换失败自动整单回滚。当前地基段只有'
-              '内置包与空包（界面与子生态段留接口、暂无真内容）。',
+              '两套设置互不覆盖；切换失败自动整单回滚。已登记内置包、'
+              '空包与 DS 包（界面段已接通：DS 包带 DS 首页脸与皮肤'
+              '消费；子生态段仍留接口、暂无真内容）。',
               style: TextStyle(fontSize: 12.5, color: cs.onPrimaryContainer),
             ),
           ),
@@ -180,6 +183,7 @@ class _TransformPackPageState extends State<TransformPackPage> {
           const SizedBox(height: 4),
           Text(
             '内核：${pack.kernel.protocol.wireName}'
+            '｜界面：${pack.ui.homeLayoutKey}/${pack.ui.themeKey}'
             '｜市场：${pack.market.displayName.isEmpty ? pack.market.section : pack.market.displayName}'
             '｜设置空间：${pack.settings.namespace}'
             '｜图标：${pack.icon.launcherLabel}'

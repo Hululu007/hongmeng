@@ -177,6 +177,21 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <!-- DS 包别名（DS 内核对齐第四段）：初始禁用，桌面名「DS」；
+             图标素材先用现行鸿蒙图占位，与空包别名同口径 -->
+        <activity-alias
+            android:name=".IconDsAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="DS"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- 外部导入的中转门（docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md）：
              独立 taskAffinity 使外部 VIEW/SEND/深链永不复用主任务——正在用的
              DsPlayer 零打扰；gate 完成/取消/返回键 finish 后 task 空自动显示

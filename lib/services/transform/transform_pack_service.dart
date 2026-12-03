@@ -11,6 +11,7 @@ import 'transform_manager.dart';
 import 'transform_market_binding.dart';
 import 'transform_pack.dart';
 import 'transform_settings_store.dart';
+import 'transform_ui_gateway.dart';
 
 /// 变身包地基的装配层（DS 内核对齐第三段）：把编排各件接到本壳
 /// 真实设施上——设置账/分账本走变身盒、市场整集切换走
@@ -23,17 +24,19 @@ class TransformPackService {
   static bool _ready = false;
   static bool get isReady => _ready;
 
-  /// 本壳已登记的变身包（地基段：内置包＋空包自切换闭环；
+  /// 本壳已登记的变身包（内置包＋空包自切换闭环＋DS 包；
   /// 后续包从市场核心条目进册时往这里登记）。
   static const List<TransformPackManifest> knownPacks = [
     builtinPackManifest,
     emptyPackManifest,
+    dsPackManifest,
   ];
 
   static late final TransformSettingsStore settingsStore;
   static late final TransformMarketBinding marketBinding;
   static late final TransformInstalledLedger installedLedger;
   static late final DsCoreGateway gateway;
+  static late final TransformUiGateway uiGateway;
   static late final TransformManager manager;
 
   static Future<void> init() async {
@@ -50,12 +53,14 @@ class TransformPackService {
     MarketManager.onEntryInstalled = (entryId) {
       unawaited(installedLedger.recordInstalled(entryId));
     };
+    uiGateway = ShellTransformUiGateway();
     manager = TransformManager(
       kv: kv,
       settings: settingsStore,
       marketBinding: marketBinding,
       iconSwitcher: PlatformTransformIconSwitcher(),
       gateway: gateway,
+      uiGateway: uiGateway,
       marketSwitcher: (pack) => MarketManager.switchSourceSetForPack(
         pack.id,
         seedIndexUrl: pack.market.indexUrl,
