@@ -49,6 +49,11 @@ class MainActivity : AudioServiceActivity() {
 
     private var pendingDownload: PendingDownload? = null
 
+    /** 系统 TTS 引擎（com.hongmeng/tts 通道懒初始化，见 configureFlutterEngine） */
+    private var ttsEngine: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsPending: Pair<String, MethodChannel.Result>? = null
+
     /**
      * 首页浏览器下载入队（HOME-BROWSER-DESIGN §8.3）。
      *
@@ -1255,5 +1260,108 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // 应用退出桥（官方 com.dsplayer/app_exit 随本体改名前缀；清单
+        // G16）：仅 exit 一法——Dart 侧先走 AppShutdown.run() 完整清算，
+        // 再经此 finishAndRemoveTask 收尾；Activity onDestroy 的
+        // PluginShutdown 统一清算随之触发（退出清算 H1 同链，
+        // 不另起退出路径、不在原生侧重复清算）
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hongmeng/app_exit")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "exit" -> {
+                        result.success(true)
+                        finishAndRemoveTask()
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 系统 TTS 桥（官方 com.dsplayer/tts 随本体改名前缀；清单 G17）：
+        // 仅通道与契约——speak/stop/isAvailable 三法，引擎懒初始化，
+        // speak 在初始化完成前排队一次（后到覆盖先到）。听书等业务
+        // 消费另行接线，本桥不扩功能面
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hongmeng/tts")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "speak" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        if (text.isBlank()) {
+                            result.success(false)
+                        } else if (ttsReady) {
+                            val r = ttsEngine?.speak(
+                                text,
+                                android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                                null,
+                                "hongmeng-tts",
+                            )
+                            result.success(
+                                r == android.speech.tts.TextToSpeech.SUCCESS)
+                        } else {
+                            ttsPending?.second?.success(false)
+                            ttsPending = text to result
+                            ensureTtsEngine()
+                        }
+                    }
+                    "stop" -> {
+                        ttsPending?.second?.success(false)
+                        ttsPending = null
+                        ttsEngine?.stop()
+                        result.success(true)
+                    }
+                    "isAvailable" -> {
+                        if (ttsReady) {
+                            result.success(true)
+                        } else {
+                            // 借 speak 的排队槽探活：空文本占位，初始化
+                            // 回调里以 ready 状态回包（不发声）
+                            ttsPending?.second?.success(false)
+                            ttsPending = "" to result
+                            ensureTtsEngine()
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 开机信息桥（官方 dsplayer/boot，名随官方保留——与 dsplayer/pdf
+        // 同例；清单 G18）：仅只读契约两法，供启动诊断对时。不注册
+        // BootReceiver、不做开机自启（不扩功能面）
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dsplayer/boot")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "bootTimeMillis" -> result.success(
+                        System.currentTimeMillis() -
+                            android.os.SystemClock.elapsedRealtime())
+                    "elapsedRealtimeMillis" -> result.success(
+                        android.os.SystemClock.elapsedRealtime())
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /** TTS 引擎懒初始化（com.hongmeng/tts）：就绪后兑现排队中的一次调用 */
+    private fun ensureTtsEngine() {
+        if (ttsEngine != null) return
+        ttsEngine = android.speech.tts.TextToSpeech(this) { status ->
+            val pending = ttsPending
+            ttsPending = null
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                ttsReady = true
+                if (pending != null) {
+                    val (text, res) = pending
+                    if (text.isEmpty()) {
+                        res.success(true)
+                    } else {
+                        val r = ttsEngine?.speak(
+                            text,
+                            android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                            null,
+                            "hongmeng-tts",
+                        )
+                        res.success(r == android.speech.tts.TextToSpeech.SUCCESS)
+                    }
+                }
+            } else {
+                pending?.second?.error("TTS_UNAVAILABLE", "系统 TTS 引擎初始化失败", null)
+            }
+        }
     }
 }
