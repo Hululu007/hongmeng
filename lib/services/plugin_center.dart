@@ -6,6 +6,7 @@ import 'package:ds_player/services/plugin_market/market_manager.dart'
     show MarketManager;
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/json_utils.dart';
+import 'package:ds_player/utils/version_compare.dart';
 import 'dart:convert' show utf8;
 import 'dart:io';
 
@@ -560,21 +561,12 @@ abstract final class PluginCenter {
     }
   }
 
-  /// 语义化版本比较（'1.2.10' vs '1.2.9'）：数字段逐段比较，缺段/非数字按 0。
-  /// 返回 -1/0/1（a<b / a==b / a>b）。并存识别的「APK 有更新」判定用。
-  static int compareVersions(String a, String b) {
-    List<int> segs(String v) =>
-        v.split('.').map((s) => int.tryParse(s.trim()) ?? 0).toList();
-    final sa = segs(a);
-    final sb = segs(b);
-    final n = sa.length > sb.length ? sa.length : sb.length;
-    for (var i = 0; i < n; i++) {
-      final x = i < sa.length ? sa[i] : 0;
-      final y = i < sb.length ? sb[i] : 0;
-      if (x != y) return x < y ? -1 : 1;
-    }
-    return 0;
-  }
+  /// 语义化版本比较（'1.2.10' vs '1.2.9'）：委托全仓单点
+  /// [VersionCompare]——先剥构建后缀再逐段比较（`1.2.7-jlmod` 不许再被
+  /// 误判成 1.2.0，官方 1.2.6 同病已修；清单 D7/D8）。返回 -1/0/1。
+  /// 并存识别的「APK 有更新」判定与市场 minApp 判定共用此口。
+  static int compareVersions(String a, String b) =>
+      VersionCompare.compare(a, b);
 
   /// 卸载 files 来源插件（删除整个插件子目录）
   static Future<void> uninstall({String plugin = pluginDirName}) async {

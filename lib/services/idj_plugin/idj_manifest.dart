@@ -3,6 +3,7 @@ import 'dart:convert' show base64Encode, utf8;
 import 'package:crypto/crypto.dart';
 
 import 'package:ds_player/utils/json_utils.dart';
+import 'package:ds_player/utils/version_compare.dart';
 
 /// idj 插件的 manifest 模型与包解析（鸿蒙 idj 批·件2）：校验口径
 /// 与凡人/魔蚁现行实现逐条一致（同一个 .idjplugin 三端通用，
@@ -204,24 +205,12 @@ class IdjPluginManifest {
     return null;
   }
 
-  /// `x.y.z` 三段 semver 比对：a < b 回负数，相等回 0，a > b 回正数。
-  static int compareVersions(String a, String b) {
-    final pa = _versionParts(a);
-    final pb = _versionParts(b);
-    for (var i = 0; i < 3; i++) {
-      if (pa[i] != pb[i]) return pa[i].compareTo(pb[i]);
-    }
-    return 0;
-  }
-
-  static List<int> _versionParts(String value) {
-    final parts = value.trim().split('.');
-    final numbers = <int>[];
-    for (var i = 0; i < 3; i++) {
-      numbers.add(i < parts.length ? int.tryParse(parts[i].trim()) ?? 0 : 0);
-    }
-    return numbers;
-  }
+  /// 版本比对：委托全仓单点 [VersionCompare]——先剥构建后缀再逐段
+  /// 比较（`1.2.7-jlmod` 不许再被误判成 1.2.0，官方 1.2.6 同病已修；
+  /// 清单 D7/D8）。a < b 回负数，相等回 0，a > b 回正数。原三段口径
+  /// 对 ≤3 段版本结果不变；超 3 段按缺段补 0 的全段比较。
+  static int compareVersions(String a, String b) =>
+      VersionCompare.compare(a, b);
 
   static final _idPattern = RegExp(r'^[a-z0-9]+(\.[a-z0-9-]+){2,}$');
   static final _versionPattern = RegExp(r'^\d+\.\d+\.\d+$');
