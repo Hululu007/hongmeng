@@ -42,6 +42,22 @@ abstract final class MarketManager {
   static const _repoKey = 'marketList';
   static const _cachePrefix = 'marketCache:';
 
+  /// 变身包绑定（DS 内核对齐第三段）：当前市场来源集归属的变身包。
+  /// 内置包（'builtin'）用历史键 [_repoKey]（行为与变身制度前逐字
+  /// 一致）；其它包用 `marketList@<包id>` 分键——切换＝整集换键，
+  /// 各包来源集并存互不覆盖（市场随包替换的存储面，编排归
+  /// services/transform 的 TransformManager 经 [switchSourceSetForPack]
+  /// 调用本类）。
+  static String _boundPackId = 'builtin';
+  static String get boundPackId => _boundPackId;
+  static String get _activeRepoKey =>
+      _boundPackId == 'builtin' ? _repoKey : '$_repoKey@$_boundPackId';
+
+  /// 条目安装成功钩子（变身已装分账登记用）：install() 全支成功后
+  /// 以条目 id 回调一次；由 services/transform 的装配层注册，
+  /// 未注册时无操作（市场本体不反向依赖变身域）。
+  static void Function(String entryId)? onEntryInstalled;
+
   /// GitHub 加速代理内置候选（§十二；2026-09-17 七代理实测：gh-proxy.com
   /// 索引 0.78s / 图标 0.54s / zip 完整 961KB/s 最快最稳定，定为默认；
   /// playdreamer 稳定次之；catvod 偶发 502/截断备选。ghfast.top 大文件截断、
@@ -103,7 +119,7 @@ abstract final class MarketManager {
     if (_loaded) return;
     _loaded = true;
     try {
-      final raw = GStorage.setting.get(_repoKey)?.toString();
+      final raw = GStorage.setting.get(_activeRepoKey)?.toString();
       if (raw != null && raw.isNotEmpty) {
         final v = JsonUtils.parseList(raw);
         if (v != null) {
@@ -157,12 +173,51 @@ abstract final class MarketManager {
   static void save() {
     try {
       GStorage.setting.put(
-        _repoKey,
+        _activeRepoKey,
         _enc.convert([for (final s in sources) s.toJson()]),
       );
     } catch (e) {
       debugPrint('[market] repo save failed: $e');
     }
+  }
+
+  /// 变身切换：把市场来源集整集换到 [packId] 名下。
+  ///
+  /// 顺序：现集先按当前包键落盘 → 换键 → 清内存态 → 按新包键重载
+  /// （目标包从未绑过且给了 [seedIndexUrl] 时，先以该索引种一个
+  /// 来源再重载，避免 ensureLoaded 的官方 seed 抢种错位）。
+  /// 索引缓存键（marketCache:<源id>）不随包分——源 id 相同即同源，
+  /// 缓存可复用；归并结果随 sources 换集自然重算。
+  static Future<void> switchSourceSetForPack(
+    String packId, {
+    String? seedIndexUrl,
+    String seedDisplayName = '',
+  }) async {
+    if (packId == _boundPackId && _loaded) return;
+    if (_loaded) save();
+    if (packId != 'builtin' && seedIndexUrl != null) {
+      final key = '$_repoKey@$packId';
+      final existing = GStorage.setting.get(key)?.toString();
+      if (existing == null || existing.isEmpty) {
+        final seed = MarketSource(
+          id: 'official',
+          url: seedIndexUrl,
+          name: seedDisplayName,
+          addedAt: DateTime.now(),
+        );
+        try {
+          GStorage.setting.put(key, _enc.convert([seed.toJson()]));
+        } catch (e) {
+          debugPrint('[market] pack seed failed: $e');
+        }
+      }
+    }
+    _boundPackId = packId;
+    _loaded = false;
+    sources.clear();
+    indexes.clear();
+    fetchTimes.clear();
+    await ensureLoaded();
   }
 
   /// 添加市场：去重（同 url 视为同一市场）；成功后立即拉取回填名字。
@@ -681,6 +736,8 @@ abstract final class MarketManager {
         // 下次安装覆盖，不泄漏增长；zip 分支同步导入完成，照删
         if (!e.isApk && tmp.existsSync()) tmp.deleteSync();
       }
+      // 全支成功才登记变身分账（失败/取消不入账）
+      onEntryInstalled?.call(e.id);
     } finally {
       _installing.remove(e.id);
     }
