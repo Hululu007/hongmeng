@@ -1762,6 +1762,20 @@ abstract final class Pref {
   static set musicSleepMode(int v) =>
       _setting.put(SettingBoxKey.musicSleepMode, v);
 
+  /// 音乐/听书跳过片头（秒，0 = 关闭；钳制在 services/music 侧做）
+  static int get musicSkipHeadSeconds =>
+      _setting.get(SettingBoxKey.musicSkipHeadSeconds, defaultValue: 0);
+
+  static set musicSkipHeadSeconds(int v) =>
+      _setting.put(SettingBoxKey.musicSkipHeadSeconds, v);
+
+  /// 音乐/听书跳过片尾（秒，0 = 关闭）
+  static int get musicSkipTailSeconds =>
+      _setting.get(SettingBoxKey.musicSkipTailSeconds, defaultValue: 0);
+
+  static set musicSkipTailSeconds(int v) =>
+      _setting.put(SettingBoxKey.musicSkipTailSeconds, v);
+
   /// 番茄听书音色选择表（bookId → toneId，跨重启持久化）
   static Map<String, String> get fanqieToneSelections {
     final raw = _setting.get(SettingBoxKey.fanqieToneSelections);

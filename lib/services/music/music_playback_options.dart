@@ -93,3 +93,52 @@ String musicSleepChipLabel(MusicSleepMode mode, int remainingSeconds) {
   if (mode == MusicSleepMode.chapterEnd) return '定时·本章后停';
   return '定时 ${musicSleepRemainingLabel(remainingSeconds)}';
 }
+
+/// 跳过片头/片尾秒数上限（与视频链滑条 0–180 同口径）。
+const int kMusicSkipMaxSeconds = 180;
+
+/// 跳过秒数钳制：0 = 关闭；负数归 0、越界归上限。
+int clampMusicSkipSeconds(int seconds) =>
+    seconds.clamp(0, kMusicSkipMaxSeconds).toInt();
+
+/// 起播有效起点（秒）：片头跳过与续播点的合成，视频链
+/// DetailController 同式——续播点未越过片头（< 片头 + 5）时取大者
+/// （落在片头内推到片头末；恰越过片头少许原样保留，防回看被跳）；
+/// 越过片头 + 5 的续播点原样恢复，跳过判定不吃续播。片头值不小于
+/// 总时长（时长已知时）不跳，防短章被整章跳空。
+int musicSkipStartSeconds({
+  required int headSkipSeconds,
+  required int resumeSeconds,
+  required int durationSeconds,
+}) {
+  final head = clampMusicSkipSeconds(headSkipSeconds);
+  final resume = resumeSeconds < 0 ? 0 : resumeSeconds;
+  if (head <= 0) return resume;
+  if (durationSeconds > 0 && head >= durationSeconds) return resume;
+  if (resume < head + 5) return resume > head ? resume : head;
+  return resume;
+}
+
+/// 片尾到点判定：到达 duration − tail 即切下一集。视频链同式
+/// （总时长须 > 60 秒，短章不判）＋防呆一条：片尾值不小于总时长
+/// 时不判——否则起播即到点、整章误跳。
+bool musicTailSkipReached({
+  required int tailSkipSeconds,
+  required int positionSeconds,
+  required int durationSeconds,
+}) {
+  final tail = clampMusicSkipSeconds(tailSkipSeconds);
+  if (tail <= 0) return false;
+  if (durationSeconds <= 60) return false;
+  if (tail >= durationSeconds) return false;
+  return positionSeconds >= durationSeconds - tail;
+}
+
+/// 播放页 chip 文案：双零显功能名，否则显当前值（与视频播放
+/// 设置面「片头 Xs / 片尾 Ys」同式）。
+String musicSkipLabel(int headSkipSeconds, int tailSkipSeconds) {
+  final head = clampMusicSkipSeconds(headSkipSeconds);
+  final tail = clampMusicSkipSeconds(tailSkipSeconds);
+  if (head <= 0 && tail <= 0) return '跳过片头/片尾';
+  return '片头 ${head}s / 片尾 ${tail}s';
+}

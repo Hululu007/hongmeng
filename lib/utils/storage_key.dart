@@ -479,6 +479,13 @@ abstract final class SettingBoxKey {
   /// 音乐/听书定时关闭模式（MusicSleepMode index）
   static const String musicSleepMode = 'musicSleepMode';
 
+  /// 音乐/听书跳过片头（秒，0 = 关闭；全局口径，与视频链
+  /// skipHeadSeconds 各自独立——视频有本片记忆、听书暂无）
+  static const String musicSkipHeadSeconds = 'musicSkipHeadSeconds';
+
+  /// 音乐/听书跳过片尾（秒，0 = 关闭）
+  static const String musicSkipTailSeconds = 'musicSkipTailSeconds';
+
   /// 番茄听书音色选择表（bookId → toneId）
   static const String fanqieToneSelections = 'fanqieToneSelections';
 
