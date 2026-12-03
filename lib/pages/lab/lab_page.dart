@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/pages/lab/lab_sniff_page.dart' show LabSniffPageArgs;
+import 'package:ds_player/pages/lab/transform_pack_page.dart';
 import 'package:ds_player/pages/sniff/sniff_runner.dart'
     show SniffRunner, SniffOutcome;
 import 'package:ds_player/pages/vod/widgets/push_sheet.dart'
@@ -29,7 +30,7 @@ import 'package:material_ui/material_ui.dart';
 /// 本页同时作为常驻底部导航 tab（`showLabTab`，默认关）与路由页
 /// `Routes.lab` 存在——tab 形态下由壳提供底栏，路由形态下自带 AppBar 返回。
 /// UiActions id：lab.sniff / lab.playground / lab.sandbox / lab.pysources /
-/// lab.t4 / lab.netdisks
+/// lab.t4 / lab.netdisks / lab.transform
 class LabPage extends StatefulWidget {
   const LabPage({super.key});
 
@@ -59,6 +60,7 @@ class _LabPageState extends State<LabPage> {
       'lab.pysources': _openPySources,
       'lab.t4': _openShellT4,
       'lab.netdisks': _openNetdisks,
+      'lab.transform': _openTransform,
     });
     // 剪贴板预填：恰为 http(s) 链接时省一次粘贴（push_sheet 同款语义）
     () async {
@@ -154,6 +156,10 @@ class _LabPageState extends State<LabPage> {
   /// Emby / WebDAV / Alist 服务器账号管理，账号自动成站进片库
   void _openNetdisks() => Get.toNamed(Routes.labNetdisks);
 
+  /// ⑦ 变身包（DS 内核对齐第三段·地基）：整套形态（内核/界面/市场/
+  /// 设置/图标）随包切换的入口页；地基段只有内置包与空包
+  void _openTransform() => Get.to(() => const TransformPackPage());
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -188,6 +194,8 @@ class _LabPageState extends State<LabPage> {
           _stubCard(cs),
           const SizedBox(height: 8),
           _netdisksCard(cs),
+          const SizedBox(height: 8),
+          _transformCard(cs),
           const SizedBox(height: 8),
           _sniffCard(context, cs),
         ],
@@ -513,6 +521,35 @@ class _LabPageState extends State<LabPage> {
               onPressed: _openNetdisks,
               icon: const Icon(Icons.arrow_forward, size: 16),
               label: const Text('进入网盘管理', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// ⑦ 变身包（DS 内核对齐第三段·地基）：整套形态随包切换
+  Widget _transformCard(ColorScheme cs) {
+    return _card(
+      cs,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _cardTitle(Icons.checkroom_outlined, '变身包', cs, badge: '新'),
+          const SizedBox(height: 4),
+          Text(
+            '内核、界面、市场、设置、桌面图标整套随包切换，两套设置'
+            '互不覆盖，失败整单回滚；地基段先通内置包与空包的自切换',
+            style: TextStyle(fontSize: 11, color: cs.outline),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 36,
+            child: FilledButton.tonalIcon(
+              onPressed: _openTransform,
+              icon: const Icon(Icons.arrow_forward, size: 16),
+              label: const Text('进入变身包', style: TextStyle(fontSize: 12.5)),
             ),
           ),
         ],

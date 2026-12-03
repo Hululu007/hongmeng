@@ -40,6 +40,7 @@ import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/web/web_window_bridge.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
+import 'package:ds_player/services/transform/transform_pack_service.dart';
 import 'package:ds_player/utils/data_guard.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/aisub/aisub_module_manager.dart';
@@ -261,6 +262,14 @@ Future<void> _bootstrap() async {
     // Pref.uiScale 已在读 setting，晚了读到空箱（红线 4 时序锚点）
     final n = b.restoreIfNeeded();
     if (n > 0) debugPrint('[box-backup] restored ${b.boxName}: $n entries');
+  }
+  // 变身包地基（DS 内核对齐第三段）：变身盒已开、六箱还原已毕，按
+  // 变身账本恢复在用包的设置账/市场绑定/图标别名。失败只记日志不
+  // 拦启动（账本坏了按内置包形态继续，下次切换重写账本）
+  try {
+    await TransformPackService.init();
+  } catch (e) {
+    debugPrint('[transform] init failed: $e');
   }
   // 悬浮日志汇聚层：接管 debugPrint（release 不接管）+ FlutterError 落 E 级
   //（docs/infra/LOGGER-DESIGN.md §3.2/§5.3）。须在 GStorage.init 后（Pref 就绪）
