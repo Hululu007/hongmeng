@@ -13,9 +13,9 @@
 /// ——本类刻意不提供任何「进/出全屏」方法。
 ///
 /// 起播后挂 15 秒首帧看门狗（对齐凡人 F1，2026-12-02 短剧取流批
-/// 改挂）：源已交内核却一直不出首帧时按「本集加载超时无画面」
-/// 定性报错，不再无限黑屏/转圈；引擎的确证缺源（「本集暂无可
-/// 播放的源」）与整链取流失效分开报。
+/// 自原播放页改挂本会话）：源已交内核却一直不出首帧时按「本集
+/// 加载超时无画面」定性报错，不再无限黑屏/转圈；引擎的确证缺源
+/// （「本集暂无可播放的源」）与整链取流失效分开报。
 library;
 
 import 'dart:async';
@@ -26,8 +26,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:ds_player/models/t4/t4.dart' show T4Quality;
 import 'package:ds_player/plugin/mpv_kernel/mpv_kernel.dart' show MpvKernel;
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
-import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view.dart';
+import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
 import 'package:ds_player/plugin/player_kernel/models/data_source.dart';
 import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/services/player/kernel_factory.dart';
@@ -39,7 +39,7 @@ import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
 import '../../services/fanqie/drama_first_frame.dart';
 import '../../services/fanqie/drama_history.dart';
-import '../../services/fanqie/hongguo_primary.dart';
+import '../../utils/storage_pref.dart';
 import '../../services/fanqie/user_facing_error.dart';
 
 /// 取址注入点（缺省走引擎 `/api/v1/videos/{itemId}`）。
@@ -101,7 +101,6 @@ class FanqieDramaSession extends ChangeNotifier {
     required this.cover,
     required this.episodes,
     FanqieSourceResolver? resolveSource,
-    HongguoPrimaryResolver? hongguoPrimary,
     FanqieKernelFactoryFn? createKernel,
     FanqieByteVc2ReadinessFn? byteVc2Readiness,
     FanqieHistoryRecorder? recordHistory,
@@ -109,7 +108,6 @@ class FanqieDramaSession extends ChangeNotifier {
     void Function(String message)? toast,
     bool enableTick = true,
   }) : _resolveSource = resolveSource,
-       _hongguoPrimary = hongguoPrimary,
        _createKernel = createKernel,
        _byteVc2Readiness = byteVc2Readiness,
        _recordHistory = recordHistory ?? DramaHistory.record,
@@ -126,11 +124,6 @@ class FanqieDramaSession extends ChangeNotifier {
   final List<Chapter> episodes;
 
   final FanqieSourceResolver? _resolveSource;
-
-  /// 红果正路裁决器（缺省无——详情页显式传入启用；未启用时取址
-  /// 与基线逐字相同）。只在缺省取址路（无 resolveSource 注入）上
-  /// 咨询，见 [_resolveDefault]。
-  final HongguoPrimaryResolver? _hongguoPrimary;
   final FanqieKernelFactoryFn? _createKernel;
   final FanqieByteVc2ReadinessFn? _byteVc2Readiness;
   final FanqieHistoryRecorder _recordHistory;
@@ -147,10 +140,6 @@ class FanqieDramaSession extends ChangeNotifier {
   int _qualityIndex = 0;
   bool _started = false;
   final Map<String, EpisodeSource> _sourceCache = {};
-
-  /// 逐集来源标（itemId → 「红果正路」/「番茄后备」）：裁决器在场
-  /// 时在取址当场记账，按集存——切集/切核/切档都不丢。
-  final Map<String, String> _routeLabels = {};
   final FirstFrameDeadline _firstFrameDeadline = FirstFrameDeadline();
   Timer? _firstFrameTimer;
   int _watchdogBaselineMs = 0;
@@ -171,12 +160,6 @@ class FanqieDramaSession extends ChangeNotifier {
   bool get started => _started;
 
   Chapter get episode => episodes[_index];
-
-  /// 当前集的取流来源标（hongguoPrimaryRouteLabel /
-  /// fanqieFallbackRouteLabel）；未启用红果正路、或本集还没取过
-  /// 址时为空串——详情页据此在播放区下标清来源。
-  String get sourceRouteLabel =>
-      episodes.isEmpty ? '' : (_routeLabels[episode.itemId] ?? '');
 
   /// 首次激活：起播第 [initialIndex] 集（带历史续播判定），并启动
   /// 进度记忆/自动接集的节拍器。重复调用只切集不起新节拍器。
@@ -205,36 +188,11 @@ class FanqieDramaSession extends ChangeNotifier {
     if (override != null) {
       source = await override(episode);
     } else {
-      source = await _resolveDefault(episode);
+      final map = await ApiClient.instance.content(episode.itemId, tab: tab);
+      source = EpisodeSource.fromResponse(map);
     }
     _sourceCache[episode.itemId] = source;
     return source;
-  }
-
-  /// 缺省取址：启用红果正路时先问裁决器——命中直接用红果源并记
-  /// 「红果正路」标；未命中/故障回落引擎阶梯并记「番茄后备」标。
-  /// 阶梯调用本身与基线逐字相同（F2/F3 在 Rust 侧、本路不碰），
-  /// 未启用裁决器时整段等价于基线行为。
-  Future<EpisodeSource> _resolveDefault(Chapter episode) async {
-    final primary = _hongguoPrimary;
-    if (primary != null) {
-      final index = episodes.indexWhere((c) => c.itemId == episode.itemId);
-      if (index >= 0) {
-        final hit = await primary.fetch(
-          seriesId: seriesId,
-          title: title,
-          episodeIndex: index,
-          totalEpisodes: episodes.length,
-        );
-        if (hit != null) {
-          _routeLabels[episode.itemId] = hongguoPrimaryRouteLabel;
-          return hit;
-        }
-        _routeLabels[episode.itemId] = fanqieFallbackRouteLabel;
-      }
-    }
-    final map = await ApiClient.instance.content(episode.itemId, tab: tab);
-    return EpisodeSource.fromResponse(map);
   }
 
   /// 按需备好内核：needMpv 的集必须 MPV（lavf 解密通道与 bytevc2
@@ -333,12 +291,24 @@ class FanqieDramaSession extends ChangeNotifier {
   }
 
   /// 下一集取址预热（只拉地址不建第二个内核，切集时直接命中缓存）。
+  /// 取址之上再进一步：当前内核支持内核级预加载时（IJK 桥三法）把
+  /// 下一集媒体也备好，切集在内核 setDataSource 内按 URL 命中提交。
+  /// bytevc2/加密集走 MPV 专用链（解码库/CENC 都只在那侧），不进桥
+  /// 预备；预加载开关关时只做原取址预热
   void _preloadNext(int index) {
     final next = index + 1;
     if (next >= episodes.length) return;
     unawaited(() async {
       try {
-        await _resolve(episodes[next]);
+        final source = await _resolve(episodes[next]);
+        final kernel = _kernel;
+        if (kernel != null &&
+            kernel.supportsKernelPreload &&
+            Pref.preloadNextEpisode &&
+            !source.isBytevc2 &&
+            !source.isEncrypted) {
+          await kernel.prepareNextSource(url: source.url);
+        }
       } catch (_) {
         // 预热失败不提示，真正切过去时再报错。
       }
@@ -432,11 +402,12 @@ class FanqieDramaSession extends ChangeNotifier {
     unawaited(playEpisode(target.target!));
   }
 
-  /// 底栏切核（改挂自原短剧播放页的 _switchKernel）：先过
-  /// bytevc2/CENC 拦口，再由 KernelSwitcher 以「实际在播核」收口切换，
-  /// resume 同源（地址＋解密密钥）同位置续播、保原播放态。
-  /// 会话内无首帧看门狗挂点：原页面版的 disarm/rearm 在此以 ++_seq
-  /// 作废在途起播/切档判定替代（下方 seq 快照校验）。
+  /// 手动切内核（2026-12-02 切核修复，自原播放页改挂本会话）：此前
+  /// 会话的 KernelViewConfig 没注入 onKernelPick，底栏内核菜单点了
+  /// 走 `onKernelPick?.call` 静默无操作——菜单看着活、点了没反应。
+  /// 现接共用切换层 KernelSwitcher（与点播/直播同路：同源同位置
+  /// 续播、失败自动回滚原内核）；加密/bytevc2 集先过拦口（只能
+  /// MPV，拦住并明示）。
   Future<void> _switchKernel(KernelId target) async {
     final kernel = _kernel;
     if (kernel == null || _switching) return;
@@ -455,6 +426,7 @@ class FanqieDramaSession extends ChangeNotifier {
     }
     _switching = true;
     final seq = ++_seq;
+    _disarmFirstFrameWatchdog();
     final position = kernel.positionInMilliseconds;
     final wasPlaying = kernel.playerStatus.value.isPlaying;
     try {
@@ -465,7 +437,7 @@ class FanqieDramaSession extends ChangeNotifier {
         resume: (fresh) async {
           _kernel = fresh;
           _kernelIsMpv = fresh is MpvKernel;
-          if (!_disposed) notifyListeners();
+          notifyListeners();
           final src = _source;
           if (src != null) {
             await fresh.setDataSource(
@@ -482,6 +454,7 @@ class FanqieDramaSession extends ChangeNotifier {
         },
       );
       if (_disposed || seq != _seq) return;
+      _armFirstFrameWatchdog(seq);
     } catch (e) {
       if (_disposed || seq != _seq) return;
       _toast('切换内核失败：${userFacingError(e)}');

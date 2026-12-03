@@ -168,6 +168,43 @@ abstract final class KernelBridgeManager {
     });
   }
 
+  // ---- 预加载三法（官方 IKernelBridge prepareNext/commitPrepared/
+  // releasePrepared，2026-12-03 对齐）。内核级「备好下一集再提交」，
+  // 与页级取址预热分层。老插件（<1.0.3）无此三法：宿主回 BRIDGE_ERR，
+  // 本层一律静默吞（预加载是优化不是功能，失败即回落冷起播） ----
+
+  static Future<void> prepareNext({
+    required String url,
+    Map<String, String> headers = const {},
+    Map<String, Object?> options = const {},
+  }) async {
+    try {
+      await _channel.invokeMethod<Object>('prepareNext', {
+        'url': url,
+        'headers': headers,
+        'options': options,
+      });
+    } catch (e) {
+      if (kDebugMode) debugPrint('[bridge] prepareNext: $e');
+    }
+  }
+
+  static Future<void> commitPrepared() async {
+    try {
+      await _channel.invokeMethod<Object>('commitPrepared');
+    } catch (e) {
+      if (kDebugMode) debugPrint('[bridge] commitPrepared: $e');
+    }
+  }
+
+  static Future<void> releasePrepared() async {
+    try {
+      await _channel.invokeMethod<Object>('releasePrepared');
+    } catch (e) {
+      if (kDebugMode) debugPrint('[bridge] releasePrepared: $e');
+    }
+  }
+
   static Future<void> play() async {
     try {
       await _channel.invokeMethod<Object>('play');

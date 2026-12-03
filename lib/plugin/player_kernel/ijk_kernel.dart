@@ -153,6 +153,53 @@ class IjkKernel extends PlayerKernel with WidgetsBindingObserver {
   /// 最近一次播放的 headers（截图抽帧防盗链用）
   Map<String, String> _lastHttpHeaders = const {};
 
+  /// 已向桥下发预备（prepareNext）的下一集 URL（内核级预加载记账）。
+  /// setDataSource 时与新源逐字比对：命中 → commit 升主（免冷起播）；
+  /// 未命中 → 先 release 预备项再冷起播。桥侧预备失败会回
+  /// preparedFailed 事件清掉本记账（防对已不存在的预备项发 commit）
+  String? _preparedUrl;
+
+  @override
+  bool get supportsKernelPreload => true;
+
+  /// 桥 options（setDataSource 与 prepareNext 共用一份，防两路参数分叉）
+  Map<String, Object?> _bridgeOptions({required bool live}) => {
+        'hwDecode': true,
+        'isLive': live,
+        // ffmpeg 编译协议白名单默认不含 rtmp 系（ijkplayer 安全机制，
+        // 真机实锤 `Protocol 'rtmp' not on whitelist`→ Invalid argument
+        // 黑屏）——电视常用协议全量放行，默认项照抄内核白名单
+        'protocol_whitelist': 'async,cache,crypto,file,http,https,'
+            'ijkhttphook,ijkinject,ijklivehook,ijklongurl,ijksegment,'
+            'ijktcphook,pipe,rtp,rtmp,rtmps,rtsp,srt,tcp,tls,udp,'
+            'ijkurlhook,data',
+      };
+
+  @override
+  Future<void> prepareNextSource({
+    required String url,
+    Map<String, String> headers = const {},
+    bool isLive = false,
+  }) async {
+    if (_playerCount == 0) return;
+    // 桥未就绪（未装/停用）静默放弃：预加载是优化不是功能
+    final loadErr = await KernelBridgeManager.ensureBridgeLoaded();
+    if (loadErr != null) return;
+    _preparedUrl = url;
+    await KernelBridgeManager.prepareNext(
+      url: url,
+      headers: headers,
+      options: _bridgeOptions(live: isLive),
+    );
+  }
+
+  @override
+  Future<void> releasePreparedSource() async {
+    if (_preparedUrl == null) return;
+    _preparedUrl = null;
+    await KernelBridgeManager.releasePrepared();
+  }
+
   @override
   Future<ui.Image?> captureVideoFrame() => ShotService.captureAt(
       dataSource.videoSource, positionInMilliseconds, _lastHttpHeaders);
@@ -258,6 +305,9 @@ class IjkKernel extends PlayerKernel with WidgetsBindingObserver {
       case 'seekComplete':
         isSeeking.value = false;
         onSeekEnd();
+      case 'preparedFailed':
+        // 桥侧预备项已自弃：清记账，后续 setDataSource 走冷起播
+        _preparedUrl = null;
     }
   }
 
@@ -359,22 +409,26 @@ class IjkKernel extends PlayerKernel with WidgetsBindingObserver {
     }
     await KernelBridgeManager.attachSurface();
 
+    // 内核级预加载提交点（全仓唯一 commit 消费点）：预备记账与新源
+    // 逐字命中 → commitPrepared 整槽升主（桥补发 prepared 事件，本
+    // 方法后续的 play/倍速流程照常走）；记账在但未命中 → 先释放预备
+    // 项再冷起播；无记账 → 冷起播（桥侧 setDataSource 也会兜底作废
+    // 残留预备项）
+    final preparedUrl = _preparedUrl;
+    _preparedUrl = null;
     try {
-      await KernelBridgeManager.setDataSource(
-        url: dataSource.videoSource,
-        headers: httpHeaders,
-        options: {
-          'hwDecode': true,
-          'isLive': isLive,
-          // ffmpeg 编译协议白名单默认不含 rtmp 系（ijkplayer 安全机制，
-          // 真机实锤 `Protocol 'rtmp' not on whitelist`→ Invalid argument
-          // 黑屏）——电视常用协议全量放行，默认项照抄内核白名单
-          'protocol_whitelist': 'async,cache,crypto,file,http,https,'
-              'ijkhttphook,ijkinject,ijklivehook,ijklongurl,ijksegment,'
-              'ijktcphook,pipe,rtp,rtmp,rtmps,rtsp,srt,tcp,tls,udp,'
-              'ijkurlhook,data',
-        },
-      );
+      if (preparedUrl != null && preparedUrl == dataSource.videoSource) {
+        await KernelBridgeManager.commitPrepared();
+      } else {
+        if (preparedUrl != null) {
+          await KernelBridgeManager.releasePrepared();
+        }
+        await KernelBridgeManager.setDataSource(
+          url: dataSource.videoSource,
+          headers: httpHeaders,
+          options: _bridgeOptions(live: isLive),
+        );
+      }
     } catch (e) {
       LogBus.instance.log(LogLevel.error, 'ijk', 'IJK 起播失败: $e');
       dataStatus.value = DataStatus.error;
@@ -505,6 +559,7 @@ class IjkKernel extends PlayerKernel with WidgetsBindingObserver {
     positionListeners.clear();
     _eventSub?.cancel();
     _eventSub = null;
+    _preparedUrl = null; // 桥 release 连预备槽一并清（原生双槽释放）
     unawaited(KernelBridgeManager.release());
     unawaited(KernelBridgeManager.releaseTexture());
     textureId = null;

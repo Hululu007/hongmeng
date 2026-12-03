@@ -236,6 +236,26 @@ abstract class PlayerKernel extends GetxController {
   /// 仅 Exo 原生链会调用——MPV/IJK 挂着不触发，零开销）
   void Function(List<String> texts)? embeddedCueSink;
 
+  // ===== 内核级预加载（官方 IKernelBridge 三法对齐，2026-12-03） =====
+  // 「备好下一集再提交」：与宿主页级取址预热（只解析地址）分层——本组
+  // API 让内核把下一集的媒体也 prepare 好，切集时在 setDataSource 内
+  // 直接提交（commit），省去切集时的建连/缓冲等待。仅桥接内核（IJK）
+  // 实现；其余内核默认不支持，宿主按 [supportsKernelPreload] 跳过。
+
+  /// 本内核是否支持内核级预加载（子类按真实能力覆写）
+  bool get supportsKernelPreload => false;
+
+  /// 预备下一集媒体（后台 prepare，不出声不改当前播放）。重复调用以
+  /// 最新一次为准；失败静默（预加载是优化，宿主切集时自然回落冷起播）
+  Future<void> prepareNextSource({
+    required String url,
+    Map<String, String> headers = const {},
+    bool isLive = false,
+  }) async {}
+
+  /// 丢弃未提交的预备项（宿主改主意/预备已过期时调用）
+  Future<void> releasePreparedSource() async {}
+
   // ===== 数据状态（子类填充） =====
   Rx<DataStatus> get dataStatus;
   RxInt get position;
