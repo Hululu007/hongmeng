@@ -134,7 +134,7 @@ class _StoryCoverState extends State<StoryCover> {
         AppLog.w(
           'cover',
           '封面加载失败（有地址无图）kind=${widget.item.kind} '
-              'id=${widget.item.id} host=$host',
+              'id=${widget.item.id} host=$host attempts=${_attempt + 1}',
         );
       }
       return;
@@ -147,6 +147,19 @@ class _StoryCoverState extends State<StoryCover> {
     _retryTimer = Timer(delay, () {
       _retryTimer = null;
       if (!mounted) return;
+      // 毒化对账（2026-12-03）：T4ImageCache 对 403/404 有会话级毒化
+      // 记忆（fetch 命中毒化直接返回空），不清就重试多少次都是空转
+      // ——2026-12-02 T4 栈「一次失败整会话定格」的直接形态。每次
+      // 重试前先清本 URL 的毒化/空值记忆，再换 attempt 重发；引擎
+      // 解码缓存里的同键条目一并 evict，保证重发真走新一轮解码。
+      final url = ApiClient.instance.absoluteUrl(widget.item.cover);
+      T4ImageCache.invalidate(url);
+      unawaited(
+        StoryCoverImage(
+          url,
+          targetWidth: widget.cacheWidth.clamp(1, 1200),
+        ).evict(),
+      );
       setState(() => _attempt++);
     });
   }
