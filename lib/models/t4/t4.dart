@@ -94,7 +94,8 @@ class T4Site {
 
   /// drpy3 源（在线/本地）——QJS 引擎（qjs_ultra，原 fjs 版 2026-09-27 换核）执行，
   /// T4Client 据此把六方法转发给 Drpy3SpiderClient
-  bool get isDrpy3 => sourceType == 'drpy3-online' || sourceType == 'drpy3-local';
+  bool get isDrpy3 =>
+      sourceType == 'drpy3-online' || sourceType == 'drpy3-local';
 
   /// CMS 资源站（接口 type=0/1 条目，docs/t4/CMS-ADAPTER-DESIGN.md）——
   /// T4Client 据此把 home/category/detail/search 转发给 CmsClient
@@ -120,6 +121,12 @@ class T4Site {
   /// HikerSpiderClient（QuickJS + 海阔垫片运行时）
   bool get isHiker => sourceType == 'hiker';
 
+  /// XBPQ 规则站（鸿蒙 XBPQ 原生引擎批，清单 J6，2026-12-04）：
+  /// sourceType='xbpq'，ext 存本地规则 JSON 文件路径——T4Client
+  /// 据此把六方法转发给 XbpqSpiderClient（壳内原生声明式规则
+  /// 解释引擎，无 JS 运行时）
+  bool get isXbpq => sourceType == 'xbpq';
+
   /// jar 插件站（鸿蒙 jar 蜘蛛运行时批，2026-12-01）：sourceType=
   /// 'jar-local'，fxp 插件包 jar 站；ext 存站行 ext，jar 文件登记在
   /// JarSourceStore（站点 key → JarSiteSpec）——T4Client 据此把
@@ -135,25 +142,25 @@ class T4Site {
   /// 反解为 TVBox 配置 type 数字（源配置查看/导出口径，2026-10-11 换源
   /// 长按菜单）：cms0→0 / cms1→1 / type=3 家族（py/qjs/drpy3/web）→ 3 / t4→4
   int get tvboxType => switch (sourceType) {
-        'cms0' => 0,
-        'cms1' => 1,
-        'py-online' ||
-        'py-local' ||
-        'qjs-online' ||
-        'qjs-local' ||
-        'drpy3-online' ||
-        'drpy3-local' ||
-        'jar-local' ||
-        'web' => 3,
-        _ => 4,
-      };
+    'cms0' => 0,
+    'cms1' => 1,
+    'py-online' ||
+    'py-local' ||
+    'qjs-online' ||
+    'qjs-local' ||
+    'drpy3-online' ||
+    'drpy3-local' ||
+    'jar-local' ||
+    'web' => 3,
+    _ => 4,
+  };
 
   /// CMS 子类型：0=XML（ac=videolist） / 1=JSON（ac=detail）；非 CMS 恒 -1
   int get cmsType => sourceType == 'cms0'
       ? 0
       : sourceType == 'cms1'
-          ? 1
-          : -1;
+      ? 1
+      : -1;
 
   /// 搜索/分类等请求是否走通用 HTTP api 地址。引擎类源（py/qjs/drpy3/cms/web）
   /// 由 T4Client 分发给各自通道执行、不消费 api 地址（py-local 的 api 恒空串，
@@ -305,7 +312,15 @@ String episodeDisplayName(String rawName, int index) {
   if (name.isEmpty) return '第$index集';
   final lower = name.toLowerCase();
   const mediaSuffixes = [
-    '.m3u8', '.mp4', '.mkv', '.ts', '.flv', '.mpd', '.avi', '.mov', '.rmvb',
+    '.m3u8',
+    '.mp4',
+    '.mkv',
+    '.ts',
+    '.flv',
+    '.mpd',
+    '.avi',
+    '.mov',
+    '.rmvb',
   ];
   if (lower.contains('://') || mediaSuffixes.any(lower.endsWith)) {
     return '第$index集';
@@ -330,6 +345,7 @@ class T4Vod {
 
   /// vod_play_from: "线路A$$$线路B"
   final String playFrom;
+
   /// vod_play_url: "第01集$url1#第02集$url2$$$第01集$urlA#..."
   final String playUrl;
   final String vodTag;
@@ -365,6 +381,7 @@ class T4Vod {
       }
       return v?.toString() ?? '';
     }
+
     return T4Vod(
       vodId: s('vod_id'),
       vodName: s('vod_name'),
@@ -386,26 +403,26 @@ class T4Vod {
 
   /// no_data 哨兵条目过滤（协议通用约定）。
   /// 注意：部分源 detail 时不回传 vod_id，不能因 id 为空误杀条目。
-  bool get isValid => (vodId.isNotEmpty || vodName.isNotEmpty) &&
-      vodId != 'no_data';
+  bool get isValid =>
+      (vodId.isNotEmpty || vodName.isNotEmpty) && vodId != 'no_data';
 
   T4Vod copyWith({String? vodId, String? vodPic, String? vodName}) => T4Vod(
-        vodId: vodId ?? this.vodId,
-        vodName: vodName ?? this.vodName,
-        vodPic: vodPic ?? this.vodPic,
-        vodRemarks: vodRemarks,
-        content: content,
-        year: year,
-        area: area,
-        lang: lang,
-        actor: actor,
-        director: director,
-        vodClass: vodClass,
-        score: score,
-        playFrom: playFrom,
-        playUrl: playUrl,
-        vodTag: vodTag,
-      );
+    vodId: vodId ?? this.vodId,
+    vodName: vodName ?? this.vodName,
+    vodPic: vodPic ?? this.vodPic,
+    vodRemarks: vodRemarks,
+    content: content,
+    year: year,
+    area: area,
+    lang: lang,
+    actor: actor,
+    director: director,
+    vodClass: vodClass,
+    score: score,
+    playFrom: playFrom,
+    playUrl: playUrl,
+    vodTag: vodTag,
+  );
 
   /// 详情图缺省回退（约定）：detail 未返回有效图片时沿用进详情页前
   /// 列表卡片的图（如红果果等源 detail 不回传 vod_pic）
@@ -452,9 +469,7 @@ class T4Vod {
     for (var i = 0; i < froms.length; i++) {
       final episodes = <T4Episode>[];
       if (i < urlGroups.length) {
-        final items = urlGroups[i]
-            .split('#')
-            .where((e) => e.trim().isNotEmpty);
+        final items = urlGroups[i].split('#').where((e) => e.trim().isNotEmpty);
         var idx = 0;
         for (final item in items) {
           final parts = item.split('\$');
@@ -464,8 +479,9 @@ class T4Vod {
           if (url.isEmpty) continue;
           idx++;
           // 集名本身是 URL 形态时清洗成「第N集」（episodeDisplayName）
-          final name =
-              hasPrefix ? episodeDisplayName(parts.first, idx) : '第$idx集';
+          final name = hasPrefix
+              ? episodeDisplayName(parts.first, idx)
+              : '第$idx集';
           episodes.add(T4Episode(name: name, url: url));
         }
       }
@@ -580,24 +596,27 @@ class T4PlayResult {
     this.keyHex = '',
   });
 
-  T4PlayResult copyWith({PlayType? type, String? url, List<T4Quality>? qualities}) =>
-      T4PlayResult(
-        type: type ?? this.type,
-        url: url ?? this.url,
-        qualities: qualities ?? this.qualities,
-        headers: headers,
-        danmakuUrl: danmakuUrl,
-        sniffScript: sniffScript,
-        parseExtra: parseExtra,
-        parseUrl: parseUrl,
-        lrc: lrc,
-        pic: pic,
-        musicHint: musicHint,
-        subs: subs,
-        rawUrl: rawUrl,
-        rawHeaders: rawHeaders,
-        keyHex: keyHex,
-      );
+  T4PlayResult copyWith({
+    PlayType? type,
+    String? url,
+    List<T4Quality>? qualities,
+  }) => T4PlayResult(
+    type: type ?? this.type,
+    url: url ?? this.url,
+    qualities: qualities ?? this.qualities,
+    headers: headers,
+    danmakuUrl: danmakuUrl,
+    sniffScript: sniffScript,
+    parseExtra: parseExtra,
+    parseUrl: parseUrl,
+    lrc: lrc,
+    pic: pic,
+    musicHint: musicHint,
+    subs: subs,
+    rawUrl: rawUrl,
+    rawHeaders: rawHeaders,
+    keyHex: keyHex,
+  );
 }
 
 /// 源侧下发的单条字幕（FongMi `Sub` 精简同名同构）
@@ -615,11 +634,11 @@ class T4Sub {
   });
 
   factory T4Sub.fromMap(Map<String, dynamic> m) => T4Sub(
-        name: m['name']?.toString() ?? '',
-        url: m['url']?.toString() ?? '',
-        lang: m['lang']?.toString() ?? '',
-        format: m['format']?.toString() ?? '',
-      );
+    name: m['name']?.toString() ?? '',
+    url: m['url']?.toString() ?? '',
+    lang: m['lang']?.toString() ?? '',
+    format: m['format']?.toString() ?? '',
+  );
 }
 
 /// T4 (drpyS) 图片防盗链约定：真实 URL 尾缀内嵌请求头

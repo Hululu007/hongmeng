@@ -586,7 +586,10 @@ abstract final class SourceKindDetector {
           zone: 'video',
           confidence: supports >= 3 ? 0.95 : 0.85,
           evidence: ['XBPQ 字段：命中「$_xbpqAnchorKey」锚 + $supports 个佐证字段'],
-          excluded: const ['壳内无 XBPQ 引擎：只能译入 py/drpy3/海阔'],
+          excluded: const [
+            '壳内 XBPQ 原生引擎已就位（清单 J6）：标准构造直接执行；'
+                '带「页面解密」扩展的规则为壳子私有构造，标准引擎不覆盖',
+          ],
         );
       }
     }

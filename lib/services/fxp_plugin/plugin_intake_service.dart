@@ -12,6 +12,7 @@ import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
 import 'package:ds_player/services/idj_plugin/idj_store.dart';
 import 'package:ds_player/services/legado/legado_store.dart';
 import 'package:ds_player/services/plugin_market/fxp_market.dart';
+import 'package:ds_player/services/xbpq/xbpq_store.dart';
 import 'package:ds_player/utils/json_utils.dart';
 
 import 'fxp_loader.dart';
@@ -36,6 +37,10 @@ import 'idj_pending_store.dart';
 ///   detail_find_rule 任一，见 isHikerRuleMap）→ 海阔规则：交
 ///   [HikerStore] 直导进引擎账（鸿蒙海阔批，2026-12-01；与
 ///   legado/idj/TVBox 配置骨架互斥，不误吞）；
+/// - JSON 对象/数组含 XBPQ 锚键「分类url」（对象形态另需
+///   「站名」）→ XBPQ 规则：交 [XbpqStore] 导入原生引擎账
+///   （鸿蒙 XBPQ 原生引擎批，清单 J6，2026-12-04；分类url 是
+///   XBPQ 专有键，TVBox 配置/书源/海阔骨架均无此键，不误吞）；
 /// - 其余 → 返回 false，调用方走原路。
 ///
 /// 本服务同时是装载器的启动对账触发点：onInit 微任务跑一次
@@ -57,27 +62,25 @@ class PluginIntakeService extends GetxService {
           // 替换口径，海阔走合并法，串行保证海阔成人键不被冲掉；
           // fxpAlive 验 fxp 来源规则的包还在不在（外部删包目录
           // 时引擎账连带摘除）。
-          .then((_) => HikerStore.instance.syncIntoSites(
-                fxpAlive: (pluginId) async =>
-                    await FxpLoader.instance.readAccount(pluginId) != null,
-              ).catchError((_) {})),
+          .then(
+            (_) => HikerStore.instance
+                .syncIntoSites(
+                  fxpAlive: (pluginId) async =>
+                      await FxpLoader.instance.readAccount(pluginId) != null,
+                )
+                .catchError((_) {}),
+          ),
     );
+    unawaited(LegadoStore.instance.syncIntoSites().catchError((_) {}));
+    unawaited(IdjPluginStore.instance.syncIntoSites().catchError((_) {}));
+    unawaited(XbpqStore.instance.syncIntoSites().catchError((_) {}));
     unawaited(
-      LegadoStore.instance.syncIntoSites().catchError((_) {}),
-    );
-    unawaited(
-      IdjPluginStore.instance.syncIntoSites().catchError((_) {}),
-    );
-    unawaited(
-      FxpMarket.instance
-          .autoUpdateInstalled()
-          .then((_) {})
-          .catchError((_) {}),
+      FxpMarket.instance.autoUpdateInstalled().then((_) {}).catchError((_) {}),
     );
   }
 
   /// 内容嗅探（纯函数，可单测）：命中返回 'exe' / 'idj' /
-  /// 'legado' / 'hiker'，否则 null。
+  /// 'legado' / 'hiker' / 'xbpq'，否则 null。
   static String? sniff(String name, List<int> bytes) {
     if (bytes.length >= 4 &&
         bytes[0] == fxpMagic[0] &&
@@ -88,8 +91,10 @@ class PluginIntakeService extends GetxService {
     }
     if (name.toLowerCase().endsWith('.idjplugin') && bytes.isNotEmpty) {
       final head = utf8
-          .decode(bytes.sublist(0, bytes.length > 4096 ? 4096 : bytes.length),
-              allowMalformed: true)
+          .decode(
+            bytes.sublist(0, bytes.length > 4096 ? 4096 : bytes.length),
+            allowMalformed: true,
+          )
           .trimLeft();
       if (head.startsWith('{') &&
           head.contains('"manifest"') &&
@@ -115,6 +120,13 @@ class PluginIntakeService extends GetxService {
         } catch (_) {
           // 解析失败不是海阔规则，回落原路。
         }
+      }
+      // XBPQ 规则：锚键「分类url」是 XBPQ 专有键（对象形态另
+      // 需「站名」防误吞；数组形态是批量规则包）。
+      if (head.contains('"分类url"') &&
+          (head.startsWith('[') ||
+              (head.startsWith('{') && head.contains('"站名"')))) {
+        return 'xbpq';
       }
     }
     return null;
@@ -168,6 +180,26 @@ class PluginIntakeService extends GetxService {
       }
       return true;
     }
+    if (kind == 'xbpq') {
+      try {
+        final outcome = await XbpqStore.instance.importFromJsonText(
+          utf8.decode(bytes, allowMalformed: true),
+        );
+        final parts = <String>[
+          '已导入 XBPQ 规则 ${outcome.usable} 个',
+          if (outcome.updated.isNotEmpty) '更新 ${outcome.updated.length} 个',
+          if (outcome.skipped.isNotEmpty) '跳过 ${outcome.skipped.length} 个',
+          if (outcome.warnings.isNotEmpty)
+            '另有 ${outcome.warnings.length} 个带扩展字段（见导入回执）',
+        ];
+        SmartDialog.showToast(parts.join('，'));
+      } on StateError catch (e) {
+        SmartDialog.showToast(e.message);
+      } catch (_) {
+        SmartDialog.showToast('XBPQ 规则「$name」导入失败，请稍后重试');
+      }
+      return true;
+    }
     // exe：确认 → 安装
     if (_inFlight) return true;
     _inFlight = true;
@@ -196,16 +228,17 @@ class PluginIntakeService extends GetxService {
     // 直播行如实报「N 个直播源（装后进电视页选源）」，不再把纯
     // 直播包说成「包含 1 个站」（缺口 B1）。模块包文案按模块分：
     // 演员库入口在导航、海阔入口在插件中心模块区，必须指对地方。
-    final counts =
-        peeked == null ? null : fxpIntakeRowCounts(peeked.stations);
+    final counts = peeked == null ? null : fxpIntakeRowCounts(peeked.stations);
     final desc = peeked != null
         ? '「${peeked.name}」v${peeked.version}（$sizeText）\n'
-            '${fxpIntakeContentSentence(isModule: isModule, moduleId: peeked.moduleId, packageName: peeked.name, hasHikerRule: peeked.hikerFile.isNotEmpty, hasIdjPlugin: peeked.idjFile.isNotEmpty, stationCount: counts!.stationCount, liveCount: counts.liveCount)}，是否安装？'
+              '${fxpIntakeContentSentence(isModule: isModule, moduleId: peeked.moduleId, packageName: peeked.name, hasHikerRule: peeked.hikerFile.isNotEmpty, hasIdjPlugin: peeked.idjFile.isNotEmpty, stationCount: counts!.stationCount, liveCount: counts.liveCount)}，是否安装？'
         : '「$name」（$sizeText）\n是否按站点插件包安装？';
     final ok = await SmartDialog.show<bool>(
       builder: (ctx) => AlertDialog(
-        title: Text(isModule ? '检测到模块插件包' : '检测到站点插件包',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        title: Text(
+          isModule ? '检测到模块插件包' : '检测到站点插件包',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
         content: Text(desc, style: const TextStyle(fontSize: 13, height: 1.5)),
         actions: [
           TextButton(
@@ -246,11 +279,8 @@ class PluginIntakeService extends GetxService {
             liveCount: result.lives.length,
           )!,
         );
-      } else if (result.account.stationCount == 0 &&
-          result.hikers.isNotEmpty) {
-        SmartDialog.showToast(
-          '已安装海阔规则「${result.hikers.first.title}」',
-        );
+      } else if (result.account.stationCount == 0 && result.hikers.isNotEmpty) {
+        SmartDialog.showToast('已安装海阔规则「${result.hikers.first.title}」');
       } else if (result.account.stationCount == 0 &&
           result.idjPlugins.isNotEmpty) {
         SmartDialog.showToast(
@@ -316,13 +346,10 @@ String fxpIntakeContentSentence({
   required int stationCount,
   required int liveCount,
 }) {
-  final liveText =
-      liveCount > 0 ? '$liveCount 个直播源（装后进电视页选源）' : null;
+  final liveText = liveCount > 0 ? '$liveCount 个直播源（装后进电视页选源）' : null;
   if (isModule) {
-    final head =
-        moduleId == 'actress' ? '包含演员库模块' : '包含模块「$packageName」';
-    final tail =
-        moduleId == 'actress' ? '装上后入口会出现在导航里' : '装上后入口会出现在插件中心';
+    final head = moduleId == 'actress' ? '包含演员库模块' : '包含模块「$packageName」';
+    final tail = moduleId == 'actress' ? '装上后入口会出现在导航里' : '装上后入口会出现在插件中心';
     final mids = <String>[
       if (stationCount > 0) '$stationCount 个站',
       if (liveText != null) liveText,
@@ -334,9 +361,7 @@ String fxpIntakeContentSentence({
       if (stationCount > 0) '$stationCount 个站',
       if (liveText != null) liveText,
     ];
-    return mids.isEmpty
-        ? '包含 1 个海阔规则'
-        : '包含 1 个海阔规则与 ${mids.join('、')}';
+    return mids.isEmpty ? '包含 1 个海阔规则' : '包含 1 个海阔规则与 ${mids.join('、')}';
   }
   if (hasIdjPlugin) {
     final mids = <String>[

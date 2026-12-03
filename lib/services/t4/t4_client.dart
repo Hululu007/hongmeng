@@ -1,5 +1,6 @@
 import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
 import 'package:ds_player/utils/json_utils.dart';
+
 import 'dart:convert' show base64Encode, jsonEncode, utf8;
 
 import 'package:ds_player/http/init.dart';
@@ -14,6 +15,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_spider_client.dart';
 import 'package:ds_player/services/legado/legado_engine_client.dart';
 import 'package:ds_player/services/idj_plugin/idj_engine_client.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_engine_client.dart';
+import 'package:ds_player/services/xbpq/xbpq_engine_client.dart';
 import 'package:ds_player/services/jar_plugin/jar_spider_client.dart';
 import 'package:ds_player/services/fanqie/fanqie_engine_client.dart';
 import 'package:ds_player/services/t4/cms_client.dart';
@@ -52,6 +54,9 @@ class T4Client {
   HikerSpiderClient? _hiker;
   HikerSpiderClient get hiker => _hiker ??= HikerSpiderClient(site);
 
+  XbpqSpiderClient? _xbpq;
+  XbpqSpiderClient get xbpq => _xbpq ??= XbpqSpiderClient(site);
+
   JarSpiderClient? _jar;
   JarSpiderClient get jar => _jar ??= JarSpiderClient(site);
 
@@ -64,8 +69,7 @@ class T4Client {
   /// 逐站环节结果钩子（站点健康账 SiteHealthStore 在 attach 时挂）：
   /// 每次 _timed 收口后回调（site, 原始 api 名, error——成功为 null）。
   /// T4 层不反向依赖健康账实现，钩子本体自吞异常、不得影响主链。
-  static void Function(T4Site site, String api, Object? error)?
-      stepResultHook;
+  static void Function(T4Site site, String api, Object? error)? stepResultHook;
 
   static void _notifyStepResult(T4Site site, String api, Object? error) {
     final hook = stepResultHook;
@@ -78,7 +82,27 @@ class T4Client {
   }
 
   String get _srcLabel =>
-      '${site.name}${site.isPy ? '[py]' : site.isQjs ? '[qjs]' : site.isDrpy3 ? '[drpy3]' : site.isCms ? '[cms${site.cmsType}]' : site.isLegado ? '[legado]' : site.isIdj ? '[idj]' : site.isHiker ? '[hiker]' : site.isJar ? '[jar]' : site.isFanqie ? '[fanqie]' : ''}';
+      '${site.name}${site.isPy
+          ? '[py]'
+          : site.isQjs
+          ? '[qjs]'
+          : site.isDrpy3
+          ? '[drpy3]'
+          : site.isCms
+          ? '[cms${site.cmsType}]'
+          : site.isLegado
+          ? '[legado]'
+          : site.isIdj
+          ? '[idj]'
+          : site.isHiker
+          ? '[hiker]'
+          : site.isXbpq
+          ? '[xbpq]'
+          : site.isJar
+          ? '[jar]'
+          : site.isFanqie
+          ? '[fanqie]'
+          : ''}';
 
   /// 接口计时+日志包装（成功 I / 失败 E / >5s W；traceId 由 LogBus 快照
   /// 自动关联当前操作链）。所有源类型（http/py Binder/qjs 引擎）的耗时
@@ -104,16 +128,17 @@ class T4Client {
         ms > _slowMs ? LogLevel.warn : LogLevel.info,
         't4',
         '$_srcLabel · $api ${ms}ms${extra.isEmpty ? '' : ' · $extra'}',
-        detail: (body == null || body.isEmpty)
-            ? null
-            : '响应体：$body',
+        detail: (body == null || body.isEmpty) ? null : '响应体：$body',
       );
       _notifyStepResult(site, api, null);
       return data;
     } catch (e) {
       sw.stop();
-      LogBus.instance.log(LogLevel.error, 't4',
-          '$_srcLabel · $api 失败 ${sw.elapsedMilliseconds}ms · $e');
+      LogBus.instance.log(
+        LogLevel.error,
+        't4',
+        '$_srcLabel · $api 失败 ${sw.elapsedMilliseconds}ms · $e',
+      );
       _notifyStepResult(site, api, e);
       rethrow;
     }
@@ -127,7 +152,9 @@ class T4Client {
   Uri _uri(Map<String, String> params) {
     // 相对 api 运行时兜底（2026-09-19 todo4#15）：配置侧 _parseConfigInto
     // 已归一，此处防手改库/老数据漏网
-    final base = Uri.parse(normalizeRelativeUrl(site.api, [site.fromProfile ?? '']));
+    final base = Uri.parse(
+      normalizeRelativeUrl(site.api, [site.fromProfile ?? '']),
+    );
     // 保留 site.api 自带 query（如 pwd=），再叠加业务参数与 extend
     final p = <String, String>{...base.queryParameters, ...params};
     if (site.ext.isNotEmpty) {
@@ -136,17 +163,13 @@ class T4Client {
     return base.replace(queryParameters: p);
   }
 
-  Future<Map<String, dynamic>?> _get(
-    Map<String, String> params,
-  ) =>
+  Future<Map<String, dynamic>?> _get(Map<String, String> params) =>
       _getUri(_uri(params));
 
   /// cr 跳转等场景：URL 不基于 site.api（绝对地址或相对源 host 的路径），
   /// 响应解析与留档口径同 [_get]
   Future<Map<String, dynamic>?> _getUri(Uri uri) async {
-    final res = await T4Request.get(
-      uri.toString(),
-    );
+    final res = await T4Request.get(uri.toString());
     if (res == null) {
       _lastBody = null;
       return null;
@@ -164,8 +187,8 @@ class T4Client {
     final map = res is Map<String, dynamic>
         ? res
         : res is Map
-            ? Map<String, dynamic>.from(res)
-            : null;
+        ? Map<String, dynamic>.from(res)
+        : null;
     if (map == null) {
       _lastBody = res.toString();
       return null;
@@ -185,16 +208,29 @@ class T4Client {
   }
 
   /// 首页：class + filters + 推荐 list
-  Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
-          List<T4Vod> list})?>
-      home() {
-    return _timed('home', _homeInner,
-        extraOf: (r) => '分类${r?.classes.length ?? 0} · 推荐${r?.list.length ?? 0}条');
+  Future<
+    ({
+      List<T4Category> classes,
+      Map<String, List<T4FilterGroup>> filters,
+      List<T4Vod> list,
+    })?
+  >
+  home() {
+    return _timed(
+      'home',
+      _homeInner,
+      extraOf: (r) => '分类${r?.classes.length ?? 0} · 推荐${r?.list.length ?? 0}条',
+    );
   }
 
-  Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
-          List<T4Vod> list})?>
-      _homeInner() async {
+  Future<
+    ({
+      List<T4Category> classes,
+      Map<String, List<T4FilterGroup>> filters,
+      List<T4Vod> list,
+    })?
+  >
+  _homeInner() async {
     if (site.isPy) return py.home();
     if (site.isQjs) return qjs.home();
     if (site.isDrpy3) return drpy3.home();
@@ -202,6 +238,7 @@ class T4Client {
     if (site.isLegado) return legado.home();
     if (site.isIdj) return idj.home();
     if (site.isHiker) return hiker.home();
+    if (site.isXbpq) return xbpq.home();
     if (site.isJar) return jar.home();
     if (site.isFanqie) return fanqie.home();
     // Web 源无协议层（UI 即源，docs/web/WEB-SOURCE-DESIGN.md）：内容区
@@ -244,9 +281,11 @@ class T4Client {
     int pg = 1,
     Map<String, String> ext = const {},
   }) {
-    return _timed('category${tid.isEmpty ? '(推荐)' : ''}(pg:$pg)',
-        () => _categoryInner(tid: tid, pg: pg, ext: ext),
-        extraOf: (r) => '${r.list.length}条');
+    return _timed(
+      'category${tid.isEmpty ? '(推荐)' : ''}(pg:$pg)',
+      () => _categoryInner(tid: tid, pg: pg, ext: ext),
+      extraOf: (r) => '${r.list.length}条',
+    );
   }
 
   Future<T4Page> _categoryInner({
@@ -261,6 +300,7 @@ class T4Client {
     if (site.isLegado) return legado.category(tid: tid, pg: pg, ext: ext);
     if (site.isIdj) return idj.category(tid: tid, pg: pg, ext: ext);
     if (site.isHiker) return hiker.category(tid: tid, pg: pg, ext: ext);
+    if (site.isXbpq) return xbpq.category(tid: tid, pg: pg, ext: ext);
     if (site.isJar) return jar.category(tid: tid, pg: pg, ext: ext);
     if (site.isFanqie) return fanqie.category(tid: tid, pg: pg, ext: ext);
     if (site.isWeb) return T4Page(list: <T4Vod>[], page: pg, hasNext: false);
@@ -284,8 +324,11 @@ class T4Client {
   /// id 为绝对 URL 或相对源 host 的路径（如 hongguo/actor_info.php?user_id=x），
   /// 直接 GET 拿 CMS list 口径数据；无视 pg 的源靠空页/重复页判底兜住
   Future<T4Page> customList(String id, {int pg = 1}) {
-    return _timed('custom(pg:$pg)', () => _customListInner(id, pg: pg),
-        extraOf: (r) => '${r.list.length}条');
+    return _timed(
+      'custom(pg:$pg)',
+      () => _customListInner(id, pg: pg),
+      extraOf: (r) => '${r.list.length}条',
+    );
   }
 
   Future<T4Page> _customListInner(String id, {int pg = 1}) async {
@@ -294,7 +337,11 @@ class T4Client {
     uri = uri.replace(queryParameters: {...uri.queryParameters, 'pg': '$pg'});
     final json = await _getUri(uri);
     final list = _parseVodList(json?['list']);
-    return T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+    return T4Page(
+      list: list,
+      page: pg,
+      hasNext: _resolveHasNext(json, list, pg),
+    );
   }
 
   /// 源 api 的 scheme://host:port（相对路径 id 的拼接基座）
@@ -306,8 +353,11 @@ class T4Client {
 
   /// 详情。部分源不回传 vod_id，用请求参数回填。
   Future<T4Vod?> detail(String vodId) {
-    return _timed('detail', () => _detailInner(vodId),
-        extraOf: (v) => v == null ? '无返回' : '【${_episodeCount(v)}集】');
+    return _timed(
+      'detail',
+      () => _detailInner(vodId),
+      extraOf: (v) => v == null ? '无返回' : '【${_episodeCount(v)}集】',
+    );
   }
 
   /// 总集数：vod_play_url 按线路 $$$ 切分后各线路 # 分集求和
@@ -342,6 +392,7 @@ class T4Client {
     if (site.isLegado) return legado.detail(vodId);
     if (site.isIdj) return idj.detail(vodId);
     if (site.isHiker) return hiker.detail(vodId);
+    if (site.isXbpq) return xbpq.detail(vodId);
     if (site.isJar) return jar.detail(vodId);
     if (site.isFanqie) return fanqie.detail(vodId);
     // Web 源：详情 = ds.openVod 推入的静态数据（WebVodRegistry，无协议层）
@@ -364,8 +415,11 @@ class T4Client {
 
   /// 搜索
   Future<T4Page> search(String keyword, {int pg = 1}) {
-    return _timed('search(pg:$pg)', () => _searchInner(keyword, pg: pg),
-        extraOf: (r) => '${r.list.length}条');
+    return _timed(
+      'search(pg:$pg)',
+      () => _searchInner(keyword, pg: pg),
+      extraOf: (r) => '${r.list.length}条',
+    );
   }
 
   Future<T4Page> _searchInner(String keyword, {int pg = 1}) async {
@@ -376,12 +430,17 @@ class T4Client {
     if (site.isLegado) return legado.search(keyword, pg: pg);
     if (site.isIdj) return idj.search(keyword, pg: pg);
     if (site.isHiker) return hiker.search(keyword, pg: pg);
+    if (site.isXbpq) return xbpq.search(keyword, pg: pg);
     if (site.isJar) return jar.search(keyword, pg: pg);
     if (site.isFanqie) return fanqie.search(keyword, pg: pg);
     if (site.isWeb) return T4Page(list: <T4Vod>[], page: pg, hasNext: false);
     final json = await _get({'wd': keyword, 'pg': '$pg'});
     final list = _parseVodList(json?['list']);
-    return T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+    return T4Page(
+      list: list,
+      page: pg,
+      hasNext: _resolveHasNext(json, list, pg),
+    );
   }
 
   /// 播放：状态机入口，见 PlayResolver。
@@ -391,11 +450,14 @@ class T4Client {
     required String playUrl,
     String flag = '',
   }) {
-    return _timed('play', () => _playRawInner(playUrl: playUrl, flag: flag),
-        extraOf: (j) {
-      if (j == null) return '无返回';
-      return 'jx=${j['jx'] ?? '-'} parse=${j['parse'] ?? '-'}';
-    });
+    return _timed(
+      'play',
+      () => _playRawInner(playUrl: playUrl, flag: flag),
+      extraOf: (j) {
+        if (j == null) return '无返回';
+        return 'jx=${j['jx'] ?? '-'} parse=${j['parse'] ?? '-'}';
+      },
+    );
   }
 
   Future<Map<String, dynamic>?> _playRawInner({
@@ -408,6 +470,7 @@ class T4Client {
     if (site.isLegado) return legado.playRaw(playUrl: playUrl, flag: flag);
     if (site.isIdj) return idj.playRaw(playUrl: playUrl, flag: flag);
     if (site.isHiker) return hiker.playRaw(playUrl: playUrl, flag: flag);
+    if (site.isXbpq) return xbpq.playRaw(playUrl: playUrl, flag: flag);
     if (site.isJar) return jar.playRaw(playUrl: playUrl, flag: flag);
     if (site.isFanqie) return fanqie.playRaw(playUrl: playUrl, flag: flag);
     // Web 源：直链集（电视 HLS/FLV 等无 resolve 标记）无 play 协议——
@@ -420,18 +483,14 @@ class T4Client {
   /// 响应可能是 JSON 对象（action UI/专项动作），也可能是**纯文本**
   /// （如「设置成功」toast）——返回 dynamic 保留文本，由
   /// dispatchActionResult 统一分发（docs/t4/ACTION-DESIGN.md §2.4）
-  Future<dynamic> action({
-    required String action,
-    String value = '',
-  }) {
-    return _timed('action:$action',
-        () => _actionInner(action: action, value: value));
+  Future<dynamic> action({required String action, String value = ''}) {
+    return _timed(
+      'action:$action',
+      () => _actionInner(action: action, value: value),
+    );
   }
 
-  Future<dynamic> _actionInner({
-    required String action,
-    String value = '',
-  }) {
+  Future<dynamic> _actionInner({required String action, String value = ''}) {
     if (site.isPy) return py.action(action: action, value: value);
     if (site.isQjs) return qjs.action(action);
     if (site.isDrpy3) return drpy3.action(action, value: value);
@@ -441,11 +500,15 @@ class T4Client {
     if (site.isIdj) return idj.action(action);
     // 海阔规则无 action 协议，同 idj 回 null
     if (site.isHiker) return hiker.action(action);
+    // XBPQ 规则无 action 协议，同海阔回 null
+    if (site.isXbpq) return xbpq.action(action);
     // jar 桥未暴露 Spider.action，同 idj 回 null
     if (site.isJar) return jar.action(action: action, value: value);
     // 番茄官方源无 action 协议（源内动作不适用），同 legado 回 null
     if (site.isFanqie) return Future<dynamic>.value(null);
-    return T4Request.get(_uri({'ac': 'action', 'action': action, 'value': value}).toString());
+    return T4Request.get(
+      _uri({'ac': 'action', 'action': action, 'value': value}).toString(),
+    );
   }
 
   /// 测活：detail ids=1 空跑
@@ -490,6 +553,16 @@ class T4Client {
     }
     if (site.isHiker) {
       // 海阔测活：home 非空即活（与 idj 同口径；规则站 api 只是
+      // 展示用根址、无 T4 detail 协议，HTTP 探活无意义）
+      try {
+        final r = await home();
+        return r != null && (r.list.isNotEmpty || r.classes.isNotEmpty);
+      } catch (_) {
+        return false;
+      }
+    }
+    if (site.isXbpq) {
+      // XBPQ 测活：home 非空即活（与海阔同口径；规则站 api 只是
       // 展示用根址、无 T4 detail 协议，HTTP 探活无意义）
       try {
         final r = await home();
@@ -553,7 +626,8 @@ class T4Client {
     if (pagecount != null) return pg < pagecount;
     // pagecount 缺失：无 more 哨兵或空 list 判定
     if (list.isEmpty) return false;
-    final total = toIntOrNull(json['total']) ?? toIntOrNull(json['recordcount']);
+    final total =
+        toIntOrNull(json['total']) ?? toIntOrNull(json['recordcount']);
     final limit = toIntOrNull(json['limit']) ?? toIntOrNull(json['pagesize']);
     if (total != null && limit != null && limit > 0) {
       return pg * limit < total;
