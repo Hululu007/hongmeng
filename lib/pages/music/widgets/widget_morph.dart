@@ -627,6 +627,18 @@ class _WidgetMorphState extends State<WidgetMorph>
                                             iconSize: 22,
                                             color: AppColors.gold,
                                           ),
+                                          // 停止钮：与长按菜单「关闭音乐」
+                                          // 同图标同语义（stopAndClear 全量
+                                          // 销毁），面上直达、不再埋长按里。
+                                          // 34dp 紧凑档：六钮后 320dp 窄屏
+                                          // 标题区靠 Expanded+跑马灯让位，
+                                          // 既有五钮尺寸不动。
+                                          _barIcon(
+                                            Icons.stop_circle_outlined,
+                                            c.stopAndClear,
+                                            iconSize: 22,
+                                            width: 34,
+                                          ),
                                           _barIcon(
                                             Icons
                                                 .keyboard_double_arrow_right_rounded,
@@ -661,9 +673,10 @@ class _WidgetMorphState extends State<WidgetMorph>
     VoidCallback onTap, {
     double iconSize = 24,
     Color? color,
+    double width = 36,
   }) {
     return SizedBox(
-      width: 36,
+      width: width,
       height: 36,
       child: IconButton(
         padding: EdgeInsets.zero,
