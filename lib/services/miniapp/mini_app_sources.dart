@@ -423,7 +423,7 @@ class T4MiniAppSourceProvider implements MiniAppSourceProvider {
       } else {
         throw MiniAppSourceFailure('SITE_NOT_FOUND', '该站没有 localProxy 取图通道：$source');
       }
-      return proxyResultToResponse(result);
+      return await proxyResultToResponse(result);
     } on MiniAppSourceFailure {
       rethrow;
     } catch (error) {
@@ -463,7 +463,7 @@ class T4MiniAppSourceProvider implements MiniAppSourceProvider {
         'headers': {...headers, 'Location': content},
       };
     }
-    final List<int> bytes;
+    List<int> bytes;
     if (content is List<int>) {
       bytes = content;
     } else if (content is List) {
@@ -472,8 +472,11 @@ class T4MiniAppSourceProvider implements MiniAppSourceProvider {
       if (toBytes == 1 && content.isNotEmpty) {
         var raw = content.replaceAll(RegExp(r'\s'), '');
         if (raw.contains('base64,')) raw = raw.split('base64,').last;
+        while (raw.length % 4 != 0) {
+          raw += '=';
+        }
         try {
-          bytes = base64Decode(base64.normalize(raw));
+          bytes = base64Decode(raw);
         } catch (_) {
           bytes = utf8.encode(content);
         }
