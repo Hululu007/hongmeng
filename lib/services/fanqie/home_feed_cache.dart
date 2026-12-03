@@ -52,7 +52,11 @@ class HomeFeedCache {
   /// 快照盒版本：v2（2026-11-07 首页顶栏加「影视」后下标移位：旧 v1
   /// 记录按旧下标存，漫剧/漫画/听书三页会读到别人的快照；换盒名让旧
   /// 记录直接失效，冷启动一次即重建，不串台）。
-  static const _boxName = 'home_feed_cache_v2';
+  /// v3（2026-12-03 封面修复：v2 时代解析层丢过封面字段，落盘的条目
+  /// 快照里 cover 是空的；快照先行渲染会把无图卡片一直顶在屏上等刷新，
+  /// 刷新失败时更是长期不走。换盒名让无图旧快照直接失效，冷启动拉
+  /// 新数据重建——SWR 机制本身不变，只是换一份干净的存量。）
+  static const _boxName = 'home_feed_cache_v3';
 
   /// Snapshots older than this are not restored. The refresh always replaces
   /// them, so the bound only stops a long-absent user from being shown an
