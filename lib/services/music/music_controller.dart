@@ -59,6 +59,16 @@ class MusicController extends GetxService {
   final sleepRemainingSec = 0.obs;
   Timer? _sleepTimer;
 
+  /// 跳过片头/片尾（秒，0 = 关闭；全局口径，落盘 Pref.musicSkip*Seconds）。
+  /// 番茄官方页、第三方站点页与详情音乐接管三路起播全经
+  /// [_startCurrent] 汇聚，跳过判定收口在此一处、全链同效。
+  final skipHeadSec = 0.obs;
+  final skipTailSec = 0.obs;
+
+  /// 片尾到点已触发（防 500ms 位置事件重复进连播状态机；位置
+  /// 回落到片尾区外自动复位，seek 回正片后可再触发）
+  bool _tailSkipFired = false;
+
   /// 前台挂件形态（融合篇 §七：悬浮球融合/岛形胶囊/关闭，三选一）
   final widgetForm = MusicWidgetForm.ball.obs;
 
@@ -119,6 +129,8 @@ class MusicController extends GetxService {
         .values[Pref.musicRepeatMode.clamp(0, PlayRepeatMode.values.length - 1)];
     shuffle.value = Pref.musicShuffle;
     rate.value = clampMusicRate(Pref.musicRate);
+    skipHeadSec.value = clampMusicSkipSeconds(Pref.musicSkipHeadSeconds);
+    skipTailSec.value = clampMusicSkipSeconds(Pref.musicSkipTailSeconds);
     sleepMode.value = musicSleepModeFromIndex(Pref.musicSleepMode);
     sleepRemainingSec.value = musicSleepModeMinutes(sleepMode.value) * 60;
     _syncSleepTimer();
@@ -329,6 +341,7 @@ class MusicController extends GetxService {
     var track = _q.current;
     if (track == null) return;
     _engineReady = false; // 新一轮起播开始，错误事件通道失能（见字段注释）
+    _tailSkipFired = false; // 新轨重新判片尾到点
     if (track.pending != null) {
       final seq = ++_resolveSeq;
       resolving.value = true;
@@ -362,7 +375,18 @@ class MusicController extends GetxService {
       await _skipDeadFrom(_q.index + 1);
       return;
     }
-    positionMs.value = 0;
+    // 跳过片头：起播起点与续播点合成（musicSkipStartSeconds，视频链
+    // 同式）——无续播从片头末起播；续播点落在片头内推到片头末、
+    // 越过片头原样恢复（合成值与续播秒相等时不介入，保留毫秒精度）
+    final resumeSec = resumePos?.inSeconds ?? 0;
+    final startSec = musicSkipStartSeconds(
+      headSkipSeconds: skipHeadSec.value,
+      resumeSeconds: resumeSec,
+      durationSeconds: track.durationMs ~/ 1000,
+    );
+    final effectiveStart =
+        startSec != resumeSec ? Duration(seconds: startSec) : resumePos;
+    positionMs.value = effectiveStart?.inMilliseconds ?? 0;
     durationMs.value = track.durationMs;
     playState.value = MusicPlayState.buffering;
     _artPath.value = '';
@@ -374,7 +398,7 @@ class MusicController extends GetxService {
       // core.load 已约定在 setAudioSource 完成即返回（play 触发式，错误走
       // errorStream 通道）——超时保护只覆盖装载阶段，不会误杀长歌
       await _ensureCore
-          .load(track, initialPosition: resumePos)
+          .load(track, initialPosition: effectiveStart)
           .timeout(const Duration(seconds: 20));
       // 成功装载才清零（清零不能放起播前：否则自动跳歌链每次都打断
       // 连续失败计数，「连跳 N 次熔断」永远无法到达）；此后引擎错误事件
@@ -546,7 +570,32 @@ class MusicController extends GetxService {
       case MusicCorePosition(:final ms):
         positionMs.value = ms;
         _publishProgress();
+        _checkTailSkip(ms);
     }
+  }
+
+  /// 片尾到点判定：位置进入片尾区（duration − tail）即按播完走
+  /// [_onCompleted]（自动连播/单曲循环/定时听完本章共用同一状态机，
+  /// 末集由其 _setStopped 收尾）。只在播放/缓冲态判——暂停时 seek
+  /// 进片尾区不跳；stop 模式不自动动（与视频链片尾口径一致，
+  /// 播到真尾走引擎 completed）。
+  void _checkTailSkip(int ms) {
+    if (playState.value != MusicPlayState.playing &&
+        playState.value != MusicPlayState.buffering) {
+      return;
+    }
+    final reached = musicTailSkipReached(
+      tailSkipSeconds: skipTailSec.value,
+      positionSeconds: ms ~/ 1000,
+      durationSeconds: durationMs.value ~/ 1000,
+    );
+    if (!reached) {
+      _tailSkipFired = false; // 回落片尾区外复位（seek 回正片/切轨）
+      return;
+    }
+    if (_tailSkipFired || mode.value == PlayRepeatMode.stop) return;
+    _tailSkipFired = true;
+    unawaited(_onCompleted());
   }
 
   // ============ 倍速与定时关闭（凡人听书播放器口径）============
@@ -600,6 +649,26 @@ class MusicController extends GetxService {
     }
   }
 
+  /// 跳过片头（秒）：落盘＋即时生效——当前轨位置仍在片头内
+  /// （含 5 秒容差）立即 seek 到片头末（视频链 editSkipPrompt 同口径）
+  Future<void> setSkipHead(int seconds) async {
+    final v = clampMusicSkipSeconds(seconds);
+    skipHeadSec.value = v;
+    Pref.musicSkipHeadSeconds = v;
+    if (v > 0 && isActive && (positionMs.value ~/ 1000) < v + 5) {
+      await seek(Duration(seconds: v));
+    }
+  }
+
+  /// 跳过片尾（秒）：落盘即生效（后续位置事件按新值判到点；
+  /// 触发标志复位，新值调大可立即到点、调小撤销待触发）
+  void setSkipTail(int seconds) {
+    final v = clampMusicSkipSeconds(seconds);
+    skipTailSec.value = v;
+    Pref.musicSkipTailSeconds = v;
+    _tailSkipFired = false;
+  }
+
   /// 单曲播完 → 循环模式状态机（设计 §三：四档复用 + 随机）
   Future<void> _onCompleted() async {
     // 定时关闭·听完本章（凡人口径）：本章播完即停，不进连播状态机
@@ -614,9 +683,15 @@ class MusicController extends GetxService {
       return;
     }
     if (next == _q.index) {
-      // 单曲循环：seek 回零重播
-      positionMs.value = 0;
-      await _ensureCore.seek(Duration.zero);
+      // 单曲循环：回起播起点重播（跳过片头同样生效，不回真零点；
+      // 片头≥总时长时合成函数回 0 防跳空）
+      final startSec = musicSkipStartSeconds(
+        headSkipSeconds: skipHeadSec.value,
+        resumeSeconds: 0,
+        durationSeconds: durationMs.value ~/ 1000,
+      );
+      positionMs.value = startSec * 1000;
+      await _ensureCore.seek(Duration(seconds: startSec));
       await _ensureCore.play();
       return;
     }
