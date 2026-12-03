@@ -14,6 +14,7 @@ import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/pages/agent/agent_chat_controller.dart';
 import 'package:ds_player/pages/agent/agent_chat_widgets.dart';
+import 'package:ds_player/pages/agent/dsh_engine_guide_card.dart';
 import 'package:ds_player/services/agent/agent_chat_models.dart';
 import 'package:ds_player/services/agent/llm_client.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -93,6 +94,9 @@ class _AgentChatPageState extends State<AgentChatPage> {
         : Column(
               children: [
                 _buildHeader(context),
+                // 本机引擎未装引导卡（DSH 三档批）：模块未装时出卡，
+                // 装上自动消失；一档端点对话不受影响。
+                const DshEngineGuideCard(),
                 _buildAutoAllowBanner(context),
                 Expanded(child: _buildMessages(context)),
                 if (_ctl.lastNote.value.isNotEmpty && !_ctl.running.value)

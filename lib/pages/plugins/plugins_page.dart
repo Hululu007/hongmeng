@@ -11,6 +11,7 @@ import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
 import 'package:ds_player/common/widgets/spin_loading_view.dart';
 import 'package:ds_player/pages/plugins/widgets/binary_sheets.dart';
 import 'package:ds_player/pages/plugins/widgets/aisub_module_card.dart';
+import 'package:ds_player/pages/plugins/widgets/dsh_module_card.dart';
 import 'package:ds_player/pages/plugins/widgets/hiker_module_card.dart';
 import 'package:ds_player/pages/plugins/widgets/idj_section_tab.dart';
 import 'package:ds_player/pages/plugins/widgets/legado_section_tab.dart';
@@ -1770,6 +1771,9 @@ class _PluginsPageState extends State<PluginsPage>
         // AI 实时字幕模块卡（aisub 批）：同区并列，已装才出现
         //（组件自理显隐）；区标题由海阔卡出，本卡不重复出。
         const AisubModuleSection(),
+        // DSH 本机引擎模块卡（DSH 三档批）：同区并列，已装才出现
+        //（组件自理显隐）；区标题由海阔卡出，本卡不重复出。
+        const DshModuleSection(),
       ],
     );
   }
