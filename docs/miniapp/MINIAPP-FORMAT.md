@@ -1,6 +1,6 @@
 # 鸿蒙小程序（ant 式）包格式与桥子集定版
 
-> 状态：部分实施（S1 骨架已落：清单/安装/本地服务/SDK 注入/桥骨架/容器页/已装列表；S2 数据桥、S3 生命周期与导航、S4 变身挂接、S5 市场消费待续） ｜ 最后更新：2026-12-04 ｜ 关联代码：lib/services/miniapp/、lib/pages/miniapp/
+> 状态：部分实施（S1 骨架已落：清单/安装/本地服务/SDK 注入/桥骨架/容器页/已装列表；S2 数据桥已落：request/source.*/player.open 接通真数据；S3 生命周期与导航、S4 变身挂接、S5 市场消费待续） ｜ 最后更新：2026-12-04 ｜ 关联代码：lib/services/miniapp/、lib/pages/miniapp/
 
 本文件是本壳小程序宿主的格式定版：包怎么写、清单字段采哪套口径、桥哪些面能调、失败长什么样。底本是魔蚁现行实现（用户自家树，跨线移植），上游规范与魔蚁实物冲突处按下文「定版口径」执行，逐项注明。设计与分段见立项书（仓外：REPORT_MINIAPP_HOST_PROPOSAL）。
 
@@ -22,7 +22,7 @@
 | `renderer` | 否 | 只收 `webview`（缺省即是），写其它值装包期拒 |
 | `entry` | 否 | 缺省 `index.html`，须为包内相对路径且文件真实存在于包内。http(s) 地址 = 在线站型包，**S1 拒装并明示**（S3 段支持）；`file:`/`data:`/`javascript:`/协议相对/绝对路径拒 |
 | `permissions` | 否 | 调用面必须逐项声明，未声明调用回 `PERMISSION_DENIED`。词表见 §三 |
-| `network.allowlist` | 否 | 嵌套形 `{"network":{"allowlist":[...]}}` 与扁平 `networkAllowlist` 字符串表**双读合并**（魔蚁只读嵌套、上游只写嵌套，双读保证两边实物包都能装）。S1 尚无消费面（request/导航在 S2/S3 接），先落账 |
+| `network.allowlist` | 否 | 嵌套形 `{"network":{"allowlist":[...]}}` 与扁平 `networkAllowlist` 字符串表**双读合并**（魔蚁只读嵌套、上游只写嵌套，双读保证两边实物包都能装）。消费面：request 已于 S2 接通并按 §七定版校验；导航校验在 S3 接 |
 | `icon` | 否 | 网络地址（http/https）才用；缺失/包内相对/坏链回落名称首字 |
 | `description` | 否 | 一行说明 |
 | `minHostVersion` | 否 | 高于宿主 SDK 版本（当前 4）拒装 |
@@ -57,22 +57,23 @@
 - 本地服务：逐应用一个，只绑回环、端口系统分配、URL 带逐实例随机令牌段。**包内持久化禁用 localStorage**（源逐启可变），必须走 `ant.storage`（按 appId 分区，升级保留、卸载清除）。
 - `ant.onShow/onHide`：`onHide` 在 S1 只注册不发射（魔蚁同），S3 补齐；不要靠它停轮询。
 
-## 五、桥子集（S1 现状，逐面如实）
+## 五、桥子集（S2 现状，逐面如实）
 
 `window.ant`（与 `window.jhminiapp` 同一对象）公开面与魔蚁逐字一致，未接的面函数存在但调用被桥显式拒绝——包靠错误形态分诊：未声明权限回 `PERMISSION_DENIED`，未提供回 `NOT_IMPLEMENTED`（文案注明补齐段），未知接口回 `UNKNOWN_API`。
 
-| 面 | S1 状态 |
+| 面 | 状态 |
 |---|---|
 | `env.getSystemInfo` / `log` | ✅（info 含 platform/appName/appId/permissions/version=4/sdkVersion=4/devMode/isTV；上游的 osVersion/appVersion 等字段未给，包靠 catch 降级） |
 | `storage.get/set/remove/clear/keys`、`getJSON/setJSON`（SDK 侧封装） | ✅（立项书子集表记 clear/keys「不存在」是旧版魔蚁，本壳底本实物已实现，以实物为准） |
 | `ui.toast/loading/hideLoading/actionSheet` | ✅ |
 | `ui.confirm` | ✅（同上，底本实物已实现） |
-| `request` / `requestJson` / `resolveService` | ❌ S2 数据桥段补齐 |
-| `source.list/home/category/detail/play/search` | ❌ S2 |
-| `player.open` | ❌ S2；`player.getState` S1 恒回 `{opened:false}`（无播放会话） |
-| `navigateTo/redirectTo/navigateBack/exitMiniApp` | ❌ S3 导航组（S1 容器页返回键走 WebView 历史/退出页的宿主行为，不经桥） |
-| `clipboard.*` / `file.*` / `miniApp.open` / `serve` / `python.call` | ❌ 无对应运行时（`miniApp.getLaunchOptions` ✅ 回启动参数） |
-| 事件 `on/off/once/onShow` | ✅；`onHide` 注册可、永不发射（S3 补）；`tv.onKey` 订阅在、投递未验 |
+| `request` / `requestJson`（SDK 侧封装） | ✅ S2：dart:io 引擎，全方法（GET/POST/PUT/DELETE/HEAD/PATCH）；`responseType` 四态 text/json/bytes/base64（bytes 与 base64 在 JSON 桥面上同为 base64 串＋`byteLength`，见 §七）；结果 `{statusCode, headers, data, responseType, url, byteLength}`，url 为重定向后最终地址；超时默认 10 秒、上限 30 秒；响应体上限 10MB；allowlist 定版见 §七 |
+| `resolveService` | ❌ 无对应运行时（miniapp:// 服务寻址在本壳没有 serve 运行时，与 `serve` 同款拒绝；S1 曾误标 S2 段，S2 改正登记） |
+| `source.list/home/category/detail/play/search` | ✅ S2：落本壳 T4 站点体系（`T4MiniAppSourceProvider` 走 T4Client 同一条链，不另起数据账）。`list` 枚举用户可选源全集（禁用站不列），type 词表 py/js/jar/idj/hiker/xbpq/legado/cms/web/fanqie/t4；web 网页源 `available=false`，数据面调用回 `SITE_UNAVAILABLE`；番茄虚拟站不进站点表、不在此列。`home` 回 `{class, classes, filters, list}`（filters 为 TVBox 形态 `{key, name, value:[{n, v}]}`）；`category/search` 回 `{list, page, hasMore}`（T4Page 无 pagecount/total，不编）；`detail` 回单个 vod 对象（`vod_play_from/vod_play_url` 按 `$$$` 切数组；列表行同名字段保持 `$$$` 字符串原形）；`play` 回归一结果 `{url, header, parse?, jx?, playUrl?, jxFrom?, key?, flag?}`（header 三形态收成 Map，parse/jx 归一 `'1'/'0'`）。py 站 `proxy://` 封面经本地服务 `/pyproxy` 改写（py/jar 五元组通道；qjs/drpy3 无 client 级 proxy 面，不改写不编通道）。单调用 60 秒超时、并发上限 3 |
+| `player.open` | ✅ S2：走宿主播放门面——source.play 的结果地址先认回最近一次播放上下文（站点/作品/分集），开现行详情页定位分集，取流走详情页现行解析链，不另起播放账；参数自带 siteKey 同路；裸地址走 push_agent 站详情页（无 push_agent 站时回 `opened:false` 并 toast 明示）。`player.getState` 改为如实会话态 `{opened, url?, title?, siteKey?, episode?}`：只报打开与否，不编 playing/进度（播放面在详情页内、桥拿不到播放器内状态）；详情页关闭经 `player.stateChange`/`player.close` 事件广播。已知边界：详情页按集名定位分集，桥认出的线路名带不过去，多线路同名集落点以详情页自身定位为准 |
+| `navigateTo/redirectTo/navigateBack/exitMiniApp` | ❌ S3 导航组（容器页返回键走 WebView 历史/退出页的宿主行为，不经桥） |
+| `clipboard.*` / `file.*` / `miniApp.open` / `serve` / `python.call` / `requestStream` / `requestSSE` / `requestBytes` / `readLines` | ❌ 无对应运行时（`miniApp.getLaunchOptions` ✅ 回启动参数） |
+| 事件 `on/off/once/onShow` | ✅；`onHide` 注册可、永不发射（S3 补）；`tv.onKey` 订阅在、投递未验；`player.stateChange`/`player.close` S2 起真发 |
 
 错误信封：`{callId, ok:false, code, message, api}`，JS 侧 reject 的 Error 带 `code` 与 `api`。
 
@@ -85,5 +86,6 @@
 ## 七、已知差异（与上游/魔蚁，登记不欠账）
 
 - 服务型（`ant.serve`/`miniapp://`）与 Node 型小程序：上游有、魔蚁没有、本壳也不做（无 Node 运行时；QJS 爬虫引擎不是 Node）。这类包能装（限功能标记），服务面调用被拒。
-- `ant.request` 的域名口径（无 allowlist 时是否限域）留 S2 接通时定版，本文件先只登记 allowlist 的落账口径。
-- 魔蚁内置小程序资产（emby、cms_t4_bridge 等）是魔蚁资产，S1 未播种；本壳首期靠自备样包验收（tools/miniapp_sample/hello）。
+- `ant.request` 的域名口径 S2 定版：manifest `network.allowlist` **为空＝不限域**（上游规范口径）；一旦声明则强制校验——`*` 全通、`*.d` 覆盖 d 与 *.d、`d` 覆盖 d 与 *.d，不匹配回 `PERMISSION_DENIED`。魔蚁实物代码是空表拒绝（与其自家文档相左），本壳按规范取空表不限并在此登记分歧。不设内网/环回禁令（魔蚁实物同款；emby 类包要连局域网；上游 jsapi 表的「禁内网」条与实物不一，以实物为准）。
+- `ant.request` 的 `responseType: 'bytes'|'base64'`：桥信封是 JSON 文本，两者在桥面上同为 base64 串＋`byteLength`（JS 侧拿到同一种可解码形态），差异只剩包内用法约定，不假装两路。
+- 魔蚁内置小程序资产（emby、cms_t4_bridge 等）是魔蚁资产，未播种；本壳样包验收：tools/miniapp_sample/hello（S1 三面＋失败形态）、tools/miniapp_sample/watch（S2 数据桥全链）。

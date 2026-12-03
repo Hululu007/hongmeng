@@ -1,0 +1,1 @@
+{"appId":"com.hongmeng.watch","description":"宿主 S2 数据桥验收样包：source.* 全链真调（站点→首页→分类翻页→搜索→详情线路分集→取流）＋player.open 开宿主播放＋request 文本自检","entry":"index.html","name":"影视库（S2 验收）","permissions":["source","player","network"],"renderer":"webview","version":"1.0.0","versionCode":1}

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>影视库（S2 验收）</title>
+<style>
+  body { background: #f6f7f9; color: #1c1e21; font-family: sans-serif; margin: 0; padding: 14px; }
+  @media (prefers-color-scheme: dark) { body { background: #17181c; color: #eceef1; } }
+  h1 { font-size: 18px; margin: 4px 0 10px; }
+  h2 { font-size: 15px; margin: 14px 0 8px; }
+  select, input, button { font-size: 14px; padding: 8px; margin: 4px 2px; }
+  button { border: 1px solid rgba(127,127,127,.4); border-radius: 8px; background: rgba(127,127,127,.12); color: inherit; }
+  .chips button.on { background: #3b82f6; color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .card { border: 1px solid rgba(127,127,127,.3); border-radius: 8px; padding: 6px; cursor: pointer; }
+  .card img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 6px; background: rgba(127,127,127,.2); }
+  .card .t { font-size: 13px; margin-top: 4px; word-break: break-all; }
+  .card .r { font-size: 11px; opacity: .7; }
+  .eps button { margin: 3px; }
+  pre { white-space: pre-wrap; word-break: break-all; background: rgba(127,127,127,.15); padding: 10px; border-radius: 8px; font-size: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>影视库（S2 数据桥验收）</h1>
+<div>
+  <label>站点 <select id="sites"></select></label>
+  <button id="btnReload">重新加载</button>
+</div>
+<div>
+  <input id="wd" placeholder="搜索关键词" size="14">
+  <button id="btnSearch">搜索</button>
+  <button id="btnRequest">request 自检</button>
+</div>
+<h2>分类</h2>
+<div class="chips" id="classes"></div>
+<h2 id="listTitle">首页推荐</h2>
+<div class="grid" id="grid"></div>
+<button id="btnMore" class="hidden">加载更多</button>
+<div id="detailBox" class="hidden">
+  <h2 id="detailTitle"></h2>
+  <p id="detailMeta"></p>
+  <div class="chips" id="lines"></div>
+  <div class="eps" id="episodes"></div>
+  <pre id="playBox" class="hidden"></pre>
+  <button id="btnOpen" class="hidden">用宿主播放器打开</button>
+</div>
+<h2>日志</h2>
+<pre id="log"></pre>
+<script src="./app.js"></script>
+</body>
+</html>
