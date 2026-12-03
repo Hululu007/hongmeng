@@ -9,6 +9,7 @@ import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_novel_detail_page.dart';
 import 'package:ds_player/pages/search/search_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/fanqie/fanqie_sites.dart';
@@ -45,6 +46,37 @@ class FolderArgs {
     this.path = const [],
     String? tag,
   }) : tag = tag ?? '${DateTime.now().microsecondsSinceEpoch}_${_seq++}';
+}
+
+/// 小说落点判据（2026-12-03 小说统一落点批，纯函数、契约测试
+/// 钉死）：站点归小说区（siteZoneOf 单点口径），或条目分类明示
+/// 小说（影视站分流小说在列表层唯一可得的标记）。action/folder/
+/// msearch 三态不经本判据（在 openVod 里先行分发，语义不变）。
+bool isNovelDetailTarget(T4Site site, T4Vod vod) =>
+    siteZoneOf(site) == SiteZone.novel || vod.vodClass.contains('小说');
+
+/// 小说统一落点：番茄虚拟站 → 番茄形态小说详情页；其余站点 →
+/// 同页站点形态。DS 通用详情页不再接小说（用户 2026-12-03 令：
+/// 不论什么小说源，点开落番茄小说详情页、点读进番茄小说阅读器）。
+void openNovelDetailPage(T4Site site, T4Vod vod) {
+  if (site.key == FanqieSites.novelKey) {
+    Get.to<void>(
+      () => FanqieNovelDetailPage(
+        bookId: vod.vodId,
+        title: vod.vodName,
+        cover: vod.vodPic,
+      ),
+    );
+  } else {
+    Get.to<void>(
+      () => FanqieNovelDetailPage.site(
+        siteKey: site.key,
+        vodId: vod.vodId,
+        title: vod.vodName,
+        cover: vod.vodPic,
+      ),
+    );
+  }
 }
 
 /// 条目点击统一分发：action 条目走动作流程并回传结束信号；folder 条目
@@ -138,6 +170,14 @@ Future<void> openVod(
             SiteAudioDetailPage(site: site, vod: vod, categoryTid: categoryTid),
       );
     }
+    return;
+  }
+  // 小说统一落点（2026-12-03）：判据命中不进 DS 通用详情页。
+  // 小说区浏览面、点播分类页、全局搜索、收藏等共用本分发的入口
+  // 一并生效；视频/短剧/漫画判据不命中、落点不变（听书在上一
+  // 分支已分发）。
+  if (isNovelDetailTarget(site, vod)) {
+    openNovelDetailPage(site, vod);
     return;
   }
   Get.toNamed(

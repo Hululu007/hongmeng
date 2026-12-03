@@ -10,6 +10,9 @@ import 'package:ds_player/common/widgets/vod_card.dart'
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/detail/site_audio_detail_page.dart';
 import 'package:ds_player/pages/fanqie/fanqie_audio_detail_page.dart';
+import 'package:ds_player/pages/fanqie/fanqie_novel_detail_page.dart';
+import 'package:ds_player/pages/shared/vod_entry.dart'
+    show isNovelDetailTarget, openNovelDetailPage;
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/fanqie/fanqie_sites.dart';
 import 'package:ds_player/services/history_service.dart';
@@ -164,12 +167,31 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
                 );
                 return;
               }
+              // 小说分流（2026-12-03 全来源统一）：番茄小说条目回
+              // 番茄小说详情页——虚拟站同听书口径先于「原源已删除」
+              // 判；小说区站点条目进同页站点形态。
+              if (siteKey == FanqieSites.novelKey) {
+                Get.to<void>(
+                  () => FanqieNovelDetailPage(
+                    bookId: vod.vodId,
+                    title: vod.vodName,
+                    cover: vod.vodPic,
+                  ),
+                );
+                return;
+              }
               if (site == null) {
                 SmartDialog.showToast('原源已删除，无法打开');
                 return;
               }
               if (siteZoneOf(site) == SiteZone.audio) {
                 Get.to<void>(() => SiteAudioDetailPage(site: site, vod: vod));
+                return;
+              }
+              // 历史记录只剩 id/名/图：小说判据走站点归区一臂
+              // （与 openVod 的 isNovelDetailTarget 同点）。
+              if (isNovelDetailTarget(site, vod)) {
+                openNovelDetailPage(site, vod);
                 return;
               }
               Get.toNamed(
