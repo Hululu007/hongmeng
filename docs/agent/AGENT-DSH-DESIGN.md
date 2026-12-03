@@ -1,6 +1,6 @@
 # AI 助手换 DSH 式设计（原生助手面 + 三档路线）
 
-> 状态：部分实施 ｜ 最后更新：2026-12-02 ｜ 关联版本：待发版（第一档落码，未推未构建）
+> 状态：部分实施（第一档已落码；第三档壳内制度/管理器/运行时下载仓/模块页与引导卡已落码，原生 PRoot 桥、运行时实包与第二档待接入） ｜ 最后更新：2026-12-03 ｜ 关联版本：待发版
 > 需求来源：用户 2026-12-02 18:04 令「你要给我改成他那套一模一样」（DSH Go／DeepSeek Harness）。
 > 硬约束：DSH Go 本体 AGPL-3.0，本仓禁新增 GPL 移植代码——全程**照样子与协议自研**：
 > 只读其公开源码作界面/功能/协议参考；远程协议用 MIT 的 ds-harness-remote 规格。
@@ -14,7 +14,7 @@
 |---|---|---|---|
 | 一 | 原生 DSH 式聊天面 + DeepSeek 端点预设 | 壳内既有 AgentRuntime（自研 ReAct） | **本批落码** |
 | 二 | 同一原生面换后端：DSH 远程客户端 | 用户电脑/服务器上的真 DSH 宿主（ds-harness-remote，MIT） | 计划（需加密依赖评审） |
-| 三 | 本机引擎做成 **FXPK 模块插件**（moduleId=`dsh`，与演员库/海阔同格） | 插件内 Linux 运行时 + Node + DSH，出厂预装 dsh-purge | 计划（白名单本批未动） |
+| 三 | 本机引擎做成 **FXPK 模块插件**（moduleId=`dsh`，与演员库/海阔同格） | 插件内 Linux 运行时 + Node + DSH，出厂预装 dsh-purge | 壳侧已落码（2026-12-03 三档批：白名单/装载器验明/DshModuleManager/运行时下载仓/模块主页/插件中心卡/助手引导卡/契约测试）；引擎启停经 DshEnginePort 出壳，原生 PRoot 桥与运行时实包待后续批 |
 
 三档共用同一原生面与会话模型：会话归属后端，第二/三档接入时给
 `AgentChatSession` 只增 `backend` 字段（fromJson 缺省兼容）。
@@ -56,6 +56,13 @@
 - 第二档：`AgentChatController` 的后端调用收敛在 `_runTurn` 一处，换成
   ds-harness-remote 客户端（DshClient 等价 API）即完成面对接；加密依赖
   （X25519/ChaChaPoly/SHA-256）进 pubspec 须单独评审。
-- 第三档：moduleId 拟 `dsh`，白名单 `{'actress','hiker'}` → 加 `'dsh'`
-  与 `DshModuleManager` 随插件批一并落码；载荷取「瘦包 + 首启下载
-  运行时」口径，purge 预装与版本配对见报告「purge 内置方案」一节。
+- 第三档：moduleId = `dsh`，白名单已扩为 `{'actress','hiker','aisub','dsh'}`
+  并落码（2026-12-03 三档批）：装载器 `_validateDshModule` 落盘前
+  验明（含破甲配对自洽硬验）、`DshModuleManager` 同账法折算运行态
+  并收口引擎环境状态机，运行时首启下载走 `DshRuntimeStore`（Range
+  续传 + sha256 双核）；载荷取「瘦包 + 首启下载运行时」口径。
+  purge 预装与版本配对见报告「purge 内置方案」一节——**配对已按
+  ZXEB 本源复核改钉：purge 1.1.79（MIT）↔ DSH 0.2.2-rc.5**（旧钉
+  1.2.15/Apache-2.0 是同源维护线口径，与本源不是一条线，见
+  REPORT_DSH_TIER3.md 复核节）。引擎进程启停经 `DshEnginePort`
+  端口出壳，未绑定时如实失败、不假装运行中。
