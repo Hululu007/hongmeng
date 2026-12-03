@@ -267,10 +267,7 @@ class SiteController extends GetxController {
     }
     favoriteSiteKeys.refresh();
     _persistFavoriteKeys();
-    Audit.log(
-      fav ? 'site.favorite' : 'site.unfavorite',
-      after: {'key': key},
-    );
+    Audit.log(fav ? 'site.favorite' : 'site.unfavorite', after: {'key': key});
     return true;
   }
 
@@ -309,8 +306,7 @@ class SiteController extends GetxController {
   void markPluginSites(Iterable<String> keys) => _setPluginKeys(keys, true);
 
   /// 装载器卸载后摘除插件站 key（幂等）
-  void unmarkPluginSites(Iterable<String> keys) =>
-      _setPluginKeys(keys, false);
+  void unmarkPluginSites(Iterable<String> keys) => _setPluginKeys(keys, false);
 
   void _setPluginKeys(Iterable<String> keys, bool marked) {
     final changed = keys
@@ -323,9 +319,7 @@ class SiteController extends GetxController {
         )
         .toList();
     if (changed.isEmpty) return;
-    marked
-        ? pluginSiteKeys.addAll(changed)
-        : pluginSiteKeys.removeAll(changed);
+    marked ? pluginSiteKeys.addAll(changed) : pluginSiteKeys.removeAll(changed);
     pluginSiteKeys.refresh();
     GStorage.site.put(_pluginKeysKey, pluginSiteKeys.toList());
     SiteBackup.save(); // 独立直写点同步快照（同 disabledKeys 范式）
@@ -358,8 +352,7 @@ class SiteController extends GetxController {
   void markLegadoSites(Iterable<String> keys) => _setLegadoKeys(keys, true);
 
   /// 书源卸载后摘除 key（幂等）
-  void unmarkLegadoSites(Iterable<String> keys) =>
-      _setLegadoKeys(keys, false);
+  void unmarkLegadoSites(Iterable<String> keys) => _setLegadoKeys(keys, false);
 
   void _setLegadoKeys(Iterable<String> keys, bool marked) {
     final changed = keys
@@ -372,9 +365,7 @@ class SiteController extends GetxController {
         )
         .toList();
     if (changed.isEmpty) return;
-    marked
-        ? legadoSiteKeys.addAll(changed)
-        : legadoSiteKeys.removeAll(changed);
+    marked ? legadoSiteKeys.addAll(changed) : legadoSiteKeys.removeAll(changed);
     legadoSiteKeys.refresh();
     GStorage.site.put(_legadoKeysKey, legadoSiteKeys.toList());
     SiteBackup.save(); // 独立直写点同步快照（同 pluginSiteKeys 范式）
@@ -396,9 +387,7 @@ class SiteController extends GetxController {
 
   /// 从 site box 读 idj 插件站键集（onInit 装载 + 单测直入共用）
   Set<String> readIdjKeysFromBox() =>
-      (GStorage.site.get(_idjKeysKey) as List?)
-          ?.whereType<String>()
-          .toSet() ??
+      (GStorage.site.get(_idjKeysKey) as List?)?.whereType<String>().toSet() ??
       const {};
 
   bool isIdjSite(String key) => idjSiteKeys.contains(key);
@@ -414,9 +403,7 @@ class SiteController extends GetxController {
         .where(
           (k) =>
               k.isNotEmpty &&
-              (marked
-                  ? !idjSiteKeys.contains(k)
-                  : idjSiteKeys.contains(k)),
+              (marked ? !idjSiteKeys.contains(k) : idjSiteKeys.contains(k)),
         )
         .toList();
     if (changed.isEmpty) return;
@@ -460,9 +447,7 @@ class SiteController extends GetxController {
         .where(
           (k) =>
               k.isNotEmpty &&
-              (marked
-                  ? !hikerSiteKeys.contains(k)
-                  : hikerSiteKeys.contains(k)),
+              (marked ? !hikerSiteKeys.contains(k) : hikerSiteKeys.contains(k)),
         )
         .toList();
     if (changed.isEmpty) return;
@@ -472,6 +457,48 @@ class SiteController extends GetxController {
     SiteBackup.save(); // 独立直写点同步快照（同 pluginSiteKeys 范式）
     Audit.log(
       marked ? 'site.hiker_mark' : 'site.hiker_unmark',
+      after: {'count': '${changed.length}'},
+    );
+  }
+
+  /// XBPQ 规则站 key 集（鸿蒙 XBPQ 原生引擎批，清单 J6）：
+  /// 与 pluginSiteKeys / legadoSiteKeys 同范式的独立键集——
+  /// XBPQ 原生引擎登记的站行要与 .exe 插件站、legado 书源、
+  /// 海阔规则站可区分（来源标记），且 profile 刷新不丢。
+  /// key 前缀 `xbpq_` 是双保险的另一半（XbpqStore 统一加）。
+  static const _xbpqKeysKey = 'xbpqSiteKeys';
+
+  /// XBPQ 规则站 key 集（Rx：源管理徽标与区段刷新用）
+  final xbpqSiteKeys = <String>{}.obs;
+
+  /// 从 site box 读 XBPQ 规则站键集（onInit 装载 + 单测直入共用）
+  Set<String> readXbpqKeysFromBox() =>
+      (GStorage.site.get(_xbpqKeysKey) as List?)?.whereType<String>().toSet() ??
+      const {};
+
+  bool isXbpqSite(String key) => xbpqSiteKeys.contains(key);
+
+  /// XBPQ 规则登记后标记 key（幂等）
+  void markXbpqSites(Iterable<String> keys) => _setXbpqKeys(keys, true);
+
+  /// XBPQ 规则卸载后摘除 key（幂等）
+  void unmarkXbpqSites(Iterable<String> keys) => _setXbpqKeys(keys, false);
+
+  void _setXbpqKeys(Iterable<String> keys, bool marked) {
+    final changed = keys
+        .where(
+          (k) =>
+              k.isNotEmpty &&
+              (marked ? !xbpqSiteKeys.contains(k) : xbpqSiteKeys.contains(k)),
+        )
+        .toList();
+    if (changed.isEmpty) return;
+    marked ? xbpqSiteKeys.addAll(changed) : xbpqSiteKeys.removeAll(changed);
+    xbpqSiteKeys.refresh();
+    GStorage.site.put(_xbpqKeysKey, xbpqSiteKeys.toList());
+    SiteBackup.save(); // 独立直写点同步快照（同 pluginSiteKeys 范式）
+    Audit.log(
+      marked ? 'site.xbpq_mark' : 'site.xbpq_unmark',
       after: {'count': '${changed.length}'},
     );
   }
@@ -505,25 +532,24 @@ class SiteController extends GetxController {
     required String derived,
     String? override,
     String? probed,
-  }) =>
-      override ?? probed ?? derived;
+  }) => override ?? probed ?? derived;
 
   /// 站行 category 替换拷贝（判区链共用：其余字段逐项保留）
   static T4Site _siteWithCategory(T4Site e, String category) => T4Site(
-        key: e.key,
-        name: e.name,
-        api: e.api,
-        ext: e.ext,
-        searchable: e.searchable,
-        quickSearch: e.quickSearch,
-        filterable: e.filterable,
-        mergeList: e.mergeList,
-        icon: e.icon,
-        category: category,
-        fromProfile: e.fromProfile,
-        sourceType: e.sourceType,
-        moreActions: e.moreActions,
-      );
+    key: e.key,
+    name: e.name,
+    api: e.api,
+    ext: e.ext,
+    searchable: e.searchable,
+    quickSearch: e.quickSearch,
+    filterable: e.filterable,
+    mergeList: e.mergeList,
+    icon: e.icon,
+    category: category,
+    fromProfile: e.fromProfile,
+    sourceType: e.sourceType,
+    moreActions: e.moreActions,
+  );
 
   /// 判区结果写回站行：只换 category（updateSite 触发 Rx 刷新与落盘；
   /// 行不存在/已是目标值静默）。探活服务与改区动作共用。
@@ -659,6 +685,7 @@ class SiteController extends GetxController {
     legadoSiteKeys.addAll(readLegadoKeysFromBox());
     idjSiteKeys.addAll(readIdjKeysFromBox());
     hikerSiteKeys.addAll(readHikerKeysFromBox());
+    xbpqSiteKeys.addAll(readXbpqKeysFromBox());
     favoriteSiteKeys.addAll(readFavoriteKeysFromBox());
     pyZoneOverrides.addAll(readPyZoneOverridesFromBox());
     // 站点健康账装载＋挂 T4Client 环节钩子（AI 一键修复的数据面，
@@ -1019,8 +1046,8 @@ class SiteController extends GetxController {
     }
     return _pySyncInflight =
         _doSyncPyLocalSources(storageGranted: storageGranted).whenComplete(() {
-      _pySyncInflight = null;
-    });
+          _pySyncInflight = null;
+        });
   }
 
   Future<void> _doSyncPyLocalSources({bool? storageGranted}) async {
@@ -1042,7 +1069,8 @@ class SiteController extends GetxController {
       scanMs = sw.elapsedMilliseconds - t0;
       debugPrint('[py_local] scanned ${scanned.length} in ${scanMs}ms');
       // key 规则 = local_py_<文件名去源后缀>（siteFromLocalFile 同款）
-      String keyOf(PyScannedSource s) => '${PySourceStore.localKeyPrefix}${s.stem}';
+      String keyOf(PyScannedSource s) =>
+          '${PySourceStore.localKeyPrefix}${s.stem}';
 
       PySourceStore.setResolvedPaths({
         for (final s in scanned) keyOf(s): s.path,
@@ -1071,7 +1099,8 @@ class SiteController extends GetxController {
           final applied = appliedShas[site.key];
           // 名称规则迁移：旧实现曾用 @header.title 命名本地源（丢文件名的
           // [书] 等成分，七猫实锤）——迁移为文件名规则命名
-          final titleLegacy = s.headerTitle.isNotEmpty &&
+          final titleLegacy =
+              s.headerTitle.isNotEmpty &&
               existing != null &&
               existing.name ==
                   '${s.headerTitle}${PySourceStore.displayNameSuffix}';
@@ -1141,8 +1170,10 @@ class SiteController extends GetxController {
         }
       });
       _pyLastSyncAt = DateTime.now();
-      debugPrint('[py_local] sync done: scan=${scanMs}ms '
-          'total=${sw.elapsedMilliseconds}ms');
+      debugPrint(
+        '[py_local] sync done: scan=${scanMs}ms '
+        'total=${sw.elapsedMilliseconds}ms',
+      );
     } catch (e) {
       debugPrint('[py_local] sync failed: $e');
     }
@@ -1291,10 +1322,7 @@ class SiteController extends GetxController {
   }
 
   void _persistProfiles() {
-    GStorage.site.put(
-      'profiles',
-      profiles.map((p) => p.toMap()).toList(),
-    );
+    GStorage.site.put('profiles', profiles.map((p) => p.toMap()).toList());
     GStorage.site.put('activeProfileId', activeProfileId.value);
     _backupSiteConfig();
   }
@@ -1429,20 +1457,14 @@ class SiteController extends GetxController {
         final data = configMapOf(await T4Request.get(url));
         if (data != null) {
           // kind 归一同 refreshProfile 口径（迁移也算一次刷新落账）
-          final kind = SourceKindDetector.profileKindOfConfig(
-            data,
-            url: p.url,
-          );
+          final kind = SourceKindDetector.profileKindOfConfig(data, url: p.url);
           if (kind != p.kind) {
             final ki = profiles.indexWhere((e) => e.id == p.id);
             if (ki >= 0) profiles[ki] = profiles[ki].copyWith(kind: kind);
           }
           _storeLives(data);
           _storeParses(p.id, data);
-          final result = _parseConfigInto(
-            jsonEncode(data),
-            p.url,
-          );
+          final result = _parseConfigInto(jsonEncode(data), p.url);
           if (result != null) {
             _saveProfileSites(p.id, result);
           }
@@ -1549,8 +1571,8 @@ class SiteController extends GetxController {
       final kept = trashed.isEmpty
           ? list
           : list
-              .where((s) => !trashed.contains(siteCheckSafeKeyOf(s.key)))
-              .toList();
+                .where((s) => !trashed.contains(siteCheckSafeKeyOf(s.key)))
+                .toList();
       _saveProfileSites(id, kept);
       final idx = profiles.indexWhere((p) => p.id == id);
       if (idx >= 0) {
@@ -2136,10 +2158,7 @@ class SiteController extends GetxController {
   /// 与 lives 同款不新增请求）；字段缺失/null 清旧键
   static void _storeParses(String profileId, dynamic json) {
     final parses = json is Map ? json['parses'] : null;
-    ParseManager.storeProfileParses(
-      profileId,
-      parses is List ? parses : null,
-    );
+    ParseManager.storeProfileParses(profileId, parses is List ? parses : null);
   }
 
   /// 手动导入 profile（id 固定，多次导入 upsert 同槽；url 空=非接口型）。
@@ -2240,9 +2259,8 @@ class SiteController extends GetxController {
 
   /// 导出全部源为 JSON 字符串
   String exportSites() {
-    return const JsonEncoder.withIndent('  ').convert({
-      'sites': sites.map((s) => s.toDbMap()).toList(),
-    });
+    return const JsonEncoder.withIndent('  ')
+        .convert({'sites': sites.map((s) => s.toDbMap()).toList()});
   }
 
   void importSites(String content) => importConfigJson(content);
