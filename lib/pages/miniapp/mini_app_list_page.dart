@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:io' show Directory, File;
 
+import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -16,7 +17,11 @@ import 'package:material_ui/material_ui.dart';
 /// 文件夹 → 装；点行 → 容器页打开；菜单 → 卸载（连数据清）。
 /// 正式网格家（顶层区域）是可选段 Z，本页先挂实验室入口
 /// （立项书 §三：宿主不依赖顶层区域裁决）。
-/// UiActions id：miniapp.import / miniapp.refresh
+/// S3 增量：在线清单导入（贴 manifest.json 网址 → 拉取校验
+/// 落账）；启停开关（菜单切换：停用标灰＋点行拦、运行时拒
+/// 启，数据不动、随时再启用）。
+/// UiActions id：miniapp.import / miniapp.refresh /
+/// miniapp.importOnline
 class MiniAppListPage extends StatefulWidget {
   const MiniAppListPage({super.key});
 
@@ -26,6 +31,7 @@ class MiniAppListPage extends StatefulWidget {
 
 class _MiniAppListPageState extends State<MiniAppListPage> {
   List<MiniAppManifest> _apps = const [];
+  Set<String> _disabled = const {};
   bool _loading = true;
   bool _busy = false;
 
@@ -37,6 +43,7 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
     UiActions.bindScope('miniappList', {
       'miniapp.import': _importZip,
       'miniapp.refresh': () => unawaited(_reload()),
+      'miniapp.importOnline': _importOnlineManifest,
     });
     unawaited(_reload());
   }
@@ -49,9 +56,11 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
 
   Future<void> _reload() async {
     final apps = await _host.store.listInstalled();
+    final disabled = await _host.store.disabledAppIds();
     if (!mounted) return;
     setState(() {
       _apps = apps;
+      _disabled = disabled;
       _loading = false;
     });
   }
@@ -89,7 +98,80 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
     }
   }
 
+  /// 在线清单导入（S3）：贴 manifest.json 的网址，宿主拉取
+  /// 本体校验后落账（在线站型专用入口；本地包仍走 zip/文件
+  /// 夹导入）。
+  Future<void> _importOnlineManifest() async {
+    if (_busy) return;
+    final controller = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('导入在线小程序'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '填在线站型小程序的 manifest.json 网址，宿主会拉取'
+              '清单校验后安装（页面在远端打开）。',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            ClearableTextField(
+              controller: controller,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.go,
+              onSubmitted: (value) => Navigator.pop(context, value),
+              style: const TextStyle(fontSize: 12.5),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'https://…/manifest.json',
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          dialogActionRow([
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text),
+              child: const Text('安装'),
+            ),
+          ]),
+        ],
+      ),
+    );
+    controller.dispose();
+    final text = (url ?? '').trim();
+    if (text.isEmpty) return;
+    await _install(() => _host.store.installFromManifestUrl(text));
+  }
+
+  /// 启停切换（S3）：停用先停实例（数据不动）；执法在运行
+  /// 时 ensureRunning，此处切换只是落账＋界面态。
+  Future<void> _setEnabled(MiniAppManifest manifest, bool enabled) async {
+    if (!enabled) await _host.runtime.stop(manifest.appId);
+    await _host.store.setDisabled(manifest.appId, !enabled);
+    SmartDialog.showToast(
+      enabled ? '已启用 ${manifest.name}' : '已停用 ${manifest.name}',
+    );
+    await _reload();
+  }
+
   void _open(MiniAppManifest manifest) {
+    if (_disabled.contains(manifest.appId)) {
+      SmartDialog.showToast('已停用：在卡片菜单里重新启用后可打开');
+      return;
+    }
     Get.toNamed(Routes.miniAppHost, arguments: manifest);
   }
 
@@ -129,6 +211,11 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
         titleSpacing: 16,
         title: const Text('小程序'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.cloud_download_outlined),
+            tooltip: '导入在线清单',
+            onPressed: _busy ? null : _importOnlineManifest,
+          ),
           IconButton(
             icon: const Icon(Icons.folder_open_outlined),
             tooltip: '导入文件夹',
@@ -179,6 +266,7 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
 
   Widget _appCard(ColorScheme cs, MiniAppManifest app) {
     final limited = app.limitedPermissions.isNotEmpty;
+    final disabled = _disabled.contains(app.appId);
     return Container(
       decoration: BoxDecoration(
         color: cs.surface,
@@ -189,7 +277,13 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
         leading: _icon(app, cs),
         title: Row(
           children: [
-            Flexible(child: Text(app.name, overflow: TextOverflow.ellipsis)),
+            Flexible(
+              child: Text(
+                app.name,
+                overflow: TextOverflow.ellipsis,
+                style: disabled ? TextStyle(color: cs.outline) : null,
+              ),
+            ),
             if (limited) ...[
               const SizedBox(width: 8),
               Container(
@@ -204,6 +298,34 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
                 ),
               ),
             ],
+            if (disabled) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: cs.outline.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '已停用',
+                  style: TextStyle(fontSize: 10, color: cs.outline),
+                ),
+              ),
+            ],
+            if (app.entryIsRemote) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: cs.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '在线',
+                  style: TextStyle(fontSize: 10, color: cs.primary),
+                ),
+              ),
+            ],
           ],
         ),
         subtitle: Text(
@@ -214,11 +336,15 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
         trailing: PopupMenuButton<String>(
           onSelected: (value) {
             if (value == 'open') _open(app);
+            if (value == 'toggle') {
+              unawaited(_setEnabled(app, disabled));
+            }
             if (value == 'uninstall') unawaited(_uninstall(app));
           },
-          itemBuilder: (context) => const [
-            PopupMenuItem(value: 'open', child: Text('打开')),
-            PopupMenuItem(value: 'uninstall', child: Text('卸载')),
+          itemBuilder: (context) => [
+            const PopupMenuItem(value: 'open', child: Text('打开')),
+            PopupMenuItem(value: 'toggle', child: Text(disabled ? '启用' : '停用')),
+            const PopupMenuItem(value: 'uninstall', child: Text('卸载')),
           ],
         ),
         onTap: () => _open(app),
