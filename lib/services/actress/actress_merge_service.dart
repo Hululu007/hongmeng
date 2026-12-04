@@ -238,6 +238,55 @@ List<ActressMergedPerson> mergeActressPeople({
   return out;
 }
 
+/// 排行榜合成（纯函数，用户 2026-12-04 令对齐鸿蒙番茄
+/// ActressRankingPage 口径）：**本地段整段在前、在线独有接
+/// 后**——与 [mergeActressPeople] 的「全表按作品数重排」是
+/// 两个口径，排行榜专用本函数，名单页仍走前者。本地段序即
+/// 榜序（入参应已按 actress_library_db 的排行榜比较器排好，
+/// 本函数不重排、不截断）；同名（归一键）只留本地行；在线段保
+/// 池序、同名取作品数大者保首次出现位。名次由页面按行序
+/// 连续编号，行上不带来源角标（角标真值仍在本函数的
+/// marks 里，页面不用）。
+List<ActressMergedPerson> composeActressRanking({
+  required List<ActressPerson> local,
+  required List<ActressPerson> online,
+}) {
+  final out = <ActressMergedPerson>[];
+  final localKeys = <String>{};
+  for (final p in local) {
+    final key = actressNameKeyOf(p.name);
+    if (key.isEmpty || !localKeys.add(key)) continue;
+    out.add(
+      ActressMergedPerson(
+        person: p,
+        marks: const {ActressSourceMark.local},
+      ),
+    );
+  }
+  final onlineIndexByKey = <String, int>{};
+  final onlineRows = <ActressMergedPerson>[];
+  for (final p in online) {
+    final key = actressNameKeyOf(p.name);
+    if (key.isEmpty || localKeys.contains(key)) continue;
+    final idx = onlineIndexByKey[key];
+    if (idx == null) {
+      onlineIndexByKey[key] = onlineRows.length;
+      onlineRows.add(
+        ActressMergedPerson(
+          person: p,
+          marks: const {ActressSourceMark.online},
+        ),
+      );
+    } else if (p.works > onlineRows[idx].person.works) {
+      onlineRows[idx] = ActressMergedPerson(
+        person: p,
+        marks: const {ActressSourceMark.online},
+      );
+    }
+  }
+  return [...out, ...onlineRows];
+}
+
 /// 分类合并（纯函数）：同名（归一键）归一成一条，本地计数
 /// 原样（去重口径在 DB 查询层），在线只标有无、不给数。
 List<ActressMergedCategory> mergeActressCategories({

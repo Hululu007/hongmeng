@@ -220,6 +220,54 @@ Future<List<ActressPerson>> actressRoster(
   ];
 }
 
+/// 排行榜本地序比较（对齐鸿蒙番茄 compareActressRank 的退化
+/// 形）：参考口径是名气分（MissAV/who's 名次∈[1,1000] 取
+/// 1001−名次、潮流推荐 +50）＋作品分（min(作品数, 500)），
+/// 同分再比作品数、名字。本壳 slim 库没有名次/推荐字段
+/// （actresses 只有 name/avatar/cate_id），名气分恒缺位、
+/// 作品分与作品数同序——比较退化为作品数降序、同数名字
+/// 升序。不编名次数据，差异如实登记（对齐批报告）。
+int compareActressRankLocal(ActressPerson a, ActressPerson b) {
+  final byWorks = b.works.compareTo(a.works);
+  return byWorks != 0 ? byWorks : a.name.compareTo(b.name);
+}
+
+/// 排行榜本地段全量名单（不分页读尽）：排行榜本地段要整段
+/// 在前，分页截断会把榜尾的人吞掉（hmtomato 的
+/// allPersonsForRanking 同为全量只读）。聚合口径与
+/// [actressRoster] 恒等（按 cate 预聚合再按名汇总、头像取图
+/// 形态优先），只去掉 LIMIT/WHERE；序由
+/// [compareActressRankLocal] 在 Dart 侧钉（比较器单点）。
+Future<List<ActressPerson>> actressAllPersonsForRanking(
+  ActressQueryFn q,
+) async {
+  final rows = await q(
+    'SELECT n.name AS name, '
+    '(SELECT av.avatar FROM actresses av '
+    "WHERE av.name = n.name AND av.avatar LIKE 'http%' "
+    "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
+    'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
+    'COALESCE(w.works, 0) AS works '
+    'FROM (SELECT DISTINCT name FROM actresses) n '
+    'LEFT JOIN (SELECT ac.name AS name, SUM(c.cnt) AS works '
+    'FROM (SELECT cate_id, COUNT(*) AS cnt FROM video_actress '
+    'GROUP BY cate_id) c '
+    'JOIN actresses ac ON ac.cate_id = c.cate_id '
+    'GROUP BY ac.name) w ON w.name = n.name',
+  );
+  final out = [
+    for (final r in rows)
+      ActressPerson(
+        name: _text(r['name']),
+        avatar: actressAvatarLooksValid(_text(r['avatar']))
+            ? _text(r['avatar'])
+            : '',
+        works: _int(r['works']),
+      ),
+  ]..sort(compareActressRankLocal);
+  return out;
+}
+
 /// 分类内名单分页（名单页分类页签用）：只列在该分类下有作品
 /// 的演员，works = 她在该分类内的真入库作品数（同名归并、
 /// 头像取行口径与 [actressRoster] 一致）；分类谓词与
