@@ -11,10 +11,12 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/miniapp/mini_app_bridge.dart';
 import 'package:ds_player/services/miniapp/mini_app_host.dart';
 import 'package:ds_player/services/miniapp/mini_app_manifest.dart';
+import 'package:ds_player/services/miniapp/mini_app_navigation.dart';
 import 'package:ds_player/services/miniapp/mini_app_runtime.dart';
 import 'package:ds_player/services/miniapp/mini_app_sdk.dart';
 import 'package:ds_player/services/miniapp/mini_app_sources.dart';
 import 'package:ds_player/services/site/site_service.dart' show SiteController;
+import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as iaw;
@@ -33,6 +35,17 @@ import 'package:material_ui/material_ui.dart';
 /// 每次打开重挂）；player.open 落 [_openPlayer]（站点意图开
 /// 详情页定位分集、裸地址走 push_agent，详情页 pop 时回桥
 /// notifyPlayerClosed 复位会话态）。
+///
+/// S3 接线：导航组落 [_navigateTo]/[_navigateBack]/[_exitApp]
+/// （判定与桥共用 mini_app_navigation 纯函数）；在线站型
+/// （entry 为 http(s)）直开远程 entry——服务端注入不可用，
+/// 靠 AT_DOCUMENT_START＋onLoadStop 两层（差异登记在格式
+/// 文档），导航按白名单决策（entry 宿主＋allowlist 放行、
+/// 其余离站确认）；生命周期事件状态机 [_emitShow]/[_emitHide]
+/// ——app 前后台（WidgetsBindingObserver）、打开播放面（详情
+/// 页压盖）与退出（dispose）都真发 app.hide、回位真发
+/// app.show，去重靠状态位（onLoadStop 的首发 ready/app.show
+/// 仍无条件，包须容忍 show 两次的既有口径不变）。
 ///
 /// SDK 注入三层（立项书 §五.1 探针结论，见格式文档）：
 /// ① 服务端注入（本地包主路径，MiniAppServer 写进 <head>）；
@@ -54,7 +67,8 @@ class MiniAppHostPage extends StatefulWidget {
   State<MiniAppHostPage> createState() => _MiniAppHostPageState();
 }
 
-class _MiniAppHostPageState extends State<MiniAppHostPage> {
+class _MiniAppHostPageState extends State<MiniAppHostPage>
+    with WidgetsBindingObserver {
   iaw.InAppWebViewController? _controller;
   MiniAppInstance? _instance;
   MiniAppBridge? _bridge;
@@ -63,11 +77,20 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
   bool _showLoadingOverlay = false;
   String _loadingMessage = '';
 
+  /// 生命周期可见态（S3）：app.show/app.hide 只在真转换时
+  /// 发，去重靠此位；首屏 onLoadStop 的无条件首发不经此位。
+  bool _pageVisible = false;
+
   MiniAppHost get _host => MiniAppHost.shared;
+
+  bool get _remote => widget.manifest.entryIsRemote;
+
+  String get _entryHost => Uri.tryParse(widget.manifest.entry)?.host ?? '';
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     UiActions.bindScope('miniappHost', {
       'miniapp.reload': () =>
           unawaited(_controller?.reload() ?? Future.value()),
@@ -78,9 +101,40 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
 
   @override
   void dispose() {
+    // 退出＝隐藏（S3）：桥 emit 是尽力而为（控制器可能已在
+    // 拆），先发再拆。
+    _emitHide();
+    WidgetsBinding.instance.removeObserver(this);
     UiActions.unbindOwner('miniappHost');
     _host.runtime.markBackground(widget.manifest.appId);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // App 前后台（S3）：退后台真发 app.hide、回前台真发
+    // app.show（魔蚁 onHide 永不发射是其缺陷，本壳按规范
+    // 真发，差异登记在格式文档）。
+    if (state == AppLifecycleState.resumed) {
+      _emitShow();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _emitHide();
+    }
+  }
+
+  void _emitShow() {
+    if (_pageVisible) return;
+    _pageVisible = true;
+    final bridge = _bridge;
+    if (bridge != null) unawaited(bridge.emit('app.show'));
+  }
+
+  void _emitHide() {
+    if (!_pageVisible) return;
+    _pageVisible = false;
+    final bridge = _bridge;
+    if (bridge != null) unawaited(bridge.emit('app.hide'));
   }
 
   Future<void> _start() async {
@@ -124,6 +178,9 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
           actionSheet: _actionSheet,
           log: (message) => debugPrint(message),
           openPlayer: _openPlayer,
+          navigateTo: _navigateTo,
+          navigateBack: _navigateBack,
+          exitApp: _exitApp,
         ),
       );
       _bridge = bridge;
@@ -204,9 +261,7 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
                 vodId: intent.vodId,
                 vodName: intent.title.isEmpty ? '小程序播放' : intent.title,
               ),
-        initialEpisode: intent.episodeName.isEmpty
-            ? null
-            : intent.episodeName,
+        initialEpisode: intent.episodeName.isEmpty ? null : intent.episodeName,
       );
     } else {
       T4Site? pushAgent;
@@ -227,45 +282,134 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
         ),
       );
     }
+    // 详情页压盖本页＝小程序隐藏（S3）：先发 app.hide，
+    // pop 回位再发 app.show（与播放关闭广播同点）。
+    _emitHide();
     final nav = Get.toNamed(
       Routes.detail,
       arguments: args,
       preventDuplicates: false,
     );
     if (nav != null) {
-      unawaited(nav.then((_) => _bridge?.notifyPlayerClosed()));
+      unawaited(
+        nav.then((_) {
+          _bridge?.notifyPlayerClosed();
+          _emitShow();
+        }),
+      );
+    } else {
+      _emitShow();
     }
     return true;
   }
 
-  /// 导航口径（S1）：自家服务源内放行；miniapp:// 跨应用 S3 后开，
-  /// 先拦下明示；其它 http(s) 外链先确认再转壳内网页页；
-  /// 非 http 协议一律拦。
+  /// 导航组落点（S3）：目标解析与处置决策走
+  /// mini_app_navigation 纯函数（与容器导航拦截同一判定
+  /// 源）。原地加载：navigateTo 用 loadUrl、redirectTo 用
+  /// location.replace（替换当前历史条目）；离站确认后转壳
+  /// 内网页页；拦截给中文提示。
+  Future<void> _navigateTo(String path, {bool replace = false}) async {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    final base = _remote ? widget.manifest.entry : (_instance?.baseUrl ?? '');
+    if (base.isEmpty) return;
+    final target = resolveMiniAppNavTarget(
+      base: base,
+      baseIsRoot: !_remote,
+      rawPath: path,
+    );
+    if (target == null) {
+      SmartDialog.showToast('导航地址不合法：$path');
+      return;
+    }
+    final decision = decideMiniAppNavigation(
+      url: target,
+      remoteEntry: _remote,
+      localBase: _instance?.baseUrl ?? '',
+      entryHost: _entryHost,
+      allowlist: widget.manifest.networkAllowlist,
+    );
+    switch (decision) {
+      case MiniAppNavDecision.loadInPlace:
+        if (replace) {
+          await controller.evaluateJavascript(
+            source: 'location.replace(${JsonUtils.encode(target.toString())})',
+          );
+        } else {
+          await controller.loadUrl(
+            urlRequest: iaw.URLRequest(url: iaw.WebUri(target.toString())),
+          );
+        }
+      case MiniAppNavDecision.confirmExternal:
+        await _openExternal(target.toString());
+      case MiniAppNavDecision.block:
+        SmartDialog.showToast('该地址不允许在小程序内打开');
+    }
+  }
+
+  /// navigateBack 落点（S3）：WebView 有历史真回退回
+  /// true；无历史则退出容器页回 false（桥包成 {moved}）。
+  Future<bool> _navigateBack() async {
+    final controller = _controller;
+    if (controller != null && await controller.canGoBack()) {
+      await controller.goBack();
+      return true;
+    }
+    if (mounted) Navigator.of(context).pop();
+    return false;
+  }
+
+  /// exitMiniApp 落点（S3）：退出容器页（魔蚁底本同款：
+  /// 回调 exit 直接 pop）。
+  void _exitApp() {
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// 离站确认（导航拦截与桥导航共用）：确认后转壳内网页
+  /// 页打开，容器内导航一律 CANCEL。
+  Future<void> _openExternal(String text) async {
+    final go = await _confirm(title: '打开外部链接', content: '页面要离开小程序打开：\n$text');
+    if (go && mounted) {
+      Get.toNamed(
+        Routes.serviceWeb,
+        arguments: WebviewPageArgs(url: text, title: '外部链接'),
+      );
+    }
+  }
+
+  /// 导航口径（S3）：判定走 decideMiniAppNavigation（与桥
+  /// 导航组同一判定源）——本地包型基址内放行；在线站型过
+  /// 导航白名单（entry 宿主＋allowlist）放行；其余 http(s)
+  /// 离站确认后转壳内网页页、容器内一律 CANCEL；
+  /// miniapp:// 跨应用未开（miniApp.open 无对应运行时），
+  /// 拦下明示；非 http(s) 一律拦。
   Future<iaw.NavigationActionPolicy> _decideNavigation(
     iaw.NavigationAction action,
   ) async {
     final url = action.request.url;
     if (url == null) return iaw.NavigationActionPolicy.ALLOW;
-    final base = _instance?.baseUrl;
     final text = url.toString();
-    if (base != null && text.startsWith(base)) {
-      return iaw.NavigationActionPolicy.ALLOW;
+    final uri = Uri.tryParse(text);
+    if (uri == null) return iaw.NavigationActionPolicy.CANCEL;
+    final decision = decideMiniAppNavigation(
+      url: uri,
+      remoteEntry: _remote,
+      localBase: _instance?.baseUrl ?? '',
+      entryHost: _entryHost,
+      allowlist: widget.manifest.networkAllowlist,
+    );
+    switch (decision) {
+      case MiniAppNavDecision.loadInPlace:
+        return iaw.NavigationActionPolicy.ALLOW;
+      case MiniAppNavDecision.confirmExternal:
+        await _openExternal(text);
+        return iaw.NavigationActionPolicy.CANCEL;
+      case MiniAppNavDecision.block:
+        if (uri.scheme == 'miniapp') {
+          SmartDialog.showToast('跨小程序打开将在后续段开放');
+        }
+        return iaw.NavigationActionPolicy.CANCEL;
     }
-    if (text.startsWith('miniapp://')) {
-      SmartDialog.showToast('跨小程序打开将在后续段开放');
-      return iaw.NavigationActionPolicy.CANCEL;
-    }
-    if (url.scheme == 'http' || url.scheme == 'https') {
-      final go = await _confirm(title: '打开外部链接', content: '页面要离开小程序打开：\n$text');
-      if (go && mounted) {
-        Get.toNamed(
-          Routes.serviceWeb,
-          arguments: WebviewPageArgs(url: text, title: '外部链接'),
-        );
-      }
-      return iaw.NavigationActionPolicy.CANCEL;
-    }
-    return iaw.NavigationActionPolicy.CANCEL;
   }
 
   Future<void> _onLoadStop(iaw.InAppWebViewController controller) async {
@@ -279,6 +423,8 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
       await bridge.emit('ready');
       await bridge.emit('app.show');
     }
+    // 首发 show 后置可见位：后续 hide/show 走状态机去重。
+    _pageVisible = true;
     if (mounted) setState(() => _progress = 100);
   }
 
@@ -354,7 +500,11 @@ class _MiniAppHostPageState extends State<MiniAppHostPage> {
       children: [
         iaw.InAppWebView(
           initialUrlRequest: iaw.URLRequest(
-            url: iaw.WebUri(instance.server.entryUrl()),
+            // 在线站型直开远程 entry（本地服务只作实例登记，
+            // 不经它取页面）；本地包型走令牌基址入口。
+            url: iaw.WebUri(
+              _remote ? widget.manifest.entry : instance.server.entryUrl(),
+            ),
           ),
           initialUserScripts: UnmodifiableListView<iaw.UserScript>([
             iaw.UserScript(
