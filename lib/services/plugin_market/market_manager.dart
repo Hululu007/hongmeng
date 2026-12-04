@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' show JsonEncoder, utf8;
 import 'dart:io';
 
@@ -14,7 +15,9 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
+import 'package:ds_player/services/actress/actress_import_task.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
+import 'package:ds_player/services/fxp_plugin/fxp_package.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
@@ -496,6 +499,17 @@ abstract final class MarketManager {
     return (v == null || v.isEmpty) ? null : v;
   }
 
+  /// 女优库数据库包（data 改道）安装记录键（setting box）：导入落
+  /// 库后没有装载器账可查，安装态以本记录兜底（与 apk/source 记录
+  /// 同范式；记录只在导入成功后写，失败不留假已装）。
+  static String dataDbInstallKey(String entryId) => 'market_datadb_$entryId';
+
+  /// 女优库数据库包已导入版本（null = 无记录）。
+  static String? dataDbInstalledVersion(String id) {
+    final v = GStorage.setting.get(dataDbInstallKey(id))?.toString();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
   /// import（binary 服务）条目安装记录键：`market_<type>_<id>` 模式与
   /// market_apk_/market_source_ 统一。记录 = 包内 plugin.json 的 name+version，
   /// probeLocal 兜底按 name 反查本地实体——条目 id 与包 name 完全无关时
@@ -596,7 +610,13 @@ abstract final class MarketManager {
           if (!e.isFxp || next.containsKey(e.id)) continue;
           try {
             final account = await FxpLoader.instance.readAccount(e.id);
-            if (account != null) next[e.id] = (true, account.version);
+            if (account != null) {
+              next[e.id] = (true, account.version);
+            } else if (fxpIsActressDbDataEntry(e)) {
+              // 女优库数据库包没有装载器账：安装态查导入记录。
+              final rec = dataDbInstalledVersion(e.id);
+              if (rec != null) next[e.id] = (true, rec);
+            }
           } catch (_) {}
         }
       }
@@ -641,10 +661,12 @@ abstract final class MarketManager {
     // 类别条目与普通条目同路安装，不再短路拒装（此前「一期不从
     // 市场安装」是引擎未落树时的临时口径，用户 17:26 令四区站点
     // 适配支持后废止）。
-    // 归属守卫（2026-12-03 兼容标记批，与平台/架构守卫同层）：凡人系
-    // 的包（data 载荷 / 白名单外模块）鸿蒙装载器不认——一切直调通道
-    // 统一在此拒绝、流量不发生。判定唯一出口 marketCompatOf（与列表
-    // 红点同源）；此处只拦 familyBlock，设备门由下面既有守卫各管一段。
+    // 归属守卫（2026-12-03 兼容标记批，与平台/架构守卫同层）：判定
+    // 判为 familyBlock 的包（白名单外模块 / 尚未接通消费入口的
+    // data 包）一切直调通道统一在此拒绝、流量不发生。判定唯一
+    // 出口 marketCompatOf（与列表红点同源）；女优库数据库包已改
+    // 道判绿（actressDbRoute）、不经此拦，下方分发支交导入路；
+    // 此处只拦 familyBlock，设备门由下面既有守卫各管一段。
     final compat = marketCompatOf(
       e,
       abiBlocked: abiBlockedFor(e),
@@ -701,7 +723,11 @@ abstract final class MarketManager {
           }
         }
         if (e.isFxp) {
-          await installFxpPackage(e, tmp.path);
+          if (fxpIsActressDbDataEntry(e)) {
+            await installDataDbPackage(e, tmp.path);
+          } else {
+            await installFxpPackage(e, tmp.path);
+          }
         } else if (e.isLive) {
           await installLivePackage(e, await tmp.readAsString());
         } else if (e.isServerApp) {
@@ -763,6 +789,81 @@ abstract final class MarketManager {
     await FxpMarket.instance.installBytesVerified(e, bytes);
     installedSignal.value++; // 通知插件中心刷新卡片（P3 联动）
     await probeLocal(); // 本条目状态即时更新
+  }
+
+  /// 女优库数据库包安装支（data 载荷改道，2026-12-04）：这类包的
+  /// 载荷是 data 段的数据库文件、不是站点包，站点装载器不收——
+  /// 改道演员库数据库导入路：sha256 验 + peek 核 pluginId（与
+  /// [FxpMarket.installBytesVerified] 同口径）→ 格式层全校验提取
+  /// data 载荷 → 落临时文件 → 交 [ActressImportTask] 起导入（与
+  /// 设置→数据「导入数据库」同一条任务、同一本账，不另起导入
+  /// 实现）。本函数在导入起跑后即返回（下载弹窗收尾、XP 导入窗
+  /// 由页面层呈现器接棒）；导入成功才写安装记录并刷新安装态，
+  /// 失败原因由导入任务的结果面呈现、不在这里吞。
+  static Future<void> installDataDbPackage(MarketEntry e, String path) async {
+    final bytes = await File(path).readAsBytes();
+    final sha = e.sha256;
+    if (sha != null && sha.isNotEmpty) {
+      final actual = crypto.sha256.convert(bytes).toString();
+      if (actual != sha.toLowerCase()) {
+        throw Exception('包校验失败（与仓库登记不一致），已放弃安装');
+      }
+    }
+    final FxpManifest manifest;
+    try {
+      manifest = peekFxpManifest(bytes);
+    } on FormatException catch (err) {
+      throw Exception(err.message);
+    }
+    if (manifest.pluginId != e.id) {
+      throw Exception(
+        '插件包与市场条目不一致（包内 ${manifest.pluginId}），已放弃安装',
+      );
+    }
+    if (manifest.dataFiles.isEmpty) {
+      throw Exception('这个包里没有数据载荷，不是数据库包');
+    }
+    final List<({String name, List<int> bytes})> payloads;
+    try {
+      payloads = extractFxpDataPayloads(bytes);
+    } on FormatException catch (err) {
+      throw Exception(err.message);
+    }
+    if (payloads.length != 1) {
+      throw Exception(
+        '数据包含有 ${payloads.length} 段数据载荷，不是单个数据库文件，'
+        '不走演员库导入',
+      );
+    }
+    if (ActressImportTask.instance.isBusy) {
+      throw Exception('已有数据库导入正在进行中，等它完成后再安装这个数据库包');
+    }
+    final payload = payloads.single;
+    // 载荷名来自包头登记，只取末段防路径穿越。
+    final safeName = payload.name.split('/').last;
+    final tmpDir = await getTemporaryDirectory();
+    final file = File('${tmpDir.path}/market_datadb_$safeName');
+    await file.writeAsBytes(payload.bytes, flush: true);
+    final future = ActressImportTask.instance.start(file.path);
+    unawaited(
+      future.then(
+        (result) async {
+          if (result.ok) {
+            GStorage.setting.put(dataDbInstallKey(e.id), e.version);
+            installedSignal.value++; // 通知插件中心刷新卡片（P3 联动）
+            await probeLocal(); // 本条目状态即时更新
+          }
+          try {
+            await file.delete();
+          } catch (_) {}
+        },
+        onError: (_) async {
+          try {
+            await file.delete();
+          } catch (_) {}
+        },
+      ),
+    );
   }
 
   // ============ 电视源包（todo4#19，type=live 应用类插件）============
