@@ -68,6 +68,37 @@ String actressIndexTableDigest(Map<String, String> rowDigests) {
   return sha256.convert(utf8.encode(buffer.toString())).toString();
 }
 
+/// 流式整表摘要：行摘要按 key 升序逐行喂增量 sha256，结果与
+/// [actressIndexTableDigest] 对同一行集逐字一致（同一字节序），
+/// 但全程不把整表行摘要 Map 与整表拼接串驻留内存——2026-12-04
+/// 闪退加固：旧口径在导入收尾与读时复算各把四表全量物化一遍
+/// （行 Map＋摘要 Map＋拼接大串），是低内存机型被杀的一环。
+/// [rows] 必须已按 key 的 Dart 字符串序升序（与 Map 口径的
+/// sort() 同序），实现层负责排好序再产出。
+Future<String> actressIndexStreamingTableDigest(
+  Stream<({String key, String digest})> rows,
+) async {
+  final sink = _ActressDigestSink();
+  final input = sha256.startChunkedConversion(sink);
+  await for (final row in rows) {
+    input.add(utf8.encode('${row.key}\x00${row.digest}\n'));
+  }
+  input.close();
+  return sink.value.toString();
+}
+
+class _ActressDigestSink implements Sink<Digest> {
+  Digest? _value;
+
+  Digest get value => _value!;
+
+  @override
+  void add(Digest data) => _value = data;
+
+  @override
+  void close() {}
+}
+
 /// 索引库的四张数据表名（meta 摘要键与完整性报告共用）。
 const actressIndexTables = [
   'idx_videos',
@@ -114,16 +145,22 @@ Future<ActressIndexIntegrity> checkActressIndexIntegrity(
   if (!hasBaseline) {
     return const ActressIndexIntegrity(hasBaseline: false, failedTables: []);
   }
-  final current = <String, String>{};
-  current['idx_videos'] = actressIndexTableDigest(await store.videoDigests());
-  final pairKeys = await store.actressPairKeys();
-  current['idx_actress_map'] = actressIndexTableDigest({
-    for (final key in pairKeys) key: actressIndexRowDigest([key]),
-  });
-  current['idx_code_meta'] =
-      actressIndexTableDigest(await store.codeMetaDigests());
-  current['idx_categories'] =
-      actressIndexTableDigest(await store.categoryDigests());
+  // 流式复算：逐表分页现算摘要，不再把四表全量行/摘要物化进
+  // 内存（旧口径在每次打开索引库时重演一遍导入级的内存峰值）。
+  final current = <String, String>{
+    'idx_videos': await actressIndexStreamingTableDigest(
+      store.videoDigestEntries(),
+    ),
+    'idx_actress_map': await actressIndexStreamingTableDigest(
+      store.pairDigestEntries(),
+    ),
+    'idx_code_meta': await actressIndexStreamingTableDigest(
+      store.codeMetaDigestEntries(),
+    ),
+    'idx_categories': await actressIndexStreamingTableDigest(
+      store.categoryDigestEntries(),
+    ),
+  };
   final failed = <String>[
     for (final table in actressIndexTables)
       if (baselines[table] != current[table]) table,
@@ -144,6 +181,10 @@ abstract class ActressIndexStore {
   /// 番号目录：code → 行摘要（title/cover/m3u8 三字段摘要）。
   Future<Map<String, String>> videoDigests();
 
+  /// 分块查番号行摘要（只查 [codes] 命中的行）：流式合并按块
+  /// 比对用，替代整表 [videoDigests] 物化（闪退加固）。
+  Future<Map<String, String>> videoDigestsFor(List<String> codes);
+
   /// 批量写入番号行（同 code 覆盖，调用方已按三态筛过）。
   Future<void> upsertVideos(
     List<({String code, String title, String cover, String m3u8})> rows,
@@ -152,11 +193,18 @@ abstract class ActressIndexStore {
   /// 番号-演员配对全集（'code\x00actress' 复合键）。
   Future<Set<String>> actressPairKeys();
 
+  /// 分块查配对键（只查 code 在 [codes] 内的配对）：流式合并
+  /// 按块比对用，替代整表 [actressPairKeys] 物化。
+  Future<Set<String>> pairKeysForCodes(List<String> codes);
+
   /// 批量追加配对（已存在的由实现层忽略）。
   Future<void> insertPairs(List<({String code, String actress})> rows);
 
   /// 番号元数据：code → 原始行摘要。
   Future<Map<String, String>> codeMetaDigests();
+
+  /// 分块查番号元数据行摘要（只查 [codes] 命中的行）。
+  Future<Map<String, String>> codeMetaDigestsFor(List<String> codes);
 
   /// 批量写入番号元数据原始行（同 code 覆盖）。
   Future<void> upsertCodeMeta(List<({String code, String raw})> rows);
@@ -165,8 +213,24 @@ abstract class ActressIndexStore {
   /// 'tags:<名>'，见导入服务的分类表解析）。
   Future<Map<String, String>> categoryDigests();
 
+  /// 分块查分类条目摘要（只查 [keys] 命中的条目）。
+  Future<Map<String, String>> categoryDigestsFor(List<String> keys);
+
   /// 批量写入分类条目（同键覆盖）。
   Future<void> upsertCategories(List<({String key, String payload})> rows);
+
+  /// 流式产出番号表 (key, 行摘要)：key 按 Dart 字符串序升序，
+  /// 供流式整表摘要（落基准/读时复算）分页消费，不整表物化。
+  Stream<({String key, String digest})> videoDigestEntries();
+
+  /// 流式产出配对表 (复合键, 键自身摘要)：口径同上。
+  Stream<({String key, String digest})> pairDigestEntries();
+
+  /// 流式产出番号元数据表 (key, 行摘要)：口径同上。
+  Stream<({String key, String digest})> codeMetaDigestEntries();
+
+  /// 流式产出分类表 (key, 内容摘要)：口径同上。
+  Stream<({String key, String digest})> categoryDigestEntries();
 
   /// 四表计数快照。
   Future<ActressIndexCounts> counts();
@@ -202,6 +266,17 @@ class InMemoryActressIndexStore implements ActressIndexStore {
   };
 
   @override
+  Future<Map<String, String>> videoDigestsFor(List<String> codes) async => {
+    for (final code in codes)
+      if (_videos.containsKey(code))
+        code: actressIndexRowDigest([
+          _videos[code]!.title,
+          _videos[code]!.cover,
+          _videos[code]!.m3u8,
+        ]),
+  };
+
+  @override
   Future<void> upsertVideos(
     List<({String code, String title, String cover, String m3u8})> rows,
   ) async {
@@ -218,6 +293,15 @@ class InMemoryActressIndexStore implements ActressIndexStore {
   Future<Set<String>> actressPairKeys() async => Set.of(_pairs);
 
   @override
+  Future<Set<String>> pairKeysForCodes(List<String> codes) async {
+    final wanted = codes.toSet();
+    return {
+      for (final pair in _pairs)
+        if (wanted.contains(pair.split('\x00').first)) pair,
+    };
+  }
+
+  @override
   Future<void> insertPairs(List<({String code, String actress})> rows) async {
     for (final row in rows) {
       _pairs.add('${row.code}\x00${row.actress}');
@@ -227,6 +311,13 @@ class InMemoryActressIndexStore implements ActressIndexStore {
   @override
   Future<Map<String, String>> codeMetaDigests() async => {
     for (final e in _codeMeta.entries) e.key: actressIndexRowDigest([e.value]),
+  };
+
+  @override
+  Future<Map<String, String>> codeMetaDigestsFor(List<String> codes) async => {
+    for (final code in codes)
+      if (_codeMeta.containsKey(code))
+        code: actressIndexRowDigest([_codeMeta[code]!]),
   };
 
   @override
@@ -241,6 +332,49 @@ class InMemoryActressIndexStore implements ActressIndexStore {
     for (final e in _categories.entries)
       e.key: actressIndexRowDigest([e.value]),
   };
+
+  @override
+  Future<Map<String, String>> categoryDigestsFor(List<String> keys) async => {
+    for (final key in keys)
+      if (_categories.containsKey(key))
+        key: actressIndexRowDigest([_categories[key]!]),
+  };
+
+  @override
+  Stream<({String key, String digest})> videoDigestEntries() async* {
+    final keys = _videos.keys.toList()..sort();
+    for (final key in keys) {
+      final row = _videos[key]!;
+      yield (
+        key: key,
+        digest: actressIndexRowDigest([row.title, row.cover, row.m3u8]),
+      );
+    }
+  }
+
+  @override
+  Stream<({String key, String digest})> pairDigestEntries() async* {
+    final keys = _pairs.toList()..sort();
+    for (final key in keys) {
+      yield (key: key, digest: actressIndexRowDigest([key]));
+    }
+  }
+
+  @override
+  Stream<({String key, String digest})> codeMetaDigestEntries() async* {
+    final keys = _codeMeta.keys.toList()..sort();
+    for (final key in keys) {
+      yield (key: key, digest: actressIndexRowDigest([_codeMeta[key]!]));
+    }
+  }
+
+  @override
+  Stream<({String key, String digest})> categoryDigestEntries() async* {
+    final keys = _categories.keys.toList()..sort();
+    for (final key in keys) {
+      yield (key: key, digest: actressIndexRowDigest([_categories[key]!]));
+    }
+  }
 
   @override
   Future<void> upsertCategories(List<({String key, String payload})> rows) async {

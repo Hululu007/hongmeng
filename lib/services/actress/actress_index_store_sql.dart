@@ -120,6 +120,25 @@ class SqfliteActressIndexStore implements ActressIndexStore {
   }
 
   @override
+  Future<Map<String, String>> videoDigestsFor(List<String> codes) async {
+    if (codes.isEmpty) return const {};
+    final rows = await _requireDb.query(
+      'idx_videos',
+      columns: ['code', 'title', 'cover', 'm3u8'],
+      where: 'code IN (${List.filled(codes.length, '?').join(',')})',
+      whereArgs: codes,
+    );
+    return {
+      for (final row in rows)
+        '${row['code']}': actressIndexRowDigest([
+          '${row['title']}',
+          '${row['cover']}',
+          '${row['m3u8']}',
+        ]),
+    };
+  }
+
+  @override
   Future<void> upsertVideos(
     List<({String code, String title, String cover, String m3u8})> rows,
   ) async {
@@ -156,6 +175,18 @@ class SqfliteActressIndexStore implements ActressIndexStore {
   }
 
   @override
+  Future<Set<String>> pairKeysForCodes(List<String> codes) async {
+    if (codes.isEmpty) return const {};
+    final rows = await _requireDb.query(
+      'idx_actress_map',
+      columns: ['code', 'actress'],
+      where: 'code IN (${List.filled(codes.length, '?').join(',')})',
+      whereArgs: codes,
+    );
+    return {for (final row in rows) '${row['code']}\x00${row['actress']}'};
+  }
+
+  @override
   Future<void> insertPairs(List<({String code, String actress})> rows) async {
     final db = _requireDb;
     for (var i = 0; i < rows.length; i += 500) {
@@ -179,6 +210,21 @@ class SqfliteActressIndexStore implements ActressIndexStore {
     final rows = await _requireDb.query(
       'idx_code_meta',
       columns: ['code', 'raw'],
+    );
+    return {
+      for (final row in rows)
+        '${row['code']}': actressIndexRowDigest(['${row['raw']}']),
+    };
+  }
+
+  @override
+  Future<Map<String, String>> codeMetaDigestsFor(List<String> codes) async {
+    if (codes.isEmpty) return const {};
+    final rows = await _requireDb.query(
+      'idx_code_meta',
+      columns: ['code', 'raw'],
+      where: 'code IN (${List.filled(codes.length, '?').join(',')})',
+      whereArgs: codes,
     );
     return {
       for (final row in rows)
@@ -215,6 +261,126 @@ class SqfliteActressIndexStore implements ActressIndexStore {
       for (final row in rows)
         '${row['name']}': actressIndexRowDigest(['${row['payload']}']),
     };
+  }
+
+  @override
+  Future<Map<String, String>> categoryDigestsFor(List<String> keys) async {
+    if (keys.isEmpty) return const {};
+    final rows = await _requireDb.query(
+      'idx_categories',
+      columns: ['name', 'payload'],
+      where: 'name IN (${List.filled(keys.length, '?').join(',')})',
+      whereArgs: keys,
+    );
+    return {
+      for (final row in rows)
+        '${row['name']}': actressIndexRowDigest(['${row['payload']}']),
+    };
+  }
+
+  /// 分页流式产出的页长：每页只物化一页行，摘要算完即弃行
+  /// 内容、只留 (key, 摘要) 轻量对排序——整表摘要的内存上界
+  /// 是「全表键+摘要」（数十 MB 级），不再叠整表行内容。
+  static const int _digestPageSize = 2000;
+
+  /// 分页拉一列键＋按行算摘要：[fetchPage] 按 offset 取一页
+  /// (key, 摘要)，收齐后按 Dart 字符串序排序产出（与
+  /// actressIndexTableDigest 的 sort 口径一致，旧基准可比）。
+  Stream<({String key, String digest})> _digestEntries(
+    Future<List<({String key, String digest})>> Function(int offset) fetchPage,
+  ) async* {
+    final all = <({String key, String digest})>[];
+    var offset = 0;
+    while (true) {
+      final page = await fetchPage(offset);
+      all.addAll(page);
+      if (page.length < _digestPageSize) break;
+      offset += page.length;
+    }
+    all.sort((a, b) => a.key.compareTo(b.key));
+    for (final entry in all) {
+      yield entry;
+    }
+  }
+
+  @override
+  Stream<({String key, String digest})> videoDigestEntries() {
+    return _digestEntries((offset) async {
+      final rows = await _requireDb.query(
+        'idx_videos',
+        columns: ['code', 'title', 'cover', 'm3u8'],
+        limit: _digestPageSize,
+        offset: offset,
+      );
+      return [
+        for (final row in rows)
+          (
+            key: '${row['code']}',
+            digest: actressIndexRowDigest([
+              '${row['title']}',
+              '${row['cover']}',
+              '${row['m3u8']}',
+            ]),
+          ),
+      ];
+    });
+  }
+
+  @override
+  Stream<({String key, String digest})> pairDigestEntries() {
+    return _digestEntries((offset) async {
+      final rows = await _requireDb.query(
+        'idx_actress_map',
+        columns: ['code', 'actress'],
+        limit: _digestPageSize,
+        offset: offset,
+      );
+      return [
+        for (final row in rows)
+          (
+            key: '${row['code']}\x00${row['actress']}',
+            digest: actressIndexRowDigest(['${row['code']}\x00${row['actress']}']),
+          ),
+      ];
+    });
+  }
+
+  @override
+  Stream<({String key, String digest})> codeMetaDigestEntries() {
+    return _digestEntries((offset) async {
+      final rows = await _requireDb.query(
+        'idx_code_meta',
+        columns: ['code', 'raw'],
+        limit: _digestPageSize,
+        offset: offset,
+      );
+      return [
+        for (final row in rows)
+          (
+            key: '${row['code']}',
+            digest: actressIndexRowDigest(['${row['raw']}']),
+          ),
+      ];
+    });
+  }
+
+  @override
+  Stream<({String key, String digest})> categoryDigestEntries() {
+    return _digestEntries((offset) async {
+      final rows = await _requireDb.query(
+        'idx_categories',
+        columns: ['name', 'payload'],
+        limit: _digestPageSize,
+        offset: offset,
+      );
+      return [
+        for (final row in rows)
+          (
+            key: '${row['name']}',
+            digest: actressIndexRowDigest(['${row['payload']}']),
+          ),
+      ];
+    });
   }
 
   @override
