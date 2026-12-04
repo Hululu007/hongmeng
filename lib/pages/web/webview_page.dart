@@ -10,6 +10,7 @@ import 'package:ds_player/services/web/web_quick_add.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as iaw;
@@ -253,8 +254,8 @@ class _AppWebviewPageState extends State<AppWebviewPage> {
     return showDialog<(String, String)>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('需要登录'),
+      builder: (context) => XpDialog(
+        title: '需要登录',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

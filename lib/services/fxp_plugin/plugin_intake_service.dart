@@ -14,6 +14,7 @@ import 'package:ds_player/services/legado/legado_store.dart';
 import 'package:ds_player/services/plugin_market/fxp_market.dart';
 import 'package:ds_player/services/xbpq/xbpq_store.dart';
 import 'package:ds_player/utils/json_utils.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'fxp_loader.dart';
 import 'fxp_package.dart';
@@ -234,11 +235,8 @@ class PluginIntakeService extends GetxService {
               '${fxpIntakeContentSentence(isModule: isModule, moduleId: peeked.moduleId, packageName: peeked.name, hasHikerRule: peeked.hikerFile.isNotEmpty, hasIdjPlugin: peeked.idjFile.isNotEmpty, stationCount: counts!.stationCount, liveCount: counts.liveCount)}，是否安装？'
         : '「$name」（$sizeText）\n是否按站点插件包安装？';
     final ok = await SmartDialog.show<bool>(
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          isModule ? '检测到模块插件包' : '检测到站点插件包',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
+      builder: (ctx) => XpDialog(
+        title: isModule ? '检测到模块插件包' : '检测到站点插件包',
         content: Text(desc, style: const TextStyle(fontSize: 13, height: 1.5)),
         actions: [
           TextButton(

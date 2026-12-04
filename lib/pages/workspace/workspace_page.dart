@@ -9,6 +9,7 @@ import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/workspace/workspace_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -114,8 +115,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('未保存的修改'),
+      builder: (_) => XpDialog(
+        title: '未保存的修改',
         content: Text(
           '${dirty.length} 个文件有未保存修改（${dirty.map((t) => t.rel.split('/').last).join('、')}）',
           style: const TextStyle(fontSize: 13.5, height: 1.5),

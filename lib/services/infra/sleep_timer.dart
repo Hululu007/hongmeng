@@ -17,6 +17,7 @@ import 'package:ds_player/common/density.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/services/infra/app_shutdown.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 // material_ui fork 的 Theme 是独立 InheritedWidget：flutter/material 的
 // Theme.of 拿不到主题会回落 M3 默认紫（深色下面板仍白底），主题相关组件必须走 material_ui
 import 'package:material_ui/material_ui.dart';
@@ -221,10 +222,12 @@ class SleepTimerService {
 
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => XpDialog(
+        title: '定时关闭',
+        maxWidth: 320,
+        height: 320,
         contentPadding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
         actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        constraints: const BoxConstraints.tightFor(width: 320, height: 320),
         content: Row(
           children: [
             Expanded(

@@ -12,6 +12,7 @@
 /// 两个调用方的提示口径各自保留）。
 library;
 
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -83,8 +84,8 @@ Future<bool> startCloudDriveManualLogin(
   final isAliyun = provider.id == 'aliyun';
   final pasted = await showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text('手动登录${provider.displayName}'),
+    builder: (context) => XpDialog(
+      title: '手动登录${provider.displayName}',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,8 +364,8 @@ class CloudQrLoginDialogState extends State<CloudQrLoginDialog> {
               child: Center(child: Text('二维码内容过长，无法生成图片，请复制链接')),
             ),
           );
-    return AlertDialog(
-      title: Text('${widget.provider.displayName}扫码登录'),
+    return XpDialog(
+      title: '${widget.provider.displayName}扫码登录',
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -533,8 +534,8 @@ class CloudSmsLoginDialogState extends State<CloudSmsLoginDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('移动云盘短信登录'),
+    return XpDialog(
+      title: '移动云盘短信登录',
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -744,8 +745,8 @@ class _CloudDriveAccountSectionState extends State<CloudDriveAccountSection> {
     if (store == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('退出${provider.displayName}？'),
+      builder: (context) => XpDialog(
+        title: '退出${provider.displayName}？',
         content: const Text('退出后该网盘会从站源列表里消失，文件本身不受影响。'),
         actions: [
           TextButton(

@@ -3,6 +3,7 @@ import 'package:ds_player/pages/workspace/workspace_controller.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/workspace/workspace_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -351,8 +352,8 @@ class _FileDrawerState extends State<FileDrawer> {
     final cs = Theme.of(context).colorScheme;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('删除'),
+      builder: (_) => XpDialog(
+        title: '删除',
         content: Text(
           n.dir ? '删除文件夹「${n.name}」及其全部内容？' : '删除「${n.name}」？',
           style: TextStyle(fontSize: 13.5, color: cs.onSurface, height: 1.5),
@@ -380,8 +381,8 @@ class _FileDrawerState extends State<FileDrawer> {
     final ctrl = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 15)),
+      builder: (dlgCtx) => XpDialog(
+        title: title,
         content: TextField(
           controller: ctrl,
           autofocus: true,

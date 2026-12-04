@@ -14,6 +14,7 @@ import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/site/sub_link_import.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 外部 intent 接收端（docs/plugin/PY-PLUGIN-DESIGN.md §6.4 扩展）：
 /// Kotlin 经 com.hongmeng/py_plugin 通道转发两类外部输入——
@@ -171,9 +172,8 @@ class PyIncomingService extends GetxService {
     final size = PySourceStore.humanSize(bytes.length);
     // fork GetX 无 Get.dialog/theme：用 SmartDialog 全局弹窗（CLAUDE.md 已知坑）
     final ok = await SmartDialog.show<bool>(
-      builder: (ctx) => AlertDialog(
-        title: const Text('检测到可用的 py 源',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      builder: (ctx) => XpDialog(
+        title: '检测到可用的 py 源',
         content: Text(
           '「$name」（$size）\n\n是否安装到本地源目录 '
           'sdcard/dsplayer/spider/py/？安装后将出现在点播源列表'

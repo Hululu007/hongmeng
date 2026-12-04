@@ -3,6 +3,7 @@ import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/common/widgets/paged_vod_scroll_view.dart';
 import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/common/widgets/states.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/action/self_search_page.dart';
 import 'package:ds_player/pages/shared/category_chips_bar.dart';
@@ -89,8 +90,8 @@ class _ZoneBrowsePageState extends State<ZoneBrowsePage> {
     final keyword = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('在「${controller.site.name}」内搜索'),
+        return XpDialog(
+          title: '在「${controller.site.name}」内搜索',
           content: ClearableTextField(
             controller: ctrl,
             autofocus: true,

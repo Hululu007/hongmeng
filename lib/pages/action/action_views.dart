@@ -13,6 +13,7 @@ import 'package:ds_player/common/widgets/pill_button.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -254,8 +255,8 @@ Future<String?> showSingleSelectDialog(
 ) async {
   final picked = await showDialog<ActionQuickOption>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('请选择', style: TextStyle(fontSize: 15)),
+    builder: (context) => XpDialog(
+      title: '请选择',
       content: SizedBox(
         width: 280,
         // 限高滚动（同 _MultiSelectDialog 写法）：选项由源配置下发可达成
@@ -308,22 +309,19 @@ class _MultiSelectDialogState extends State<_MultiSelectDialog> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: Row(
+    return XpDialog(
+      title: widget.title ?? '请选择',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Expanded(
-            child: Text(
-              widget.title ?? '请选择',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-          ),
+          // 已选计数：原在标题行右端，随标题栏统一移到内容区顶部
           Text('${_selected.length}',
               style: TextStyle(fontSize: 13, color: cs.primary)),
-        ],
-      ),
-      content: SizedBox(
-        width: 380,
-        child: Row(
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 380,
+            child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
@@ -366,7 +364,9 @@ class _MultiSelectDialogState extends State<_MultiSelectDialog> {
               ],
             ),
           ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }

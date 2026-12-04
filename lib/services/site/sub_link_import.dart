@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// dsplayer://sub 订阅深链的解析与下载（lang=语言类型、name=文件名、url=直链）。
 /// 壳子通用能力：识别链接 → 用户确认 → 下载 → 落盘 sdcard/dsplayer，
@@ -56,9 +57,8 @@ abstract final class SubLinkImport {
     }
     final exists = File(r.target).existsSync();
     final ok = await SmartDialog.show<bool>(
-      builder: (ctx) => AlertDialog(
-        title: const Text('检测到订阅源',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      builder: (ctx) => XpDialog(
+        title: '检测到订阅源',
         content: Text(
           '下载地址\n$url\n\n存储位置\n${r.target}'
           '${exists ? '\n\n⚠ 同名文件已存在，保存将覆盖。' : ''}',

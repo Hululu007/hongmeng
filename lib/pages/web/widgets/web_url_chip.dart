@@ -7,6 +7,7 @@ import 'package:ds_player/pages/sniff/sniff_runner.dart' show SniffRunner;
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -24,8 +25,8 @@ Future<void> showWebUrlEditDialog(
     ..selection = TextSelection(baseOffset: 0, extentOffset: url.length);
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('编辑地址'),
+    builder: (ctx) => XpDialog(
+      title: '编辑地址',
       content: SizedBox(
         width: 400,
         child: ClearableTextField(

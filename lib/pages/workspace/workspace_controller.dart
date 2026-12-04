@@ -25,6 +25,7 @@ import 'package:ds_player/services/workspace/playground_runtime.dart';
 import 'package:ds_player/services/workspace/run_log_buffer.dart';
 import 'package:ds_player/services/workspace/workspace_service.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 一个打开的文件 Tab（内存态，会话内保留不持久化，§六·一）
 class WorkspaceTabState {
@@ -652,7 +653,8 @@ Future<bool?> _confirm3(
 }) {
   return showDialog<bool>(
     context: context,
-    builder: (_) => AlertDialog(
+    builder: (_) => XpDialog(
+      title: '提示',
       content: Text(content),
       actions: [
         dialogActionRow([

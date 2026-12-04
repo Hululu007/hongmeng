@@ -14,6 +14,7 @@ import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 // material_ui fork 的 Theme 是独立 InheritedWidget：flutter/material 的
 // Theme.of 拿不到主题会回落 M3 默认紫（深色下对话框仍白底），主题相关组件必须走 material_ui
 import 'package:material_ui/material_ui.dart';
@@ -274,8 +275,8 @@ Future<double?> _showVolumeSliderDialog(
   return showDialog<double>(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: const Text('播放器音量', style: TextStyle(fontSize: 16)),
+      builder: (context, setState) => XpDialog(
+        title: '播放器音量',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

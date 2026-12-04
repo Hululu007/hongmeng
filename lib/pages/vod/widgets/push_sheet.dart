@@ -10,6 +10,7 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 点播页「推送」入口（docs/ui/VOD-PUSH-ENTRY-DESIGN.md）：
 /// 输入直链/网盘分享/待嗅探链接，确认后以 push_agent 源跳详情页自动播放
@@ -41,16 +42,10 @@ Future<void> showPushSheet(BuildContext context) async {
     context: context,
     builder: (dialogContext) {
       final cs = Theme.of(dialogContext).colorScheme;
-      return AlertDialog(
-        title: Row(
-          children: [
-            const Text('推送到播放器'),
-            const Spacer(),
-            Icon(Icons.send_outlined, size: 20, color: cs.primary),
-          ],
-        ),
-        // AlertDialog 的 content 自带 Flexible 包裹 + 键盘 viewInsets 避让，
-        // 矮屏/大键盘下内容可收缩不溢出
+      return XpDialog(
+        title: '推送到播放器',
+        // XpDialog 的 content 自带 Flexible 包裹 + 键盘 viewInsets 避让，
+        // 矮屏/大键盘下内容可收缩不溢出（标题行原发送图标随标题栏统一摘除）
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

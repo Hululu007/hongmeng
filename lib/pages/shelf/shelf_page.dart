@@ -33,6 +33,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -155,8 +156,8 @@ class _ShelfPageState extends State<ShelfPage> {
   Future<void> _showStorageStat() async {
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('存储占用'),
+      builder: (ctx) => XpDialog(
+        title: '存储占用',
         content: SizedBox(
           width: 280,
           child: FutureBuilder<(int, int)>(

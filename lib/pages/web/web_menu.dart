@@ -1,6 +1,7 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart' show SmartDialog;
@@ -134,8 +135,8 @@ Future<void> showWebMenu(
 Future<void> showWebInfoSheet(BuildContext context, T4Site site) {
   return showDialog(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('源信息'),
+    builder: (ctx) => XpDialog(
+      title: '源信息',
       content: SizedBox(
         width: 460,
         child: Column(
