@@ -3,6 +3,7 @@ library;
 
 import 'package:ds_player/common/density.dart';
 import 'package:ds_player/pages/browser/browser_controller.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BrowserDownloadChoice {
@@ -37,9 +38,9 @@ class _DownloadDialogState extends State<_DownloadDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final req = widget.request;
-    return AlertDialog(
+    return XpDialog(
       scrollable: true,
-      title: const Text('下载文件'),
+      title: '下载文件',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,3 +1,4 @@
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +18,8 @@ Future<bool> confirmAction(
   try {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => XpDialog(
+        title: '提示',
         content: Text(content),
         actions: [
           TextButton(

@@ -3,6 +3,7 @@ library;
 
 import 'package:ds_player/common/density.dart';
 import 'package:ds_player/pages/browser/browser_controller.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<Set<BrowserClearTarget>?> showClearDataDialog(BuildContext context) {
@@ -29,9 +30,9 @@ class _ClearDataDialogState extends State<_ClearDataDialog> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return AlertDialog(
+    return XpDialog(
       scrollable: true,
-      title: const Text('清除浏览数据'),
+      title: '清除浏览数据',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

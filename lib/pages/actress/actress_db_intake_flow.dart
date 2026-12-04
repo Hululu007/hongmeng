@@ -12,6 +12,7 @@ import 'package:ds_player/services/actress/actress_db_import.dart';
 import 'package:ds_player/services/actress/actress_db_intake.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
 import 'package:ds_player/services/actress/mounted_library.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'actress_all_files_prompt.dart';
 import 'actress_db_manage_page.dart';
@@ -34,8 +35,8 @@ Future<bool> ensureActressModuleForImport() async {
   if (manager.installed.value) return true;
   var choice = 0; // 0 取消 / 1 去装模块 / 2 仍然导入
   await SmartDialog.show(
-    builder: (_) => AlertDialog(
-      title: const Text('演员库模块还没安装'),
+    builder: (_) => XpDialog(
+      title: '演员库模块还没安装',
       content: const Text(
         '这是演员库的数据库。模块没装时导入也会先存好，但底部导航'
         '不会出现演员库、导入的数据看不到。建议先去插件中心 → '
@@ -76,8 +77,8 @@ Future<bool> ensureActressModuleForImport() async {
 /// 分发结论提示（标题＋正文＋「知道了」）。
 Future<void> showActressDbIntakeMessage(String title, String body) async {
   await SmartDialog.show(
-    builder: (_) => AlertDialog(
-      title: Text(title),
+    builder: (_) => XpDialog(
+      title: title,
       content: Text(body),
       actions: [
         TextButton(
@@ -96,7 +97,8 @@ Future<ActressDbIntakeRoute?> classifyActressDbFileWithProgress(
 ) async {
   unawaited(
     SmartDialog.show(
-      builder: (_) => const AlertDialog(
+      builder: (_) => const XpDialog(
+        title: '识别数据库',
         content: Row(
           children: [
             CircularProgressIndicator(),

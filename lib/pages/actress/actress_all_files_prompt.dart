@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/services/actress/all_files_access_gate.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 全部文件权限主动提醒（鸿蒙规格单四之三 21:25 令）：演员库 DB
 /// 导入/挂载链撞全部文件访问权限的场景共用这一个弹窗——查状态与
@@ -66,8 +67,8 @@ class ActressAllFilesPrompt with WidgetsBindingObserver {
     var outcome = AllFilesPromptOutcome.dismissed;
     try {
       await SmartDialog.show(
-        builder: (_) => AlertDialog(
-          title: const Text('需要全部文件访问权限'),
+        builder: (_) => XpDialog(
+          title: '需要全部文件访问权限',
           content: const Text(
             '导入或挂载演员库数据库时，需要直接读取数据库文件。'
             '部分手机没开「全部文件访问」时，读不到下载目录等位置的 '

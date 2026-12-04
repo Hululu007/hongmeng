@@ -16,6 +16,7 @@ import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/browser_prefs.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -54,8 +55,8 @@ mixin BrowserPageActions<T extends StatefulWidget> on State<T> {
     c.addressSubmit = submit;
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('地址'),
+      builder: (dialogContext) => XpDialog(
+        title: '地址',
         content: TextField(
           controller: ctrl,
           autofocus: true,

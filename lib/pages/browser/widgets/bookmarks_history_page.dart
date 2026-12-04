@@ -8,6 +8,7 @@ import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/services/browser/browser_bookmarks.dart';
 import 'package:ds_player/services/browser/browser_history.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -369,8 +370,8 @@ class _BookmarksHistorySheetState extends State<BookmarksHistorySheet> {
     final ctrl = TextEditingController(text: bookmark.title);
     final title = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('编辑书签标题'),
+      builder: (dialogContext) => XpDialog(
+        title: '编辑书签标题',
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -472,8 +473,8 @@ class _BookmarksHistorySheetState extends State<BookmarksHistorySheet> {
     final ctrl = TextEditingController();
     return showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('新建分组'),
+      builder: (dialogContext) => XpDialog(
+        title: '新建分组',
         content: ClearableTextField(
           controller: ctrl,
           autofocus: true,
@@ -527,8 +528,8 @@ class _BookmarksHistorySheetState extends State<BookmarksHistorySheet> {
   Future<void> _confirmClearHistory(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('清空浏览历史'),
+      builder: (dialogContext) => XpDialog(
+        title: '清空浏览历史',
         content: const Text('将删除全部历史记录，此操作不可恢复。'),
         actions: [
           TextButton(

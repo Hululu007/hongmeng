@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ds_player/services/actress/all_files_access_gate.dart';
 import 'package:ds_player/services/actress/actress_db_import.dart';
 import 'package:ds_player/services/actress/actress_import_task.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'actress_all_files_prompt.dart';
 import 'xp_import_dialog.dart';
@@ -144,8 +145,8 @@ class ActressImportPresenter {
   static Future<void> _showResult(ActressImportTaskSnapshot s) async {
     final result = s.result!;
     await SmartDialog.show(
-      builder: (_) => AlertDialog(
-        title: Text(result.ok ? '导入完成' : '导入未完成'),
+      builder: (_) => XpDialog(
+        title: result.ok ? '导入完成' : '导入未完成',
         content: Text(
           result.ok
               ? actressImportResultSummary(result)

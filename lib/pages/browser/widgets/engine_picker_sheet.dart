@@ -11,6 +11,7 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/services/browser_prefs.dart';
 import 'package:ds_player/services/browser/search_engines.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -229,8 +230,8 @@ Future<String?> showCustomEngineDialog(
   return showDialog<String>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setState) => AlertDialog(
-        title: const Text('自定义搜索引擎'),
+      builder: (dialogContext, setState) => XpDialog(
+        title: '自定义搜索引擎',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

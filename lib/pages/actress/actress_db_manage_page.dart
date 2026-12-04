@@ -16,6 +16,7 @@ import 'package:ds_player/services/actress/all_files_access_gate.dart';
 import 'package:ds_player/services/actress/mounted_library.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'actress_all_files_prompt.dart';
 import 'actress_db_intake_flow.dart';
@@ -135,8 +136,8 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
     if (route == ActressDbIntakeRoute.genericMount) {
       var goMount = false;
       await SmartDialog.show(
-        builder: (_) => AlertDialog(
-          title: const Text('这是通用数据库'),
+        builder: (_) => XpDialog(
+          title: '这是通用数据库',
           content: const Text(
             '这个文件没有演员库的表结构（videos / actresses），'
             '不是演员库的库。改走「挂载 DB」的话它会落在挂载库区'
@@ -194,8 +195,8 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
     if (route == ActressDbIntakeRoute.actressImport) {
       var choice = 0; // 0 取消 / 1 改走导入 / 2 仍要挂载
       await SmartDialog.show(
-        builder: (_) => AlertDialog(
-          title: const Text('这是演员库数据库'),
+        builder: (_) => XpDialog(
+          title: '这是演员库数据库',
           content: const Text(
             '挂载后它只会出现在下面的挂载库区浏览，不会进演员库'
             '的名单、分类和搜索。要进演员库，请改走「导入数据库」。',

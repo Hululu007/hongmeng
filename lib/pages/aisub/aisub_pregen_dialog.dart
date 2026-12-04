@@ -1,3 +1,4 @@
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 点播预生成进度弹窗（aisub 批 P5）：整片识别耗时随片长走，
@@ -18,8 +19,8 @@ class AisubPregenDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('正在预生成 AI 字幕'),
+    return XpDialog(
+      title: '正在预生成 AI 字幕',
       content: ValueListenableBuilder<int>(
         valueListenable: cueCount,
         builder: (_, n, __) => Text(
