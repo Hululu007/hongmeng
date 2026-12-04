@@ -24,8 +24,10 @@ import 'package:ds_player/services/drive/pan_scrape_settings.dart';
 ///   刮」的正主）：只有指纹变/手动强刮/记录缺失才重刮；
 ///   负记录保留 6 小时 TTL 重试。
 /// - 缓存条数上限取消、设无限（用户 2026-12-04 21:47
-///   –21:50 亲口定版）：永不淘汰、已落账一条不丢；显式
-///   正数安全阀的淘汰顺序为负→未归档正→已归档正。
+///   –21:50 亲口定版）：容量淘汰整条摘除、永不淘汰、
+///   已落账一条不丢（显式传上限也不再淘汰）。
+/// - 损坏不静默（与凡人线同口径）：坏账原样留底、缓存
+///   立 loadError 标记、媒体墙挂载后给一次中文提示。
 /// - 缓存文件与队列状态文件：原子写＋同内容备份账，主账
 ///   截断/损坏走备份自愈，不再整表清零；首载单飞。
 /// - 队列状态迁文件实现（脱离 Hive localCache 整箱清空
@@ -194,7 +196,11 @@ void main() {
 
       final raw = await storeFile.readAsString();
       await storeFile.writeAsString(raw.substring(0, raw.length ~/ 2));
-      expect((await newCache().allRecords()).length, 3);
+      final recovering = newCache();
+      expect((await recovering.allRecords()).length, 3);
+      expect(File('${storeFile.path}.corrupt').existsSync(), isTrue,
+          reason: '坏主账改名留底');
+      expect(recovering.loadError, isNotNull, reason: '损坏立标记');
 
       final storeFile2 = File('${dir.path}/store2.json');
       final cache2 = PanScrapeFileCache(fileProvider: () async => storeFile2);
@@ -217,7 +223,7 @@ void main() {
       expect((await newCache().allRecords()).isEmpty, isTrue);
     });
 
-    test('淘汰顺序：负→未归档正→已归档正、负记录不挤正记录', () async {
+    test('永不淘汰：显式上限与默认无限都一条不丢', () async {
       var t = 1000;
       final mem = PanScrapeMemoryCache(maxEntries: 3, nowMs: () => t += 10);
       await mem.put('a', 'id:a', const PanScrapedMeta(title: 'A'));
@@ -225,13 +231,9 @@ void main() {
       await mem.markArchived('b', 'movie');
       await mem.put('c', 'id:c', const PanScrapedMeta(title: 'C'));
       await mem.put('d', 'id:d', const PanScrapedMeta(title: 'D'));
-      var all = await mem.allRecords();
-      expect(all.containsKey('a'), isFalse);
-      expect(all.containsKey('b'), isTrue, reason: '已归档最后才淘');
       await mem.put('e', 'id:e', const PanScrapedMeta(title: 'E'));
-      all = await mem.allRecords();
-      expect(all.containsKey('c'), isFalse);
-      expect(all.containsKey('b'), isTrue);
+      expect((await mem.allRecords()).length, 5,
+          reason: '淘汰已整条摘除，显式上限不再消费');
 
       final mem2 = PanScrapeMemoryCache(maxEntries: 2, nowMs: () => t += 10);
       await mem2.put('p1', 'id:p1', const PanScrapedMeta(title: 'P1'));
@@ -239,11 +241,8 @@ void main() {
       for (var i = 0; i < 50; i++) {
         await mem2.put('n$i', 'id:n$i', null);
       }
-      final all2 = await mem2.allRecords();
-      expect(all2.containsKey('p1'), isTrue);
-      expect(all2.containsKey('p2'), isTrue);
+      expect((await mem2.allRecords()).length, 52);
 
-      // 默认无限（用户定版）：正负合计 52 条一条不丢。
       final mem3 = PanScrapeMemoryCache(nowMs: () => t += 10);
       await mem3.put('p1', 'id:p1', const PanScrapedMeta(title: 'P1'));
       await mem3.put('p2', 'id:p2', const PanScrapedMeta(title: 'P2'));
@@ -251,6 +250,22 @@ void main() {
         await mem3.put('n$i', 'id:n$i', null);
       }
       expect((await mem3.allRecords()).length, 52);
+      expect(mem3.loadError, isNull);
+    });
+
+    test('Prefs 整表坏串：坏串留底 + loadError、不静默空起', () async {
+      SharedPreferences.debugMemoryOverride = <String, Object?>{
+        PanScrapePrefsCache.storageKey: '{{{bad json',
+      };
+      addTearDown(() => SharedPreferences.debugMemoryOverride = null);
+      final cache = PanScrapePrefsCache();
+      await cache.byItem('anything');
+      expect(cache.loadError, isNotNull);
+      expect(
+        SharedPreferences.debugMemoryOverride!
+            .containsKey(PanScrapePrefsCache.corruptBackupKey),
+        isTrue,
+      );
     });
   });
 
@@ -424,6 +439,19 @@ void main() {
         fileProvider: () async => queueFile,
       ).load();
       expect(loaded.done.length, 2);
+    });
+
+    test('主备双坏：空起 + 坏主账留底', () async {
+      final dir = Directory.systemTemp.createTempSync('rescrape_contract_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final queueFile = File('${dir.path}/queue.json');
+      await queueFile.writeAsString('{{{broken');
+      await File('${queueFile.path}.bak').writeAsString('{{{broken');
+      final loaded = await PanAutoQueueFileStore(
+        fileProvider: () async => queueFile,
+      ).load();
+      expect(loaded.done.isEmpty, isTrue);
+      expect(File('${queueFile.path}.corrupt').existsSync(), isTrue);
     });
 
     test('Prefs 老账一次性迁移到文件', () async {

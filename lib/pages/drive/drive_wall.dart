@@ -30,6 +30,10 @@ class DriveMediaWall extends StatefulWidget {
 }
 
 class DriveMediaWallState extends State<DriveMediaWall> {
+  /// 刮削记录损坏提示进程内只弹一次（缓存 loadError 标
+  /// 记，2026-12-04 重刮修复批，与凡人线同口径）。
+  static var _corruptWarned = false;
+
   List<DriveWallEntry> _entries = const [];
   List<DriveHistoryEntry> _resume = const [];
   var _disposedCount = 0;
@@ -51,6 +55,14 @@ class DriveMediaWallState extends State<DriveMediaWall> {
       final settings = await PanScrapeSettingsStore().load();
       final cache = PanScrapeAutoQueue.sharedCacheFor(settings);
       final records = await cache.allRecords();
+      // 损坏不静默：首载发现记录损坏时给一次中文提示
+      // （坏账已由缓存层留底＋备份恢复，此处只负责让用
+      // 户知道发生过）。
+      final loadError = cache.loadError;
+      if (loadError != null && !_corruptWarned) {
+        _corruptWarned = true;
+        SmartDialog.showToast(loadError);
+      }
       final disposals = await PanAdDisposalPrefsStore().all();
       final hidden = {
         for (final r in disposals)
