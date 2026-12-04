@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'mini_app_manifest.dart';
+import 'mini_app_pack_account.dart';
 import 'mini_app_sdk.dart';
 import 'mini_app_server.dart';
 import 'mini_app_store.dart';
@@ -36,6 +37,11 @@ class MiniAppRuntime {
 
   final MiniAppStore store;
 
+  /// 归属账（S4 分账执法用）：装配层（MiniAppHost）注入与
+  /// 门面同一份；未注入时按 store 惰性自建（账在盘上，
+  /// 哪份实例读到的都是同一本账）。
+  MiniAppPackAccounts? packAccounts;
+
   /// 后台实例保留上限（魔蚁同口径 3）：超限按最久未用淘汰。
   final int maxBackground;
 
@@ -46,6 +52,21 @@ class MiniAppRuntime {
   MiniAppInstance? runningInstance(String appId) => _running[appId];
 
   Future<MiniAppInstance> ensureRunning(MiniAppManifest manifest) async {
+    // 分账执法点（S4）：当前包没带 miniapp 子生态 → 一律
+    // 拒启（露出面已收起）；应用归属账与当前生效包对不上
+    // → 拒启（只隔离不删除，切回归属包即恢复）。置于已跑
+    // 实例快路之前：换账时消费件已停掉旧账实例，此关再兜
+    // 一层，任何打开入口都绕不过。
+    if (!MiniAppPackAccountRuntime.ecosystemCarried.value) {
+      throw StateError('当前变身包未带小程序子生态，小程序已收起');
+    }
+    final owner = await (packAccounts ??= MiniAppPackAccounts(store))
+        .ownerOf(manifest.appId);
+    if (owner != MiniAppPackAccountRuntime.activePackId.value) {
+      throw StateError(
+        '小程序「${manifest.name}」归属变身包「$owner」，当前形态下不可打开',
+      );
+    }
     // 启停执法点（S3）：停用应用拒启，任何打开入口都绕不过
     // 运行时这一关（列表页另有前置拦截给更早的提示）。
     if (await store.isDisabled(manifest.appId)) {

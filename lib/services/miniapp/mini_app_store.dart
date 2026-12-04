@@ -137,6 +137,35 @@ class MiniAppStore {
 
   final Directory? _rootOverride;
 
+  /// 分账钩子（S4）：装成（含升级转正与 manifest-only 落账）
+  /// 后、卸载后各回调一次，装配层（MiniAppHost）据此维护
+  /// 归属账。默认 null＝不记账——直用 store 的测试与旧路径
+  /// 行为逐字不变；钩子失败不回滚安装（记账是隔离面，
+  /// 不是安装成败面）。
+  Future<void> Function(String appId)? onAppInstalled;
+  Future<void> Function(String appId)? onAppRemoved;
+
+  Future<void> _notifyInstalled(String appId) async {
+    final hook = onAppInstalled;
+    if (hook == null) return;
+    try {
+      await hook(appId);
+    } catch (_) {
+      // 记账失败不回滚安装：归属缺印时 ownerOf 按内置包账
+      // 兜底，最坏是隔离面归属不准，不假装安装失败。
+    }
+  }
+
+  Future<void> _notifyRemoved(String appId) async {
+    final hook = onAppRemoved;
+    if (hook == null) return;
+    try {
+      await hook(appId);
+    } catch (_) {
+      // 同 _notifyInstalled：摘账失败不回滚卸载。
+    }
+  }
+
   Future<Directory> get root async {
     final override = _rootOverride;
     if (override != null) return override;
@@ -268,6 +297,7 @@ class MiniAppStore {
     await target.create(recursive: true);
     await File(p.join(target.path, 'manifest.json'))
         .writeAsString(JsonUtils.encode(manifest.toJson()));
+    await _notifyInstalled(manifest.appId);
     return manifest;
   }
 
@@ -368,6 +398,7 @@ class MiniAppStore {
     }
     if (await target.exists()) await target.delete(recursive: true);
     await staging.rename(target.path);
+    await _notifyInstalled(manifest.appId);
     return manifest;
   }
 
@@ -379,6 +410,7 @@ class MiniAppStore {
     final partition = await storageOf(appId);
     await partition.clear();
     await setDisabled(appId, false);
+    await _notifyRemoved(appId);
   }
 
   // ------------------------------------------------------ 启停（S3）
