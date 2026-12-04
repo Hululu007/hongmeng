@@ -222,4 +222,117 @@ void main() {
       expect(presenter, contains('result.receipt'));
     });
   });
+
+  group('流式加固（2026-12-04 闪退批）', () {
+    test('流式整表摘要与旧整表口径逐字等值（四表）', () async {
+      final store = InMemoryActressIndexStore();
+      await const ActressIndexImportService().importPayloads(
+        store,
+        _payloads(),
+      );
+      expect(
+        await actressIndexTableDigestFrom(store.forEachVideoDigestEntry),
+        actressIndexTableDigest(await store.videoDigests()),
+      );
+      final pairDigests = <String, String>{
+        for (final key in await store.actressPairKeys())
+          key: actressIndexRowDigest([key]),
+      };
+      expect(
+        await actressIndexTableDigestFrom(store.forEachPairDigestEntry),
+        actressIndexTableDigest(pairDigests),
+      );
+      expect(
+        await actressIndexTableDigestFrom(store.forEachCodeMetaDigestEntry),
+        actressIndexTableDigest(await store.codeMetaDigests()),
+      );
+      expect(
+        await actressIndexTableDigestFrom(store.forEachCategoryDigestEntry),
+        actressIndexTableDigest(await store.categoryDigests()),
+      );
+    });
+
+    test('跨块三态：2500 行分块合并，块内重复跳过、后块改行更新', () async {
+      final buffer = StringBuffer();
+      for (var i = 0; i < 2500; i++) {
+        final code = 'C-${i.toString().padLeft(4, '0')}';
+        buffer.writeln('$code||标题$i||https://x/$i.jpg||https://x/$i.m3u8');
+      }
+      // 块内重复（同内容）：第 10 行原样再现一次 → 跳过。
+      buffer.writeln('C-0010||标题10||https://x/10.jpg||https://x/10.m3u8');
+      // 跨块改行：第 2400 行改标题再现 → 更新。
+      buffer.writeln('C-2400||标题改||https://x/2400.jpg||https://x/2400.m3u8');
+      final store = InMemoryActressIndexStore();
+      final outcome = await const ActressIndexImportService().importPayloads(
+        store,
+        _payloads(catalog: buffer.toString()),
+      );
+      expect(outcome.ok, isTrue, reason: outcome.error ?? '');
+      final stat = outcome.files.firstWhere(
+        (f) => f.name == 'whos_video_catalog.txtgz',
+      );
+      expect(stat.added, 2500);
+      expect(stat.skipped, 1);
+      expect(stat.updated, 1);
+      expect(outcome.after.videos, 2500);
+      final integrity = await checkActressIndexIntegrity(store);
+      expect(integrity.ok, isTrue);
+    });
+
+    test('中途取消（已合并一个文件）：基准与内容一致、复算仍过', () async {
+      final store = InMemoryActressIndexStore();
+      var checks = 0;
+      final outcome = await const ActressIndexImportService().importPayloads(
+        store,
+        _payloads(),
+        // 文件前检查点：首查放行（目录先合并），次查起取消。
+        isCancelled: () => ++checks > 1,
+      );
+      expect(outcome.ok, isFalse);
+      expect(outcome.error, contains('已取消'));
+      final integrity = await checkActressIndexIntegrity(store);
+      expect(integrity.hasBaseline, isTrue);
+      expect(integrity.ok, isTrue);
+      final counts = await store.counts();
+      expect(counts.videos, 2);
+      expect(counts.pairs, 0);
+    });
+
+    test('存储层抛原始异常：收成中文收尾、不漏英文原文', () async {
+      final store = _ThrowingUpsertStore();
+      final outcome = await const ActressIndexImportService().importPayloads(
+        store,
+        _payloads(),
+      );
+      expect(outcome.ok, isFalse);
+      expect(outcome.error, contains('导入时出了问题'));
+      expect(outcome.error, isNot(contains('database is locked')));
+    });
+
+    test('坏 gzip 载荷：中文坏包提示、不冒泡', () async {
+      final bad = <int>[
+        0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0, 0xff,
+        ...List<int>.filled(64, 0xff),
+      ];
+      final payloads = _payloads();
+      payloads[0] = (name: 'whos_video_catalog.txtgz', bytes: bad);
+      final outcome = await const ActressIndexImportService().importPayloads(
+        InMemoryActressIndexStore(),
+        payloads,
+      );
+      expect(outcome.ok, isFalse);
+      expect(outcome.error, contains('读取失败'));
+      expect(outcome.error, contains('重新下载'));
+    });
+  });
+}
+
+/// upsert 时抛存储层原始异常的替身（验未预期异常的中文兜底）。
+class _ThrowingUpsertStore extends InMemoryActressIndexStore {
+  @override
+  Future<void> upsertVideos(
+    List<({String code, String title, String cover, String m3u8})> rows,
+  ) {
+    throw StateError('database is locked');
+  }
 }
