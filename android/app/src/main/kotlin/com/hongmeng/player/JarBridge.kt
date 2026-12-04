@@ -198,6 +198,9 @@ object JarBridge {
         }
         JarFilePrep.replaceTarget(temp, target)
         loaders.remove(configId)
+        // 换包后旧加载器作废，Guard 的 Init 预初始化标记一并清掉，
+        // 新 jar 首次用时按新加载器重跑 jar 内 Init.init。
+        guardInitialized.remove(configId)
         val stale = spiders.keys.filter { it.startsWith("jar:$configId:") }
         stale.forEach { releaseSpider(it) }
         return mapOf("path" to target.absolutePath, "md5" to actual)
@@ -605,15 +608,53 @@ object JarBridge {
         }
     }
 
+    /**
+     * Guard jar 的 Init 初始化：每配置只跑一次，失败清标记以便下次重试。
+     * 反射调用 jar 内 Init.init(Context)，且只认定义加载器是本 Guard
+     * 加载器的 Init，绝不误调壳内兼容层 Init。jar 的 Init.init 会触发
+     * DexNative 静态块（解密 .guard、加载 .so），必须在 Guard 类实例化
+     * 之前跑完。
+     */
+    private fun ensureGuardInit(context: Context, configId: String, loader: GuardDexClassLoader) {
+        synchronized(guardInitialized) {
+            if (guardInitialized.add(configId)) {
+                try {
+                    val initType = loader.loadClass("com.github.catvod.spider.Init")
+                    if (initType.classLoader !== loader) {
+                        throw IllegalStateException("Guard jar 初始化失败：Init 未由 Guard 加载器定义，无法建立 Guard 链")
+                    }
+                    try {
+                        initType.getMethod("init", Context::class.java)
+                            .invoke(null, context.applicationContext)
+                    } catch (error: InvocationTargetException) {
+                        throw IllegalStateException(
+                            "Guard jar 初始化失败：${error.targetException?.message ?: error.targetException?.javaClass?.simpleName ?: "未知错误"}"
+                        )
+                    }
+                } catch (error: IllegalStateException) {
+                    guardInitialized.remove(configId)
+                    throw error
+                } catch (error: Throwable) {
+                    guardInitialized.remove(configId)
+                    throw IllegalStateException("Guard jar 初始化失败：${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
     private fun spiderFor(context: Context, siteId: String, configId: String, jarPath: String, className: String, ext: String): Any {
         spiders[siteId]?.let { return it }
         synchronized(spiders) {
             spiders[siteId]?.let { return it }
             val loader = loaderFor(context, configId, jarPath)
+            if (loader is GuardDexClassLoader) {
+                ensureGuardInit(context, configId, loader)
+            }
             val type = try {
                 loader.loadClass(className)
             } catch (error: ClassNotFoundException) {
                 loaders.remove(configId)
+                guardInitialized.remove(configId)
                 runCatching {
                     File(context.codeCacheDir, "jarbridge_$configId").deleteRecursively()
                 }
