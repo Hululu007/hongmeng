@@ -347,11 +347,6 @@ class LocalGateway {
     'drpy3': 'assets/agent/drpy3-源写作指南.md',
     'proxy': 'assets/agent/源本地代理指南.md',
     'py': 'assets/agent/py-源写作指南.md',
-    'video': 'assets/agent/影视爬虫指南.md',
-    'audio': 'assets/agent/听书源指南.md',
-    'novel': 'assets/agent/小说源指南.md',
-    'comic': 'assets/agent/漫画源指南.md',
-    'hiker': 'assets/agent/海阔规则指南.md',
   };
 
   Future<void> _handleAgentDoc(HttpRequest req) async {
