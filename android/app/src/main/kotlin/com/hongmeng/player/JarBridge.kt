@@ -796,6 +796,29 @@ object JarBridge {
         }
     }
 
+    /**
+     * Guard 回落代理：Guard 站点类没有静态 proxy 方法，改调 jar 内
+     * Init.proxyInvoke(Map)。只认定义加载器是本 Guard 加载器的 Init。
+     * 返回值与普通 proxy 相同，调用方按三元组解析。
+     */
+    private fun guardProxyInvoke(loader: GuardDexClassLoader, args: HashMap<String, String>): Any? {
+        val initType = try {
+            loader.loadClass("com.github.catvod.spider.Init")
+        } catch (error: ClassNotFoundException) {
+            throw IllegalStateException("Guard jar 代理失败：jar 内未找到 Init 类")
+        }
+        if (initType.classLoader !== loader) {
+            throw IllegalStateException("Guard jar 代理失败：Init 未由 Guard 加载器定义，拒绝调用壳内 Init")
+        }
+        return try {
+            initType.getMethod("proxyInvoke", Map::class.java).invoke(null, args)
+        } catch (error: NoSuchMethodException) {
+            throw IllegalStateException("Guard jar 的 Init 未实现 proxyInvoke，无法处理本地代理请求")
+        } catch (error: InvocationTargetException) {
+            throw IllegalStateException("Guard jar proxyInvoke 执行失败：${error.targetException?.message ?: error.targetException?.javaClass?.simpleName ?: "未知错误"}")
+        }
+    }
+
     /// 本地代理：CatVod 的 `Spider.proxy(Map)` 是实例方法（jar 里 112 个
     /// Zaka 蜘蛛全是实例 proxy，没有一个是静态的），所以这里复用
     /// [spiderFor] 的缓存实例调它；此前要求 proxy 必须是静态方法，
@@ -831,7 +854,14 @@ object JarBridge {
         param.forEach { (key, value) ->
             if (key != null && value != null) args[key.toString()] = value.toString()
         }
-        val returned = try {
+        val loader = loaderFor(context, configId, jarPath)
+        val returned = if (loader is GuardDexClassLoader) {
+            // Guard 站点：Guard 类不覆写 proxy、基类实现只是空壳，真代理
+            // 在解密载荷里——先补跑 Init 预初始化，再按火蚁口径改调
+            // jar 内 Init.proxyInvoke；非 Guard 配置仍走实例 proxy 原路。
+            ensureGuardInit(context, configId, loader)
+            guardProxyInvoke(loader, args)
+        } else try {
             type.getMethod("proxy", Map::class.java).invoke(spider, args)
         } catch (error: NoSuchMethodException) {
             throw IllegalStateException("jar 类 $className 未实现 proxy 方法，无法处理本地代理请求")
