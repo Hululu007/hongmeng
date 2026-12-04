@@ -202,7 +202,12 @@ class PanAutoQueueFileStore implements PanAutoQueueStore {
     final file = await _fileProvider();
     final main = await _readStateFile(file);
     if (main != null) return main;
-    final bak = await _readStateFile(File('${file.path}.bak'));
+    // 主账读不回：坏文件先改名留底（与刮削缓存同口径，
+    // 损坏不静默、不删证），再走备份。
+    await _preserveCorrupt(file);
+    final bakFile = File('${file.path}.bak');
+    final bak = await _readStateFile(bakFile);
+    if (bak == null) await _preserveCorrupt(bakFile);
     if (bak != null) {
       // 自愈：备份账回写主文件（经 save 串行链）。
       unawaited(
@@ -241,6 +246,16 @@ class PanAutoQueueFileStore implements PanAutoQueueStore {
       // 命中缓存回账，不打站点）。
     }
     return panAutoQueueStateFromJson(null);
+  }
+
+  /// 坏文件留底：读不回的状态文件原样改名到 .corrupt
+  /// 旁置；文件不存在/为空是首装常态、不算损坏。
+  Future<void> _preserveCorrupt(File file) async {
+    try {
+      if (!await file.exists()) return;
+      if (await file.length() == 0) return;
+      await file.rename('${file.path}.corrupt');
+    } catch (_) {}
   }
 
   @override
