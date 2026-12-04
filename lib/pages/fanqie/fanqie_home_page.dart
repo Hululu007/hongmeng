@@ -28,7 +28,7 @@ import '../../services/site/site_service.dart';
 import '../../services/site/zone_browse_sources.dart';
 import '../../services/site/zone_current_site_store.dart';
 import '../../utils/site_zone.dart';
-import '../shared/zone_source_sheet.dart';
+import '../shared/zone_source_dialog.dart';
 import '../zone_browse/zone_browse_controller.dart';
 import '../zone_browse/zone_browse_page.dart';
 import 'fanqie_category_page.dart';
@@ -137,77 +137,45 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
     }
   }
 
-  /// 区域源条（小说/漫画/听书 tab 限定）：该区有装入源时才出现——
-  /// 当前源是番茄，点开区域切换面，选装入源进区域浏览面。区内无
-  /// 装入源不挂条（单源不弹空列表的既有口径：番茄就是该区默认源，
-  /// 没有第二个源可切）。
-  Widget _zoneSourceSliver(HomeState state) {
+  /// 品牌行头像切源（番茄式，2026-12-04 21:01 用户令）：轮播上
+  /// 方那条源切换条已整条摘除，切换入口收进品牌行——副标题显示
+  /// 本区当前源名（本面当前源恒是番茄，显番茄虚拟站名），点头
+  /// 像弹居中切换弹窗（showZoneSourceDialog）。挂载口径与旧条
+  /// 一致：仅小说/漫画/听书区 tab、且区内有装入源时头像可点；
+  /// 区内无装入源头像不可点（单源不弹空列表的既有口径：番茄就
+  /// 是该区默认源，没有第二个源可切）。非区域 tab 头像不可点、
+  /// 副标题维持分类名。
+  Widget _heroSliver(HomeState state, String tabLabel) {
     final kind =
         ref.read(homeProvider.notifier).identityOf(state.tabIndex).kind;
     final zone = zoneForFanqieKind(kind);
-    if (zone == null) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-    final palette = HomePalette.of(context);
     return SliverToBoxAdapter(
       child: Obx(() {
         // 同步段先快照站点表（Obx 依赖注册口径：恒读 Rx，不留零
         // 依赖分支）；SiteController 由 main 装配先于壳建页注册，
         // 与各页直用 SiteController.to 同口径，不另设守卫。
-        final installed = sitesInZone(SiteController.to.activeSites, zone);
-        if (installed.isEmpty) return const SizedBox.shrink();
-        final fanqie = fanqieSiteForZone(zone)!;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(homeGutter, 10, homeGutter, 2),
-          child: Material(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _pickZoneSource(zone),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: palette.line),
-                ),
-                child: Row(
-                  children: [
-                    SourceIcon(fanqie, size: 26, radius: 6),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        '${fanqie.name}（当前）',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '已装 ${installed.length} 个${siteZoneLabel(zone)}源',
-                      style: TextStyle(fontSize: 12, color: palette.muted),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(Icons.swap_horiz, size: 18, color: palette.muted),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        final installed = zone == null
+            ? const <T4Site>[]
+            : sitesInZone(SiteController.to.activeSites, zone);
+        final canSwitch = zone != null && installed.isNotEmpty;
+        return HomeHero(
+          onSearch: _openSearch,
+          onRefresh: () => unawaited(_manualRefresh()),
+          // 分类圆钮（凡人品牌行同位）：槽位一期已备、本批接真页
+          onCategory: _openCategory,
+          brandSubtitle: zone != null
+              ? fanqieSiteForZone(zone)!.name
+              : (tabLabel == '全部' ? '推荐' : tabLabel),
+          onSiteTap: canSwitch ? () => _pickZoneSource(zone) : null,
         );
       }),
     );
   }
 
-  /// 区域切换面选源：番茄条目 = 已在番茄面，无动作；装入源记账
-  /// 区域当前源后打开区域浏览面（分类/推荐/搜索跟随该源）。
+  /// 区域切换弹窗选源：番茄条目 = 已在番茄面，无动作；装入源记
+  /// 账区域当前源后打开区域浏览面（分类/推荐/搜索跟随该源）。
   Future<void> _pickZoneSource(SiteZone zone) async {
-    final entry = await showZoneSourceSheet(
+    final entry = await showZoneSourceDialog(
       context,
       zone: zone,
       currentSiteKey: fanqieSiteForZone(zone)?.key,
@@ -294,15 +262,10 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
-                SliverToBoxAdapter(
-                  child: HomeHero(
-                    onSearch: _openSearch,
-                    onRefresh: () => unawaited(_manualRefresh()),
-                    // 分类圆钮（凡人品牌行同位）：槽位一期已备、本批接真页
-                    onCategory: _openCategory,
-                    brandSubtitle: tabLabel == '全部' ? '推荐' : tabLabel,
-                  ),
-                ),
+                // 品牌行：头像切源（番茄式）＋副标题当前源名，见
+                // _heroSliver；原轮播上方源切换条已摘（2026-12-04
+                // 21:01 用户令）。
+                _heroSliver(state, tabLabel),
                 SliverPersistentHeader(
                   pinned: true,
                   delegate: HomeTabBarDelegate(
@@ -311,7 +274,6 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
                     dark: palette.dark,
                   ),
                 ),
-                _zoneSourceSliver(state),
                 ..._contentSlivers(state),
               ],
             ),

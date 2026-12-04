@@ -7,7 +7,7 @@ import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/action/self_search_page.dart';
 import 'package:ds_player/pages/shared/category_chips_bar.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart';
-import 'package:ds_player/pages/shared/zone_source_sheet.dart';
+import 'package:ds_player/pages/shared/zone_source_dialog.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/pages/zone_browse/zone_browse_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
@@ -58,7 +58,7 @@ class _ZoneBrowsePageState extends State<ZoneBrowsePage> {
   }
 
   Future<void> _pickSource() async {
-    final entry = await showZoneSourceSheet(
+    final entry = await showZoneSourceDialog(
       context,
       zone: widget.args.zone,
       currentSiteKey: controller.site.key,
