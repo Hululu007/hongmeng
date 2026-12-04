@@ -23,6 +23,7 @@ import 'package:ds_player/services/sandbox/sandbox_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1270,8 +1271,8 @@ class _SandboxPageState extends State<SandboxPage> {
     });
     return showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 16)),
+      builder: (ctx) => XpDialog(
+        title: title,
         content: Text(content, style: const TextStyle(fontSize: 13)),
         actions: [
           TextButton(

@@ -25,6 +25,7 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 字幕轨道面板（docs/player/SUBTITLE-DESIGN.md §7.2，原型 §7.2 屏）：
 /// 轨道单选（内嵌[内嵌] + 外挂[本地/网络]）+ 加载本地 + 在线搜索 +
@@ -82,8 +83,8 @@ Future<void> _pickAiLang(BuildContext context, DetailController c) async {
   final session = _aiSessionOf(c);
   final picked = await showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('识别语种'),
+    builder: (ctx) => XpDialog(
+      title: '识别语种',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -172,8 +173,8 @@ Future<void> _pickAiMode(BuildContext context, DetailController c) async {
   final session = _aiSessionOf(c);
   final picked = await showDialog<AiSubDisplayMode>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('AI 字幕显示方式'),
+    builder: (ctx) => XpDialog(
+      title: 'AI 字幕显示方式',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

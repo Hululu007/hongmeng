@@ -4,6 +4,7 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/media/txt_export.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -177,8 +178,8 @@ class _TaskCard extends StatelessWidget {
           onPressed: () async {
             final ok = await showDialog<bool>(
               context: context,
-              builder: (ctx) => AlertDialog(
-                title: const Text('删除这本书？'),
+              builder: (ctx) => XpDialog(
+                title: '删除这本书？',
                 content: Text('将删除《${item.vodName}》的下载记录与已下载正文'),
                 actions: [
                   TextButton(

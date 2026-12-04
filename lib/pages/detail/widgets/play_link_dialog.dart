@@ -17,6 +17,7 @@ import 'package:ds_player/services/player/fast_play_service.dart'
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart' show Pref;
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 export 'package:ds_player/plugin/player_kernel/player_sheet_callbacks.dart';
 
@@ -24,11 +25,8 @@ export 'package:ds_player/plugin/player_kernel/player_sheet_callbacks.dart';
 Future<void> showPlayLinkDialog(BuildContext context, DetailController c) {
   return showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text(
-        '播放链接信息',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-      ),
+    builder: (context) => XpDialog(
+      title: '播放链接信息',
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360, maxHeight: 460),
         child: SingleChildScrollView(

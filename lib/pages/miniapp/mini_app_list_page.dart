@@ -9,6 +9,7 @@ import 'package:ds_player/services/miniapp/mini_app_host.dart';
 import 'package:ds_player/services/miniapp/mini_app_manifest.dart';
 import 'package:ds_player/services/miniapp/mini_app_pack_account.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -136,8 +137,8 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
     final controller = TextEditingController();
     final url = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('导入在线小程序'),
+      builder: (context) => XpDialog(
+        title: '导入在线小程序',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,8 +209,8 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
   Future<void> _uninstall(MiniAppManifest manifest) async {
     final go = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('卸载 ${manifest.name}'),
+      builder: (context) => XpDialog(
+        title: '卸载 ${manifest.name}',
         content: const Text('安装文件与该小程序的本地数据会一起删除。'),
         actions: [
           dialogActionRow([

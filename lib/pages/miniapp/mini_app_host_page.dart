@@ -18,6 +18,7 @@ import 'package:ds_player/services/miniapp/mini_app_sources.dart';
 import 'package:ds_player/services/site/site_service.dart' show SiteController;
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/platform_utils.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as iaw;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -203,8 +204,8 @@ class _MiniAppHostPageState extends State<MiniAppHostPage>
     if (!mounted) return false;
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
+      builder: (context) => XpDialog(
+        title: title,
         content: Text(content),
         actions: [
           dialogActionRow([

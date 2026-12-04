@@ -55,6 +55,7 @@ import 'package:ds_player/utils/source_kind.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/vod_name_text.dart';
 import 'package:ds_player/utils/wide_layout.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
@@ -1437,7 +1438,8 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
     try {
       return showDialog<String>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (_) => XpDialog(
+          title: '下载',
           content: const Text('调起 IDM+ 下载？\n当前集单条下载；选集下载先勾选'
               '要下载的集（仅勾选的集会解析直链，解析类/嗅探类集自动跳过）。'),
           actions: [
@@ -1478,8 +1480,8 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
               ? picked.clear()
               : picked.addAll(
                   List.generate(line.episodes.length, (i) => i)));
-          return AlertDialog(
-            title: Text('选集下载（${line.name}）'),
+          return XpDialog(
+            title: '选集下载（${line.name}）',
             content: SizedBox(
               width: double.maxFinite,
               // 横屏矮视口防溢出规范：限高滚动
@@ -1527,7 +1529,8 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
     final dlgFtr = showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => Obx(() => AlertDialog(
+      builder: (_) => Obx(() => XpDialog(
+            title: '下载',
             content: Text(cancelled.value
                 ? '正在取消…'
                 : '正在解析所选直链（${progress.value}），完成后调起 IDM+'),

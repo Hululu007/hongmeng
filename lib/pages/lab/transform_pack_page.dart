@@ -8,6 +8,7 @@ import 'package:ds_player/services/transform/transform_manager.dart';
 import 'package:ds_player/services/transform/transform_pack.dart';
 import 'package:ds_player/services/transform/transform_pack_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,8 +124,8 @@ class _TransformPackPageState extends State<TransformPackPage> {
     if (_busy) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除变身包'),
+      builder: (ctx) => XpDialog(
+        title: '删除变身包',
         content: Text('删除外部导入的变身包「${pack.name}」？删除后需重新导入才能再用。'),
         actions: [
           TextButton(

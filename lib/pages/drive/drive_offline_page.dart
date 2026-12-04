@@ -21,6 +21,7 @@ import 'package:ds_player/services/drive/cloud_115_offline.dart';
 import 'package:ds_player/services/drive/cloud_drive_factory.dart';
 import 'package:ds_player/services/drive/cloud_drive_types.dart';
 import 'package:ds_player/services/drive/cloud_providers.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'drive_detail_page.dart';
 
@@ -146,8 +147,8 @@ class _CloudPan115OfflinePageState extends State<CloudPan115OfflinePage> {
   Future<void> _onTaskLongPress(Pan115OfflineTask task) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除离线任务'),
+      builder: (context) => XpDialog(
+        title: '删除离线任务',
         content: Text('删除「${task.name}」这个离线任务？只删任务，不删已经下好的文件。'),
         actions: [
           TextButton(

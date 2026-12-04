@@ -9,6 +9,7 @@ import 'package:ds_player/services/t4/live_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -587,8 +588,8 @@ class _LiveSettingsSheetState extends State<_LiveSettingsSheet> {
     final ctrl = TextEditingController(text: Pref.epgGlobalUrl);
     final v = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('自定义 EPG 地址', style: TextStyle(fontSize: 15)),
+      builder: (ctx) => XpDialog(
+        title: '自定义 EPG 地址',
         content: sheetScrollBody(
           ctx,
           Column(

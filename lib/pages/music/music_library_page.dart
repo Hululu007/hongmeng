@@ -12,6 +12,7 @@ import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -608,8 +609,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   void _confirmRemove(BuildContext context, MusicTrack t) {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('移出我的音乐', style: TextStyle(fontSize: 16)),
+      builder: (context) => XpDialog(
+        title: '移出我的音乐',
         content: Text(
           '「${t.title}」将从收藏中移除。',
           style: const TextStyle(fontSize: 13),
@@ -635,8 +636,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   void _confirmClear(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('清空收藏', style: TextStyle(fontSize: 16)),
+      builder: (context) => XpDialog(
+        title: '清空收藏',
         content: const Text(
           '将移除全部收藏曲目，此操作不可撤销。',
           style: TextStyle(fontSize: 13),

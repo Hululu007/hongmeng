@@ -9,6 +9,7 @@ import 'package:ds_player/services/drive/cloud_drive_engine.dart';
 import 'package:ds_player/services/drive/cloud_drive_factory.dart';
 import 'package:ds_player/services/drive/cloud_drive_models.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'drive_detail_page.dart';
 
@@ -135,8 +136,8 @@ class _DriveFolderPageState extends State<DriveFolderPage> {
     final controller = TextEditingController();
     final keyword = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('在${widget.providerName}里搜索'),
+      builder: (context) => XpDialog(
+        title: '在${widget.providerName}里搜索',
         content: ClearableTextField(
           controller: controller,
           autofocus: true,

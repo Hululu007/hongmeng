@@ -8,6 +8,7 @@ import 'package:ds_player/pages/detail/widgets/play_link_dialog.dart'
 import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/utils/clicker_text.dart';
 import 'package:ds_player/utils/vod_name_text.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,11 +75,8 @@ Future<void> showVodInfoDialog(T4Vod vod, {T4Site? site, Route? fromRoute}) {
         if (vod.vodId.isNotEmpty) field('影片 ID', vod.vodId),
         if (vod.vodPic.isNotEmpty) field('封面地址', vod.vodPic),
       ];
-      return AlertDialog(
-        title: Text(
-          stripNameHtml(vod.vodName),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
+      return XpDialog(
+        title: stripNameHtml(vod.vodName),
         content: ConstrainedBox(
           // 高度随视口收缩（横屏矮视口 ~342dp 下固定 420 必溢出）
           constraints: BoxConstraints(
@@ -112,8 +110,8 @@ Future<(int?, int?)> showSkipPromptDialog(int head, int tail) async {
   var newTail = tail;
   final ok = await showDialog<bool>(
     context: Get.context!,
-    builder: (context) => AlertDialog(
-      title: const Text('跳过片头/片尾（本片）'),
+    builder: (context) => XpDialog(
+      title: '跳过片头/片尾（本片）',
       content: StatefulBuilder(
         builder: (context, setState) => Column(
           mainAxisSize: MainAxisSize.min,
@@ -168,8 +166,8 @@ Future<T4Vod?> showSwitchCandidateDialog(
 ) {
   return showDialog<T4Vod>(
     context: Get.context!,
-    builder: (_) => AlertDialog(
-      title: Text('在 $siteName 中选择'),
+    builder: (_) => XpDialog(
+      title: '在 $siteName 中选择',
       // 高度随视口收缩（原固定 320：横屏矮视口 342dp 下加标题/按钮必溢出），
       // 宽度保 320 让列表稳定两列留白
       content: ConstrainedBox(

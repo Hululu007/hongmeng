@@ -25,6 +25,7 @@ import 'package:ds_player/services/drive/pan_scrape_auto_queue.dart';
 import 'package:ds_player/services/drive/pan_scrape_cache.dart';
 import 'package:ds_player/services/drive/pan_scrape_cleanup.dart';
 import 'package:ds_player/services/drive/pan_scrape_settings.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 class PanScrapeSettingsPage extends StatefulWidget {
   const PanScrapeSettingsPage({super.key, required this.initial, this.store});
@@ -81,8 +82,8 @@ class _PanScrapeSettingsPageState extends State<PanScrapeSettingsPage> {
   Future<void> _cleanupAndRescrape() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('清理刮错记录并重刮'),
+      builder: (context) => XpDialog(
+        title: '清理刮错记录并重刮',
         content: const Text(
           '会作废三类误判记录（无证据默认影视、容器伪作品、瞎猜年份只清字段），'
           '然后按封控节奏重新刮。只动刮削记录，不动网盘文件，已移动的文件不会被移回。',

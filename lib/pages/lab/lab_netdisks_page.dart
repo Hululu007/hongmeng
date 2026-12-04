@@ -11,6 +11,7 @@ import 'package:ds_player/services/netdisk/netdisk_store.dart';
 import 'package:ds_player/services/netdisk/netdisk_tester.dart';
 import 'package:ds_player/services/site/site_service.dart' show SiteController;
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -277,8 +278,8 @@ class _LabNetdisksPageState extends State<LabNetdisksPage> {
   Future<void> _confirmRemove(NetdiskAccount a) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除网盘账号', style: TextStyle(fontSize: 16)),
+      builder: (ctx) => XpDialog(
+        title: '删除网盘账号',
         content: Text(
           '会一并移除「${a.name}」对应的网盘站点；历史/收藏不受影响。',
           style: const TextStyle(fontSize: 13),
