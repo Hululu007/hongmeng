@@ -2,7 +2,7 @@ name: ds_player
 description: "DsPlayer Open - AI 多功能智能规则聚合壳子（浏览器 · 规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 2026.12.4+20261204
+version: 2026.12.5+20261205
 
 environment:
   sdk: ">=3.13.0"
