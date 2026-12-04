@@ -39,6 +39,7 @@ import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
 import '../../services/fanqie/drama_first_frame.dart';
 import '../../services/fanqie/drama_history.dart';
+import '../../services/fanqie/hongguo_primary.dart';
 import '../../utils/storage_pref.dart';
 import '../../services/fanqie/user_facing_error.dart';
 
@@ -101,6 +102,7 @@ class FanqieDramaSession extends ChangeNotifier {
     required this.cover,
     required this.episodes,
     FanqieSourceResolver? resolveSource,
+    HongguoPrimaryResolver? hongguoPrimary,
     FanqieKernelFactoryFn? createKernel,
     FanqieByteVc2ReadinessFn? byteVc2Readiness,
     FanqieHistoryRecorder? recordHistory,
@@ -108,6 +110,7 @@ class FanqieDramaSession extends ChangeNotifier {
     void Function(String message)? toast,
     bool enableTick = true,
   }) : _resolveSource = resolveSource,
+       _hongguoPrimary = hongguoPrimary,
        _createKernel = createKernel,
        _byteVc2Readiness = byteVc2Readiness,
        _recordHistory = recordHistory ?? DramaHistory.record,
@@ -124,6 +127,11 @@ class FanqieDramaSession extends ChangeNotifier {
   final List<Chapter> episodes;
 
   final FanqieSourceResolver? _resolveSource;
+
+  /// 红果正路裁决器（缺省无——详情页显式传入启用；未启用时取址
+  /// 与基线逐字相同）。只在缺省取址路（无 resolveSource 注入）上
+  /// 咨询，见 [_resolveDefault]。
+  final HongguoPrimaryResolver? _hongguoPrimary;
   final FanqieKernelFactoryFn? _createKernel;
   final FanqieByteVc2ReadinessFn? _byteVc2Readiness;
   final FanqieHistoryRecorder _recordHistory;
@@ -140,6 +148,10 @@ class FanqieDramaSession extends ChangeNotifier {
   int _qualityIndex = 0;
   bool _started = false;
   final Map<String, EpisodeSource> _sourceCache = {};
+
+  /// 逐集来源标（itemId → 「红果正路」/「番茄后备」）：裁决器在场
+  /// 时在取址当场记账，按集存——切集/切核/切档都不丢。
+  final Map<String, String> _routeLabels = {};
   final FirstFrameDeadline _firstFrameDeadline = FirstFrameDeadline();
   Timer? _firstFrameTimer;
   int _watchdogBaselineMs = 0;
@@ -160,6 +172,12 @@ class FanqieDramaSession extends ChangeNotifier {
   bool get started => _started;
 
   Chapter get episode => episodes[_index];
+
+  /// 当前集的取流来源标（hongguoPrimaryRouteLabel /
+  /// fanqieFallbackRouteLabel）；未启用红果正路、或本集还没取过
+  /// 址时为空串——详情页据此在播放区下标清来源。
+  String get sourceRouteLabel =>
+      episodes.isEmpty ? '' : (_routeLabels[episode.itemId] ?? '');
 
   /// 首次激活：起播第 [initialIndex] 集（带历史续播判定），并启动
   /// 进度记忆/自动接集的节拍器。重复调用只切集不起新节拍器。
@@ -188,11 +206,36 @@ class FanqieDramaSession extends ChangeNotifier {
     if (override != null) {
       source = await override(episode);
     } else {
-      final map = await ApiClient.instance.content(episode.itemId, tab: tab);
-      source = EpisodeSource.fromResponse(map);
+      source = await _resolveDefault(episode);
     }
     _sourceCache[episode.itemId] = source;
     return source;
+  }
+
+  /// 缺省取址：启用红果正路时先问裁决器——命中直接用红果源并记
+  /// 「红果正路」标；未命中/故障回落引擎阶梯并记「番茄后备」标。
+  /// 阶梯调用本身与基线逐字相同（F2/F3 在 Rust 侧、本路不碰），
+  /// 未启用裁决器时整段等价于基线行为。
+  Future<EpisodeSource> _resolveDefault(Chapter episode) async {
+    final primary = _hongguoPrimary;
+    if (primary != null) {
+      final index = episodes.indexWhere((c) => c.itemId == episode.itemId);
+      if (index >= 0) {
+        final hit = await primary.fetch(
+          seriesId: seriesId,
+          title: title,
+          episodeIndex: index,
+          totalEpisodes: episodes.length,
+        );
+        if (hit != null) {
+          _routeLabels[episode.itemId] = hongguoPrimaryRouteLabel;
+          return hit;
+        }
+        _routeLabels[episode.itemId] = fanqieFallbackRouteLabel;
+      }
+    }
+    final map = await ApiClient.instance.content(episode.itemId, tab: tab);
+    return EpisodeSource.fromResponse(map);
   }
 
   /// 按需备好内核：needMpv 的集必须 MPV（lavf 解密通道与 bytevc2

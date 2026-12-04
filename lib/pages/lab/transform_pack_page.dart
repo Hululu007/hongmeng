@@ -84,7 +84,7 @@ class _TransformPackPageState extends State<TransformPackPage> {
       allowedExtensions: ['json'],
     );
     if (res.isEmpty) return;
-    final path = res.files.single.path;
+    final path = res.single.path;
     if (path == null) {
       SmartDialog.showToast('读不到所选文件内容，请换一个文件');
       return;

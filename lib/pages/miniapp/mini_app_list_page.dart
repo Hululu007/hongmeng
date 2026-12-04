@@ -67,18 +67,18 @@ class _MiniAppListPageState extends State<MiniAppListPage> {
 
   Future<void> _importZip() async {
     if (_busy) return;
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['zip'],
     );
-    final path = result?.files.single.path;
+    final path = result.isEmpty ? null : result.single.path;
     if (path == null) return;
     await _install(() => _host.store.installFromZipFile(File(path)));
   }
 
   Future<void> _importFolder() async {
     if (_busy) return;
-    final path = await FilePicker.platform.getDirectoryPath();
+    final path = await FilePicker.getDirectoryPath();
     if (path == null) return;
     await _install(() => _host.store.installFromDirectory(Directory(path)));
   }

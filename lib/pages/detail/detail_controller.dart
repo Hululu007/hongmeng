@@ -106,6 +106,12 @@ class DetailArgs {
   /// docs/web/WEB-SOURCE-DESIGN.md §14.2）：详情页 lines 就绪后按集名
   /// 精确匹配定位初始集；null/匹配落空 = 默认第一集（历史恢复逻辑不变）
   final String? initialEpisode;
+
+  /// 借道标记（2026-12-03 小说统一落点批）：番茄小说详情页起读时
+  /// 本页只是阅读器宿主借道——自动全屏跳阅读器后，阅读器一退出
+  /// 本页随即自退，落回小说详情页，本页不作落点。普通入口不传
+  /// （返回落详情页内嵌态的既有口径不变）。
+  final bool readerConduit;
   const DetailArgs({
     required this.siteKey,
     required this.vod,
@@ -115,6 +121,7 @@ class DetailArgs {
     this.freshStart = false,
     this.tabId,
     this.initialEpisode,
+    this.readerConduit = false,
   });
 }
 
@@ -363,6 +370,10 @@ class DetailController extends GetxController {
   /// 入口显式自动全屏入参快照（DetailArgs.autoReader，解析期判据用）
   bool _explicitAutoReader = false;
 
+  /// 借道入参快照（DetailArgs.readerConduit）：为 true 时本页在
+  /// 阅读器退出后自退（见 _readerConduitExit），不作落点
+  bool _readerConduit = false;
+
   /// 自动全屏「只触发一次」闩：首次解析命中阅读产物并跳转后置 true，
   /// 本详情会话内返回后选集换章不再强跳（2026-10-13 用户拍板口径）
   bool _autoReaderFired = false;
@@ -467,6 +478,7 @@ class DetailController extends GetxController {
     // 解析分支按产物类型算（readerAutoFullscreenOnResolve），混合站的
     // 分流小说预判 video 也照样能跳（2026-12-02 分流阅读器批笔1）
     _explicitAutoReader = args.autoReader;
+    _readerConduit = args.readerConduit;
     _autoReader = args.autoReader ||
         (Pref.readerAutoFullscreen &&
             resolveSourceKind(siteArg) != SourceKind.video);
@@ -784,6 +796,16 @@ class DetailController extends GetxController {
     }
   }
 
+  /// 借道退出（2026-12-03 小说统一落点批）：等全屏阅读器退出后
+  /// 本详情页随即自退，落回调用方（番茄小说详情页）。栈顶不是本页
+  /// 时不动（阅读期间又叠了别的路由则以那层为准，不抢退）。
+  Future<void> _readerConduitExit() async {
+    await Get.toNamed(Routes.reader);
+    if (!_closed && Get.currentRoute == Routes.detail) {
+      Get.back<void>();
+    }
+  }
+
   Future<void> playEpisode(
     int line,
     int episode, {
@@ -1018,7 +1040,11 @@ class DetailController extends GetxController {
           // （用户从阅读返回时详情数据已就绪，直接看到详情页而非纯色底）
           _autoReader = false;
           rxAutoReaderTransition.value = false;
-          Get.toNamed(Routes.reader);
+          if (_readerConduit) {
+            unawaited(_readerConduitExit());
+          } else {
+            Get.toNamed(Routes.reader);
+          }
         }
         return;
       }
