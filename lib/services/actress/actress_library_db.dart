@@ -234,6 +234,40 @@ Future<List<ActressPerson>> actressRosterInCategory(
   int offset = 0,
   int limit = 60,
 }) async {
+  // 瘦身库派生「演员×分类计数」在位：内层按演员数关联行那
+  // 一步换成派生小表直读（cnt 按构造与原 COUNT(*) 逐值相
+  // 等），其余结构（同名归并、头像子查询、works 排序）与下
+  // 面原口径一字不动（slim3 母库全量对拍 27,659 行差 0；
+  // 耗时 479~503ms → 156~210ms，未补索引的存量库上原口径
+  // 4.6~5.7 秒）。不在位退回原口径。
+  if (shape.slim && shape.hasDerivedCateCategory) {
+    final rows = await q(
+      'SELECT n.name AS name, '
+      '(SELECT av.avatar FROM actresses av '
+      "WHERE av.name = n.name AND av.avatar LIKE 'http%' "
+      "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
+      'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
+      'w.works AS works '
+      'FROM (SELECT DISTINCT name FROM actresses) n '
+      'JOIN (SELECT ac.name AS name, SUM(d.cnt) AS works '
+      'FROM $actressDerivedCateCategoryTable d '
+      'JOIN actresses ac ON ac.cate_id = d.cate_id '
+      'WHERE d.category = ? '
+      'GROUP BY ac.name) w ON w.name = n.name '
+      'ORDER BY works DESC, name ASC LIMIT ? OFFSET ?',
+      [category, limit, offset],
+    );
+    return [
+      for (final r in rows)
+        ActressPerson(
+          name: _text(r['name']),
+          avatar: actressAvatarLooksValid(_text(r['avatar']))
+              ? _text(r['avatar'])
+              : '',
+          works: _int(r['works']),
+        ),
+    ];
+  }
   final String categoryClause;
   if (shape.slim && shape.videoColumns.contains('category')) {
     categoryClause = 'v.category = ?';
@@ -317,8 +351,10 @@ Future<List<({String name, int count})>> actressCategories(
 }
 
 /// 标签清单（名 + 作品数）：完整库走 video_tag 副表；瘦身库
-/// 行内 tags 是打包串，SQL 聚合不了——抽样 5000 行在 Dart 侧
-/// 拆分计数（标签云是导航辅助，抽样口径足够且诚实）。
+/// 优先走派生计数小表（导入/开库补建的真计数——抽样口径曾
+/// 把单体作品显示成 3,709 部、真数 180,503，性能批实测）；
+/// 派生不在位才退回抽样 5000 行 Dart 侧拆分计数（降级口径，
+/// 标签云是导航辅助）。
 Future<List<({String name, int count})>> actressTags(
   ActressQueryFn q,
   ActressDbShape shape, {
@@ -328,6 +364,18 @@ Future<List<({String name, int count})>> actressTags(
     final rows = await q(
       'SELECT tag_name AS name, COUNT(*) AS c FROM video_tag '
       'GROUP BY 1 ORDER BY c DESC LIMIT ?',
+      [limit],
+    );
+    return [
+      for (final r in rows)
+        if (_text(r['name']).isNotEmpty)
+          (name: _text(r['name']), count: _int(r['c'])),
+    ];
+  }
+  if (shape.slim && shape.hasDerivedTagCounts) {
+    final rows = await q(
+      'SELECT tag_name AS name, cnt AS c FROM '
+      '$actressDerivedTagCountsTable ORDER BY c DESC LIMIT ?',
       [limit],
     );
     return [
@@ -364,6 +412,8 @@ const actressWorksExistsThreshold = 20000;
 
 /// 作品分页（分类/标签/演员/搜索四种过滤可叠加其一，页面每次
 /// 只给一种）：排序有发行日期列时按日期倒序，否则按 vod_id。
+/// [afterVodId] 是键集分页游标（上页末行 vod_id）：只在
+/// vod_id 单键出序的库形生效，见函数内注记。
 Future<List<ActressWork>> actressWorks(
   ActressQueryFn q,
   ActressDbShape shape, {
@@ -373,6 +423,7 @@ Future<List<ActressWork>> actressWorks(
   String search = '',
   int offset = 0,
   int limit = 60,
+  String? afterVodId,
 }) async {
   final clauses = <String>[];
   final args = <Object?>[];
@@ -426,6 +477,22 @@ Future<List<ActressWork>> actressWorks(
                   'WHERE tag_name = ?)',
       );
       args.add(tag);
+    } else if (shape.slim && shape.hasDerivedVideoTag) {
+      // 瘦身库派生标签成员表在位：与完整库副表同规走密度
+      // 分治（精确成员口径）；不在位才退回下面的 LIKE 扫。
+      final members = await memberCount(
+        'SELECT COUNT(*) FROM $actressDerivedVideoTagTable '
+        'WHERE tag_name = ?',
+        tag,
+      );
+      clauses.add(
+        members >= actressWorksExistsThreshold
+            ? 'EXISTS (SELECT 1 FROM $actressDerivedVideoTagTable dt '
+                  'WHERE dt.vod_id = v.vod_id AND dt.tag_name = ?)'
+            : 'v.vod_id IN (SELECT vod_id FROM $actressDerivedVideoTagTable '
+                  'WHERE tag_name = ?)',
+      );
+      args.add(tag);
     } else if (shape.slim && shape.videoColumns.contains('tags')) {
       clauses.add('v.tags LIKE ?');
       args.add('%$tag%');
@@ -443,6 +510,18 @@ Future<List<ActressWork>> actressWorks(
     final key = avCodeKeyOf(keyword);
     clauses.add('(v.title LIKE ? OR v.vod_id LIKE ? OR v.vod_id LIKE ?)');
     args.addAll([like, like, '%$key%']);
+  }
+  // 键集分页（分类点击性能批）：出序为 vod_id 单键（无发行
+  // 日期列的库形）时，页游标＝上页末行 vod_id，谓词
+  // v.vod_id > ? 与 OFFSET 分页逐行同序（vod_id 是主键、
+  // 全序唯一），深页成本恒定（slim3 母库实测：分类深页
+  // OFFSET 24 万行 0.44~1.0 秒、标签 LIKE 深页每页重扫；
+  // 键集 10 毫秒级）。有 vod_pubdate 出序的库形排序两键含
+  // 可空日期、游标非全序，游标忽略、仍走 OFFSET（口径不变）。
+  final useKeyset = afterVodId != null && !shape.hasPubdate;
+  if (useKeyset) {
+    clauses.add('v.vod_id > ?');
+    args.add(afterVodId);
   }
   final select = <String>[
     'v.vod_id AS vod_id',
@@ -471,7 +550,7 @@ Future<List<ActressWork>> actressWorks(
     '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
     'ORDER BY ${shape.hasPubdate ? 'v.vod_pubdate DESC, ' : ''}v.vod_id ASC '
     'LIMIT ? OFFSET ?',
-    [...args, limit, offset],
+    [...args, limit, useKeyset ? 0 : offset],
   );
   return [
     for (final r in rows)
