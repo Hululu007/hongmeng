@@ -53,6 +53,7 @@ import 'package:ds_player/pages/browser/widgets/clear_data_dialog.dart';
 import 'package:ds_player/pages/browser/widgets/engine_picker_sheet.dart';
 import 'package:ds_player/services/browser_prefs.dart';
 import 'package:ds_player/services/browser/search_engines.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 源管理（含「接口配置」多 profile 分组）
 class SiteManageTab extends StatefulWidget {
@@ -319,11 +320,8 @@ class _SiteManageTabState extends State<SiteManageTab> {
       context: context,
       builder: (dialogContext) {
         final cs = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          title: Text(
-            '调整电视源 · ${s.name.isEmpty ? '默认' : s.name}',
-            style: const TextStyle(fontSize: 16),
-          ),
+        return XpDialog(
+          title: '调整电视源 · ${s.name.isEmpty ? '默认' : s.name}',
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1544,8 +1542,8 @@ class _SiteManageTabState extends State<SiteManageTab> {
     final ctrl = TextEditingController(text: BrowserPrefs.startUrl);
     final value = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('浏览器起始页'),
+      builder: (dialogContext) => XpDialog(
+        title: '浏览器起始页',
         content: ClearableTextField(
           controller: ctrl,
           autofocus: true,

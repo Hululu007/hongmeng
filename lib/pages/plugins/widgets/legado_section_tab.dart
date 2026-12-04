@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/legado/legado_store.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 插件中心「书源」区段（鸿蒙四区站点适配批）：legado 阅读书源的
 /// 管理面。此前 LegadoStore 只有吸入（打开方式/剪贴板）与引擎账，
@@ -104,8 +105,8 @@ class _LegadoSectionTabState extends State<LegadoSectionTab> {
         problems.length > 10 ? '\n……另有 ${problems.length - 10} 条未列出' : '';
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('书源导入结果'),
+      builder: (ctx) => XpDialog(
+        title: '书源导入结果',
         content: Text(
           '新增 $added 条、更新 $updated 条；以下 ${problems.length} 条没能导入：\n$shown$more',
           style: const TextStyle(fontSize: 13, height: 1.5),

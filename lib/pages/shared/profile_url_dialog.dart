@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isTvKeyboardSemantics;
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 名称+地址弹窗（新建/编辑共用；字段顺序统一：地址在上、名称在下）。
 /// 原为源管理 tab 的私有方法，2026-12-02 抽为公共函数（与
@@ -36,8 +37,8 @@ Future<({String name, String url, String ua, String epg})?> showProfileUrlDialog
   final epgCtrl = TextEditingController(text: epg);
   final ok = await showDialog<bool>(
     context: context,
-    builder: (_) => AlertDialog(
-      title: Text(title, style: const TextStyle(fontSize: 16)),
+    builder: (_) => XpDialog(
+      title: title,
       // 可滚动：电视表单（地址+名称+ua+epg）聚焦弹键盘后内容超屏，
       // 不包会 RenderFlex overflow（2026-09-20 实锤 25px）
       content: SingleChildScrollView(

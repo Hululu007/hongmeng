@@ -12,6 +12,7 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/common/focus/tv_menu_anchor.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/wide_layout.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 解析管理（docs/t4/PARSE-MANAGE-DESIGN.md §四）：
 /// 上半区「我的解析器」可编辑（增删改查/启停/拖拽排序/导入导出，剪贴板双向，
@@ -227,8 +228,8 @@ class ParseManagePage extends StatelessWidget {
     final ctrl = TextEditingController(text: '10');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('一键探活'),
+      builder: (context) => XpDialog(
+        title: '一键探活',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,8 +284,8 @@ class ParseManagePage extends StatelessWidget {
   Future<void> _confirmDelete(BuildContext context, T4Parser p) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除解析器'),
+      builder: (context) => XpDialog(
+        title: '删除解析器',
         content: Text('确定删除「${p.name}」？'),
         actions: [
           TextButton(
@@ -309,8 +310,8 @@ class ParseManagePage extends StatelessWidget {
     final ctrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('导入解析器'),
+      builder: (context) => XpDialog(
+        title: '导入解析器',
         content: SizedBox(
           width: 420,
           child: ClearableTextField(
@@ -814,8 +815,8 @@ class _ParserEditDialogState extends State<_ParserEditDialog> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: Text(widget.existing == null ? '添加解析器' : '编辑解析器'),
+    return XpDialog(
+      title: widget.existing == null ? '添加解析器' : '编辑解析器',
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(

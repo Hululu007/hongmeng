@@ -4,6 +4,7 @@ import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -179,8 +180,8 @@ Future<void> maybePromptRestart(BuildContext context, String name) async {
   }
   final restart = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('配置已保存'),
+    builder: (ctx) => XpDialog(
+      title: '配置已保存',
       content: const Text('服务正在运行，配置将在下次启动生效。'),
       actions: [
         TextButton(

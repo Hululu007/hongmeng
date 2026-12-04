@@ -16,6 +16,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/utils/wide_layout.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// py 源管理页（docs/plugin/PY-PLUGIN-DESIGN.md §6.5）：
 /// 双 Tab（在线源缓存 / 本地源）独立搜索与多选状态，TabBarView 左右滑动切换
@@ -330,9 +331,8 @@ class _PySourcesPageState extends State<PySourcesPage>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => AlertDialog(
-          title: Text('改区 ${site.name}',
-              style: const TextStyle(fontSize: 16)),
+        builder: (ctx, setSheet) => XpDialog(
+          title: '改区 ${site.name}',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -400,8 +400,8 @@ class _PySourcesPageState extends State<PySourcesPage>
     return showDialog<T4Site>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => AlertDialog(
-          title: Text('编辑 ${site.key}', style: const TextStyle(fontSize: 16)),
+        builder: (ctx, setSheet) => XpDialog(
+          title: '编辑 ${site.key}',
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -504,9 +504,8 @@ class _PySourcesPageState extends State<PySourcesPage>
     return showDialog<({int searchable, int quickSearch, int filterable})>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => AlertDialog(
-          title: Text('批量设置（${_selLocal.length} 个源）',
-              style: const TextStyle(fontSize: 16)),
+        builder: (ctx, setSheet) => XpDialog(
+          title: '批量设置（${_selLocal.length} 个源）',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -774,9 +773,8 @@ class _PySourcesPageState extends State<PySourcesPage>
   Future<void> _showPrefetchSetting() async {
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('py 源性能设置',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      builder: (context) => XpDialog(
+        title: 'py 源性能设置',
         contentPadding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
         content: Column(
           mainAxisSize: MainAxisSize.min,

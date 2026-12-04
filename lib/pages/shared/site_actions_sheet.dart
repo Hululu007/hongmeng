@@ -7,6 +7,7 @@ import 'package:ds_player/services/site/site_repair_task.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/json_utils.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -278,8 +279,8 @@ Future<void> _confirmTrashSite(BuildContext context, T4Site s) async {
   Get.back<void>();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('删除站点', style: TextStyle(fontSize: 16)),
+    builder: (dialogContext) => XpDialog(
+      title: '删除站点',
       content: Text('确定删除「${s.name}」吗？删除后进回收站，可在源管理里恢复。'),
       actions: [
         dialogActionRow([
@@ -306,8 +307,8 @@ Future<void> _confirmHideSite(BuildContext context, T4Site s) async {
   Get.back<void>();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('隐藏该源', style: TextStyle(fontSize: 16)),
+    builder: (dialogContext) => XpDialog(
+      title: '隐藏该源',
       content: Text('确定隐藏「${s.name}」吗？隐藏后选站与搜索不再出现，可在源管理里重新启用。'),
       actions: [
         dialogActionRow([

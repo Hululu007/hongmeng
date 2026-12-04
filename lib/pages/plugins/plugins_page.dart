@@ -55,6 +55,7 @@ import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isLandscapeUiForm;
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, MethodChannel;
@@ -355,8 +356,8 @@ class _PluginsPageState extends State<PluginsPage>
           'portfix.normal': () => Get.back<String>(result: 'normal'),
           'portfix.force': () => Get.back<String>(result: 'force'),
         });
-        return AlertDialog(
-          title: const Text('清理端口占用'),
+        return XpDialog(
+          title: '清理端口占用',
           content: const Text(
             '自动检测插件和服务配置的端口，找到异常占用端口的残留进程并结束。'
             '其他应用占用的端口无法结束。\n\n'
@@ -1458,11 +1459,11 @@ class _PluginsPageState extends State<PluginsPage>
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('本地网关'),
-          // 默认 560dp 装不下双列（URL 折行/按钮压扁），横屏与桌面放宽；
+        builder: (ctx, setDlg) => XpDialog(
+          title: '本地网关',
+          // 默认窗宽装不下双列（URL 折行/按钮压扁），横屏与桌面放宽；
           // 竖屏窄屏仍由屏幕宽度自然受限
-          constraints: const BoxConstraints(maxWidth: 760),
+          maxWidth: 760,
           content: SizedBox(
             width: double.maxFinite,
             child: SingleChildScrollView(
@@ -2874,8 +2875,8 @@ class _PluginsPageState extends State<PluginsPage>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(title),
+        builder: (ctx, setDlg) => XpDialog(
+          title: title,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

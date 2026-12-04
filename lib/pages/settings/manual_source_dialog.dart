@@ -13,6 +13,7 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/cms_client.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isTvKeyboardSemantics;
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
@@ -284,8 +285,8 @@ Future<void> _showManualDialog(
   final ok = await showDialog<bool>(
     context: context,
     builder: (_) => StatefulBuilder(
-      builder: (_, setState) => AlertDialog(
-        title: Text(isEdit ? '编辑源' : '手动添加源'),
+      builder: (_, setState) => XpDialog(
+        title: isEdit ? '编辑源' : '手动添加源',
         // 窄屏松紧由全局 dialogTheme.insetPadding/actionsPadding 统一管
         // （theme_utils，2026-10-19 小屏适配）
         // 单列 + 滚动：字段增至 6 项（名称/地址/类型/三开关/ext），

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/utils/wide_layout.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 站点自定义嗅探规则（docs/t4/SNIFFER-DESIGN.md §三）：
 /// 每站一组正则，任一命中即取（优先于内置特征）；编辑时正则即时校验。
@@ -185,8 +186,8 @@ class _SniffRulesPageState extends State<SniffRulesPage> {
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(index != null ? '编辑全局规则' : '新增全局规则'),
+      builder: (context) => XpDialog(
+        title: index != null ? '编辑全局规则' : '新增全局规则',
         // 横屏矮视口防溢出（2026-09-25 弹层规范）
         content: SingleChildScrollView(
           child: SizedBox(
@@ -267,8 +268,8 @@ class _SniffRulesPageState extends State<SniffRulesPage> {
     );
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('${site.name} 嗅探规则'),
+      builder: (context) => XpDialog(
+        title: '${site.name} 嗅探规则',
         content: SizedBox(
           width: 360,
           child: ClearableTextField(

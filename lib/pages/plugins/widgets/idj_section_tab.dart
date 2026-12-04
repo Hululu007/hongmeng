@@ -7,6 +7,7 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/fxp_plugin/idj_pending_store.dart';
 import 'package:ds_player/services/idj_plugin/idj_manifest.dart';
 import 'package:ds_player/services/idj_plugin/idj_store.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 插件中心 idj 区段（鸿蒙 idj 批·件3）：idj 插件单列一类
 /// （用户 2026-12-01 18:05 定版），不进市场四档——市场里的 idj
@@ -292,8 +293,8 @@ class _IdjSectionTabState extends State<IdjSectionTab> {
     if (action == 'uninstall') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('卸载「${entry.name}」？'),
+        builder: (ctx) => XpDialog(
+          title: '卸载「${entry.name}」？',
           content: const Text('卸载后对应站点会从站点列表消失，插件的运行数据会保留，重装后可恢复。'),
           actions: [
             TextButton(
@@ -489,8 +490,8 @@ class _IdjSectionTabState extends State<IdjSectionTab> {
     final controller = TextEditingController();
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
+      builder: (ctx) => XpDialog(
+        title: title,
         content: TextField(
           controller: controller,
           autofocus: true,

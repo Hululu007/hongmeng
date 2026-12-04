@@ -30,6 +30,7 @@ import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isLandscapeUiForm;
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:path/path.dart' as p;
@@ -216,11 +217,8 @@ class _AppearanceTabState extends State<AppearanceTab> {
           ({String name, String colorLabel, int colorIndex, int bgIndex})
         >(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text(
-              '推荐配置',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
+          builder: (context) => XpDialog(
+            title: '推荐配置',
             contentPadding: const EdgeInsets.symmetric(vertical: 8),
             content: Column(
               mainAxisSize: MainAxisSize.min,

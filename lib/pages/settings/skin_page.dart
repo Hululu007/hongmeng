@@ -8,6 +8,7 @@ import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/ds_skin_store.dart';
 import 'package:ds_player/utils/theme_utils.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,8 +78,8 @@ class _SkinPageState extends State<SkinPage> {
   Future<void> _delete(DsSkin skin) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除皮肤'),
+      builder: (context) => XpDialog(
+        title: '删除皮肤',
         content: Text('确定删除皮肤「${skin.name}」吗？正在使用的话会同时恢复默认外观。'),
         actions: [
           TextButton(
@@ -115,8 +116,8 @@ class _SkinPageState extends State<SkinPage> {
     final ctrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('导入皮肤'),
+      builder: (context) => XpDialog(
+        title: '导入皮肤',
         content: SizedBox(
           width: 420,
           child: ClearableTextField(

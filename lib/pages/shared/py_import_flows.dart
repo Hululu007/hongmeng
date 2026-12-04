@@ -13,6 +13,7 @@ import 'package:ds_player/services/py_plugin/py_import_service.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// py 导入两条路的共用流程（鸿蒙「py 导入」批）：权限前置 → 选择器
 /// → PyImportService 落盘 → 扫描登记 → 汇总弹窗，全程无 BuildContext
@@ -129,8 +130,8 @@ abstract final class PyImportFlows {
     await SmartDialog.show<bool>(
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
-        return AlertDialog(
-          title: const Text('导入结果', style: TextStyle(fontSize: 16)),
+        return XpDialog(
+          title: '导入结果',
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

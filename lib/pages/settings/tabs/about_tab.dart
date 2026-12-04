@@ -19,6 +19,7 @@ import 'package:ds_player/pages/shell/shell_page.dart' show ShellController;
 import 'package:ds_player/services/site/site_service.dart' show SiteController;
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -110,8 +111,8 @@ class _AboutTabState extends State<AboutTab> {
   Future<void> _confirmFactoryReset() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('恢复出厂设置'),
+      builder: (context) => XpDialog(
+        title: '恢复出厂设置',
         // 滚动兜底：~8 行说明在横屏矮视口（~294dp 可用高）贴满即溢出，
         // 系统大字号必炸——确认按钮被挤出可视区属破坏性操作的可用性事故
         content: const SingleChildScrollView(
@@ -607,8 +608,8 @@ class _ProActivateDialogState extends State<_ProActivateDialog> {
   @override
   Widget build(BuildContext context) {
     final dctx = context;
-    return AlertDialog(
-      title: const Text('关于 Pro'),
+    return XpDialog(
+      title: '关于 Pro',
       content: const Text(
         'open 版无需授权，全部功能对所有人开放。',
         style: TextStyle(fontSize: 12),

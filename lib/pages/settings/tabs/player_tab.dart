@@ -28,6 +28,7 @@ import 'package:get/get.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/plugin/player_kernel/exo_kernel.dart';
 import 'package:ds_player/utils/storage_key.dart';
+import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 播放器设置：内核选择（MPV 插件）+ 播放行为 + 渲染解码 + 弹幕 + 嗅探 + 网络
 class PlayerTab extends StatefulWidget {
@@ -682,8 +683,8 @@ class _PlayerTabState extends State<PlayerTab> {
         : 'DsPlayer-MPV-kernel-plugin-*.apk';
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('安装 $name 内核插件'),
+      builder: (context) => XpDialog(
+        title: '安装 $name 内核插件',
         // 滚动兜底：横屏矮视口 + 系统大字号下 3 段文本逼近可用高度上限
         content: SingleChildScrollView(
           child: Column(
@@ -967,9 +968,8 @@ class _PlayerTabState extends State<PlayerTab> {
     final urlCtrl = TextEditingController(text: url);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(editing == null ? '添加弹幕接口' : '编辑弹幕接口',
-            style: const TextStyle(fontSize: 16)),
+      builder: (_) => XpDialog(
+        title: editing == null ? '添加弹幕接口' : '编辑弹幕接口',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
