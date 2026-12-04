@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -123,6 +124,8 @@ typedef ActressIndexProgressSink = void Function(
 /// 解码一段载荷为文本：.txtgz 按魔数嗅探（1f 8b 才 gunzip，
 /// 明文直解——与资产 .txtgz 改名批同一教训：不按后缀猜）；
 /// .json 必须是明文 JSON（带 gzip 魔数 = 形态不对，拒绝）。
+/// 只给小载荷（分类表 JSON）与外部/测试用；三个 .txtgz 大文件
+/// 的合并走 [_actressIndexLineStream] 流式读行，不再整串解码。
 String decodeActressIndexPayload(String name, List<int> bytes) {
   final isGzip =
       bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
@@ -135,6 +138,53 @@ String decodeActressIndexPayload(String name, List<int> bytes) {
   final raw = isGzip ? gzip.decode(bytes) : bytes;
   return utf8.decode(raw, allowMalformed: true);
 }
+
+/// 流式合并的块长（行）：每攒满一块就「分块查摘要 → 比对 →
+/// 落库 → 让行」，内存上界只与块长成正比、与文件总行数无关。
+const int _mergeChunkLines = 1000;
+
+/// 解压管道的源切片长（字节）：按片喂解码器，进度按已消费的
+/// 源字节报（解压后总行数事先未知，字节口径与呈现层的
+/// bytesRead/totalBytes 正好同义）。
+const int _decodeSliceBytes = 256 * 1024;
+
+/// 把一段 .txtgz 载荷变成行流：魔数嗅探决定是否过 gzip 解码，
+/// 再经 UTF-8 解码（容错）与行切分，全程流式——解压字节、解码
+/// 全串、切分行表不再三份同驻（旧实现三份同驻是 93MB 目录文件
+/// 在真机导入时把进程压垮的主因，2026-12-04 闪退加固）。
+/// [onConsumed] 按已消费的源（压缩）字节回调，作进度口径。
+Stream<String> _actressIndexLineStream(
+  List<int> bytes, {
+  void Function(int consumed)? onConsumed,
+}) {
+  final isGzip =
+      bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
+  Stream<List<int>> source() async* {
+    var offset = 0;
+    while (offset < bytes.length) {
+      var end = offset + _decodeSliceBytes;
+      if (end > bytes.length) end = bytes.length;
+      final slice = bytes.sublist(offset, end);
+      offset = end;
+      onConsumed?.call(offset);
+      yield slice;
+    }
+  }
+
+  Stream<List<int>> decoded = source();
+  if (isGzip) decoded = decoded.transform(gzip.decoder);
+  return decoded
+      .transform(const Utf8Codec(allowMalformed: true).decoder)
+      .transform(const LineSplitter());
+}
+
+/// 行流读取失败（解压/解码坏包）转中文拒绝：流里冒出的原生
+/// 异常一律收成这一句，不许把英文异常原文漏给界面。
+ActressIndexImportException _payloadReadFailure(String name) =>
+    ActressIndexImportException(
+      '数据文件 $name 读取失败（解压或解码出错），多半是这个数据包'
+      '下载不完整，请删掉后重新下载再装（索引库未改动的部分不受影响）',
+    );
 
 /// 索引导入服务（无状态，存储经 [ActressIndexStore] 接缝注入）。
 class ActressIndexImportService {
@@ -191,10 +241,13 @@ class ActressIndexImportService {
     ];
 
     // —— 逐文件哈希（复算并落账，作来源凭证）——
-    final fileHashes = <String, String>{
-      for (final e in claimed.entries)
-        e.key: sha256.convert(e.value.bytes).toString(),
-    };
+    // 逐个算、每个之间让行一次：整包 34MB 的 sha256 连算是一段
+    // 无让行的同步重活，与解码同属「主线程长阻塞」防线。
+    final fileHashes = <String, String>{};
+    for (final e in claimed.entries) {
+      fileHashes[e.key] = sha256.convert(e.value.bytes).toString();
+      await Future<void>.delayed(Duration.zero);
+    }
 
     final before = await store.counts();
     final stats = <ActressIndexFileStat>[];
@@ -217,7 +270,8 @@ class ActressIndexImportService {
               store, name, entry.bytes,
               onProgress: onProgress, isCancelled: isCancelled),
           ActressIndexPayloadKind.categories => await _mergeCategories(
-              store, name, entry.bytes),
+              store, name, entry.bytes,
+              onProgress: onProgress, isCancelled: isCancelled),
         };
         stats.add(stat);
         mergedAny = true;
@@ -233,6 +287,20 @@ class ActressIndexImportService {
     } on ActressIndexImportException catch (e) {
       if (mergedAny) await _writeBaselines(store, fileHashes);
       return ActressIndexImportOutcome(ok: false, error: e.message);
+    } catch (_) {
+      // 未预期异常（存储层/系统层，如空间不足、数据库忙）：一律
+      // 收成中文收尾，绝不让英文异常原文漏到界面、更不许冒泡
+      // 成闪退。已合并部分先尽力把基准对齐（对齐失败也不再抛）。
+      if (mergedAny) {
+        try {
+          await _writeBaselines(store, fileHashes);
+        } catch (_) {}
+      }
+      return const ActressIndexImportOutcome(
+        ok: false,
+        error: '导入时出了问题（可能是手机存储空间不足或系统繁忙），'
+            '已经导入的部分保留着，重新导入会接着补齐，索引不会被弄坏',
+      );
     }
 
     // —— 收尾落账：逐文件哈希 + 整表摘要基准（读时复算的基准）——
@@ -252,7 +320,8 @@ class ActressIndexImportService {
 
   /// 落账：逐文件哈希（来源凭证）+ 四表整表摘要基准 + 导入
   /// 时刻。成功收尾与「已合并部分文件后失败/取消」共用——基准
-  /// 恒与库内容一致是读时复算成立的前提。
+  /// 恒与库内容一致是读时复算成立的前提。整表摘要走流式口径
+  /// （actressIndexStreamingTableDigest），不再整表物化。
   Future<void> _writeBaselines(
     ActressIndexStore store,
     Map<String, String> fileHashes,
@@ -262,22 +331,19 @@ class ActressIndexImportService {
     }
     await store.setMeta(
       actressIndexDigestMetaKey('idx_videos'),
-      actressIndexTableDigest(await store.videoDigests()),
+      await actressIndexStreamingTableDigest(store.videoDigestEntries()),
     );
-    final pairKeys = await store.actressPairKeys();
     await store.setMeta(
       actressIndexDigestMetaKey('idx_actress_map'),
-      actressIndexTableDigest({
-        for (final key in pairKeys) key: actressIndexRowDigest([key]),
-      }),
+      await actressIndexStreamingTableDigest(store.pairDigestEntries()),
     );
     await store.setMeta(
       actressIndexDigestMetaKey('idx_code_meta'),
-      actressIndexTableDigest(await store.codeMetaDigests()),
+      await actressIndexStreamingTableDigest(store.codeMetaDigestEntries()),
     );
     await store.setMeta(
       actressIndexDigestMetaKey('idx_categories'),
-      actressIndexTableDigest(await store.categoryDigests()),
+      await actressIndexStreamingTableDigest(store.categoryDigestEntries()),
     );
     await store.setMeta(
       'last_imported_at',
@@ -317,11 +383,22 @@ class ActressIndexImportService {
     return lines.where((l) => l.isNotEmpty).join('\n');
   }
 
-  /// 文本按行切（剥 \r 与空行）。
-  List<String> _lines(String text) => [
-    for (final raw in text.split('\n'))
-      if (raw.trim().isNotEmpty) raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw,
-  ];
+  /// 块边界公共收尾：查取消 → 报进度 → 让行（把主线程还给
+  /// 界面一拍）。流式合并每块必经此处——旧实现整文件解析全程
+  /// 无让行点，是「导入中界面冻死、被系统当无响应杀掉」的
+  /// 结构性成因之一。
+  Future<void> _chunkBoundary(
+    ActressIndexProgressSink? onProgress,
+    bool Function()? isCancelled,
+    int done,
+    int total,
+  ) async {
+    if (isCancelled != null && isCancelled()) {
+      throw const ActressIndexImportCancelled();
+    }
+    onProgress?.call('正在导入', done, total);
+    await Future<void>.delayed(Duration.zero);
+  }
 
   Future<ActressIndexFileStat> _mergeVideoCatalog(
     ActressIndexStore store,
@@ -330,45 +407,86 @@ class ActressIndexImportService {
     ActressIndexProgressSink? onProgress,
     bool Function()? isCancelled,
   }) async {
-    final lines = _lines(decodeActressIndexPayload(name, bytes));
-    final existing = await store.videoDigests();
-    final upserts = <({String code, String title, String cover, String m3u8})>[];
     var added = 0, updated = 0, skipped = 0, malformed = 0;
-    for (var i = 0; i < lines.length; i++) {
-      if (i % 5000 == 0) {
-        if (isCancelled != null && isCancelled()) {
-          throw const ActressIndexImportCancelled();
+    var consumed = 0;
+    var chunk =
+        <({String code, String title, String cover, String m3u8, String digest})>[];
+
+    Future<void> flush() async {
+      if (chunk.isEmpty) return;
+      final rows = chunk;
+      chunk = [];
+      final existing = await store.videoDigestsFor([
+        for (final row in rows) row.code,
+      ]);
+      final upserts = <({String code, String title, String cover, String m3u8})>[];
+      for (final row in rows) {
+        final old = existing[row.code];
+        if (old == null) {
+          added++;
+          upserts.add((
+            code: row.code,
+            title: row.title,
+            cover: row.cover,
+            m3u8: row.m3u8,
+          ));
+          existing[row.code] = row.digest;
+        } else if (old == row.digest) {
+          skipped++;
+        } else {
+          updated++;
+          upserts.add((
+            code: row.code,
+            title: row.title,
+            cover: row.cover,
+            m3u8: row.m3u8,
+          ));
+          existing[row.code] = row.digest;
         }
-        onProgress?.call('正在导入', i, lines.length);
       }
-      final parts = lines[i].split('||');
-      if (parts.length < 4) {
-        malformed++;
-        continue;
-      }
-      final code = parts[0].trim();
-      if (code.isEmpty) {
-        malformed++;
-        continue;
-      }
-      final title = parts[1];
-      final cover = parts[2];
-      final m3u8 = parts.sublist(3).join('||');
-      final digest = actressIndexRowDigest([title, cover, m3u8]);
-      final old = existing[code];
-      if (old == null) {
-        added++;
-        upserts.add((code: code, title: title, cover: cover, m3u8: m3u8));
-        existing[code] = digest;
-      } else if (old == digest) {
-        skipped++;
-      } else {
-        updated++;
-        upserts.add((code: code, title: title, cover: cover, m3u8: m3u8));
-        existing[code] = digest;
-      }
+      if (upserts.isNotEmpty) await store.upsertVideos(upserts);
     }
-    await store.upsertVideos(upserts);
+
+    try {
+      await for (final line in _actressIndexLineStream(
+        bytes,
+        onConsumed: (c) => consumed = c,
+      )) {
+        if (line.trim().isEmpty) continue;
+        final parts = line.split('||');
+        if (parts.length < 4) {
+          malformed++;
+          continue;
+        }
+        final code = parts[0].trim();
+        if (code.isEmpty) {
+          malformed++;
+          continue;
+        }
+        final title = parts[1];
+        final cover = parts[2];
+        final m3u8 = parts.sublist(3).join('||');
+        chunk.add((
+          code: code,
+          title: title,
+          cover: cover,
+          m3u8: m3u8,
+          digest: actressIndexRowDigest([title, cover, m3u8]),
+        ));
+        if (chunk.length >= _mergeChunkLines) {
+          await flush();
+          await _chunkBoundary(onProgress, isCancelled, consumed, bytes.length);
+        }
+      }
+    } catch (e) {
+      if (e is ActressIndexImportException ||
+          e is ActressIndexImportCancelled) {
+        rethrow;
+      }
+      throw _payloadReadFailure(name);
+    }
+    await flush();
+    onProgress?.call('正在导入', bytes.length, bytes.length);
     return ActressIndexFileStat(
       name: name,
       added: added,
@@ -385,44 +503,69 @@ class ActressIndexImportService {
     ActressIndexProgressSink? onProgress,
     bool Function()? isCancelled,
   }) async {
-    final lines = _lines(decodeActressIndexPayload(name, bytes));
-    final existing = await store.actressPairKeys();
-    final inserts = <({String code, String actress})>[];
     var added = 0, skipped = 0, malformed = 0;
-    for (var i = 0; i < lines.length; i++) {
-      if (i % 5000 == 0) {
-        if (isCancelled != null && isCancelled()) {
-          throw const ActressIndexImportCancelled();
-        }
-        onProgress?.call('正在导入', i, lines.length);
-      }
-      final parts = lines[i].split('||');
-      if (parts.length < 2) {
-        malformed++;
-        continue;
-      }
-      final code = parts[0].trim();
-      if (code.isEmpty) {
-        malformed++;
-        continue;
-      }
-      var lineHasPair = false;
-      for (final rawName in parts[1].split(';')) {
-        final actress = rawName.trim();
-        if (actress.isEmpty) continue;
-        lineHasPair = true;
-        final key = '$code\x00$actress';
+    var consumed = 0;
+    var chunk = <({String code, String actress})>[];
+
+    Future<void> flush() async {
+      if (chunk.isEmpty) return;
+      final rows = chunk;
+      chunk = [];
+      final existing = await store.pairKeysForCodes([
+        for (final row in rows) row.code,
+      ]);
+      final inserts = <({String code, String actress})>[];
+      for (final row in rows) {
+        final key = '${row.code}\x00${row.actress}';
         if (existing.contains(key)) {
           skipped++;
         } else {
           added++;
           existing.add(key);
-          inserts.add((code: code, actress: actress));
+          inserts.add(row);
         }
       }
-      if (!lineHasPair) malformed++;
+      if (inserts.isNotEmpty) await store.insertPairs(inserts);
     }
-    await store.insertPairs(inserts);
+
+    try {
+      await for (final line in _actressIndexLineStream(
+        bytes,
+        onConsumed: (c) => consumed = c,
+      )) {
+        if (line.trim().isEmpty) continue;
+        final parts = line.split('||');
+        if (parts.length < 2) {
+          malformed++;
+          continue;
+        }
+        final code = parts[0].trim();
+        if (code.isEmpty) {
+          malformed++;
+          continue;
+        }
+        var lineHasPair = false;
+        for (final rawName in parts[1].split(';')) {
+          final actress = rawName.trim();
+          if (actress.isEmpty) continue;
+          lineHasPair = true;
+          chunk.add((code: code, actress: actress));
+        }
+        if (!lineHasPair) malformed++;
+        if (chunk.length >= _mergeChunkLines) {
+          await flush();
+          await _chunkBoundary(onProgress, isCancelled, consumed, bytes.length);
+        }
+      }
+    } catch (e) {
+      if (e is ActressIndexImportException ||
+          e is ActressIndexImportCancelled) {
+        rethrow;
+      }
+      throw _payloadReadFailure(name);
+    }
+    await flush();
+    onProgress?.call('正在导入', bytes.length, bytes.length);
     // 配对只有追加/跳过（累积口径不删旧配对），updated 恒 0。
     return ActressIndexFileStat(
       name: name,
@@ -440,39 +583,66 @@ class ActressIndexImportService {
     ActressIndexProgressSink? onProgress,
     bool Function()? isCancelled,
   }) async {
-    final lines = _lines(decodeActressIndexPayload(name, bytes));
-    final existing = await store.codeMetaDigests();
-    final upserts = <({String code, String raw})>[];
     var added = 0, updated = 0, skipped = 0, malformed = 0;
-    for (var i = 0; i < lines.length; i++) {
-      if (i % 5000 == 0) {
-        if (isCancelled != null && isCancelled()) {
-          throw const ActressIndexImportCancelled();
+    var consumed = 0;
+    var chunk = <({String code, String raw, String digest})>[];
+
+    Future<void> flush() async {
+      if (chunk.isEmpty) return;
+      final rows = chunk;
+      chunk = [];
+      final existing = await store.codeMetaDigestsFor([
+        for (final row in rows) row.code,
+      ]);
+      final upserts = <({String code, String raw})>[];
+      for (final row in rows) {
+        final old = existing[row.code];
+        if (old == null) {
+          added++;
+          upserts.add((code: row.code, raw: row.raw));
+          existing[row.code] = row.digest;
+        } else if (old == row.digest) {
+          skipped++;
+        } else {
+          updated++;
+          upserts.add((code: row.code, raw: row.raw));
+          existing[row.code] = row.digest;
         }
-        onProgress?.call('正在导入', i, lines.length);
       }
-      final line = lines[i];
-      final sep = line.indexOf('||');
-      final code = (sep < 0 ? line : line.substring(0, sep)).trim();
-      if (code.isEmpty) {
-        malformed++;
-        continue;
-      }
-      final digest = actressIndexRowDigest([line]);
-      final old = existing[code];
-      if (old == null) {
-        added++;
-        upserts.add((code: code, raw: line));
-        existing[code] = digest;
-      } else if (old == digest) {
-        skipped++;
-      } else {
-        updated++;
-        upserts.add((code: code, raw: line));
-        existing[code] = digest;
-      }
+      if (upserts.isNotEmpty) await store.upsertCodeMeta(upserts);
     }
-    await store.upsertCodeMeta(upserts);
+
+    try {
+      await for (final line in _actressIndexLineStream(
+        bytes,
+        onConsumed: (c) => consumed = c,
+      )) {
+        if (line.trim().isEmpty) continue;
+        final sep = line.indexOf('||');
+        final code = (sep < 0 ? line : line.substring(0, sep)).trim();
+        if (code.isEmpty) {
+          malformed++;
+          continue;
+        }
+        chunk.add((
+          code: code,
+          raw: line,
+          digest: actressIndexRowDigest([line]),
+        ));
+        if (chunk.length >= _mergeChunkLines) {
+          await flush();
+          await _chunkBoundary(onProgress, isCancelled, consumed, bytes.length);
+        }
+      }
+    } catch (e) {
+      if (e is ActressIndexImportException ||
+          e is ActressIndexImportCancelled) {
+        rethrow;
+      }
+      throw _payloadReadFailure(name);
+    }
+    await flush();
+    onProgress?.call('正在导入', bytes.length, bytes.length);
     return ActressIndexFileStat(
       name: name,
       added: added,
@@ -485,8 +655,10 @@ class ActressIndexImportService {
   Future<ActressIndexFileStat> _mergeCategories(
     ActressIndexStore store,
     String name,
-    List<int> bytes,
-  ) async {
+    List<int> bytes, {
+    ActressIndexProgressSink? onProgress,
+    bool Function()? isCancelled,
+  }) async {
     final text = decodeActressIndexPayload(name, bytes);
     final decoded = JsonUtils.parse(text);
     if (decoded is! Map) {
@@ -506,23 +678,31 @@ class ActressIndexImportService {
     if (entries.isEmpty) {
       throw ActressIndexImportException('数据文件 $name 里没有分类条目，已拒绝');
     }
-    final existing = await store.categoryDigests();
-    final upserts = <({String key, String payload})>[];
     var added = 0, updated = 0, skipped = 0;
-    for (final entry in entries) {
-      final digest = actressIndexRowDigest([entry.payload]);
-      final old = existing[entry.key];
-      if (old == null) {
-        added++;
-        upserts.add(entry);
-      } else if (old == digest) {
-        skipped++;
-      } else {
-        updated++;
-        upserts.add(entry);
+    for (var start = 0; start < entries.length; start += _mergeChunkLines) {
+      var end = start + _mergeChunkLines;
+      if (end > entries.length) end = entries.length;
+      final slice = entries.sublist(start, end);
+      final existing = await store.categoryDigestsFor([
+        for (final entry in slice) entry.key,
+      ]);
+      final upserts = <({String key, String payload})>[];
+      for (final entry in slice) {
+        final digest = actressIndexRowDigest([entry.payload]);
+        final old = existing[entry.key];
+        if (old == null) {
+          added++;
+          upserts.add(entry);
+        } else if (old == digest) {
+          skipped++;
+        } else {
+          updated++;
+          upserts.add(entry);
+        }
       }
+      if (upserts.isNotEmpty) await store.upsertCategories(upserts);
+      await _chunkBoundary(onProgress, isCancelled, end, entries.length);
     }
-    await store.upsertCategories(upserts);
     return ActressIndexFileStat(
       name: name,
       added: added,

@@ -45,8 +45,8 @@ Future<ActressImportResult> _defaultActressIndexImportRunner(
   required bool Function() isCancelled,
 }) async {
   final store = SqfliteActressIndexStore();
-  await store.open();
   try {
+    await store.open();
     final outcome = await const ActressIndexImportService().importPayloads(
       store,
       payloads,
@@ -68,8 +68,19 @@ Future<ActressImportResult> _defaultActressIndexImportRunner(
       warnings: outcome.warnings,
       receipt: outcome.ok ? outcome.receipt : null,
     );
+  } catch (_) {
+    // 打开/写入索引库的未预期异常（存储层英文异常原文不许漏到
+    // 界面）：收成中文失败结果——导入服务内部的异常已在服务层
+    // 收过，这里兜的是 open/close 与服务外围。
+    return const ActressImportResult(
+      ok: false,
+      error: '索引库打开或写入失败（可能是手机存储空间不足），'
+          '已经导入的部分保留着，腾出空间后重新导入会接着补齐',
+    );
   } finally {
-    await store.close();
+    try {
+      await store.close();
+    } catch (_) {}
   }
 }
 
