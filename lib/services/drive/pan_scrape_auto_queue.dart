@@ -8,9 +8,11 @@
 /// 分工（与清点报告四层拆分对齐）：
 /// - 信号：登录集合差分（起轮/清队）＋引擎目录刷新 diff 钩
 ///   子（[offerRefreshedFiles]）＋发现轮自己的翻页列取；
-/// - 指纹：条目指纹＝网盘|文件id|文件名|大小|修改时间，刮
-///   完落「已办指纹账」，同指纹永不重刮、改名/换内容（指
-///   纹变）强制重刮；
+/// - 指纹：条目指纹＝v2|网盘|文件id|文件名|大小（2026-12
+///   -04 重刮修复批去掉修改时间——它不是内容指纹，字段回
+///   退/元数据操作都会翻面，详见 pan_auto_jobs 的指纹注
+///   释），刮完落「已办指纹账」，同指纹永不重刮、改名/换
+///   内容（指纹变）强制重刮；老格式指纹账静默迁移认账；
 /// - 队列：待刮队列落盘、进程被杀后 [restore] 续跑；执行
 ///   直接复用 [PanScrapeService]（与多媒体页共用同一份缓存
 ///   实例 [sharedCacheFor]，限速账在服务内）；
@@ -24,8 +26,10 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'package:ds_player/utils/json_utils.dart';
 import 'drive_prefs.dart';
@@ -659,7 +663,18 @@ class PanScrapeAutoQueue {
         }
         continue;
       }
-      if (_doneFp[itemKey] == fingerprint) continue; // 指纹增量跳过
+      final doneFingerprint = _doneFp[itemKey];
+      if (doneFingerprint == fingerprint) continue; // 指纹增量跳过
+      if (doneFingerprint != null &&
+          !panAutoFingerprintIsCurrent(doneFingerprint)) {
+        // 老格式指纹（v2 前含修改时间）：与新指纹不可比，
+        // 按已办认账、静默改写为当前指纹——格式升级不许
+        // 变成全库重刮（2026-12-04 重刮修复批）。代价如实
+        // 记：升级前刚改过名的老条目这一轮认旧账、不重刮
+        // （手动重刮可达），换全库不误伤。
+        _doneFp[itemKey] = fingerprint;
+        continue;
+      }
       if (_enqueueScrape(
         providerId,
         file,
@@ -1163,15 +1178,30 @@ class PanScrapeAutoQueue {
   // 记账
   // -------------------------------------------------------------------------
 
-  Future<void> _persist() async {
-    try {
-      await stateStore.save(
-        pending: _pending,
-        disposals: _disposals,
-        organizes: _organizes,
-        done: _doneFp,
-      );
-    } catch (_) {}
+  /// 落盘串行链（2026-12-04 重刮修复批）：_persist 调用点
+  /// 多且多为 unawaited，旧实现把活集合直传 store、编码在
+  /// await 之后才发生，并发两笔可乱序落盘——旧快照后到即
+  /// 把刚落账的指纹冲回。现改为调用点先拍快照、写回按链
+  /// 串行，顺序与调用顺序一致。
+  Future<void> _persistTail = Future<void>.value();
+
+  Future<void> _persist() {
+    final pending = List<PanAutoJob>.of(_pending);
+    final disposals = List<PanAutoDisposalJob>.of(_disposals);
+    final organizes = List<PanAutoOrganizeJob>.of(_organizes);
+    final done = Map<String, String>.of(_doneFp);
+    final run = _persistTail.then((_) async {
+      try {
+        await stateStore.save(
+          pending: pending,
+          disposals: disposals,
+          organizes: organizes,
+          done: done,
+        );
+      } catch (_) {}
+    });
+    _persistTail = run;
+    return run;
   }
 
   void _emitProgress() {

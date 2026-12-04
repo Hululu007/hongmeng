@@ -5,10 +5,28 @@ part of 'pan_scrape_auto_queue.dart';
 String panAutoItemKey(String providerId, String fileId) =>
     '$providerId|${CloudDriveEngine.dramaId(providerId, fileId)}';
 
-/// 条目指纹：身份（网盘+文件id）＋内容指纹（名/大小/修改
-/// 时间）。改名不换 id 但刮削钥匙就是文件名，必须进指纹。
+/// 条目指纹格式版本前缀（2026-12-04 重刮修复批）：v2 起
+/// 指纹只认内容同一性（网盘+文件id＋名＋大小），不再含
+/// 修改时间。老格式（无前缀）账目由队列比对时静默迁移
+/// （见 pan_scrape_auto_queue 的 offerFiles），不触发重刮。
+const String panAutoFingerprintVersion = 'v2';
+
+/// 条目指纹：身份（网盘+文件id）＋内容指纹（名/大小）。
+/// 改名不换 id 但刮削钥匙就是文件名，必须进指纹；大小是
+/// 内容替换的最可靠信号（网盘换内容必换 id 或变大小）。
+/// 修改时间**不进指纹**：它不是内容指纹——139 的时间字段
+/// 是三级回退（updatedAt/localUpdatedAt/createdAt，不同列
+/// 取可能命中不同级）、阿里的 updated_at 在收藏/移动等元
+/// 数据操作后即变，内容没变指纹却翻面，正是「刮好的记录
+/// 没被认住、过段时间又重刮」的单条级根子。
 String panAutoFingerprint(String providerId, CloudDriveFile file) =>
-    '$providerId|${file.id}|${file.name}|${file.sizeBytes}|${file.modifiedMs}';
+    '$panAutoFingerprintVersion|$providerId|${file.id}|${file.name}|${file.sizeBytes}';
+
+/// 已办账里的指纹是不是当前格式（v2）。老格式指纹与新
+/// 指纹不可比：队列认账时按「已办」处理并改写为新指纹，
+/// 不许因格式升级把全库重刮一遍。
+bool panAutoFingerprintIsCurrent(String fingerprint) =>
+    fingerprint.startsWith('$panAutoFingerprintVersion|');
 
 /// 限流判定（2026-11-30 镜像批件①，火蚁定版口径）：错误
 /// 文案含「太频繁」/「429」/「rate limit」/「too many
