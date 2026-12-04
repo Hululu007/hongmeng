@@ -235,17 +235,25 @@ void main() {
   group('接线源码契约', () {
     String read(String path) => File(path).readAsStringSync();
 
-    test('番茄首页挂区域源条并消费交接信号', () {
+    test('番茄首页点头像切源（番茄式）并消费交接信号', () {
       final src = read('lib/pages/fanqie/fanqie_home_page.dart');
-      expect(src, contains('_zoneSourceSliver'));
-      expect(src, contains('showZoneSourceSheet'));
+      // 2026-12-04 21:01 用户令：源切换条整条摘除，切换改番茄
+      // 式——品牌行头像入口＋副标题当前源名＋居中切换弹窗。
+      expect(src, contains('_heroSliver'));
+      expect(src, contains('onSiteTap'));
+      expect(src, contains('showZoneSourceDialog'));
+      expect(src, contains('ZoneCurrentSiteStore.setKey'));
       expect(src, contains('FanqieTabSignal'));
       expect(src, contains('ZoneBrowsePage'));
+      expect(src, isNot(contains('_zoneSourceSliver')));
+      expect(src, isNot(contains('swap_horiz')));
+      expect(src, isNot(contains('（当前）')));
+      expect(src, isNot(contains('showZoneSourceSheet')));
     });
 
     test('区域浏览面接切换面/源内搜索/统一详情分发', () {
       final src = read('lib/pages/zone_browse/zone_browse_page.dart');
-      expect(src, contains('showZoneSourceSheet'));
+      expect(src, contains('showZoneSourceDialog'));
       expect(src, contains('SelfSearchPageArgs'));
       expect(src, contains('openVod'));
       expect(src, contains('FanqieTabSignal.request'));
@@ -258,10 +266,14 @@ void main() {
       expect(src, contains('ZoneBrowsePage'));
     });
 
-    test('切换面名单走区域模型（不动选站弹层基集）', () {
-      final src = read('lib/pages/shared/zone_source_sheet.dart');
+    test('切换弹窗名单走区域模型（不动选站弹层基集）', () {
+      final src = read('lib/pages/shared/zone_source_dialog.dart');
       expect(src, contains('zoneBrowseSources'));
-      expect(src, contains('showAppSheet'));
+      // 番茄式形态：居中弹窗（XP 窗框），不再是底部弹层。
+      expect(src, contains('XpWindowFrame'));
+      expect(src, contains('showDialog'));
+      expect(src, contains('filterZoneSourceEntries'));
+      expect(src, isNot(contains('showAppSheet')));
     });
   });
 }
