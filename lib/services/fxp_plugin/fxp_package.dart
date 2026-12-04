@@ -567,6 +567,18 @@ Map<String, dynamic> _decodeFxpHeader(List<int> bytes) {
 /// 至多一段，装载器分流 IdjPluginStore）。
 /// 纯远程地址的直播包可以零载荷。返回的 manifest/files 与
 /// 凡人 zip 清单同形（filesSha256 由 payloads 登记回填）。
+/// 全文件尾哈希的待验字节段（尾前全部字节）：Uint8List 时用
+/// 视图免整包拷贝——数据包动辄 34–79MB，旧写法在解析/提取各
+/// 整包拷一遍只为算哈希（2026-12-04 闪退加固）；视图只读、
+/// 哈希算完即弃，不持有副本。
+List<int> _fxpTrailerCheckedBytes(List<int> bytes) {
+  final end = bytes.length - 32;
+  if (bytes is Uint8List) {
+    return Uint8List.view(bytes.buffer, bytes.offsetInBytes, end);
+  }
+  return bytes.sublist(0, end);
+}
+
 ({FxpManifest manifest, Map<String, List<int>> files}) parseFxpPackage(
   List<int> bytes,
 ) {
@@ -575,7 +587,7 @@ Map<String, dynamic> _decodeFxpHeader(List<int> bytes) {
       bytes[6] | (bytes[7] << 8) | (bytes[8] << 16) | (bytes[9] << 24);
   final headerEnd = 10 + headerLength;
   final trailer = bytes.sublist(bytes.length - 32);
-  final actualTrailer = sha256.convert(bytes.sublist(0, bytes.length - 32));
+  final actualTrailer = sha256.convert(_fxpTrailerCheckedBytes(bytes));
   if (actualTrailer.toString() !=
       trailer.map((b) => b.toRadixString(16).padLeft(2, '0')).join()) {
     throw const FormatException('插件包校验失败：文件已损坏或被篡改');
@@ -703,7 +715,7 @@ List<({String name, List<int> bytes})> extractFxpDataPayloads(
       bytes[6] | (bytes[7] << 8) | (bytes[8] << 16) | (bytes[9] << 24);
   final headerEnd = 10 + headerLength;
   final trailer = bytes.sublist(bytes.length - 32);
-  final actualTrailer = sha256.convert(bytes.sublist(0, bytes.length - 32));
+  final actualTrailer = sha256.convert(_fxpTrailerCheckedBytes(bytes));
   if (actualTrailer.toString() !=
       trailer.map((b) => b.toRadixString(16).padLeft(2, '0')).join()) {
     throw const FormatException('插件包校验失败：文件已损坏或被篡改');
