@@ -19,17 +19,37 @@ import 'actress_widgets.dart';
 /// 挂载库浏览页：分类 + 作品网格。挂载库是独立一段——只读
 /// 打开、只取分类/标题/封面/播放链接，永不混入演员库名单/
 /// 分类/搜索（规格单第八节）。已修过的行叠加覆盖层展示。
-class ActressMountedListPage extends StatefulWidget {
+/// 本体是 [ActressMountedBrowseView]（可内嵌），本页只是给
+/// 它套 AppBar 的独立页形态（数据库管理页的挂载入口走这）。
+class ActressMountedListPage extends StatelessWidget {
   const ActressMountedListPage({super.key, required this.entry});
 
   final MountedLibraryEntry entry;
 
   @override
-  State<ActressMountedListPage> createState() =>
-      _ActressMountedListPageState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(entry.name)),
+      body: ActressMountedBrowseView(entry: entry),
+    );
+  }
 }
 
-class _ActressMountedListPageState extends State<ActressMountedListPage> {
+/// 挂载库内嵌浏览（分类胶囊 + 作品网格）：独立页与演员库
+/// 「本地数据库」同页切面共用同一份实现，条目点开仍走既有
+/// 挂载详情页。
+class ActressMountedBrowseView extends StatefulWidget {
+  const ActressMountedBrowseView({super.key, required this.entry});
+
+  final MountedLibraryEntry entry;
+
+  @override
+  State<ActressMountedBrowseView> createState() =>
+      _ActressMountedBrowseViewState();
+}
+
+class _ActressMountedBrowseViewState
+    extends State<ActressMountedBrowseView> {
   MountedLibraryReader? _reader;
   var _error = '';
   var _loading = true;
@@ -90,16 +110,14 @@ class _ActressMountedListPageState extends State<ActressMountedListPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.entry.name)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error.isNotEmpty
-          ? ActressEmptyState(
-              icon: Icons.error_outline,
-              message: _error,
-            )
-          : Column(
+    return _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _error.isNotEmpty
+        ? ActressEmptyState(
+            icon: Icons.error_outline,
+            message: _error,
+          )
+        : Column(
               children: [
                 if (_categories.isNotEmpty)
                   SizedBox(
@@ -187,8 +205,7 @@ class _ActressMountedListPageState extends State<ActressMountedListPage> {
                   ),
                 ),
               ],
-            ),
-    );
+            );
   }
 }
 
