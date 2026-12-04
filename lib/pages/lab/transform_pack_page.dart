@@ -19,8 +19,10 @@ import 'package:material_ui/material_ui.dart';
 /// 皮肤消费口）；外部清单文件可经右上角导入登记进包账
 /// （第五段 K1：六段＋核心名称＋内核协议种凭据全量校验，
 /// 坏清单中文拒绝零副作用；导入包带「外部导入」标、可删，
-/// 在用包先切换才能删）；子生态段仍只有清单键、没有真
-/// 内容——卡片上如实标注，不假装。
+/// 在用包先切换才能删）；子生态段已接通消费（S4：miniapp
+/// 按包分账启用/收起、海阔消费形态随包切换），当前状态在
+/// 页内如实列出；包声明了本壳没有的子生态 → 变身中文
+/// 拒绝整单回滚，不假装。
 /// UiActions id：transform.apply.<包id> / transform.restore /
 /// transform.import / transform.remove.<包id>
 class TransformPackPage extends StatefulWidget {
@@ -205,7 +207,9 @@ class _TransformPackPageState extends State<TransformPackPage> {
               '整套变身：内核、界面、市场、设置、桌面图标随包一起切换，'
               '两套设置互不覆盖；切换失败自动整单回滚。已登记内置包、'
               '空包与 DS 包（界面段已接通：DS 包带 DS 首页脸与皮肤'
-              '消费；子生态段仍留接口、暂无真内容）。右上角可导入'
+              '消费；子生态段已接通：声明带 miniapp 的包启用小程序'
+              '露出面并按包分账、未带的收起，海阔消费形态随包在'
+              'runner 基线与建站间切换）。右上角可导入'
               '外部清单文件（.json）登记新包，坏清单会被中文拒绝、'
               '不进包表。',
               style: TextStyle(fontSize: 12.5, color: cs.onPrimaryContainer),
@@ -216,6 +220,8 @@ class _TransformPackPageState extends State<TransformPackPage> {
             _packCard(cs, pack, isActive: pack.id == activeId),
             const SizedBox(height: 8),
           ],
+          _subEcosystemStatusCard(cs),
+          const SizedBox(height: 8),
           if (journal != null)
             Text(
               '最近切换：${journal.appliedAtIso}',
@@ -231,6 +237,51 @@ class _TransformPackPageState extends State<TransformPackPage> {
               label: const Text('恢复内置'),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// 当前子生态状态卡（S4）：各消费件的实时状态行——分账/
+  /// 收起、海阔消费形态，以生效包对齐后的进程内状态为准，
+  /// 不读清单声明冒充状态。
+  Widget _subEcosystemStatusCard(ColorScheme cs) {
+    final lines = TransformPackService.subEcosystemStatusLines();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: AppColors.cardBorder,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.hub_outlined, size: 18, color: cs.primary),
+              const SizedBox(width: 8),
+              const Text(
+                '当前子生态状态',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (lines.isEmpty)
+            Text(
+              '子生态装配未就绪',
+              style: TextStyle(fontSize: 11.5, color: cs.outline),
+            )
+          else
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  line,
+                  style: TextStyle(fontSize: 11.5, color: cs.outline),
+                ),
+              ),
         ],
       ),
     );
@@ -313,7 +364,7 @@ class _TransformPackPageState extends State<TransformPackPage> {
             '｜市场：${pack.market.displayName.isEmpty ? pack.market.section : pack.market.displayName}'
             '｜设置空间：${pack.settings.namespace}'
             '｜图标：${pack.icon.launcherLabel}'
-            '${pack.subEcosystems.isEmpty ? '｜子生态：无（留接口）' : '｜子生态：${pack.subEcosystems.join('、')}'}',
+            '${pack.subEcosystems.isEmpty ? '｜子生态：无' : '｜子生态：${pack.subEcosystems.join('、')}'}',
             style: TextStyle(fontSize: 11, color: cs.outline),
           ),
           const SizedBox(height: 10),
