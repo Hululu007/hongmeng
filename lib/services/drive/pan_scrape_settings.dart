@@ -81,14 +81,23 @@ class PanScrapeSettings {
   /// 竖版海报优先（海报墙卡片 5:7，调查 §4.4）。
   final bool preferVerticalPoster;
 
-  /// 正缓存时长：刮成结果落库缓存、增量刮不重复（§4.6）。
+  /// 正缓存时长：**已废除按龄失效**（2026-12-04 重刮修复
+  /// 批：正记录在即认住、不再过期，见 PanScrapeService 的
+  /// 缓存判定）。本字段只为存量设置 JSON 兼容保留，不再
+  /// 被消费。
   final Duration cacheTtl;
 
   /// 负缓存时长：刮不到的条目隔这段时间才重试（§4.6
   /// 「失败负缓存」；取 6 小时兼顾新片入库节奏）。
   final Duration negativeCacheTtl;
 
-  /// 缓存条数上限（超出按最旧淘汰）。
+  /// 正缓存条数安全阀（超出按淘汰顺序出账，顺序见缓存
+  /// 实现：负→未归档正→已归档正）。2026-12-04 重刮修复
+  /// 批由 800 提到 50000（用户定版）：淘汰正记录＝该条目
+  /// 被当未刮重刮，800 对真实媒体库（数千文件）数天即顶
+  /// 满、老记录被滚动顶掉正是「过段时间又重刮」的一条根
+  /// 子；正记录一条约几百字节，上限只作安全阀。负记录另
+  /// 有小上限（淘汰只是提前重试、不丢成果），见缓存实现。
   final int maxCacheEntries;
 
   /// 后台刮削并发数。
@@ -443,7 +452,10 @@ abstract final class PanScrapeDefaults {
     preferVerticalPoster: true,
     cacheTtl: Duration(days: 30),
     negativeCacheTtl: Duration(hours: 6),
-    maxCacheEntries: 800,
+    // 正记录安全阀（2026-12-04 重刮修复批由 800 提到
+    // 50000，用户定版，理由见字段注释）；本字段不进设置
+    // JSON，恒取出厂值，改这里即全量生效。
+    maxCacheEntries: 50000,
     concurrency: 3,
     perPageCap: 60,
     tmdbLanguage: 'zh-CN',

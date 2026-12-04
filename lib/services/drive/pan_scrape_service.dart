@@ -5,8 +5,11 @@
 /// - 单站限速：同站两次请求间隔不低于设置档（JavDB 2 秒
 ///   防封 IP）；失败重试有上限（适配器抛错才重试，查不到
 ///   不重试、不空打站点）；
-/// - 增量刮：正缓存 30 天内不重刮；负缓存 6 小时内不重
-///   试；手动重刮（force）绕过缓存；
+/// - 增量刮：正缓存**记录在即不重刮**（2026-12-04 重刮修
+///   复批改口径：原「30 天按龄过期」会让刮好的条目过段时
+///   间整链重跑，与「已刮记录要被认住」冲突，已废除按龄
+///   失效）；负缓存 6 小时内不重试；手动重刮（force）绕
+///   过缓存；
 /// - 刮成即停：合并结果封面＋标题齐（成功门槛）立刻停链，
 ///   不再打扰后面的站；
 /// - 成人链总开关关时，番号/无码/FC2/cid/国产型直接落
@@ -117,8 +120,11 @@ class PanScrapeService {
           await cache.byItem(itemKey) ??
           await cache.byIdentity(identity.stableKey);
       if (cached != null) {
-        final age = _nowMs() - cached.atMs;
-        if (!cached.isNegative && age < settings.cacheTtl.inMilliseconds) {
+        // 正记录：认住，不按龄失效（2026-12-04 重刮修复
+        // 批）。只有 force（改名/换内容由队列指纹翻面带入、
+        // 或用户手动重刮）与记录确实缺失才重刮；分类误判
+        // 的作废走清扫单条口径，不在此处整表过期。
+        if (!cached.isNegative) {
           return _outcome(
             identity,
             cached.meta,
@@ -126,8 +132,8 @@ class PanScrapeService {
             visited: const [],
           );
         }
-        if (cached.isNegative &&
-            age < settings.negativeCacheTtl.inMilliseconds) {
+        final age = _nowMs() - cached.atMs;
+        if (age < settings.negativeCacheTtl.inMilliseconds) {
           return _outcome(identity, null, fromCache: true, visited: const []);
         }
       }
