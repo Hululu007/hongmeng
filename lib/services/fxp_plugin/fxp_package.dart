@@ -141,6 +141,7 @@ class FxpManifest {
     this.moduleId = '',
     this.moduleFiles = const [],
     this.idjFile = '',
+    this.dataFiles = const [],
   });
 
   /// 插件专用 id（一站一包口径：com.fanren.plugin.<形态>.<canon>）。
@@ -176,6 +177,14 @@ class FxpManifest {
   /// py/missav.py）：由 payloads 登记推导，必含 module.json 清单
   /// 一段（parseFxpManifest 校验）。非模块包为空。
   final List<String> moduleFiles;
+
+  /// data 载荷文件名表（头部 payloads 里 type='data' 的各段 name，
+  /// 由登记推导、peek 可得）：数据包（如女优库数据库包）无站行、
+  /// 不走站点装载器，本字段只作「包里确实是 data 载荷」的索引层
+  /// 证据；载荷实体的完整校验与提取走 [extractFxpDataPayloads]
+  /// （全文件哈希＋逐段哈希），不经 [parseFxpPackage]（其载荷词表
+  /// 不收 data、站点包语义不变）。非数据包为空。
+  final List<String> dataFiles;
 }
 
 /// 清单一行 = 一个站（10 键模板的内存形态）。
@@ -374,6 +383,16 @@ FxpManifest parseFxpManifest(Map<String, dynamic> decoded) {
       }
     }
   }
+  // data 载荷文件名表从 payloads 登记推导（与海阔同法，peek 可得）。
+  final dataFiles = <String>[];
+  if (rawPayloadsForHiker is List) {
+    for (final raw in rawPayloadsForHiker) {
+      if (raw is Map && '${raw['type'] ?? ''}'.trim() == 'data') {
+        final name = '${raw['name'] ?? ''}'.trim();
+        if (name.isNotEmpty) dataFiles.add(name);
+      }
+    }
+  }
   // 模块声明 + 模块载荷文件名表（同从头部推导，peek 可得）：
   // 头部 module.id 声明与 type='module' 载荷必须成对出现——只声明
   // 没载荷 = 空模块，只带载荷没声明 = 壳不知道激活哪套页面，两头
@@ -422,6 +441,7 @@ FxpManifest parseFxpManifest(Map<String, dynamic> decoded) {
     moduleId: moduleId,
     moduleFiles: moduleFiles,
     idjFile: idjFile,
+    dataFiles: dataFiles,
   );
 }
 
@@ -665,6 +685,65 @@ Map<String, dynamic> _decodeFxpHeader(List<int> bytes) {
     }
   }
   return (manifest: manifest, files: files);
+}
+
+/// 提取数据包的 data 载荷（纯函数，全校验）：校验口径与
+/// [parseFxpPackage] 同级——魔数/版本/头长 → 全文件尾哈希 →
+/// 逐段范围与哈希——但只收 type='data' 的包：一段 data 都没有、
+/// 或混有其它类型载荷（站点/模块等），都抛中文 FormatException
+/// （数据包走的是「下载 → 交数据库导入路」改道，不是站点装载，
+/// 混载包不许借道）。返回 (name, bytes) 列表（登记顺序）。
+/// parseFxpPackage 的载荷词表不因此放宽：站点包语义不变，
+/// data 载荷在那条链上仍是「载荷类型不支持」。
+List<({String name, List<int> bytes})> extractFxpDataPayloads(
+  List<int> bytes,
+) {
+  final header = _decodeFxpHeader(bytes);
+  final headerLength =
+      bytes[6] | (bytes[7] << 8) | (bytes[8] << 16) | (bytes[9] << 24);
+  final headerEnd = 10 + headerLength;
+  final trailer = bytes.sublist(bytes.length - 32);
+  final actualTrailer = sha256.convert(bytes.sublist(0, bytes.length - 32));
+  if (actualTrailer.toString() !=
+      trailer.map((b) => b.toRadixString(16).padLeft(2, '0')).join()) {
+    throw const FormatException('插件包校验失败：文件已损坏或被篡改');
+  }
+  final rawPayloads = header['payloads'];
+  if (rawPayloads is! List) {
+    throw const FormatException('插件包没有任何载荷');
+  }
+  final out = <({String name, List<int> bytes})>[];
+  for (final raw in rawPayloads) {
+    if (raw is! Map) {
+      throw const FormatException('插件包载荷登记不合法');
+    }
+    final type = '${raw['type'] ?? ''}'.trim();
+    final name = '${raw['name'] ?? ''}'.trim();
+    if (type != 'data') {
+      throw FormatException(
+          '数据包含有非数据载荷（$type），不走数据库导入');
+    }
+    final offset = (raw['offset'] as num?)?.toInt() ?? -1;
+    final length = (raw['length'] as num?)?.toInt() ?? -1;
+    final sha = '${raw['sha256'] ?? ''}'.trim().toLowerCase();
+    if (name.isEmpty) {
+      throw const FormatException('插件包数据载荷缺少文件名');
+    }
+    if (offset < headerEnd ||
+        length < 0 ||
+        offset + length > bytes.length - 32) {
+      throw FormatException('插件包载荷范围不对：$name');
+    }
+    final payload = bytes.sublist(offset, offset + length);
+    if (sha.isEmpty || sha256.convert(payload).toString() != sha) {
+      throw FormatException('插件包载荷校验失败：$name');
+    }
+    out.add((name: name, bytes: payload));
+  }
+  if (out.isEmpty) {
+    throw const FormatException('插件包没有任何数据载荷');
+  }
+  return out;
 }
 
 /// 按 .exe 规格组包（打包侧与测试夹具共用）：载荷原样拼接不压缩
