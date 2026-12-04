@@ -20,6 +20,7 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/site/site_thumb_service.dart';
 import 'package:ds_player/utils/json_utils.dart';
 
+import 'hiker_consumption.dart';
 import 'hiker_rule.dart';
 
 /// 一条已登记海阔规则的账行。
@@ -256,22 +257,29 @@ class HikerStore {
   /// 同 idj 口径）。
   Future<void> _applyRowsToSites(List<HikerImportedRule> rows) async {
     if (!Get.isRegistered<SiteController>()) return;
+    // 消费形态门（S4 建站层，可摘除）：runner 形态下有效行集
+    // 为空——残留站行照摘、新站行不建，规则账与文件不动；
+    // 删此一处即回到全量建站。形态口径见 hiker_consumption.dart
+    // （宿主本体与变身挂接层都不经此处，只问这一道门）。
+    final effectiveRows = HikerConsumption.buildSitesEnabled
+        ? rows
+        : const <HikerImportedRule>[];
     final dir = await _storeDir();
     final c = SiteController.to;
-    final wantKeys = {for (final r in rows) r.siteKey};
+    final wantKeys = {for (final r in effectiveRows) r.siteKey};
     final stale = c.hikerSiteKeys.where((k) => !wantKeys.contains(k)).toList();
     await c.suspendPersistDuring(() async {
       for (final k in stale) {
         c.removeSite(k);
       }
-      for (final row in rows) {
+      for (final row in effectiveRows) {
         c.addSite(row.toSite('${dir.path}/${row.file}'));
       }
     });
     c.markHikerSites(wantKeys);
     if (stale.isNotEmpty) c.unmarkHikerSites(stale);
     final adultKeys = [
-      for (final r in rows)
+      for (final r in effectiveRows)
         if (r.adult) r.siteKey,
     ];
     final locked = SiteThumbService.instance.lockedKeys
