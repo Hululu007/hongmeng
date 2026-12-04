@@ -17,7 +17,6 @@ import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_browse_pages.dart';
 import 'actress_db_manage_page.dart';
-import 'actress_local_db_view.dart';
 import 'actress_favorites_page.dart';
 import 'actress_ranking_page.dart';
 import 'actress_settings_page.dart';
@@ -28,11 +27,10 @@ import 'actress_work_page.dart';
 /// 演员库模块主页（壳内页签，模块装上且外观开关开时才挂载）。
 /// 构成照火蚁演员库首页（用户 2026-12-02 17:51 令＋截图
 /// 17936，只搬版式与功能、配色走鸿蒙令牌）：顶部搜索框
-/// （提示「搜索 番号、影片、演员」）＋设置齿轮；五入口瓦片
-/// 一排——全部 / 女优 / 排行榜 / 本地数据库 / 收藏（排行榜
-/// 与收藏是真页真账；本地数据库不跳页、同页切到本地库面，
-/// 用户 2026-12-04 令对齐鸿蒙番茄功能行五件）；分类胶囊行
-/// （选中态主色浅底、点选原地切墙）；
+/// （提示「搜索 番号、影片、演员」，齿轮已摘——2026-12-04
+/// 21:01 用户令，演员库设置并入右上角菜单）；四入口瓦片
+/// 一排——全部 / 女优 / 排行榜 / 收藏（排行榜与收藏是真页
+/// 真账）；分类胶囊行（选中态主色浅底、点选原地切墙）；
 /// 「全部作品」段头＋右侧「按发行日期」；作品卡带收藏星。
 /// 内容全走合并层（17:11 令删本地/在线分段）：一人一次、
 /// 一作一卡、卡打来源标记。没导库时本地侧为空、在线侧照常
@@ -61,10 +59,6 @@ class _ActressHomePageState extends State<ActressHomePage> {
 
   /// 作品墙当前分类（''＝全部）：胶囊行点选原地切墙。
   var _wallCategory = '';
-
-  /// 本地库面开关（功能行「本地数据库」）：true 时本页内容
-  /// 区切到本地库面（不跳页），点「全部」切回合并墙。
-  var _showLocalDb = false;
   final _wallCache = <String, List<ActressMergedWork>>{};
   var _wallLoading = false;
 
@@ -100,10 +94,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
     _onlineSiteCount = ActressPrefs.onlineEnabled.value
         ? _online.onlineSitesInOrder().length
         : 0;
-    // 有没有本地库按解析口径（槽优先＋标准位置自动挂载），
-    // 不再只认导入槽——自动挂载直读的库同样点亮本地侧。
-    final resolution = await ActressLibraryDb.instance.resolveLibrary();
-    _hasDb = resolution.hasLibrary;
+    _hasDb = await ActressLibraryDb.instance.hasDbFile();
     if (_hasDb) {
       final db = await ActressLibraryDb.instance.open();
       final shape = ActressLibraryDb.instance.shape;
@@ -255,10 +246,41 @@ class _ActressHomePageState extends State<ActressHomePage> {
       appBar: AppBar(
         title: const Text('演员库'),
         actions: [
-          IconButton(
+          // 右上角唯一设置入口：菜单两项——演员库设置（原搜索栏
+          // 齿轮的去处，2026-12-04 21:01 用户令摘齿轮后并入此处）
+          // 与数据库管理（原右上角直达项）。两去处都保留；演员库
+          // 设置回来整页重读（与原齿轮行为一致），数据库管理不
+          // 强制重读（与原直达行为一致）。
+          PopupMenuButton<String>(
             icon: const Icon(Icons.storage_outlined, size: 20),
-            tooltip: '数据库管理',
-            onPressed: () => Get.to(() => const ActressDbManagePage()),
+            tooltip: '演员库设置与数据库管理',
+            onSelected: (value) {
+              if (value == 'settings') {
+                unawaited(_openSettings());
+              } else if (value == 'db') {
+                Get.to(() => const ActressDbManagePage());
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'settings',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.settings_outlined),
+                  title: Text('演员库设置'),
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'db',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.storage_outlined),
+                  title: Text('数据库管理'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -286,11 +308,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
                       ),
                     ),
                   ),
-                Expanded(
-                  child: _showLocalDb
-                      ? const ActressLocalDbView()
-                      : _mergedBody(context),
-                ),
+                Expanded(child: _mergedBody(context)),
               ],
             ),
     );
@@ -445,9 +463,18 @@ class _ActressHomePageState extends State<ActressHomePage> {
     );
   }
 
-  /// 顶部搜索框＋设置齿轮（照火蚁首页顶栏形态）：搜索框是
-  /// 圆角浅底的假输入框，点开演员库搜索页；齿轮进设置，
-  /// 回来整页重读（排序/新库都可能变）。
+  /// 进演员库设置（右上角菜单）：回来整页重读（排序/新库都
+  /// 可能变）——原搜索栏齿轮的行为，齿轮摘除后由菜单项承接。
+  Future<void> _openSettings() async {
+    await Get.to(() => const ActressSettingsPage());
+    if (!mounted) return;
+    setState(() => _loading = true);
+    unawaited(_load());
+  }
+
+  /// 顶部搜索框（照火蚁首页顶栏形态）：搜索框是圆角浅底的
+  /// 假输入框，点开演员库搜索页。原右端设置齿轮已按 2026-12-04
+  /// 21:01 用户令摘除（与右上角入口重叠），去处并入右上角菜单。
   Widget _searchRow(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(Ds.sp6, Ds.sp4, Ds.sp6, 0),
@@ -482,34 +509,21 @@ class _ActressHomePageState extends State<ActressHomePage> {
               ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, size: 22),
-            tooltip: '演员库设置',
-            onPressed: () async {
-              await Get.to(() => const ActressSettingsPage());
-              if (!mounted) return;
-              setState(() => _loading = true);
-              unawaited(_load());
-            },
-          ),
         ],
       ),
     );
   }
 
-  /// 五入口瓦片（照火蚁 _entranceRow 形态：圆角方块、图标在
+  /// 四入口瓦片（照火蚁 _entranceRow 形态：圆角方块、图标在
   /// 上文字在下；出处 tree_104/lib/actress/actress_nvku_
   /// page.dart）：全部＝合并作品墙、女优＝名单页、排行榜＝
-  /// 排行榜页、本地数据库＝同页切本地库面（不跳页，用户
-  /// 2026-12-04 令）、收藏＝收藏页。女优瓦片图标位用榜首
-  /// 演员头像（火蚁是前十轮播，鸿蒙用静态榜首，形态从简
-  /// 已注报告）。
+  /// 排行榜页、收藏＝收藏页。女优瓦片图标位用榜首演员头像
+  /// （火蚁是前十轮播，鸿蒙用静态榜首，形态从简已注报告）。
   Widget _entranceRow(BuildContext context) {
     Widget item({
       required Widget iconSlot,
       required String label,
       required VoidCallback onTap,
-      bool selected = false,
     }) {
       return Expanded(
         child: InkWell(
@@ -518,13 +532,9 @@ class _ActressHomePageState extends State<ActressHomePage> {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: Ds.sp3),
             decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.primary.withValues(alpha: 0.12)
-                  : AppColors.bgSurface,
+              color: AppColors.bgSurface,
               borderRadius: BorderRadius.circular(Ds.r4),
-              border: Border.all(
-                color: selected ? AppColors.primary : AppColors.border,
-              ),
+              border: Border.all(color: AppColors.border),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -533,8 +543,6 @@ class _ActressHomePageState extends State<ActressHomePage> {
                 const SizedBox(height: Ds.sp2),
                 Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: Ds.fsCaption,
                     color: AppColors.text1,
@@ -556,15 +564,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
           item(
             iconSlot: iconOf(Icons.grid_view_rounded),
             label: '全部',
-            onTap: () {
-              // 本地库面里点「全部」＝同页切回合并墙；墙上点
-              // 「全部」维持原行为（进合并作品列表页）。
-              if (_showLocalDb) {
-                setState(() => _showLocalDb = false);
-              } else {
-                _openMergedWorks('全部作品');
-              }
-            },
+            onTap: () => _openMergedWorks('全部作品'),
           ),
           const SizedBox(width: Ds.sp4),
           item(
@@ -585,13 +585,6 @@ class _ActressHomePageState extends State<ActressHomePage> {
             iconSlot: iconOf(Icons.emoji_events_outlined),
             label: '排行榜',
             onTap: () => Get.to(() => const ActressRankingPage()),
-          ),
-          const SizedBox(width: Ds.sp4),
-          item(
-            iconSlot: iconOf(Icons.storage_rounded),
-            label: '本地数据库',
-            selected: _showLocalDb,
-            onTap: () => setState(() => _showLocalDb = true),
           ),
           const SizedBox(width: Ds.sp4),
           item(
