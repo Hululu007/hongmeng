@@ -11,7 +11,9 @@
 //   （上游 9 ＋ 魔蚁扩展 python）；service/node/miniapp 声明只记
 //   「限功能」标记不拒装（本宿主无对应运行时）；未知词记警告不拒装；
 // - versionCode 缺省按 1，写了必须是正整数（更新判定只看它）；
-// - entry 在 S1 只收包内相对路径，http(s) 在线站型留 S3 段（拒因明示）。
+// - entry 在 S1 只收包内相对路径；S3 起 http(s) 在线站型
+//   放行（须带合法 host），其余 scheme（file:/data:/
+//   javascript:/协议相对）仍拒。
 //
 // JSON 一律走 JsonUtils（全仓纪律，勿直连 jsonDecode）。
 import 'package:ds_player/utils/json_utils.dart';
@@ -193,7 +195,13 @@ class MiniAppManifest {
     if (entry.isEmpty) {
       errors.add('entry 不能为空');
     } else if (entryIsRemote) {
-      errors.add('在线站型小程序（entry 为网址）将在 S3 段支持，S1 只收包内页面');
+      // 在线站型（S3 放行）：网址须可解析且带 host，其余
+      // 形态在相对路径分支里拒（协议相对以 / 起头、带
+      // scheme 的非 http(s) 含冒号）。
+      final uri = Uri.tryParse(entry);
+      if (uri == null || uri.host.isEmpty) {
+        errors.add('entry 网址不合法：$entry');
+      }
     } else if (entry.startsWith('/') ||
         entry.contains(':') ||
         entry.split('/').contains('..')) {

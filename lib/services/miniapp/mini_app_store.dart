@@ -13,6 +13,17 @@
 //   语义一致且可离线自测）；
 // - 文件夹导入跳过 .git/.svn/node_modules/.DS_Store（上游口径）。
 //
+// S3 增量：
+// - 在线站型：manifest-only 安装（installFromManifestJson，
+//   魔蚁同名件移植＋本壳升级门口径）与按网址拉取安装
+//   （installFromManifestUrl：拉 manifest.json 本体→校验→
+//   落账，拉的是清单不是页面）；zip/文件夹装在线站型时
+//   _promote 跳过 entry 文件在包门（页面在远端）；
+// - 启停开关：停用集落根下 .disabled.json（与 .storage 同
+//   级的宿主自有状态，升级不伤、卸载清账），运行时
+//   ensureRunning 对停用应用拒启（执法点在运行时，任何入
+//   口都绕不过）；停用不删数据，随时可再启用。
+//
 // 已装账 = 磁盘实况（逐目录读清单折算），不另建第二份账
 // （FXPK 装载器账折算的同款思路，见立项书 §二.1）。
 import 'dart:convert' show utf8;
@@ -39,6 +50,37 @@ const Set<String> kMiniAppImportSkipNames = {
   '.DS_Store',
 };
 
+/// 在线清单拉取（可注入便于自检）：给 manifest.json 网址，
+/// 回清单文本。默认实现走 dart:io（30 秒超时、正文 ≤1MB）。
+typedef MiniAppManifestFetch = Future<String> Function(String url);
+
+Future<String> ioMiniAppManifestFetch(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+    throw const FormatException('清单网址只支持 http/https');
+  }
+  final client = HttpClient();
+  try {
+    final request = await client
+        .getUrl(uri)
+        .timeout(const Duration(seconds: 30));
+    final response = await request.close().timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw FormatException('拉取清单失败：HTTP ${response.statusCode}');
+    }
+    final bytes = <int>[];
+    await for (final chunk in response) {
+      bytes.addAll(chunk);
+      if (bytes.length > 1024 * 1024) {
+        throw const FormatException('清单文件超过 1MB');
+      }
+    }
+    return utf8.decode(bytes);
+  } finally {
+    client.close(force: true);
+  }
+}
+
 /// 单个小程序的 ant.storage 分区：一个 JSON 文件一应用，
 /// 与安装目录平级存放——升级换目录不动它，卸载才删。
 class MiniAppStoragePartition {
@@ -49,7 +91,11 @@ class MiniAppStoragePartition {
 
   Future<Map<String, String>> _load() async {
     final cache = _cache;
-    if (cache != null) return cache;
+    // 缓存命中以文件仍在为前提：卸载/外部删除把文件清掉
+    // 后，其它分区实例不许再回缓存里的旧值（S3 对账抓到：
+    // deleteApp 用的是另一个实例清文件，旧实例缓存曾把已
+    // 卸载应用的数据又报回来）。
+    if (cache != null && await file.exists()) return cache;
     var map = <String, String>{};
     if (await file.exists()) {
       final decoded = JsonUtils.parseMap(await file.readAsString());
@@ -192,6 +238,50 @@ class MiniAppStore {
     return _promote(staging, manifest);
   }
 
+  /// manifest-only 安装（在线站型，S3）：只带一份 manifest
+  /// 本体（entry 为 http(s) 网址、包内无页面文件），落盘只写
+  /// manifest.json，与本地包型共用同一安装账（listInstalled
+  /// 同样折算得出）。升级门与 zip 路同口径（versionCode 必
+  /// 须变大）——魔蚁同名件无门、整目录替换，本壳按 S1 定版
+  /// 补齐；存储分区在目录外，换账不伤 ant.storage 数据。
+  Future<MiniAppManifest> installFromManifestJson(String manifestJson) async {
+    final manifest = MiniAppManifest.tryParse(manifestJson);
+    if (manifest == null) {
+      throw const FormatException('manifest.json 不合法');
+    }
+    _throwIfInvalid(manifest);
+    if (!manifest.entryIsRemote) {
+      throw const FormatException(
+        'manifest-only 安装只收在线站型（entry 为 http/https 网址）',
+      );
+    }
+    final base = await root;
+    final target = Directory(p.join(base.path, manifest.appId));
+    final existing = await readManifest(target);
+    if (existing != null && manifest.versionCode <= existing.versionCode) {
+      throw FormatException(
+        '版本号没有变大：已装 ${existing.versionCode}，新包 ${manifest.versionCode}'
+        '（更新判定只看 versionCode）',
+      );
+    }
+    if (await target.exists()) await target.delete(recursive: true);
+    await target.create(recursive: true);
+    await File(p.join(target.path, 'manifest.json'))
+        .writeAsString(JsonUtils.encode(manifest.toJson()));
+    return manifest;
+  }
+
+  /// 按网址拉取安装（在线站型，S3）：拉的是 manifest.json
+  /// 本体（不是页面），校验与落账走 installFromManifestJson
+  /// 同一路。
+  Future<MiniAppManifest> installFromManifestUrl(
+    String url, {
+    MiniAppManifestFetch? fetch,
+  }) async {
+    final text = await (fetch ?? ioMiniAppManifestFetch)(url);
+    return installFromManifestJson(text);
+  }
+
   Future<MiniAppManifest> _installArchive(Archive archive) async {
     var fileCount = 0;
     var totalBytes = 0;
@@ -268,22 +358,65 @@ class MiniAppStore {
         '（更新判定只看 versionCode）',
       );
     }
-    final entryFile = File(p.join(staging.path, manifest.entry));
-    if (!await entryFile.exists()) {
-      if (await staging.exists()) await staging.delete(recursive: true);
-      throw FormatException('安装包里缺少入口文件：${manifest.entry}');
+    // 在线站型的页面在远端，包内没有 entry 文件可查（S3）。
+    if (!manifest.entryIsRemote) {
+      final entryFile = File(p.join(staging.path, manifest.entry));
+      if (!await entryFile.exists()) {
+        if (await staging.exists()) await staging.delete(recursive: true);
+        throw FormatException('安装包里缺少入口文件：${manifest.entry}');
+      }
     }
     if (await target.exists()) await target.delete(recursive: true);
     await staging.rename(target.path);
     return manifest;
   }
 
-  /// 卸载：安装目录与存储分区一起清（上游口径）。
+  /// 卸载：安装目录与存储分区一起清（上游口径），停用账
+  /// 一并摘除（S3）。
   Future<void> deleteApp(String appId) async {
     final dir = await installedDir(appId);
     if (dir != null) await dir.delete(recursive: true);
     final partition = await storageOf(appId);
     await partition.clear();
+    await setDisabled(appId, false);
+  }
+
+  // ------------------------------------------------------ 启停（S3）
+
+  Set<String>? _disabledCache;
+
+  Future<File> _disabledFile() async {
+    final base = await root;
+    return File(p.join(base.path, '.disabled.json'));
+  }
+
+  /// 停用集（appId 集合）：落根下 .disabled.json，与安装目录
+  /// 平级——升级换目录不伤此账，卸载经 deleteApp 摘除。
+  Future<Set<String>> disabledAppIds() async {
+    final cache = _disabledCache;
+    if (cache != null) return cache;
+    var ids = <String>{};
+    final file = await _disabledFile();
+    if (await file.exists()) {
+      final decoded = JsonUtils.parse(await file.readAsString());
+      if (decoded is List) {
+        ids = decoded.map((item) => item.toString()).toSet();
+      }
+    }
+    _disabledCache = ids;
+    return ids;
+  }
+
+  Future<bool> isDisabled(String appId) async =>
+      (await disabledAppIds()).contains(appId);
+
+  Future<void> setDisabled(String appId, bool disabled) async {
+    final ids = await disabledAppIds();
+    final changed = disabled ? ids.add(appId) : ids.remove(appId);
+    if (!changed) return;
+    final file = await _disabledFile();
+    await file.parent.create(recursive: true);
+    await file.writeAsString(JsonUtils.encode(ids.toList()));
   }
 
   void _throwIfInvalid(MiniAppManifest manifest) {

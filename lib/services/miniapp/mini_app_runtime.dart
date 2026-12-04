@@ -46,6 +46,11 @@ class MiniAppRuntime {
   MiniAppInstance? runningInstance(String appId) => _running[appId];
 
   Future<MiniAppInstance> ensureRunning(MiniAppManifest manifest) async {
+    // 启停执法点（S3）：停用应用拒启，任何打开入口都绕不过
+    // 运行时这一关（列表页另有前置拦截给更早的提示）。
+    if (await store.isDisabled(manifest.appId)) {
+      throw StateError('小程序已停用：${manifest.appId}');
+    }
     final existing = _running[manifest.appId];
     if (existing != null) {
       existing.lastActive = DateTime.now();
