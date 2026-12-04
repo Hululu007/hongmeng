@@ -18,7 +18,6 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../common/widgets/source_icon.dart';
 import '../../models/fanqie/home_cell.dart';
 import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
