@@ -538,13 +538,15 @@ class _MarketTabState extends State<MarketTab> {
           borderRadius: BorderRadius.circular(12),
           onTap: () => _detailSheet(context, m),
           // .exe 已装条目长按卸载（鸿蒙市场批，凡人口径老规矩②）；
-          // 女优库数据库包没有装载器安装记录可卸，长按改给说明
-          // （数据已进演员库，删除/更换走演员库的数据库管理）；
+          // 女优库数据库包/索引数据包没有装载器安装记录可卸，
+          // 长按改给说明（数据已进演员库，删除/更换走演员库侧）；
           // 其余条目无长按动作
           onLongPress: e.isFxp && installed
               ? () => fxpIsActressDbDataEntry(e)
                   ? _dataDbInfo(context, m, localVer)
-                  : _uninstallFxp(context, m, localVer)
+                  : fxpIsActressIndexDataEntry(e)
+                      ? _dataIndexInfo(context, m, localVer)
+                      : _uninstallFxp(context, m, localVer)
               : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -910,11 +912,11 @@ class _MarketTabState extends State<MarketTab> {
         // 未授权也照常弹确认页（真机全链验证过），放行直装
       }
     }
-    // 女优库数据库包（2026-12-04 改道）：下载前先过模块未装引导
-    // （与设置→数据「导入数据库」同一句口径、同一个引导实现）：
-    // 模块没装时数据导入了也看不到，先说清；用户选去装模块或
-    // 取消就不进下载，选仍然导入才继续。
-    if (fxpIsActressDbDataEntry(e)) {
+    // 女优库数据库包/索引数据包（2026-12-04 改道）：下载前先过
+    // 模块未装引导（与设置→数据「导入数据库」同一句口径、同一
+    // 个引导实现）：模块没装时数据导入了也看不到，先说清；用户
+    // 选去装模块或取消就不进下载，选仍然导入才继续。
+    if (fxpIsActressDbDataEntry(e) || fxpIsActressIndexDataEntry(e)) {
       if (!await ensureActressModuleForImport()) return;
     }
     await _runInstall(offer);
@@ -1004,6 +1006,13 @@ class _MarketTabState extends State<MarketTab> {
         SmartDialog.showToast(
           '「${e.name}」已下载，正在导入演员库数据库，进度与结果看导入窗',
         );
+      } else if (fxpIsActressIndexDataEntry(e)) {
+        // 女优库索引数据包：同数据库包口径——导入已在服务层
+        // 任务里起跑，升起 XP 导入窗接棒，这里只报已交棒。
+        ActressImportPresenter.present();
+        SmartDialog.showToast(
+          '「${e.name}」已下载，正在导入女优库索引，进度与结果看导入窗',
+        );
       } else if (e.isApk) {
         SmartDialog.showToast('已拉起系统安装器，请在系统页确认安装');
       } else {
@@ -1056,6 +1065,24 @@ class _MarketTabState extends State<MarketTab> {
       '的数据已经导入演员库，在演员库里就能看。市场这边只负责'
       '下载新版数据库并导入，没有可卸载的插件记录；要删除或更换'
       '数据库，请去「演员库设置 → 数据库管理」操作。',
+    );
+  }
+
+  /// 女优库索引数据包长按说明（2026-12-04 改道）：索引数据导入
+  /// 的是独立累积索引库、同样没有装载器安装记录可「卸载」——
+  /// 长按只说清数据在哪、怎么重装修复，不假装能卸。
+  Future<void> _dataIndexInfo(
+    BuildContext context,
+    MergedMarketEntry m,
+    String localVer,
+  ) async {
+    await showActressDbIntakeMessage(
+      '索引数据已导入女优库',
+      '「${m.best.entry.name}」${localVer.isEmpty ? '' : ' v$localVer'}'
+      '的数据已经合并进女优库的累积索引（和女优库数据库分开存放），'
+      '在演员库里就能用。市场这边只负责下载新版索引并合并导入，'
+      '没有可卸载的插件记录；索引是累积合并的，重新安装本包即可'
+      '按新版数据更新，不需要先删除。',
     );
   }
 
@@ -1215,6 +1242,7 @@ class _MarketTabState extends State<MarketTab> {
                   compat.usable
                       ? '本机可用 · ${marketFamilyLabel(compat.family)}'
                           '${compat.actressDbRoute ? '（女优库数据库，安装时走演员库导入）' : ''}'
+                          '${compat.actressIndexRoute ? '（女优库索引数据，安装时走演员库导入）' : ''}'
                       : '本机不可用 · ${marketFamilyLabel(compat.family)}'
                           '：${compat.reason}',
                   style: const TextStyle(fontSize: 12.5, height: 1.6),

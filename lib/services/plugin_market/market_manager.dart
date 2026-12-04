@@ -510,6 +510,17 @@ abstract final class MarketManager {
     return (v == null || v.isEmpty) ? null : v;
   }
 
+  /// 女优库索引数据包（data 改道）安装记录键：与数据库包同范式，
+  /// 索引导入成功后才写。
+  static String dataIndexInstallKey(String entryId) =>
+      'market_dataidx_$entryId';
+
+  /// 女优库索引数据包已导入版本（null = 无记录）。
+  static String? dataIndexInstalledVersion(String id) {
+    final v = GStorage.setting.get(dataIndexInstallKey(id))?.toString();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
   /// import（binary 服务）条目安装记录键：`market_<type>_<id>` 模式与
   /// market_apk_/market_source_ 统一。记录 = 包内 plugin.json 的 name+version，
   /// probeLocal 兜底按 name 反查本地实体——条目 id 与包 name 完全无关时
@@ -616,6 +627,10 @@ abstract final class MarketManager {
               // 女优库数据库包没有装载器账：安装态查导入记录。
               final rec = dataDbInstalledVersion(e.id);
               if (rec != null) next[e.id] = (true, rec);
+            } else if (fxpIsActressIndexDataEntry(e)) {
+              // 女优库索引数据包同理：安装态查索引导入记录。
+              final rec = dataIndexInstalledVersion(e.id);
+              if (rec != null) next[e.id] = (true, rec);
             }
           } catch (_) {}
         }
@@ -664,8 +679,9 @@ abstract final class MarketManager {
     // 归属守卫（2026-12-03 兼容标记批，与平台/架构守卫同层）：判定
     // 判为 familyBlock 的包（白名单外模块 / 尚未接通消费入口的
     // data 包）一切直调通道统一在此拒绝、流量不发生。判定唯一
-    // 出口 marketCompatOf（与列表红点同源）；女优库数据库包已改
-    // 道判绿（actressDbRoute）、不经此拦，下方分发支交导入路；
+    // 出口 marketCompatOf（与列表红点同源）；女优库数据库包与
+    // 索引数据包已改道判绿（actressDbRoute / actressIndexRoute）、
+    // 不经此拦，下方分发支交导入路；
     // 此处只拦 familyBlock，设备门由下面既有守卫各管一段。
     final compat = marketCompatOf(
       e,
@@ -725,6 +741,8 @@ abstract final class MarketManager {
         if (e.isFxp) {
           if (fxpIsActressDbDataEntry(e)) {
             await installDataDbPackage(e, tmp.path);
+          } else if (fxpIsActressIndexDataEntry(e)) {
+            await installDataIndexPackage(e, tmp.path);
           } else {
             await installFxpPackage(e, tmp.path);
           }
@@ -863,6 +881,62 @@ abstract final class MarketManager {
           } catch (_) {}
         },
       ),
+    );
+  }
+
+  /// 女优库索引数据包安装支（data 载荷改道，2026-12-04）：与
+  /// 数据库包同口径的校验链（sha256 验 + peek 核 pluginId →
+  /// 格式层全校验提取），但索引包是**多段载荷**（视频目录/演员
+  /// 映射/番号元数据/站点分类表四段是常态），不套数据库包的
+  /// 「只许一段」限制；提取出的载荷直接交 [ActressImportTask]
+  /// 的索引入口（startIndex，与数据库导入同一条任务、同一本
+  /// 账），由索引导入服务按白名单终判＋对键合并落独立累积
+  /// 索引库。导入成功才写安装记录；失败原因由导入任务的结果
+  /// 面呈现。
+  static Future<void> installDataIndexPackage(
+    MarketEntry e,
+    String path,
+  ) async {
+    final bytes = await File(path).readAsBytes();
+    final sha = e.sha256;
+    if (sha != null && sha.isNotEmpty) {
+      final actual = crypto.sha256.convert(bytes).toString();
+      if (actual != sha.toLowerCase()) {
+        throw Exception('包校验失败（与仓库登记不一致），已放弃安装');
+      }
+    }
+    final FxpManifest manifest;
+    try {
+      manifest = peekFxpManifest(bytes);
+    } on FormatException catch (err) {
+      throw Exception(err.message);
+    }
+    if (manifest.pluginId != e.id) {
+      throw Exception(
+        '插件包与市场条目不一致（包内 ${manifest.pluginId}），已放弃安装',
+      );
+    }
+    if (manifest.dataFiles.isEmpty) {
+      throw Exception('这个包里没有数据载荷，不是索引数据包');
+    }
+    final List<({String name, List<int> bytes})> payloads;
+    try {
+      payloads = extractFxpDataPayloads(bytes);
+    } on FormatException catch (err) {
+      throw Exception(err.message);
+    }
+    if (ActressImportTask.instance.isBusy) {
+      throw Exception('已有导入正在进行中，等它完成后再安装这个索引数据包');
+    }
+    final future = ActressImportTask.instance.startIndex(payloads);
+    unawaited(
+      future.then((result) async {
+        if (result.ok) {
+          GStorage.setting.put(dataIndexInstallKey(e.id), e.version);
+          installedSignal.value++; // 通知插件中心刷新卡片（P3 联动）
+          await probeLocal(); // 本条目状态即时更新
+        }
+      }, onError: (_) {}),
     );
   }
 
