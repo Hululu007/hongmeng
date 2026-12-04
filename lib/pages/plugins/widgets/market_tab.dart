@@ -1247,7 +1247,7 @@ class _MarketTabState extends State<MarketTab> {
                       color: cs.onSurfaceVariant,
                     ),
                   ),
-                ] else if (failed && rec.failReason.isNotEmpty) ...[
+                ] else if (failed && rec != null && rec.failReason.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
                     '已回滚：${rec.failReason}',
@@ -1728,10 +1728,10 @@ class _MarketTabState extends State<MarketTab> {
                       label: const Text('本机不可用'),
                     )
                   : selActive && !selUp
-                      ? const FilledButton.icon(
+                      ? FilledButton.icon(
                           onPressed: null,
-                          icon: Icon(Icons.check, size: 16),
-                          label: Text('使用中（下次启动生效）'),
+                          icon: const Icon(Icons.check, size: 16),
+                          label: const Text('使用中（下次启动生效）'),
                         )
                       : FilledButton.icon(
                           onPressed: MarketManager.isInstalling(c.id)
