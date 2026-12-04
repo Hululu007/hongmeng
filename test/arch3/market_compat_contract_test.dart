@@ -7,13 +7,17 @@
 /// 平台键、与宿主无关；
 /// ③接线钉死——列表圆点/归属行/只看能装、详情兼容性行、install()
 /// 归属守卫、_installOffer 兜底；旧默认隐藏口径（marketEntryVisible
-/// 预过滤 + 全部架构开关）不得回潮。
+/// 预过滤 + 全部架构开关）不得回潮；
+/// ④模块认领集同源（2026-12-04 W1 对齐）：compat 判定的 module
+/// 分支只认格式层白名单 fxpKnownModuleIds 一个事实源（含 dsh），
+/// 判定集与格式层常量一致由契约钉死，防再漂移回字面集。
 library;
 
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ds_player/services/fxp_plugin/fxp_package.dart';
 import 'package:ds_player/services/plugin_market/market_model.dart';
 
 MarketEntry _fxp(String pluginId, {String category = '影视'}) {
@@ -80,16 +84,37 @@ void main() {
       }
     });
 
-    test('模块白名单内（actress/hiker/aisub）= 通用绿点', () {
+    test('模块白名单内（actress/hiker/aisub/dsh）= 通用绿点', () {
       for (final id in [
         'com.fanren.plugin.module.actress',
         'com.fanren.plugin.module.hiker',
         'com.fanren.plugin.module.aisub',
+        'com.fanren.plugin.module.dsh',
       ]) {
         final v = _of(_fxp(id, category: 'app'));
         expect(v.usable, isTrue, reason: id);
         expect(v.family, kMarketFamilyCommon, reason: id);
       }
+    });
+
+    test('模块判定集与格式层白名单同源（防漂移）', () {
+      // 当前认领名单钉死：增减成员必须同时改格式层常量与本断言，
+      // 不许判定层自写一份字面集（2026-12-04 W1 对齐的起因）。
+      expect(fxpKnownModuleIds, {'actress', 'hiker', 'aisub', 'dsh'});
+      // 名单内每一员都必须判绿——判定集若漂回旧三值，dsh 在此红。
+      for (final moduleId in fxpKnownModuleIds) {
+        final v = _of(_fxp('com.fanren.plugin.module.$moduleId',
+            category: 'app'));
+        expect(v.usable, isTrue, reason: moduleId);
+        expect(v.family, kMarketFamilyCommon, reason: moduleId);
+        expect(v.familyBlock, isFalse, reason: moduleId);
+      }
+      // 近名不在名单内仍红（防前缀/近似匹配回潮）。
+      final near = _of(_fxp('com.fanren.plugin.module.actress2',
+          category: 'app'));
+      expect(near.usable, isFalse);
+      expect(near.family, kMarketFamilyForeign);
+      expect(near.familyBlock, isTrue);
     });
 
     test('data 数据包 = 凡人系红点（familyBlock + 中文原因）', () {
@@ -188,6 +213,10 @@ void main() {
     test('model 层判定唯一出口在位', () {
       expect(model, contains('MarketCompatVerdict marketCompatOf('));
       expect(model, contains('fxpKnownModuleIds'));
+      // module 分支必须经格式层常量判（单一事实源），且判定层
+      // 不许再出现模块字面集（防漂移，2026-12-04 W1 对齐）。
+      expect(model, contains('fxpKnownModuleIds.contains(moduleId)'));
+      expect(model, isNot(contains("{'actress'")));
     });
 
     test('列表：圆点 + 归属行 + 判定接线', () {
