@@ -17,8 +17,15 @@
 //   改为如实会话态（opened/url/title，只报打开与否，不编
 //   playing/进度——本壳播放面在详情页内、桥拿不到播放器内
 //   状态，与魔蚁内联播放器的富状态不同，如实登记）；
-// - 骨架拒绝（NOT_IMPLEMENTED＋中文注明补齐段）：导航组
-//   navigateTo/redirectTo/navigateBack/exitMiniApp（S3）、
+// - S3 实接：导航组 navigateTo/redirectTo/navigateBack/
+//   exitMiniApp（容器页回调落点：原地加载/离站确认走
+//   mini_app_navigation 同一判定源；navigateBack 回
+//   {moved}——魔蚁底本回 null、上游表记无历史回 false，两
+//   处差异登记在格式文档）；权限审计一处修正：
+//   miniApp.getLaunchOptions 按上游表免权限（S1/S2 误挂
+//   miniapp 词，无 miniapp 声明的包连自己的启动参数都拿
+//   不到，与格式文档 §三原表不符，S3 改正）；
+// - 骨架拒绝（NOT_IMPLEMENTED＋中文注明补齐段）：
 //   resolveService/clipboard.*/file.*/miniApp.open/serve/
 //   python.call/requestStream/requestSSE/requestBytes/readLines
 //   （本宿主无对应运行时——miniapp:// 服务寻址在本壳没有
@@ -61,6 +68,9 @@ class MiniAppBridgeCallbacks {
     required this.actionSheet,
     required this.log,
     this.openPlayer,
+    this.navigateTo,
+    this.navigateBack,
+    this.exitApp,
   });
 
   final Future<void> Function(String js) evaluateJavascript;
@@ -75,6 +85,21 @@ class MiniAppBridgeCallbacks {
   /// player.open 的宿主播放面（容器页实现：开现行详情页走
   /// 播放门面）。为 null 时 player.open 如实回 NOT_IMPLEMENTED。
   final Future<bool> Function(MiniAppPlayIntent intent)? openPlayer;
+
+  /// 导航组落点（S3，容器页实现）：navigateTo（replace=false）
+  /// 与 redirectTo（replace=true）共用——目标解析/白名单/离站
+  /// 确认在容器页按 mini_app_navigation 判定。为 null 时导航
+  /// 组如实回 NOT_IMPLEMENTED。
+  final Future<void> Function(String path, {bool replace})? navigateTo;
+
+  /// navigateBack 落点（S3）：回 true=WebView 真回退了一步，
+  /// false=无历史（容器页已退出）。为 null 时如实回
+  /// NOT_IMPLEMENTED。
+  final Future<bool> Function()? navigateBack;
+
+  /// exitMiniApp 落点（S3）：退出容器页。为 null 时如实回
+  /// NOT_IMPLEMENTED。
+  final void Function()? exitApp;
 }
 
 class MiniAppBridge {
@@ -106,9 +131,7 @@ class MiniAppBridge {
 
   /// player.getState 的会话态：只记打开与否与打开对象（见
   /// 文件头登记），宿主关播时经 [notifyPlayerClosed] 复位。
-  Map<String, dynamic> _playerState = const <String, dynamic>{
-    'opened': false,
-  };
+  Map<String, dynamic> _playerState = const <String, dynamic>{'opened': false};
 
   /// 宿主播放面关闭后调：复位会话态并广播 player.stateChange
   /// 与 player.close（容器页在详情页 pop 时接）。
@@ -119,8 +142,12 @@ class MiniAppBridge {
     unawaited(emit('player.close', null));
   }
 
-  /// api → 所需权限词（归一后）。null = 免权限（env/log）。
+  /// api → 所需权限词（归一后）。null = 免权限（env/log 与
+  /// miniApp.getLaunchOptions——上游表明示 None：启动参数是
+  /// 包自己的入参，不设门；S3 权限审计修正，S1/S2 误挂
+  /// miniapp 词）。
   static String? requiredPermission(String api) {
+    if (api == 'miniApp.getLaunchOptions') return null;
     if (api.startsWith('request') ||
         api == 'resolveService' ||
         api == 'readLines') {
@@ -161,6 +188,10 @@ class MiniAppBridge {
     'miniApp.getLaunchOptions',
     'player.getState',
     'request',
+    'navigateTo',
+    'redirectTo',
+    'navigateBack',
+    'exitMiniApp',
     'source.list',
     'source.home',
     'source.category',
@@ -172,12 +203,6 @@ class MiniAppBridge {
 
   /// 已知但未接的 api → 补齐段说明（NOT_IMPLEMENTED 的文案源）。
   static String? _pendingSegment(String api) {
-    if (api == 'navigateTo' ||
-        api == 'redirectTo' ||
-        api == 'navigateBack' ||
-        api == 'exitMiniApp') {
-      return 'S3 导航组';
-    }
     if (api == 'resolveService' ||
         api.startsWith('clipboard.') ||
         api.startsWith('file.') ||
@@ -308,6 +333,33 @@ class MiniAppBridge {
         return callbacks.actionSheet(items);
       case 'miniApp.getLaunchOptions':
         return launchOptions;
+      case 'navigateTo':
+        return _navigate(params, replace: false);
+      case 'redirectTo':
+        return _navigate(params, replace: true);
+      case 'navigateBack':
+        final navigateBack = callbacks.navigateBack;
+        if (navigateBack == null) {
+          throw MiniAppApiException(
+            'NOT_IMPLEMENTED',
+            '接口未提供：navigateBack（宿主未接导航面）',
+          );
+        }
+        final moved = await navigateBack();
+        // 回 {moved}：魔蚁底本回 null、上游表记无历史回
+        // false——本壳取对象形态（包可分诊「回退了」与「已
+        // 退出」），差异登记在格式文档 §七。
+        return <String, dynamic>{'moved': moved};
+      case 'exitMiniApp':
+        final exitApp = callbacks.exitApp;
+        if (exitApp == null) {
+          throw MiniAppApiException(
+            'NOT_IMPLEMENTED',
+            '接口未提供：exitMiniApp（宿主未接导航面）',
+          );
+        }
+        exitApp();
+        return true;
       case 'request':
         return _request(params);
       case 'source.list':
@@ -364,6 +416,28 @@ class MiniAppBridge {
     }
   }
 
+  // ----------------------------------------------------- navigation
+
+  /// navigateTo/redirectTo 共用落点：参数 path（兼容 url 名），
+  /// 空值 INVALID_PARAMS；容器页未接导航面回 NOT_IMPLEMENTED
+  /// （与 player.open 未接播放面同款如实拒绝）。
+  Future<dynamic> _navigate(
+    Map<String, dynamic> params, {
+    required bool replace,
+  }) async {
+    final navigateTo = callbacks.navigateTo;
+    final api = replace ? 'redirectTo' : 'navigateTo';
+    if (navigateTo == null) {
+      throw MiniAppApiException('NOT_IMPLEMENTED', '接口未提供：$api（宿主未接导航面）');
+    }
+    final path = (params['path'] ?? params['url'] ?? '').toString().trim();
+    if (path.isEmpty) {
+      throw MiniAppApiException('INVALID_PARAMS', '$api 缺少 path');
+    }
+    await navigateTo(path, replace: replace);
+    return null;
+  }
+
   // -------------------------------------------------------- request
 
   Future<Map<String, dynamic>> _request(Map<String, dynamic> params) async {
@@ -390,10 +464,7 @@ class MiniAppBridge {
   ) async {
     final provider = sourceProvider;
     if (provider == null) {
-      throw MiniAppApiException(
-        'NOT_IMPLEMENTED',
-        '接口未提供：source.*（宿主未注入数据源）',
-      );
+      throw MiniAppApiException('NOT_IMPLEMENTED', '接口未提供：source.*（宿主未注入数据源）');
     }
     try {
       return await run(provider);
@@ -442,9 +513,7 @@ class MiniAppBridge {
   /// 地址认回上下文 → 站点分集意图；②参数自带 siteKey → 站点
   /// 分集意图（集名/线路取参数）；③裸地址意图（宿主走
   /// push_agent 路）。打开成功才置会话态并广播 stateChange。
-  Future<Map<String, dynamic>> _playerOpen(
-    Map<String, dynamic> params,
-  ) async {
+  Future<Map<String, dynamic>> _playerOpen(Map<String, dynamic> params) async {
     final openPlayer = callbacks.openPlayer;
     if (openPlayer == null) {
       throw MiniAppApiException(
@@ -492,7 +561,9 @@ class MiniAppBridge {
         if (intent.isEpisode) 'siteKey': intent.siteKey,
         if (intent.episodeName.isNotEmpty) 'episode': intent.episodeName,
       };
-      unawaited(emit('player.stateChange', Map<String, dynamic>.of(_playerState)));
+      unawaited(
+        emit('player.stateChange', Map<String, dynamic>.of(_playerState)),
+      );
     }
     return <String, dynamic>{
       'opened': opened,
