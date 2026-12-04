@@ -4,20 +4,25 @@ import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/site/detail_enrich_service.dart'
     show avCodeKeyOf;
 
+import 'actress_auto_mount.dart';
+import 'actress_db_import.dart';
 import 'actress_db_indexes.dart';
-import 'actress_derived_tables.dart';
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 import 'actress_models.dart';
 import 'actress_prefs.dart';
 
-/// 演员库工作库（鸿蒙规格单第八节）：只有导入落槽的这一份库
-/// 会被激活——私有槽文件 `女优库.db`（应用文档目录）；外部文件
-/// 只是导入来源，永不原地读。库只读消费：内容变更只经换库文件
-/// （重新导入顶替），本层没有任何同步/写库功能。
+/// 演员库工作库（鸿蒙规格单第八节）：激活的库按解析序定——
+/// 导入落槽的私有槽文件 `女优库.db`（应用文档目录）恒优先；
+/// 槽空时走标准位置自动挂载（手机根 `MYTV/db/`，用户
+/// 2026-12-04 令对齐鸿蒙番茄）：候选逐个只读校验、首个过关
+/// 者原地只读直开，不复制不搬数据。库只读消费：内容变更只
+/// 经换库文件（重新导入顶替）或换标准位置的文件，本层没有
+/// 任何同步/写库功能（索引补建只写槽文件、永不写外部文件）。
 ///
 /// 结构分流：完整库（videos + video_category/video_tag 副表）
 /// 与瘦身库（videos 行内 category/tags 两列）同口径出数，查询
@@ -60,14 +65,6 @@ class ActressDbShape {
 
   bool get hasVideoCategory => tables.contains('video_category');
   bool get hasVideoTag => tables.contains('video_tag');
-
-  /// 派生表在位（性能批：瘦身库导入/开库时补建，见
-  /// actress_derived_tables.dart；探不到就走降级口径）。
-  bool get hasDerivedVideoTag => tables.contains(actressDerivedVideoTagTable);
-  bool get hasDerivedTagCounts =>
-      tables.contains(actressDerivedTagCountsTable);
-  bool get hasDerivedCateCategory =>
-      tables.contains(actressDerivedCateCategoryTable);
   bool get hasPubdate => videoColumns.contains('vod_pubdate');
   bool get hasContent => videoColumns.contains('vod_content');
   bool get hasScore => videoColumns.contains('score');
@@ -234,40 +231,6 @@ Future<List<ActressPerson>> actressRosterInCategory(
   int offset = 0,
   int limit = 60,
 }) async {
-  // 瘦身库派生「演员×分类计数」在位：内层按演员数关联行那
-  // 一步换成派生小表直读（cnt 按构造与原 COUNT(*) 逐值相
-  // 等），其余结构（同名归并、头像子查询、works 排序）与下
-  // 面原口径一字不动（slim3 母库全量对拍 27,659 行差 0；
-  // 耗时 479~503ms → 156~210ms，未补索引的存量库上原口径
-  // 4.6~5.7 秒）。不在位退回原口径。
-  if (shape.slim && shape.hasDerivedCateCategory) {
-    final rows = await q(
-      'SELECT n.name AS name, '
-      '(SELECT av.avatar FROM actresses av '
-      "WHERE av.name = n.name AND av.avatar LIKE 'http%' "
-      "ORDER BY (LENGTH(av.avatar) - LENGTH(REPLACE(av.avatar, '/', ''))) DESC, "
-      'LENGTH(av.avatar) DESC LIMIT 1) AS avatar, '
-      'w.works AS works '
-      'FROM (SELECT DISTINCT name FROM actresses) n '
-      'JOIN (SELECT ac.name AS name, SUM(d.cnt) AS works '
-      'FROM $actressDerivedCateCategoryTable d '
-      'JOIN actresses ac ON ac.cate_id = d.cate_id '
-      'WHERE d.category = ? '
-      'GROUP BY ac.name) w ON w.name = n.name '
-      'ORDER BY works DESC, name ASC LIMIT ? OFFSET ?',
-      [category, limit, offset],
-    );
-    return [
-      for (final r in rows)
-        ActressPerson(
-          name: _text(r['name']),
-          avatar: actressAvatarLooksValid(_text(r['avatar']))
-              ? _text(r['avatar'])
-              : '',
-          works: _int(r['works']),
-        ),
-    ];
-  }
   final String categoryClause;
   if (shape.slim && shape.videoColumns.contains('category')) {
     categoryClause = 'v.category = ?';
@@ -351,10 +314,8 @@ Future<List<({String name, int count})>> actressCategories(
 }
 
 /// 标签清单（名 + 作品数）：完整库走 video_tag 副表；瘦身库
-/// 优先走派生计数小表（导入/开库补建的真计数——抽样口径曾
-/// 把单体作品显示成 3,709 部、真数 180,503，性能批实测）；
-/// 派生不在位才退回抽样 5000 行 Dart 侧拆分计数（降级口径，
-/// 标签云是导航辅助）。
+/// 行内 tags 是打包串，SQL 聚合不了——抽样 5000 行在 Dart 侧
+/// 拆分计数（标签云是导航辅助，抽样口径足够且诚实）。
 Future<List<({String name, int count})>> actressTags(
   ActressQueryFn q,
   ActressDbShape shape, {
@@ -364,18 +325,6 @@ Future<List<({String name, int count})>> actressTags(
     final rows = await q(
       'SELECT tag_name AS name, COUNT(*) AS c FROM video_tag '
       'GROUP BY 1 ORDER BY c DESC LIMIT ?',
-      [limit],
-    );
-    return [
-      for (final r in rows)
-        if (_text(r['name']).isNotEmpty)
-          (name: _text(r['name']), count: _int(r['c'])),
-    ];
-  }
-  if (shape.slim && shape.hasDerivedTagCounts) {
-    final rows = await q(
-      'SELECT tag_name AS name, cnt AS c FROM '
-      '$actressDerivedTagCountsTable ORDER BY c DESC LIMIT ?',
       [limit],
     );
     return [
@@ -403,8 +352,15 @@ Future<List<({String name, int count})>> actressTags(
   return const [];
 }
 
-/// 标签串拆分已下沉到 actress_derived_tables.dart（派生表
-/// 构建与查询层共用同一实现），本文件经 import 消费。
+/// 标签串拆分（瘦身库行内 tags 的打包分隔符宽容集）。
+List<String> splitActressTags(String raw) {
+  final out = <String>[];
+  for (final part in raw.split(RegExp(r'[,，、/;；|#]+'))) {
+    final tag = part.trim();
+    if (tag.isNotEmpty && !out.contains(tag)) out.add(tag);
+  }
+  return out;
+}
 
 /// 副表过滤（分类/标签）的 EXISTS/IN 形态分界（成员数）：
 /// 见 actressWorks 内的实测注记。
@@ -412,8 +368,6 @@ const actressWorksExistsThreshold = 20000;
 
 /// 作品分页（分类/标签/演员/搜索四种过滤可叠加其一，页面每次
 /// 只给一种）：排序有发行日期列时按日期倒序，否则按 vod_id。
-/// [afterVodId] 是键集分页游标（上页末行 vod_id）：只在
-/// vod_id 单键出序的库形生效，见函数内注记。
 Future<List<ActressWork>> actressWorks(
   ActressQueryFn q,
   ActressDbShape shape, {
@@ -423,7 +377,6 @@ Future<List<ActressWork>> actressWorks(
   String search = '',
   int offset = 0,
   int limit = 60,
-  String? afterVodId,
 }) async {
   final clauses = <String>[];
   final args = <Object?>[];
@@ -477,22 +430,6 @@ Future<List<ActressWork>> actressWorks(
                   'WHERE tag_name = ?)',
       );
       args.add(tag);
-    } else if (shape.slim && shape.hasDerivedVideoTag) {
-      // 瘦身库派生标签成员表在位：与完整库副表同规走密度
-      // 分治（精确成员口径）；不在位才退回下面的 LIKE 扫。
-      final members = await memberCount(
-        'SELECT COUNT(*) FROM $actressDerivedVideoTagTable '
-        'WHERE tag_name = ?',
-        tag,
-      );
-      clauses.add(
-        members >= actressWorksExistsThreshold
-            ? 'EXISTS (SELECT 1 FROM $actressDerivedVideoTagTable dt '
-                  'WHERE dt.vod_id = v.vod_id AND dt.tag_name = ?)'
-            : 'v.vod_id IN (SELECT vod_id FROM $actressDerivedVideoTagTable '
-                  'WHERE tag_name = ?)',
-      );
-      args.add(tag);
     } else if (shape.slim && shape.videoColumns.contains('tags')) {
       clauses.add('v.tags LIKE ?');
       args.add('%$tag%');
@@ -510,18 +447,6 @@ Future<List<ActressWork>> actressWorks(
     final key = avCodeKeyOf(keyword);
     clauses.add('(v.title LIKE ? OR v.vod_id LIKE ? OR v.vod_id LIKE ?)');
     args.addAll([like, like, '%$key%']);
-  }
-  // 键集分页（分类点击性能批）：出序为 vod_id 单键（无发行
-  // 日期列的库形）时，页游标＝上页末行 vod_id，谓词
-  // v.vod_id > ? 与 OFFSET 分页逐行同序（vod_id 是主键、
-  // 全序唯一），深页成本恒定（slim3 母库实测：分类深页
-  // OFFSET 24 万行 0.44~1.0 秒、标签 LIKE 深页每页重扫；
-  // 键集 10 毫秒级）。有 vod_pubdate 出序的库形排序两键含
-  // 可空日期、游标非全序，游标忽略、仍走 OFFSET（口径不变）。
-  final useKeyset = afterVodId != null && !shape.hasPubdate;
-  if (useKeyset) {
-    clauses.add('v.vod_id > ?');
-    args.add(afterVodId);
   }
   final select = <String>[
     'v.vod_id AS vod_id',
@@ -550,7 +475,7 @@ Future<List<ActressWork>> actressWorks(
     '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
     'ORDER BY ${shape.hasPubdate ? 'v.vod_pubdate DESC, ' : ''}v.vod_id ASC '
     'LIMIT ? OFFSET ?',
-    [...args, limit, useKeyset ? 0 : offset],
+    [...args, limit, offset],
   );
   return [
     for (final r in rows)
@@ -702,7 +627,60 @@ actressWorkDetail(
   return (work: work, lines: lines, magnets: magnets);
 }
 
-/// 工作库持有者：私有槽路径 + 只读连接 + 结构缓存 + 变更信号。
+/// 工作库来源（解析序的结果）。
+enum ActressLibrarySource {
+  /// 导入落槽的私有库（恒优先）。
+  slot,
+
+  /// 标准位置 `MYTV/db/` 自动挂载直读。
+  autoMount,
+
+  /// 无可用库。
+  none,
+}
+
+/// 标准位置里认不过的候选（留中文原因供本地库面如实显示，
+/// 不静默吞——用户放错文件要能看见为什么没挂上）。
+class ActressBadDbCandidate {
+  const ActressBadDbCandidate({required this.path, required this.reason});
+
+  final String path;
+  final String reason;
+}
+
+/// 库解析结果（[ActressLibraryDb.resolveLibrary] 产出，实例内
+/// 缓存、reload 后重解析）。
+class ActressLibraryResolution {
+  const ActressLibraryResolution({
+    required this.source,
+    this.path,
+    this.badCandidates = const [],
+  });
+
+  final ActressLibrarySource source;
+
+  /// 激活库的绝对路径（无库时为 null）。
+  final String? path;
+
+  /// 本趟解析里校验没过的候选（槽命中时不扫标准位置、恒空）。
+  final List<ActressBadDbCandidate> badCandidates;
+
+  bool get hasLibrary =>
+      source != ActressLibrarySource.none && path != null;
+
+  /// 状态行文案（本地库面口径）：来源一眼可辨。
+  String get statusText => switch (source) {
+    ActressLibrarySource.slot => '导入库（$slotFileLabel）',
+    ActressLibrarySource.autoMount => '自动挂载：$path',
+    ActressLibrarySource.none => '还没找到本地库',
+  };
+
+  static const slotFileLabel = '女优库.db';
+}
+
+/// 工作库持有者：解析（槽优先＋标准位置自动挂载）+ 只读连接
+/// + 结构缓存 + 变更信号。全部页面经 [open] 单点取库，解析
+/// 只在此一处扩展——没有第二本挂载账。
 class ActressLibraryDb {
   ActressLibraryDb._();
 
@@ -711,11 +689,21 @@ class ActressLibraryDb {
   /// 测试接缝：非 null 时用注入的文档目录代替 path_provider。
   static Future<Directory> Function()? debugDocumentsProvider;
 
+  /// 测试接缝：非 null 时用注入目录代替标准位置 `MYTV/db`。
+  static Future<Directory> Function()? debugAutoMountDirProvider;
+
   /// 槽文件名（与凡人工作库同名，双边通用口径）。
   static const String slotFileName = '女优库.db';
 
   Database? _db;
   ActressDbShape? _shape;
+  ActressLibraryResolution? _resolution;
+
+  /// 自动挂载校验通过的候选与其文件戳（戳不变免重验——
+  /// validateActressLibrary 要全表计数，大库每开必验太贵；
+  /// 戳变/换文件才重验，方向与 hmtomato 打开档案同理）。
+  String? _validatedMountPath;
+  String? _validatedMountStamp;
 
   /// 变更信号（导入换库/卸载后自增，页面 Obx 据此重拉）。
   final revision = 0.obs;
@@ -742,29 +730,128 @@ class ActressLibraryDb {
     }
   }
 
-  /// 打开只读连接（已开直接返回）；槽里没库/打开失败返回 null，
-  /// 页面按「还没导入数据库」空态处理，不抛错。
+  /// 标准位置目录（手机根 `MYTV/db/`）：sdcard 根走
+  /// [ServiceManager.resolveRoots] 既有口径，不另立一套。
+  Future<Directory> _autoMountDir() async {
+    final provider = debugAutoMountDirProvider;
+    if (provider != null) return provider();
+    final roots = await ServiceManager.resolveRoots();
+    return Directory('${roots.sdcard}$actressAutoMountDirSuffix');
+  }
+
+  /// 最近一次解析结果（还没解析过为 null）。
+  ActressLibraryResolution? get resolution => _resolution;
+
+  /// 解析激活库（结果缓存，[reload] 后重解析）：槽文件优先
+  /// （导入口径一字不动）；槽空才扫标准位置——候选逐个按
+  /// [validateActressLibrary] 只读校验，首个过关者胜出；
+  /// 校验结果按文件戳缓存（戳不变免重验）；没过的候选连
+  /// 中文原因留在结果里供本地库面显示，不静默。
+  Future<ActressLibraryResolution> resolveLibrary() async {
+    final cached = _resolution;
+    if (cached != null) return cached;
+    final slot = await slotPath();
+    final slotFile = File(slot);
+    if (await slotFile.exists() && await slotFile.length() > 0) {
+      return _resolution = ActressLibraryResolution(
+        source: ActressLibrarySource.slot,
+        path: slot,
+      );
+    }
+    final bad = <ActressBadDbCandidate>[];
+    try {
+      final candidates = await scanActressAutoMountCandidates(
+        await _autoMountDir(),
+      );
+      for (final path in candidates) {
+        final stamp = await actressDbFileStampOf(path);
+        if (_validatedMountPath == path && _validatedMountStamp == stamp) {
+          return _resolution = ActressLibraryResolution(
+            source: ActressLibrarySource.autoMount,
+            path: path,
+            badCandidates: bad,
+          );
+        }
+        final reason = await _validateMountCandidate(path);
+        if (reason == null) {
+          _validatedMountPath = path;
+          _validatedMountStamp = stamp;
+          return _resolution = ActressLibraryResolution(
+            source: ActressLibrarySource.autoMount,
+            path: path,
+            badCandidates: bad,
+          );
+        }
+        bad.add(ActressBadDbCandidate(path: path, reason: reason));
+      }
+    } catch (_) {
+      // 标准位置读不到（权限/平台异常）→ 按无库收口，坏候选
+      // 已留痕的保留；页面走空态＋本地库面状态行，不崩。
+    }
+    return _resolution = ActressLibraryResolution(
+      source: ActressLibrarySource.none,
+      badCandidates: bad,
+    );
+  }
+
+  /// 候选只读校验：过关返回 null，没过返回中文原因。校验全
+  /// 程只读打开、验完即关，绝不写外部文件；认库口径与导入
+  /// 同源（[validateActressLibrary]：必备四表＋作品/播放
+  /// 地址 > 0）。
+  Future<String?> _validateMountCandidate(String path) async {
+    Database? db;
+    try {
+      db = await openDatabase(path, readOnly: true, singleInstance: false);
+      await validateActressLibrary(SqfliteImportExecutor(db));
+      return null;
+    } on StateError catch (e) {
+      return e.message;
+    } catch (_) {
+      return '文件打不开（可能已损坏，或还没给全部文件权限）';
+    } finally {
+      try {
+        await db?.close();
+      } catch (_) {}
+    }
+  }
+
+  /// 打开只读连接（已开直接返回）；解析无库/打开失败返回
+  /// null，页面按「还没导入数据库」空态处理，不抛错。
   Future<Database?> open() async {
     final existing = _db;
     if (existing != null) return existing;
     try {
-      final path = await slotPath();
+      final resolved = await resolveLibrary();
+      final path = resolved.path;
+      if (path == null) return null;
       final file = File(path);
       if (!await file.exists() || await file.length() == 0) return null;
       var db = await openDatabase(path, readOnly: true, singleInstance: false);
       _shape = await probeActressDbShape(actressQueryFnOf(db));
-      // 存量库（索引/派生补建批之前导入的）地板可能不齐：
-      // 只读探一遍覆盖（索引＋派生表），不齐才走一次可写补
-      // 建再重开——幂等、补完之后每次打开都是纯只读快路；
-      // 补建通道出任何问题都不挡读库（关掉重开只读兜底，
-      // 实在开不了才落外层无库）。
-      try {
-        final openedQuery = actressQueryFnOf(db);
-        if (!await actressPerfIndexCoverageComplete(openedQuery) ||
-            !await actressDerivedTablesComplete(openedQuery)) {
-          await db.close();
-          await ensureActressPerfIndexesOnFile(path);
-          await ensureActressDerivedTablesOnFile(path);
+      // 存量库（索引补建批之前导入的）地板可能不齐：只读探
+      // 一遍覆盖，不齐才走一次可写补建再重开——幂等、补完
+      // 之后每次打开都是纯只读快路；补建通道出任何问题都不
+      // 挡读库（关掉重开只读兜底，实在开不了才落外层无库）。
+      // 补建是写操作：只许落在导入槽文件上，自动挂载的外部
+      // 文件永不写（直读口径）。
+      if (resolved.source == ActressLibrarySource.slot) {
+        try {
+          if (!await actressPerfIndexCoverageComplete(
+            actressQueryFnOf(db),
+          )) {
+            await db.close();
+            await ensureActressPerfIndexesOnFile(path);
+            db = await openDatabase(
+              path,
+              readOnly: true,
+              singleInstance: false,
+            );
+            _shape = await probeActressDbShape(actressQueryFnOf(db));
+          }
+        } catch (_) {
+          try {
+            await db.close();
+          } catch (_) {}
           db = await openDatabase(
             path,
             readOnly: true,
@@ -772,12 +859,6 @@ class ActressLibraryDb {
           );
           _shape = await probeActressDbShape(actressQueryFnOf(db));
         }
-      } catch (_) {
-        try {
-          await db.close();
-        } catch (_) {}
-        db = await openDatabase(path, readOnly: true, singleInstance: false);
-        _shape = await probeActressDbShape(actressQueryFnOf(db));
       }
       _db = db;
       return db;
@@ -795,6 +876,9 @@ class ActressLibraryDb {
     } catch (_) {}
     _db = null;
     _shape = null;
+    // 解析一并失效（下次 open 重新解析；自动挂载的戳缓存
+    // 留着，戳没变仍免重验）。
+    _resolution = null;
   }
 
   /// 换库后重读：关旧连接、清结构缓存、发变更信号（下次 open
