@@ -5,6 +5,7 @@
 library;
 
 import 'package:ds_player/utils/json_utils.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -125,6 +126,84 @@ class PanScrapeCacheRecord {
   }
 }
 
+/// 负记录（刮过但没刮到）条数上限：淘汰负记录只是让它
+/// 提前重试、不丢任何成果，故维持小额；正记录的上限是
+/// 「认住」的凭据，另走各实现的 maxEntries（默认 50000，
+/// 2026-12-04 重刮修复批，用户定版——正记录被淘汰＝被
+/// 当未刮重刮，800 的旧上限对真实媒体库数天即顶满、滚
+/// 动顶掉老记录）。
+const int panScrapeNegativeCacheCap = 800;
+
+/// 分账淘汰：正/负记录各自计数，一类超限不挤另一类（旧
+/// 实现混账按全表最旧一刀切，正记录会被后来的负记录顶
+/// 掉、已归档的成果记录也照淘）。
+void evictPanScrapeCacheOverflow(
+  Map<String, PanScrapeCacheRecord> items,
+  Map<String, String> identityIndex, {
+  required int positiveCap,
+  required int negativeCap,
+}) {
+  void evictWhile(bool Function(PanScrapeCacheRecord) test, int cap) {
+    while (true) {
+      PanScrapeCacheRecord? oldest;
+      String? oldestKey;
+      var count = 0;
+      for (final entry in items.entries) {
+        if (!test(entry.value)) continue;
+        count++;
+        if (oldest == null || entry.value.atMs <= oldest.atMs) {
+          oldest = entry.value;
+          oldestKey = entry.key;
+        }
+      }
+      if (count <= cap || oldestKey == null) return;
+      final removed = items.remove(oldestKey);
+      if (removed != null && removed.identityKey.isNotEmpty) {
+        identityIndex.remove(removed.identityKey);
+      }
+    }
+  }
+
+  // 淘汰顺序与鸿蒙影视/鸿蒙番茄两线同修定案对齐（2026-
+  // 12-04）：负记录先淘、正记录里未归档的先于已归档的——
+  // 已归档进媒体库的正记录是用户眼里「刮好了」的成果，
+  // 任何情况下都最后才轮到它。负记录走自己的小额上限
+  // （淘它只提前重试）；正记录在 positiveCap 内按
+  // 未归档→已归档两段各取最旧。
+  evictWhile((r) => r.isNegative, negativeCap);
+  while (true) {
+    var positiveCount = 0;
+    String? oldestUnarchivedKey;
+    var oldestUnarchivedAt = 0;
+    String? oldestArchivedKey;
+    var oldestArchivedAt = 0;
+    for (final entry in items.entries) {
+      final record = entry.value;
+      if (record.isNegative) continue;
+      positiveCount++;
+      if (record.archivedCategory.isEmpty) {
+        if (oldestUnarchivedKey == null ||
+            record.atMs <= oldestUnarchivedAt) {
+          oldestUnarchivedKey = entry.key;
+          oldestUnarchivedAt = record.atMs;
+        }
+      } else {
+        if (oldestArchivedKey == null || record.atMs <= oldestArchivedAt) {
+          oldestArchivedKey = entry.key;
+          oldestArchivedAt = record.atMs;
+        }
+      }
+    }
+    if (positiveCount <= positiveCap) break;
+    final victim = oldestUnarchivedKey ?? oldestArchivedKey;
+    if (victim == null) break;
+    final removed = items.remove(victim);
+    if (removed != null && removed.identityKey.isNotEmpty) {
+      identityIndex.remove(removed.identityKey);
+    }
+  }
+}
+
 /// 缓存存取（可整体注入内存实现供测试）。
 abstract class PanScrapeCache {
   Future<PanScrapeCacheRecord?> byItem(String itemKey);
@@ -164,7 +243,7 @@ abstract class PanScrapeCache {
 class PanScrapePrefsCache implements PanScrapeCache {
   PanScrapePrefsCache({
     Future<SharedPreferences> Function()? prefsProvider,
-    this.maxEntries = 800,
+    this.maxEntries = 50000,
     int Function()? nowMs,
   }) : _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -178,33 +257,45 @@ class PanScrapePrefsCache implements PanScrapeCache {
   Map<String, PanScrapeCacheRecord>? _items;
   Map<String, String>? _identityIndex;
 
-  Future<void> _ensureLoaded() async {
-    if (_items != null) return;
-    _items = {};
-    _identityIndex = {};
+  /// 首载单飞（2026-12-04 重刮修复批）：加载未完时并发调
+  /// 用方共用同一程，不许看见半初始化的空表把存量记录当
+  /// 不存在（首载竞态冲账的根子）。
+  Future<void>? _loading;
+
+  Future<void> _ensureLoaded() {
+    if (_items != null) return Future<void>.value();
+    return _loading ??= _load();
+  }
+
+  Future<void> _load() async {
+    final items = <String, PanScrapeCacheRecord>{};
+    final identityIndex = <String, String>{};
     try {
       final prefs = await _prefsProvider();
       final raw = prefs.getString(storageKey);
-      if (raw == null || raw.isEmpty) return;
-      final decoded = JsonUtils.parse(raw);
-      if (decoded is! Map<String, dynamic>) return;
-      final items = decoded['items'];
-      if (items is Map) {
-        for (final entry in items.entries) {
-          final value = entry.value;
-          if (value is Map<String, dynamic>) {
-            final record = PanScrapeCacheRecord.fromJson(value);
-            _items![entry.key.toString()] = record;
-            if (record.identityKey.isNotEmpty) {
-              _identityIndex![record.identityKey] = entry.key.toString();
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = JsonUtils.parse(raw);
+        if (decoded is Map<String, dynamic>) {
+          final rawItems = decoded['items'];
+          if (rawItems is Map) {
+            for (final entry in rawItems.entries) {
+              final value = entry.value;
+              if (value is Map<String, dynamic>) {
+                final record = PanScrapeCacheRecord.fromJson(value);
+                items[entry.key.toString()] = record;
+                if (record.identityKey.isNotEmpty) {
+                  identityIndex[record.identityKey] = entry.key.toString();
+                }
+              }
             }
           }
         }
       }
     } catch (_) {
-      _items = {};
-      _identityIndex = {};
+      // 读不回就空起：缓存丢了只是重刮，不挡主流程。
     }
+    _items = items;
+    _identityIndex = identityIndex;
   }
 
   Future<void> _persist() async {
@@ -274,15 +365,12 @@ class PanScrapePrefsCache implements PanScrapeCache {
           : '',
     );
     if (identityKey.isNotEmpty) _identityIndex![identityKey] = itemKey;
-    while (_items!.length > maxEntries) {
-      final oldest = _items!.entries.reduce(
-        (a, b) => a.value.atMs <= b.value.atMs ? a : b,
-      );
-      _items!.remove(oldest.key);
-      if (oldest.value.identityKey.isNotEmpty) {
-        _identityIndex!.remove(oldest.value.identityKey);
-      }
-    }
+    evictPanScrapeCacheOverflow(
+      _items!,
+      _identityIndex!,
+      positiveCap: maxEntries,
+      negativeCap: panScrapeNegativeCacheCap,
+    );
     await _persist();
   }
 
@@ -333,10 +421,11 @@ class PanScrapePrefsCache implements PanScrapeCache {
 
 /// 内存实现（测试用，语义与持久实现一致）。
 class PanScrapeMemoryCache implements PanScrapeCache {
-  PanScrapeMemoryCache({int Function()? nowMs})
+  PanScrapeMemoryCache({int Function()? nowMs, this.maxEntries = 50000})
     : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final int Function() _nowMs;
+  final int maxEntries;
   final _items = <String, PanScrapeCacheRecord>{};
   final _identityIndex = <String, String>{};
 
@@ -378,6 +467,12 @@ class PanScrapeMemoryCache implements PanScrapeCache {
           : '',
     );
     if (identityKey.isNotEmpty) _identityIndex[identityKey] = itemKey;
+    evictPanScrapeCacheOverflow(
+      _items,
+      _identityIndex,
+      positiveCap: maxEntries,
+      negativeCap: panScrapeNegativeCacheCap,
+    );
   }
 
   @override
@@ -415,14 +510,18 @@ class PanScrapeMemoryCache implements PanScrapeCache {
 /// 文件式实现（鸿蒙生产默认，V5 对账落盘口径：按火蚁文件
 /// 式＋保留凡人按番号/识别钥匙二次索引）：全部记录落一个
 /// JSON 文件（应用文档目录 pan_scrape/pan_scrape_store.json，
-/// 结构 {gen, items}），内存里维护条目表＋识别钥匙索引
+/// 结构 {gen, count, items}），内存里维护条目表＋识别钥匙索引
 /// （byIdentity 即番号二次索引），每次变更整文件写回。
 /// 代次：文件头 gen 为当前代次，put 盖章；beginNextGeneration
 /// 开新代（手动清理重刮入口调用），旧代记录成清扫对象。
+/// 落盘可靠性（2026-12-04 重刮修复批）：临时文件＋rename
+/// 原子写，主文件旁恒留一份同内容好账 .bak；加载主账读不
+/// 回走备份自愈，不再整表清零（旧实现半截文件即全库丢
+/// 账，是「已刮记录没被认住」的主根子）。
 class PanScrapeFileCache implements PanScrapeCache {
   PanScrapeFileCache({
     Future<File> Function()? fileProvider,
-    this.maxEntries = 800,
+    this.maxEntries = 50000,
     int Function()? nowMs,
   }) : _fileProvider = fileProvider ?? _defaultFile,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -440,54 +539,115 @@ class PanScrapeFileCache implements PanScrapeCache {
   Map<String, String>? _identityIndex;
   var _generation = 1;
 
+  /// 首载单飞（2026-12-04 重刮修复批）：加载未完时并发调
+  /// 用方共用同一程，不许看见半初始化的空表把存量记录当
+  /// 不存在、更不许在加载途中整表落盘冲掉存量（首载竞态
+  /// 冲账的根子）。
+  Future<void>? _loading;
+
+  /// 落盘串行链：并发变更的整表写回排队执行，后写不许盖
+  /// 先写的更新快照（旧实现并发 writeAsString 乱序落盘，
+  /// 旧快照后到即把新记录冲回）。
+  Future<void> _persistTail = Future<void>.value();
+
   /// 当前代次（清扫的代次界）。
   int get currentGeneration => _generation;
 
-  Future<void> _ensureLoaded() async {
-    if (_items != null) return;
-    _items = {};
-    _identityIndex = {};
+  Future<void> _ensureLoaded() {
+    if (_items != null) return Future<void>.value();
+    return _loading ??= _load();
+  }
+
+  /// 读一份存储文件：结构不合/条数对不上（count 是写时盖
+  /// 的完整性戳，防容错解析把截断文件读成「少一半的真
+  /// 账」）/任何异常都回 null，由调用方走备份。老文件没
+  /// 有 count 字段时不验数（兼容存量）。
+  Future<({int gen, Map<String, PanScrapeCacheRecord> items})?> _readStore(
+    File file,
+  ) async {
     try {
-      final file = await _fileProvider();
-      if (!await file.exists()) return;
+      if (!await file.exists()) return null;
       final raw = await file.readAsString();
-      if (raw.isEmpty) return;
+      if (raw.isEmpty) return null;
       final decoded = JsonUtils.parse(raw);
-      if (decoded is! Map<String, dynamic>) return;
-      final gen = (decoded['gen'] as num?)?.toInt();
-      if (gen != null && gen > 0) _generation = gen;
-      final items = decoded['items'];
-      if (items is Map) {
-        for (final entry in items.entries) {
-          final value = entry.value;
-          if (value is Map<String, dynamic>) {
-            final record = PanScrapeCacheRecord.fromJson(value);
-            _items![entry.key.toString()] = record;
-            if (record.identityKey.isNotEmpty) {
-              _identityIndex![record.identityKey] = entry.key.toString();
-            }
-          }
+      if (decoded is! Map<String, dynamic>) return null;
+      final rawItems = decoded['items'];
+      if (rawItems is! Map) return null;
+      final items = <String, PanScrapeCacheRecord>{};
+      for (final entry in rawItems.entries) {
+        final value = entry.value;
+        if (value is Map<String, dynamic>) {
+          items[entry.key.toString()] = PanScrapeCacheRecord.fromJson(value);
         }
       }
+      final count = (decoded['count'] as num?)?.toInt();
+      if (count != null && count != items.length) return null;
+      final gen = (decoded['gen'] as num?)?.toInt();
+      return (gen: (gen != null && gen > 0) ? gen : 1, items: items);
     } catch (_) {
-      _items = {};
-      _identityIndex = {};
+      return null;
     }
   }
 
-  Future<void> _persist() async {
+  Future<void> _load() async {
+    final file = await _fileProvider();
+    var store = await _readStore(file);
+    var fromBackup = false;
+    if (store == null) {
+      // 主账读不回（写盘中被杀截断/损坏）：走同内容好账备
+      // 份。旧实现是 catch 后整表当空、随后首次写入把空表
+      // 盖回——全部刮削记录一次丢光、全库重刮，正是用户
+      // 报的「记录没被认住」的主根子（2026-12-04）。
+      store = await _readStore(File('${file.path}.bak'));
+      fromBackup = store != null;
+    }
+    final items = store?.items ?? <String, PanScrapeCacheRecord>{};
+    final identityIndex = <String, String>{};
+    for (final entry in items.entries) {
+      if (entry.value.identityKey.isNotEmpty) {
+        identityIndex[entry.value.identityKey] = entry.key;
+      }
+    }
+    _items = items;
+    _identityIndex = identityIndex;
+    if (store != null) _generation = store.gen;
+    if (fromBackup) {
+      // 自愈：把备份账回写主文件，下次直接读主账。
+      unawaited(_persist());
+    }
+  }
+
+  Future<void> _persist() {
+    final run = _persistTail.then((_) => _writeStore());
+    _persistTail = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void> _writeStore() async {
     try {
+      final items = _items;
+      if (items == null) return;
       final file = await _fileProvider();
       await file.parent.create(recursive: true);
-      await file.writeAsString(
-        JsonUtils.encode({
-          'gen': _generation,
-          'items': {
-            for (final entry in _items!.entries)
-              entry.key: entry.value.toJson(),
-          },
-        }),
-      );
+      final body = JsonUtils.encode({
+        'gen': _generation,
+        'count': items.length,
+        'items': {
+          for (final entry in items.entries) entry.key: entry.value.toJson(),
+        },
+      });
+      // 原子写（照本仓 site_backup 的临时文件+rename 范
+      // 式）：临时文件刷盘后 rename 转正，主账与备份账写
+      // 同一份内容——备份恒为最新好账而非上一版（轮转成
+      // 上一版会让主账损坏时恰好丢掉最近落的那条）。任何
+      // 一步被杀，盘上至少有一份完整好账（主或备），不再
+      // 出现「半截文件＋加载整表清零」。
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(body, flush: true);
+      await tmp.rename(file.path);
+      final bakTmp = File('${file.path}.bak.tmp');
+      await bakTmp.writeAsString(body, flush: true);
+      await bakTmp.rename('${file.path}.bak');
     } catch (_) {
       // 缓存写失败不挡刮削主流程。
     }
@@ -549,15 +709,12 @@ class PanScrapeFileCache implements PanScrapeCache {
       generation: _generation,
     );
     if (identityKey.isNotEmpty) _identityIndex![identityKey] = itemKey;
-    while (_items!.length > maxEntries) {
-      final oldest = _items!.entries.reduce(
-        (a, b) => a.value.atMs <= b.value.atMs ? a : b,
-      );
-      _items!.remove(oldest.key);
-      if (oldest.value.identityKey.isNotEmpty) {
-        _identityIndex!.remove(oldest.value.identityKey);
-      }
-    }
+    evictPanScrapeCacheOverflow(
+      _items!,
+      _identityIndex!,
+      positiveCap: maxEntries,
+      negativeCap: panScrapeNegativeCacheCap,
+    );
     await _persist();
   }
 
