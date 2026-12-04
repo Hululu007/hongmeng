@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'backend_transport.dart';
+import 'core_swap_service.dart';
 import 'lan_share_preferences.dart';
 
 /// Manages the local backend core.
@@ -249,6 +250,11 @@ class BackendService {
     Stopwatch clock,
     Future<void>? stopping,
   ) async {
+    // 换核定芯账（市场核心段）：本次启动选用的外部芯记录（null =
+    // 内置芯）与失败是否已记账，供 catch 段回滚记账用（声明在 try
+    // 外，catch 才够得着）。
+    CoreRecord? launchCore;
+    var launchFailureNoted = false;
     try {
       await stopping;
       _checkGeneration(generation, clock);
@@ -279,13 +285,46 @@ class BackendService {
       final rustTransport = _transport;
       if (rustTransport is RustBackendTransport) {
         _log('initializing Rust core...');
-        final result = await _startCoreWithPortFallback(
-          rustTransport,
-          dir: dir,
-          listenPort: listenPort,
-          generation: generation,
-          clock: clock,
-        );
+        // 换核定芯（市场核心段）：使用中外部芯先经 CoreSwapService
+        // 复核定芯，合格才把路径交给加载层外置优先加载；账面异常
+        // 在服务内全吞回落内置，绝不挡启动。
+        launchCore = await CoreSwapService.instance.prepareLaunch();
+        String result;
+        try {
+          result = await _startCoreWithPortFallback(
+            rustTransport,
+            dir: dir,
+            listenPort: listenPort,
+            generation: generation,
+            clock: clock,
+          );
+        } catch (e) {
+          if (launchCore == null) rethrow;
+          // 启动代次被退休（超时/被新启动接管）不是核心的错，不许
+          // 把好芯标坏——原样抛给外层代次处理。
+          if (e is StateError && e.message == 'backend start retired') {
+            rethrow;
+          }
+          launchFailureNoted = true;
+          // 回滚两段口径：失败在桥初始化阶段（桥未装上、半成品态
+          // 已被 ensureRuntime 复位）→ 记账后同回以内置芯重试一次、
+          // 用户无感；桥已装上后才失败 → 进程内不可换库，本回照旧
+          // 抛错、回滚下回启动生效（日记写明，见 noteLaunchFailure）。
+          final retryWithBuiltin =
+              CoreSwapService.instance.noteLaunchFailure(e);
+          if (!retryWithBuiltin) rethrow;
+          _log(
+            'external core failed before bridge init; '
+            'retrying with builtin core',
+          );
+          result = await _startCoreWithPortFallback(
+            rustTransport,
+            dir: dir,
+            listenPort: listenPort,
+            generation: generation,
+            clock: clock,
+          );
+        }
         if (result == 'running') {
           _coreStarted = true;
           _coreGeneration = generation;
@@ -314,7 +353,15 @@ class BackendService {
       }
       _running = true;
       _log('backend healthy');
+      // 换核启动成功记账（boot 日记：本回用哪颗芯＋来源，或内置）
+      CoreSwapService.instance.noteLaunchSuccess();
     } catch (e) {
+      // 外部芯在桥已装上阶段失败（起芯后健康检查未过等）：记账
+      // 回滚，下回启动走内置；本回照旧抛错（main 已兜底、不挡
+      // App 本体）。已在起芯 catch 内记过的不重复记。
+      if (launchCore != null && !launchFailureNoted) {
+        CoreSwapService.instance.noteLaunchFailure(e);
+      }
       final ownsGeneration = _generation == generation;
       if (ownsGeneration) {
         ++_generation;

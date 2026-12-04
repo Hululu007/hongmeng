@@ -489,6 +489,14 @@ abstract final class SettingBoxKey {
   /// 番茄听书音色选择表（bookId → toneId）
   static const String fanqieToneSelections = 'fanqieToneSelections';
 
+  /// 番茄可替换核心换核账（CoreSwapLedger 的 JSON：记录集＋唯一
+  /// 使用中指针；市场装芯与本地导入共用同一本账）
+  static const String fanqieCoreLedger = 'fanqieCoreLedger';
+
+  /// 番茄可替换核心启动日记（CoreJournalEntry 的 JSON 列表：
+  /// 装入/切换/启动用芯/回滚/恢复内置全程留痕，滚动 100 条）
+  static const String fanqieCoreJournal = 'fanqieCoreJournal';
+
   /// 番茄首页继续阅读行已关闭（凡人口径：可关、持久化）
   static const String homeReadingRowClosed = 'homeReadingRowClosed';
   /// 悬浮球位置（相对比例 [dx, dy]，参照日志悬浮钮）

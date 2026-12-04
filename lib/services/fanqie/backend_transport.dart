@@ -239,6 +239,14 @@ class RustBackendTransport implements BackendTransport {
     return attempt;
   }
 
+  /// Path of the external (swapped-in) core library, written by the
+  /// core-swap ledger at launch decision time
+  /// (`CoreSwapService.prepareLaunch`). On Android, when non-empty,
+  /// the bridge opens this library instead of the bundled one; null
+  /// or empty keeps the FRB default loader (the bundled jniLibs
+  /// core). The iOS static-link path never consumes this field.
+  static String? externalCoreLibraryPath;
+
   /// Default runtime loader. On iOS the Rust core is a static library linked
   /// into the app binary (see scripts/build_rust_ios.sh), so there is no
   /// library file to open: FRB must resolve the entry points from the
@@ -248,6 +256,10 @@ class RustBackendTransport implements BackendTransport {
       return RustLib.init(
         externalLibrary: ExternalLibrary.process(iKnowHowToUseIt: true),
       );
+    }
+    final external = externalCoreLibraryPath;
+    if (Platform.isAndroid && external != null && external.isNotEmpty) {
+      return RustLib.init(externalLibrary: ExternalLibrary.open(external));
     }
     return RustLib.init();
   }
