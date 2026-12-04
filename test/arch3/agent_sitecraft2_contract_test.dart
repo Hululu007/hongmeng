@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:ds_player/services/agent/agent_tool_tier.dart';
 import 'package:ds_player/services/gateway/mcp_tools/source_structure_check.dart';
 import 'package:ds_player/services/site/site_check_history.dart';
 import 'package:ds_player/services/site/site_checker.dart';
@@ -288,55 +287,6 @@ class Spider:
     });
   });
 
-  group('审批分级 agentToolTierOf', () {
-    test('破坏类恒确认（自动允许开着也弹卡）', () {
-      final t = agentToolTierOf('delete_source',
-          readOnly: false, destructive: true);
-      expect(t, AgentToolTier.destructive);
-      expect(agentTierNeedsApproval(t, autoAllowTools: true), isTrue);
-      final t2 = agentToolTierOf('site_remove',
-          readOnly: false, destructive: true);
-      expect(agentTierNeedsApproval(t2, autoAllowTools: true), isTrue);
-    });
-
-    test('只读自动放行（自动允许关着也不弹）', () {
-      final t =
-          agentToolTierOf('read_source', readOnly: true, destructive: false);
-      expect(t, AgentToolTier.read);
-      expect(agentTierNeedsApproval(t, autoAllowTools: false), isFalse);
-    });
-
-    test('写本地源自动放行（含 py_run 与规则写工具）', () {
-      for (final name in ['write_source', 'py_run', 'hiker_rule_write']) {
-        final t = agentToolTierOf(name, readOnly: false, destructive: false);
-        expect(t, AgentToolTier.localWrite, reason: name);
-        expect(agentTierNeedsApproval(t, autoAllowTools: false), isFalse,
-            reason: name);
-      }
-    });
-
-    test('关键设置项升级破坏级、普通设置走一般写', () {
-      final crit = agentToolTierOf('settings_set',
-          readOnly: false,
-          destructive: false,
-          args: const {'key': 'playerKernel'});
-      expect(crit, AgentToolTier.destructive);
-      final normal = agentToolTierOf('settings_set',
-          readOnly: false,
-          destructive: false,
-          args: const {'key': 'themeMode'});
-      expect(normal, AgentToolTier.write);
-      expect(agentTierNeedsApproval(normal, autoAllowTools: true), isFalse);
-      expect(agentTierNeedsApproval(normal, autoAllowTools: false), isTrue);
-    });
-
-    test('未知工具落一般写级（不自动放行）', () {
-      final t = agentToolTierOf('no_such_tool',
-          readOnly: false, destructive: false);
-      expect(t, AgentToolTier.write);
-    });
-  });
-
   group('源码契约', () {
     String read(String p) => File(p).readAsStringSync();
 
@@ -385,10 +335,7 @@ class Spider:
           greaterThanOrEqualTo(2));
     });
 
-    test('审批门接分级 + 提示词分道口径在位', () {
-      final c = read('lib/pages/agent/agent_chat_controller.dart');
-      expect(c.contains('agentToolTierOf'), isTrue);
-      expect(c.contains('agentTierNeedsApproval'), isTrue);
+    test('提示词分道口径在位（审批分级随原生助手面撤下退役）', () {
       final p = read('assets/agent/system_prompt.md');
       expect(p.contains('site_recheck'), isTrue);
       expect(p.contains('听书道'), isTrue);

@@ -188,14 +188,18 @@ void main() {
       expect(page, contains('const DshModuleSection(),'));
     });
 
-    test('助手页挂本机引擎引导卡（未装才出，一档不受影响）', () {
-      final page = File('lib/pages/agent/agent_chat_page.dart')
+    test('AI 页签已恢复原版：引导卡随原生聊天面撤下、页签内无引导卡', () {
+      // 2026-12-04 用户令 AI 恢复原版：AI 页签回 NextChat WebView 托管
+      // 形态，dsh 模块引导卡（原挂原生聊天面）随面撤下；模块本体面
+      // （插件中心 DshModuleSection 等）不在本件范围、保持在位。
+      final pane = File('lib/pages/agent/agent_pane.dart')
           .readAsStringSync();
-      expect(page, contains('const DshEngineGuideCard(),'));
-      final card = File('lib/pages/agent/dsh_engine_guide_card.dart')
-          .readAsStringSync();
-      expect(card, contains('本机引擎未安装'));
-      expect(card, contains('Routes.plugins'));
+      expect(pane, isNot(contains('DshEngineGuideCard')));
+      expect(pane, isNot(contains('AgentChatPage')));
+      expect(File('lib/pages/agent/agent_chat_page.dart').existsSync(),
+          isFalse);
+      expect(File('lib/pages/agent/dsh_engine_guide_card.dart').existsSync(),
+          isFalse);
     });
 
     test('模块设置键走 SettingBoxKey 常量（禁裸键）', () {

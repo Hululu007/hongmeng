@@ -591,9 +591,10 @@ abstract final class SettingBoxKey {
   static const String agentApiKey = 'agentApiKey';
   static const String agentModel = 'agentModel';
   static const String agentMaxLoops = 'agentMaxLoops';
-  /// 提示词预设表（JSON 串，agent_prompt_presets.dart 消费）
+  /// 提示词预设表键：2026-12-04 AI 恢复原版后消费方已撤，键按门面
+  /// 只增不删留置休眠
   static const String agentPromptPresets = 'agentPromptPresets';
-  /// 新对话默认自动允许工具（审批口径缺省值，会话级标记的初始值）
+  /// 新对话默认自动允许工具键：同上留置休眠
   static const String agentAutoAllowDefault = 'agentAutoAllowDefault';
   /// 二进制插件开关 key 前缀（拼接冒号加插件名）
   static const String binaryPluginEnabled = 'binaryPluginEnabled';

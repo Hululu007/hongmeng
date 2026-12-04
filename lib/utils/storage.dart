@@ -34,8 +34,8 @@ abstract final class GStorage {
   /// 低频写，KV 语义对齐 fm.cache/ds.store
   static late Box<dynamic> webStore;
 
-  /// 原生助手面会话（docs/agent/AGENT-DSH-DESIGN.md）：一会话一 key，
-  /// 值 = AgentChatSession JSON 串（agent_chat_store.dart 消费）
+  /// 原生助手面会话盒：2026-12-04 AI 恢复原版后消费方已撤，本盒按
+  /// 存储门面只增不删留置休眠（老数据保留、不再读写）
   static late Box<dynamic> agentChats;
 
   /// 变身包账本（DS 内核对齐第三段）：设置双账（settings:<命名空间>）、
