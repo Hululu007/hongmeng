@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert' show utf8;
+import 'dart:io' show Directory, File;
 
 import 'package:collection/collection.dart';
+import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/services/fanqie/core_swap_service.dart';
 import 'package:ds_player/pages/actress/actress_db_intake_flow.dart';
 import 'package:ds_player/pages/actress/actress_db_manage_page.dart';
 import 'package:ds_player/pages/actress/actress_settings_page.dart';
@@ -47,6 +50,11 @@ class _DataTabState extends State<DataTab> {
       // 演员库设置页（模块内齿轮同一页）
       'settings.data.actress_settings': () =>
           Get.to(() => const ActressSettingsPage()),
+      // 番茄核心（市场核心段）：与卡上三行同一流程（导入本地
+      // 核心/恢复内置/核心日记），共用同一本换核账
+      'settings.data.core_import': () => unawaited(_importCore()),
+      'settings.data.core_restore': () => unawaited(_restoreCore()),
+      'settings.data.core_journal': _showCoreJournal,
     });
   }
 
@@ -66,6 +74,8 @@ class _DataTabState extends State<DataTab> {
         _backupEntryCard(),
         const SizedBox(height: 12),
         _actressDbCard(),
+        const SizedBox(height: 12),
+        _fanqieCoreCard(),
         const SizedBox(height: 12),
         _imageCard(),
         const SizedBox(height: 12),
@@ -246,6 +256,175 @@ class _DataTabState extends State<DataTab> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 番茄核心卡（市场核心段）：当前用芯状态行＋导入本地核心＋
+  /// 恢复内置核心＋核心日记——与市场「核心」分区共用同一本换核账
+  /// （CoreSwapService），装入/切换一律下次启动生效。
+  Widget _fanqieCoreCard() {
+    final active = CoreSwapService.instance.activeRecord;
+    final status = active == null
+        ? '当前使用：内置核心'
+        : '当前使用：外部核心「${active.name}」'
+            '${active.sourceLabel.isEmpty ? '' : '（${active.sourceLabel}）'}';
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.memory_outlined, size: 18),
+            title: const Text('番茄核心', style: TextStyle(fontSize: 13)),
+            subtitle: Text(status, style: const TextStyle(fontSize: 11)),
+          ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.file_upload_outlined, size: 18),
+            title: const Text('导入本地核心', style: TextStyle(fontSize: 13)),
+            subtitle: const Text(
+              '选一个 .so 核心文件，与市场装入同一套校验（sha256＋指纹探读）',
+              style: TextStyle(fontSize: 11),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => unawaited(_importCore()),
+          ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.restore, size: 18),
+            title: const Text('恢复内置核心', style: TextStyle(fontSize: 13)),
+            subtitle: const Text(
+              '不再选用外部核心，记录保留可切回，下次启动生效',
+              style: TextStyle(fontSize: 11),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => unawaited(_restoreCore()),
+          ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.receipt_long_outlined, size: 18),
+            title: const Text('核心日记', style: TextStyle(fontSize: 13)),
+            subtitle: const Text(
+              '装入/切换/启动用芯/回滚全程记录',
+              style: TextStyle(fontSize: 11),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: _showCoreJournal,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 导入本地核心：选 .so 文件 → 换核账唯一登记入口（与市场装入
+  /// 同一校验链：sha256 实算＋自报指纹探读＋与本机桥指纹对平）；
+  /// 记录 id 由文件 sha256 派生，同文件重复导入即同记录覆盖。
+  Future<void> _importCore() async {
+    final res = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['so'],
+    );
+    final file = res.singleOrNull;
+    if (file == null) return;
+    try {
+      final path = file.path;
+      final File coreFile;
+      if (path != null && path.isNotEmpty) {
+        coreFile = File(path);
+      } else {
+        // 选文件只给字节流时先落临时文件再走同一登记入口
+        final bytes = await file.xFile.readAsBytes();
+        coreFile = File(
+          '${Directory.systemTemp.path}/core_import_'
+          '${DateTime.now().millisecondsSinceEpoch}.so',
+        );
+        await coreFile.writeAsBytes(bytes);
+      }
+      final name = file.name.replaceAll(RegExp(r'\.so$'), '');
+      final rec = await CoreSwapService.instance.registerCore(
+        file: coreFile,
+        name: name.isEmpty ? file.name : name,
+        source: kCoreSourceImport,
+        sourceLabel: '本地导入',
+      );
+      SmartDialog.showToast('已装入核心「${rec.name}」并设为使用中，下次启动生效');
+      Audit.log('data.core_import', target: file.name);
+    } catch (e) {
+      SmartDialog.showToast('导入失败：$e');
+      Audit.log('data.core_import', target: file.name, ok: false);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 恢复内置核心：确认 → 清使用中指针（记录保留），下次启动生效
+  Future<void> _restoreCore() async {
+    final active = CoreSwapService.instance.activeRecord;
+    if (active == null) {
+      SmartDialog.showToast('当前已是内置核心');
+      return;
+    }
+    final ok = await confirmAction(
+      context,
+      content:
+          '恢复内置核心？当前外部核心「${active.name}」将不再选用'
+          '（记录保留，可随时切回），下次启动生效。',
+      confirmText: '恢复内置',
+    );
+    if (!ok) return;
+    CoreSwapService.instance.restoreBuiltin();
+    SmartDialog.showToast('已恢复内置核心，下次启动生效');
+    if (mounted) setState(() {});
+  }
+
+  /// 核心日记弹层：换核全程留痕（最新在前），无记录给空态文案
+  void _showCoreJournal() {
+    String label(String event) => switch (event) {
+          'install' => '装入',
+          'activate' => '切换',
+          'boot' => '启动',
+          'rollback' => '回滚',
+          'restore' => '恢复内置',
+          _ => event,
+        };
+    final entries = CoreSwapService.instance.journal.reversed.toList();
+    showAppSheet<void>(
+      context,
+      title: '核心日记',
+      heightFactor: 0.72,
+      child: entries.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.only(top: 48),
+              child: Center(
+                child: Text('暂无记录', style: TextStyle(fontSize: 13)),
+              ),
+            )
+          : ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              children: [
+                for (final en in entries)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      en.event == 'rollback'
+                          ? Icons.undo_outlined
+                          : Icons.memory_outlined,
+                      size: 18,
+                    ),
+                    title: Text(
+                      '${label(en.event)}${en.name.isEmpty ? '' : ' · ${en.name}'}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    subtitle: Text(
+                      [
+                        en.at.replaceAll('T', ' ').split('.').first,
+                        if (en.sourceLabel.isNotEmpty) en.sourceLabel,
+                        if (en.detail.isNotEmpty) en.detail,
+                      ].join('\n'),
+                      style: const TextStyle(fontSize: 11, height: 1.5),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 
