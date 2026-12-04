@@ -479,11 +479,12 @@ class ActressIndexImportService {
         }
       }
     } catch (e) {
-      if (e is ActressIndexImportException ||
-          e is ActressIndexImportCancelled) {
-        rethrow;
+      // 只把解压/解码类错误（IO/格式）收成中文坏包提示；存储层
+      // 等其它异常原样上抛，归服务层统一中文兜底，不许误译。
+      if (e is IOException || e is FormatException) {
+        throw _payloadReadFailure(name);
       }
-      throw _payloadReadFailure(name);
+      rethrow;
     }
     await flush();
     onProgress?.call('正在导入', bytes.length, bytes.length);
@@ -558,11 +559,12 @@ class ActressIndexImportService {
         }
       }
     } catch (e) {
-      if (e is ActressIndexImportException ||
-          e is ActressIndexImportCancelled) {
-        rethrow;
+      // 只把解压/解码类错误（IO/格式）收成中文坏包提示；存储层
+      // 等其它异常原样上抛，归服务层统一中文兜底，不许误译。
+      if (e is IOException || e is FormatException) {
+        throw _payloadReadFailure(name);
       }
-      throw _payloadReadFailure(name);
+      rethrow;
     }
     await flush();
     onProgress?.call('正在导入', bytes.length, bytes.length);
@@ -635,11 +637,12 @@ class ActressIndexImportService {
         }
       }
     } catch (e) {
-      if (e is ActressIndexImportException ||
-          e is ActressIndexImportCancelled) {
-        rethrow;
+      // 只把解压/解码类错误（IO/格式）收成中文坏包提示；存储层
+      // 等其它异常原样上抛，归服务层统一中文兜底，不许误译。
+      if (e is IOException || e is FormatException) {
+        throw _payloadReadFailure(name);
       }
-      throw _payloadReadFailure(name);
+      rethrow;
     }
     await flush();
     onProgress?.call('正在导入', bytes.length, bytes.length);
