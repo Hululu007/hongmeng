@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'actress_byte_lines.dart';
 import 'actress_db_import.dart';
 import 'actress_db_indexes.dart';
+import 'actress_derived_tables.dart';
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 
@@ -329,6 +330,10 @@ class ActressSqlImporter {
       );
       await executor.close();
       executor = null;
+      // 派生表补建（分类点击性能批）：回放出的若是瘦身形
+      // （行内 category/tags），标签/分类派生表在此建好；
+      // 完整形自动跳过。失败不挡导入（查询层降级原口径）。
+      await ensureActressDerivedTablesOnFile(tempPath);
 
       onProgress(
         ActressImportProgress(

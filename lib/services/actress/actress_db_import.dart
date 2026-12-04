@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 
 import 'actress_db_indexes.dart';
+import 'actress_derived_tables.dart';
 import 'actress_db_kind.dart';
 import 'actress_library_db.dart';
 import 'actress_models.dart';
@@ -325,6 +326,10 @@ Future<ActressImportResult> importActressDbBinary({
     // 副本，在此把索引地板补齐（源文件自带什么不定）；失败
     // 不挡导入（降级无索引、查询口径不变），结果只记不用拦。
     await ensureActressPerfIndexesOnFile(tempPath);
+    // 派生表补建（分类点击性能批）：瘦身库的标签成员/计数
+    // 与演员×分类计数派生表在此一并建好（完整库不适用、自
+    // 动跳过）；失败同样不挡导入（查询层降级原口径）。
+    await ensureActressDerivedTablesOnFile(tempPath);
     onProgress(
       ActressImportProgress(
         phase: '正在换库',

@@ -8,6 +8,7 @@ import 'package:ds_player/services/site/detail_enrich_service.dart'
     show avCodeKeyOf;
 
 import 'actress_db_indexes.dart';
+import 'actress_derived_tables.dart';
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 import 'actress_models.dart';
@@ -59,6 +60,14 @@ class ActressDbShape {
 
   bool get hasVideoCategory => tables.contains('video_category');
   bool get hasVideoTag => tables.contains('video_tag');
+
+  /// 派生表在位（性能批：瘦身库导入/开库时补建，见
+  /// actress_derived_tables.dart；探不到就走降级口径）。
+  bool get hasDerivedVideoTag => tables.contains(actressDerivedVideoTagTable);
+  bool get hasDerivedTagCounts =>
+      tables.contains(actressDerivedTagCountsTable);
+  bool get hasDerivedCateCategory =>
+      tables.contains(actressDerivedCateCategoryTable);
   bool get hasPubdate => videoColumns.contains('vod_pubdate');
   bool get hasContent => videoColumns.contains('vod_content');
   bool get hasScore => videoColumns.contains('score');
@@ -346,15 +355,8 @@ Future<List<({String name, int count})>> actressTags(
   return const [];
 }
 
-/// 标签串拆分（瘦身库行内 tags 的打包分隔符宽容集）。
-List<String> splitActressTags(String raw) {
-  final out = <String>[];
-  for (final part in raw.split(RegExp(r'[,，、/;；|#]+'))) {
-    final tag = part.trim();
-    if (tag.isNotEmpty && !out.contains(tag)) out.add(tag);
-  }
-  return out;
-}
+/// 标签串拆分已下沉到 actress_derived_tables.dart（派生表
+/// 构建与查询层共用同一实现），本文件经 import 消费。
 
 /// 副表过滤（分类/标签）的 EXISTS/IN 形态分界（成员数）：
 /// 见 actressWorks 内的实测注记。
@@ -672,14 +674,18 @@ class ActressLibraryDb {
       if (!await file.exists() || await file.length() == 0) return null;
       var db = await openDatabase(path, readOnly: true, singleInstance: false);
       _shape = await probeActressDbShape(actressQueryFnOf(db));
-      // 存量库（索引补建批之前导入的）地板可能不齐：只读探
-      // 一遍覆盖，不齐才走一次可写补建再重开——幂等、补完
-      // 之后每次打开都是纯只读快路；补建通道出任何问题都不
-      // 挡读库（关掉重开只读兜底，实在开不了才落外层无库）。
+      // 存量库（索引/派生补建批之前导入的）地板可能不齐：
+      // 只读探一遍覆盖（索引＋派生表），不齐才走一次可写补
+      // 建再重开——幂等、补完之后每次打开都是纯只读快路；
+      // 补建通道出任何问题都不挡读库（关掉重开只读兜底，
+      // 实在开不了才落外层无库）。
       try {
-        if (!await actressPerfIndexCoverageComplete(actressQueryFnOf(db))) {
+        final openedQuery = actressQueryFnOf(db);
+        if (!await actressPerfIndexCoverageComplete(openedQuery) ||
+            !await actressDerivedTablesComplete(openedQuery)) {
           await db.close();
           await ensureActressPerfIndexesOnFile(path);
+          await ensureActressDerivedTablesOnFile(path);
           db = await openDatabase(
             path,
             readOnly: true,
