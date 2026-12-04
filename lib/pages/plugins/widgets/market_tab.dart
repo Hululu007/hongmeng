@@ -10,6 +10,8 @@ import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
+import 'package:ds_player/pages/actress/actress_db_intake_flow.dart';
+import 'package:ds_player/pages/actress/actress_import_presenter.dart';
 import 'package:ds_player/pages/live/live_page.dart';
 import 'package:ds_player/pages/plugins/widgets/plugin_search_bar.dart';
 import 'package:ds_player/pages/plugins/widgets/xp_download_dialog.dart';
@@ -289,10 +291,10 @@ class _MarketTabState extends State<MarketTab> {
     // 条目恒未装，点装在安装链给中文原因，此处不置灰
     if (m0?.best.entry.isFxp ?? false) {
       final st = MarketManager.local[id];
-      // 归属红点（2026-12-03 兼容标记批）：凡人系包（data 载荷 /
-      // 白名单外模块）未装时置灰 + 中文原因，按钮文案走既有「不支持」
-      // 口径；已装豁免（凡人系包本机装不上、已装集恒空，此豁免只为
-      // 与其余条目口径完整一致）
+      // 归属红点（2026-12-03 兼容标记批）：判定 familyBlock 的包
+      // （白名单外模块 / 待修 data 包）未装时置灰 + 中文原因，
+      // 按钮文案走既有「不支持」口径；已装豁免。女优库数据库包
+      // 2026-12-04 起改道判绿、不经此置灰，安装态走导入记录。
       if (st == null) {
         final compat = _compatOf(m0!.best.entry);
         if (compat.familyBlock) return ('', false, false, compat.reason);
@@ -536,9 +538,13 @@ class _MarketTabState extends State<MarketTab> {
           borderRadius: BorderRadius.circular(12),
           onTap: () => _detailSheet(context, m),
           // .exe 已装条目长按卸载（鸿蒙市场批，凡人口径老规矩②）；
+          // 女优库数据库包没有装载器安装记录可卸，长按改给说明
+          // （数据已进演员库，删除/更换走演员库的数据库管理）；
           // 其余条目无长按动作
           onLongPress: e.isFxp && installed
-              ? () => _uninstallFxp(context, m, localVer)
+              ? () => fxpIsActressDbDataEntry(e)
+                  ? _dataDbInfo(context, m, localVer)
+                  : _uninstallFxp(context, m, localVer)
               : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -904,6 +910,13 @@ class _MarketTabState extends State<MarketTab> {
         // 未授权也照常弹确认页（真机全链验证过），放行直装
       }
     }
+    // 女优库数据库包（2026-12-04 改道）：下载前先过模块未装引导
+    // （与设置→数据「导入数据库」同一句口径、同一个引导实现）：
+    // 模块没装时数据导入了也看不到，先说清；用户选去装模块或
+    // 取消就不进下载，选仍然导入才继续。
+    if (fxpIsActressDbDataEntry(e)) {
+      if (!await ensureActressModuleForImport()) return;
+    }
     await _runInstall(offer);
   }
 
@@ -983,6 +996,14 @@ class _MarketTabState extends State<MarketTab> {
         SmartDialog.showToast(
           '已导入 ${e.name} v${e.version}，进入点播页本地源（dr2/dr3/py/js）可见',
         );
+      } else if (fxpIsActressDbDataEntry(e)) {
+        // 女优库数据库包：下载只是前半程，导入已在服务层任务里
+        // 起跑——升起 XP 导入窗接棒（进度与结果都在那儿呈现），
+        // 这里只报已交棒，不冒充「已安装」。
+        ActressImportPresenter.present();
+        SmartDialog.showToast(
+          '「${e.name}」已下载，正在导入演员库数据库，进度与结果看导入窗',
+        );
       } else if (e.isApk) {
         SmartDialog.showToast('已拉起系统安装器，请在系统页确认安装');
       } else {
@@ -1019,6 +1040,23 @@ class _MarketTabState extends State<MarketTab> {
       if (seg.isNotEmpty) return seg;
     }
     return offer.entry.name;
+  }
+
+  /// 女优库数据库包长按说明（2026-12-04 改道）：这类包点装后是
+  /// 把数据库导入演员库、没有装载器安装记录可「卸载」——长按只
+  /// 说清数据在哪、去哪儿删/换，不假装能卸。
+  Future<void> _dataDbInfo(
+    BuildContext context,
+    MergedMarketEntry m,
+    String localVer,
+  ) async {
+    await showActressDbIntakeMessage(
+      '数据库已导入演员库',
+      '「${m.best.entry.name}」${localVer.isEmpty ? '' : ' v$localVer'}'
+      '的数据已经导入演员库，在演员库里就能看。市场这边只负责'
+      '下载新版数据库并导入，没有可卸载的插件记录；要删除或更换'
+      '数据库，请去「演员库设置 → 数据库管理」操作。',
+    );
   }
 
   /// .exe 条目长按卸载（鸿蒙市场批，凡人口径老规矩②③）：确认 → 走
@@ -1176,6 +1214,7 @@ class _MarketTabState extends State<MarketTab> {
                 child: Text(
                   compat.usable
                       ? '本机可用 · ${marketFamilyLabel(compat.family)}'
+                          '${compat.actressDbRoute ? '（女优库数据库，安装时走演员库导入）' : ''}'
                       : '本机不可用 · ${marketFamilyLabel(compat.family)}'
                           '：${compat.reason}',
                   style: const TextStyle(fontSize: 12.5, height: 1.6),
