@@ -245,8 +245,10 @@ class TransformPackManifest {
   final TransformSettingsSpec settings;
   final TransformIconSpec icon;
 
-  /// 子生态位：该包自带的子生态能力 id 清单。清单只声明构成，
-  /// 逐个子生态的落地是后续分段（本段只留位、不假装有内容）。
+  /// 子生态位：该包自带的子生态能力 id 清单。清单只声明
+  /// 构成，消费在变身编排的子生态步（S4 接通，见
+  /// transform_sub_ecosystem.dart）：声明了本壳没消费件的
+  /// id → 变身中文拒绝整单回滚，不假装。
   final List<String> subEcosystems;
 
   bool get isBuiltin => id == builtinPackId;

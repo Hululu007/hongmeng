@@ -2,6 +2,7 @@ import 'package:ds_player/utils/json_utils.dart';
 
 import 'core_gateway.dart';
 import 'transform_icon_switcher.dart';
+import 'transform_sub_ecosystem.dart';
 import 'transform_ui_gateway.dart';
 import 'transform_kv.dart';
 import 'transform_market_binding.dart';
@@ -65,12 +66,15 @@ typedef TransformMarketSwitcher = Future<void> Function(
 
 /// 变身切换编排（清单 K2；编排顺序与回滚口径与鸿蒙影视线 S1 同构）：
 /// 校验清单 → 验芯＋暂存 → 设置换账 → 界面切换（首页脸＋皮肤，
-/// 第四段接通）→ 市场绑定＋整集换源 → 图标切换 → 账本最后落字。
-/// 中间任何一步失败：按反序把界面/设置/市场/图标/暂存全部退回
-/// 原包，账本一字不动，抛中文原因。
+/// 第四段接通）→ 市场绑定＋整集换源 → 图标切换 → 子生态对齐
+/// （S4 接通：miniapp 分账/收起、海阔消费形态）→ 账本最后落字。
+/// 中间任何一步失败：按反序把子生态/界面/设置/市场/图标/暂存
+/// 全部退回原包，账本一字不动，抛中文原因。
 /// 恢复内置＝对内置包跑同一条编排（无特殊通道）。
 /// [uiGateway] 为可选注入：地基段的旧装配/旧测试不传时界面步
 /// 整体跳过（与第三段行为逐字一致）；生产装配恒传。
+/// [subEcosystemGateway] 同理：不传时子生态步整体跳过，
+/// 生产装配恒传（子生态消费件见 transform_sub_ecosystem.dart）。
 class TransformManager {
   TransformManager({
     required TransformKv kv,
@@ -81,6 +85,7 @@ class TransformManager {
     required TransformMarketSwitcher marketSwitcher,
     required List<TransformPackManifest> knownPacks,
     TransformUiGateway? uiGateway,
+    TransformSubEcosystemGateway? subEcosystemGateway,
   })  : _kv = kv,
         _settings = settings,
         _marketBinding = marketBinding,
@@ -88,7 +93,8 @@ class TransformManager {
         _gateway = gateway,
         _marketSwitcher = marketSwitcher,
         _knownPacks = knownPacks,
-        _uiGateway = uiGateway;
+        _uiGateway = uiGateway,
+        _subEcosystemGateway = subEcosystemGateway;
 
   static const _journalKey = 'journal';
 
@@ -100,6 +106,7 @@ class TransformManager {
   final TransformMarketSwitcher _marketSwitcher;
   final List<TransformPackManifest> _knownPacks;
   final TransformUiGateway? _uiGateway;
+  final TransformSubEcosystemGateway? _subEcosystemGateway;
 
   TransformJournal? _journal;
 
@@ -130,6 +137,7 @@ class TransformManager {
     _marketBinding.bind(pack);
     await _marketSwitcher(pack);
     await _iconSwitcher.switchTo(pack);
+    await _subEcosystemGateway?.applySubEcosystems(pack);
   }
 
   Future<void> applyPack(TransformPackManifest pack) async {
@@ -147,6 +155,7 @@ class TransformManager {
       _marketBinding.bind(pack);
       await _marketSwitcher(pack);
       await _iconSwitcher.switchTo(pack);
+      await _subEcosystemGateway?.applySubEcosystems(pack);
     } catch (e) {
       await _rollbackTo(prev);
       throw TransformApplyException('变身失败，已整单回滚：$e');
@@ -166,6 +175,9 @@ class TransformManager {
   /// 整单回滚：反序退回原包；每步尽力而为互不阻塞，账本不动——
   /// 回滚自身失败也只吞掉，绝不覆盖原始失败原因。
   Future<void> _rollbackTo(TransformPackManifest prev) async {
+    try {
+      await _subEcosystemGateway?.applySubEcosystems(prev);
+    } catch (_) {}
     try {
       await _iconSwitcher.switchTo(prev);
     } catch (_) {}

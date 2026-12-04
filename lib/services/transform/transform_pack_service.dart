@@ -12,6 +12,8 @@ import 'transform_market_binding.dart';
 import 'transform_pack.dart';
 import 'transform_pack_registry.dart';
 import 'transform_settings_store.dart';
+import 'transform_sub_ecosystem.dart';
+import 'transform_sub_ecosystem_consumers.dart';
 import 'transform_ui_gateway.dart';
 
 /// 变身包地基的装配层（DS 内核对齐第三段）：把编排各件接到本壳
@@ -52,6 +54,7 @@ class TransformPackService {
   static late final TransformInstalledLedger installedLedger;
   static late final DsCoreGateway gateway;
   static late final TransformUiGateway uiGateway;
+  static late final TransformSubEcosystemGateway subEcosystemGateway;
   static late final TransformManager manager;
 
   static Future<void> init() async {
@@ -70,6 +73,10 @@ class TransformPackService {
       unawaited(installedLedger.recordInstalled(entryId));
     };
     uiGateway = ShellTransformUiGateway();
+    subEcosystemGateway = RegistryTransformSubEcosystemGateway([
+      MiniAppSubEcosystemConsumer(),
+      HikerSubEcosystemConsumer(),
+    ]);
     manager = TransformManager(
       kv: kv,
       settings: settingsStore,
@@ -77,6 +84,7 @@ class TransformPackService {
       iconSwitcher: PlatformTransformIconSwitcher(),
       gateway: gateway,
       uiGateway: uiGateway,
+      subEcosystemGateway: subEcosystemGateway,
       marketSwitcher: (pack) => MarketManager.switchSourceSetForPack(
         pack.id,
         seedIndexUrl: pack.market.indexUrl,
@@ -99,6 +107,10 @@ class TransformPackService {
       manager.applyPack(pack);
 
   static Future<void> restoreBuiltin() => manager.restoreBuiltin();
+
+  /// 子生态当前状态行（变身页如实露出）：装配未就绪时为空表。
+  static List<String> subEcosystemStatusLines() =>
+      _ready ? subEcosystemGateway.describeStates() : const [];
 
   /// 把登记册全表同步进包表（导入段按 id 整体替换，内置段
   /// 不动）。
