@@ -57,6 +57,7 @@ class ActressImportResult {
     this.skipped = 0,
     this.warnings = const [],
     this.slimLibrary = false,
+    this.receipt,
   });
 
   final bool ok;
@@ -87,6 +88,11 @@ class ActressImportResult {
 
   /// 导入的是瘦身库（界面提示用）。
   final bool slimLibrary;
+
+  /// 回执全文（可选，索引数据包导入用）：非空时呈现器摘要优先
+  /// 用它（索引导入的验收口径是逐文件三态统计＋前后计数对账，
+  /// 塞不进作品/演员/播放地址的固定摘要式）。数据库导入不填。
+  final String? receipt;
 }
 
 /// 取消导入：导入链检查 isCancelled 时抛这个，调用方按「已取消，

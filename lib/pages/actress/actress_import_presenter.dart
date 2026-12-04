@@ -40,13 +40,18 @@ ActressImportMiniTapAction actressImportMiniTapAction(bool running) =>
         ? ActressImportMiniTapAction.restoreFull
         : ActressImportMiniTapAction.showResult;
 
-/// 导入成功摘要（与旧管理页结果弹窗逐字一致）。
-String actressImportResultSummary(ActressImportResult result) =>
-    '作品 ${result.videos} 部 · 演员 ${result.actresses} 位 · '
-    '播放地址 ${result.playUrls} 条'
-    '${result.slimLibrary ? '（瘦身库）' : ''}'
-    '${result.skipped > 0 ? '\n跳过 ${result.skipped} 条无播放地址的记录' : ''}'
-    '${result.warnings.isEmpty ? '' : '\n${result.warnings.join('\n')}'}';
+/// 导入成功摘要（与旧管理页结果弹窗逐字一致）。结果带回执
+/// 全文时优先用回执（索引数据包导入：逐文件三态统计＋前后
+/// 计数对账，见 ActressImportResult.receipt）。
+String actressImportResultSummary(ActressImportResult result) {
+  final receipt = result.receipt;
+  if (receipt != null && receipt.isNotEmpty) return receipt;
+  return '作品 ${result.videos} 部 · 演员 ${result.actresses} 位 · '
+      '播放地址 ${result.playUrls} 条'
+      '${result.slimLibrary ? '（瘦身库）' : ''}'
+      '${result.skipped > 0 ? '\n跳过 ${result.skipped} 条无播放地址的记录' : ''}'
+      '${result.warnings.isEmpty ? '' : '\n${result.warnings.join('\n')}'}';
+}
 
 /// 演员库导入的呈现器（2026-12-02 最小化令）：管 XP 全窗与底部
 /// 小条两种露出面与任务状态的对接——任务本体在服务层

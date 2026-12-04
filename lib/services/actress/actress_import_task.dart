@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'actress_db_import.dart';
+import 'actress_index_import.dart';
+import 'actress_index_store_sql.dart';
 
 /// 导入执行器签名（生产走 [ActressDbImportService]，测试注入假
 /// 实现）：进度与取消都走回调，执行器本身不持有任何 UI。
@@ -24,6 +26,51 @@ Future<ActressImportResult> _defaultActressImportRunner(
     onProgress: onProgress,
     isCancelled: isCancelled,
   );
+}
+
+/// 索引数据包导入执行器签名（生产走 [ActressIndexImportService]
+/// + sqflite 索引库，测试注入假实现）：输入是格式层提取出的
+/// 载荷列表（索引包是多段数据、没有单一源文件路径，与数据库
+/// 导入的路径入口分开，但共用本任务的快照/忙守卫/呈现面）。
+typedef ActressIndexImportRunner =
+    Future<ActressImportResult> Function(
+      List<({String name, List<int> bytes})> payloads, {
+      required void Function(ActressImportProgress) onProgress,
+      required bool Function() isCancelled,
+    });
+
+Future<ActressImportResult> _defaultActressIndexImportRunner(
+  List<({String name, List<int> bytes})> payloads, {
+  required void Function(ActressImportProgress) onProgress,
+  required bool Function() isCancelled,
+}) async {
+  final store = SqfliteActressIndexStore();
+  await store.open();
+  try {
+    final outcome = await const ActressIndexImportService().importPayloads(
+      store,
+      payloads,
+      onProgress:
+          (phase, done, total) => onProgress(
+            ActressImportProgress(
+              phase: phase,
+              bytesRead: done,
+              totalBytes: total,
+            ),
+          ),
+      isCancelled: isCancelled,
+    );
+    return ActressImportResult(
+      ok: outcome.ok,
+      error: outcome.error,
+      videos: outcome.after.videos,
+      actresses: outcome.after.actresses,
+      warnings: outcome.warnings,
+      receipt: outcome.ok ? outcome.receipt : null,
+    );
+  } finally {
+    await store.close();
+  }
 }
 
 enum ActressImportTaskStatus { idle, running, succeeded, failed }
@@ -73,12 +120,16 @@ class ActressImportTaskSnapshot {
 /// interceptIfBusy 还原窗口/小条。结果被确认（acknowledge）
 /// 后才回到 idle、允许下一轮。
 class ActressImportTask {
-  ActressImportTask({ActressImportRunner? runner})
-    : _runner = runner ?? _defaultActressImportRunner;
+  ActressImportTask({
+    ActressImportRunner? runner,
+    ActressIndexImportRunner? indexRunner,
+  }) : _runner = runner ?? _defaultActressImportRunner,
+       _indexRunner = indexRunner ?? _defaultActressIndexImportRunner;
 
   static final ActressImportTask instance = ActressImportTask();
 
   final ActressImportRunner _runner;
+  final ActressIndexImportRunner _indexRunner;
 
   final ValueNotifier<ActressImportTaskSnapshot> snapshot =
       ValueNotifier(const ActressImportTaskSnapshot());
@@ -136,6 +187,72 @@ class ActressImportTask {
     } catch (e) {
       // 执行器本体已把异常收成 result，这里只兜注入实现/未知
       // 异常：按失败收尾，原库不动的口径由执行器保证。
+      final firstLine = '$e'.split('\n').first;
+      final result = ActressImportResult(
+        ok: false,
+        error: '导入失败：$firstLine',
+      );
+      snapshot.value = ActressImportTaskSnapshot(
+        status: ActressImportTaskStatus.failed,
+        sourcePath: begin.sourcePath,
+        fileName: begin.fileName,
+        progress: _lastProgress,
+        result: result,
+        startedAt: startedAt,
+      );
+      return result;
+    }
+  }
+
+  /// 起一轮索引数据包导入（与 [start] 共用同一快照/忙守卫：
+  /// 数据库导入在跑/待确认时不起第二个任务、返回在跑那轮的
+  /// Future）。载荷已在内存里（市场层提取完直接交棒），源文件
+  /// 路径为空、文件名用包级说明。
+  Future<ActressImportResult> startIndex(
+    List<({String name, List<int> bytes})> payloads,
+  ) {
+    final current = snapshot.value;
+    if ((current.isRunning || current.isFinished) && _inflight != null) {
+      return _inflight!;
+    }
+    _cancelled = false;
+    _lastProgress = const ActressImportProgress(phase: '正在识别');
+    _lastEmitAt = null;
+    final startedAt = DateTime.now();
+    snapshot.value = ActressImportTaskSnapshot(
+      status: ActressImportTaskStatus.running,
+      fileName: '女优库索引数据包（${payloads.length} 个数据文件）',
+      progress: _lastProgress,
+      startedAt: startedAt,
+    );
+    final future = _runIndex(payloads, startedAt);
+    _inflight = future;
+    return future;
+  }
+
+  Future<ActressImportResult> _runIndex(
+    List<({String name, List<int> bytes})> payloads,
+    DateTime startedAt,
+  ) async {
+    final begin = snapshot.value;
+    try {
+      final result = await _indexRunner(
+        payloads,
+        onProgress: _emitProgress,
+        isCancelled: () => _cancelled,
+      );
+      snapshot.value = ActressImportTaskSnapshot(
+        status: result.ok
+            ? ActressImportTaskStatus.succeeded
+            : ActressImportTaskStatus.failed,
+        sourcePath: begin.sourcePath,
+        fileName: begin.fileName,
+        progress: _lastProgress,
+        result: result,
+        startedAt: startedAt,
+      );
+      return result;
+    } catch (e) {
       final firstLine = '$e'.split('\n').first;
       final result = ActressImportResult(
         ok: false,
