@@ -17,24 +17,23 @@ part 'home_state.dart';
 part 'home_all_feed.dart';
 
 class HomeNotifier extends Notifier<HomeState> {
-  static const tabs = ['全部', '小说', '短剧', '漫剧', '漫画', '听书', '视频'];
+  // 2026-12-04 用户令：首页分类对齐鸿蒙影视——去掉「视频」档，六分类
+  // （推荐/小说/短剧/漫剧/漫画/听书）。「视频」原是本地表末位，摘除不
+  // 移位既有下标，默认落点仍为第 0 档「全部」（顶栏显示「推荐」）。
+  static const tabs = ['全部', '小说', '短剧', '漫剧', '漫画', '听书'];
   static const tabKinds = {
     '小说': 'book',
     '短剧': 'video',
     '漫剧': 'manju',
     '漫画': 'manga',
     '听书': 'audio',
-    // The 短剧 tab's 推荐 channel. `BookstoreTabType.video_feed = 16`; the
-    // bookstore strip happens to label 16 「视频」, while the seriesmall tab
-    // shows the same feed under 「推荐」 (用户截图与 ap3.xml 的兜底名都如此).
-    '视频': 'video',
   };
-  static const tabTypes = {'小说': 2, '短剧': 8, '漫剧': 24, '听书': 5, '视频': 16};
+  static const tabTypes = {'小说': 2, '短剧': 8, '漫剧': 24, '听书': 5};
 
   /// 服务端 `tab_type`（官方 `BookstoreTabType`）→ 卡片种类。
   ///
   /// 服务端下发的 `data.tab_item` 有 11 项（推荐/小说/经典/知识/听书/看剧/
-  /// 视频/短篇/漫画/新书/商城），与本地 7 项兜底表既不同长也不同序。若用本地
+  /// 视频/短篇/漫画/新书/商城），与本地 6 项兜底表既不同长也不同序。若用本地
   /// 表按服务端下标取名字，点「经典」（服务端下标 2）会去拉 `tab_type=8`
   /// （短剧）——串台。所以索引落在服务端表内时，种类与 `tab_type` 都从那一项
   /// 自己的类型推。
@@ -67,14 +66,13 @@ class HomeNotifier extends Notifier<HomeState> {
   static const panKind = 'pan';
 
   /// 网盘档在本地表里的下标：以 homeCategories 里「网盘」的位置
-  /// 为准（现与本地 tabs 的「视频」位同格），不写死数字、不移位
-  /// 既有下标。
+  /// 为准，不写死数字、不移位既有下标。现行分类表无「网盘」项，
+  /// 恒为 -1、特判不命中。
   int get panTabIndex =>
       homeCategories.indexWhere((c) => c.label == panHomeCategoryLabel);
 
   /// 这一格是不是网盘档：只认首页实例（[panTabEnabled]）+ 本地表
-  /// 口径。短剧页的 dramaProvider 同用本地表，它的第 7 格是「视频」
-  /// 频道（推荐），不许被网盘特判抢走，故缺省关、只首页开。
+  /// 口径，故缺省关、只首页开。
   bool isPanTab(int tabIndex) =>
       panTabEnabled && usesLocalTabs && tabIndex == panTabIndex;
 
@@ -468,7 +466,7 @@ class HomeNotifier extends Notifier<HomeState> {
   /// even on a cache hit, which invalidates requests started by the old tab.
   void selectTab(int index) {
     // 上限跟着下标口径走：走服务端表时是它下发的分类数（首页 11 个），走本地
-    // 表时是本地那 7 个。用错口径会把短剧页的「短剧」（本地下标 2）拦掉或
+    // 表时是本地那 6 个。用错口径会把短剧页的「短剧」（本地下标 2）拦掉或
     // 放进越界下标。
     final limit = usesLocalTabs || state.tabs.isEmpty
         ? tabs.length
@@ -1027,7 +1025,7 @@ class HomeNotifier extends Notifier<HomeState> {
 }
 
 final homeProvider = NotifierProvider<HomeNotifier, HomeState>(
-  // 顶栏走本地分类表（推荐/小说/短剧/漫剧/漫画/听书/视频）：服务端
+  // 顶栏走本地分类表（推荐/小说/短剧/漫剧/漫画/听书）：服务端
   // 下发的 11 项里没有「短剧/漫剧」，过滤不出这套组合，身份口径整条
   // 走本地表（usesLocalTabs 机制）。鸿蒙口径：影视档（站表驱动）与
   // 网盘档已剥离，panTabEnabled 恒关。
