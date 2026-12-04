@@ -179,6 +179,12 @@ class _ActressMergedWorksListPageState
   final _seen = <String>{};
   var _cursor = 0;
 
+  /// 本地键集游标（分类点击性能批）：上页本地末行 vod_id；
+  /// _cursor 严格顺序递增（含整页重复跳页），游标链与偏移
+  /// 页序逐行同序，深页成本恒定。pubdate 出序库形查询层自
+  /// 动忽略游标、口径不变。
+  String? _localCursor;
+
   Future<List<ActressMergedWork>> _loadPage(int _) async {
     while (true) {
       _cursor += 1;
@@ -192,7 +198,11 @@ class _ActressMergedWorksListPageState
           category: widget.category,
           offset: (_cursor - 1) * 60,
           limit: 60,
+          afterVodId: _localCursor,
         );
+        if (local.isNotEmpty) {
+          _localCursor = local.last.vodId;
+        }
       }
       var online = const <({ActressWork work, T4Site? site})>[];
       if (ActressPrefs.onlineEnabled.value) {

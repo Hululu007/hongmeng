@@ -200,18 +200,37 @@ class _ActressHomePageState extends State<ActressHomePage> {
         limit: 12,
       );
     }
-    var online = const <({ActressWork work, T4Site? site})>[];
-    if (ActressPrefs.onlineEnabled.value) {
-      online = await _merge.onlineCategoryWorks(category, pg: 1);
+    if (!mounted) return;
+    // 本地先行（分类点击性能批）：本地分类查询是毫秒级，先
+    // 把本地墙面挂上出画——旧口径要等在线分类（每站 20 秒
+    // 预算、逐站串行）拉完才 setState，用户点分类后长时间
+    // 转圈等的就是这一段（本地结果被在线拉取扣住）。在线到
+    // 达后再合并刷新，与主页本地先行口径一致；最终合并内
+    // 容与旧口径逐项相同。
+    _wallCache[category] = mergeActressWorks(local: local, online: const []);
+    if (_wallCategory == category) {
+      setState(() => _wallLoading = false);
     }
+    if (!ActressPrefs.onlineEnabled.value) return;
+    final online = await _merge.onlineCategoryWorks(category, pg: 1);
     if (!mounted) return;
     _wallCache[category] = mergeActressWorks(local: local, online: online);
-    setState(() => _wallLoading = false);
+    if (_wallCategory == category) {
+      setState(() => _wallLoading = false);
+    }
   }
 
   void _pickWallCategory(String category) {
     if (category == _wallCategory) return;
-    setState(() => _wallCategory = category);
+    setState(() {
+      _wallCategory = category;
+      // 选中已缓存（或回「全部」）时没有新加载在跑：清掉
+      // 上一个分类遗留的转圈标志，免空墙面悬挂转圈（原口
+      // 径靠任意加载完成无条件清标志，这里按选中态精确清）。
+      if (category.isEmpty || _wallCache.containsKey(category)) {
+        _wallLoading = false;
+      }
+    });
     if (category.isNotEmpty) {
       unawaited(_loadCategoryWall(category));
     }
@@ -590,6 +609,12 @@ class _ActressHomePageState extends State<ActressHomePage> {
   }
 
   void _openLocalWorks(String title, {String tag = ''}) {
+    // 键集分页（分类点击性能批）：标签作品深页走 vod_id 游
+    // 标，免 OFFSET 随页深线性变慢。loader 按页顺序调用，
+    // 游标＝上页末行；页码非顺序（回跳/重拉）时游标作废、
+    // 退回 OFFSET 口径，结果集逐行不变。
+    var cursorPage = 0;
+    String? cursor;
     Get.to(
       () => ActressWorksListPage(
         title: title,
@@ -597,13 +622,23 @@ class _ActressHomePageState extends State<ActressHomePage> {
           final db = await ActressLibraryDb.instance.open();
           final shape = ActressLibraryDb.instance.shape;
           if (db == null || shape == null) return const [];
-          return actressWorks(
+          if (page != cursorPage + 1) {
+            cursor = null;
+            cursorPage = 0;
+          }
+          final works = await actressWorks(
             actressQueryFnOf(db),
             shape,
             tag: tag,
             offset: (page - 1) * 60,
             limit: 60,
+            afterVodId: cursor,
           );
+          if (works.isNotEmpty) {
+            cursor = works.last.vodId;
+            cursorPage = page;
+          }
+          return works;
         },
       ),
     );
