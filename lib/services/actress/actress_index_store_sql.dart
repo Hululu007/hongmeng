@@ -284,28 +284,32 @@ class SqfliteActressIndexStore implements ActressIndexStore {
   static const int _digestPageSize = 2000;
 
   /// 分页拉一列键＋按行算摘要：[fetchPage] 按 offset 取一页
-  /// (key, 摘要)，收齐后按 Dart 字符串序排序产出（与
+  /// (key, 摘要)，收齐后按 Dart 字符串序排序逐条喂出（与
   /// actressIndexTableDigest 的 sort 口径一致，旧基准可比）。
-  Stream<({String key, String digest})> _digestEntries(
+  /// 喂料是同步回调、不走逐条异步流（调度开销教训见 store 侧
+  /// ActressDigestFeeder 注释）。
+  ActressDigestFeeder _digestFeeder(
     Future<List<({String key, String digest})>> Function(int offset) fetchPage,
-  ) async* {
-    final all = <({String key, String digest})>[];
-    var offset = 0;
-    while (true) {
-      final page = await fetchPage(offset);
-      all.addAll(page);
-      if (page.length < _digestPageSize) break;
-      offset += page.length;
-    }
-    all.sort((a, b) => a.key.compareTo(b.key));
-    for (final entry in all) {
-      yield entry;
-    }
+  ) {
+    return (add) async {
+      final all = <({String key, String digest})>[];
+      var offset = 0;
+      while (true) {
+        final page = await fetchPage(offset);
+        all.addAll(page);
+        if (page.length < _digestPageSize) break;
+        offset += page.length;
+      }
+      all.sort((a, b) => a.key.compareTo(b.key));
+      for (final entry in all) {
+        add(entry);
+      }
+    };
   }
 
   @override
-  Stream<({String key, String digest})> videoDigestEntries() {
-    return _digestEntries((offset) async {
+  ActressDigestFeeder get forEachVideoDigestEntry {
+    return _digestFeeder((offset) async {
       final rows = await _requireDb.query(
         'idx_videos',
         columns: ['code', 'title', 'cover', 'm3u8'],
@@ -327,8 +331,8 @@ class SqfliteActressIndexStore implements ActressIndexStore {
   }
 
   @override
-  Stream<({String key, String digest})> pairDigestEntries() {
-    return _digestEntries((offset) async {
+  ActressDigestFeeder get forEachPairDigestEntry {
+    return _digestFeeder((offset) async {
       final rows = await _requireDb.query(
         'idx_actress_map',
         columns: ['code', 'actress'],
@@ -346,8 +350,8 @@ class SqfliteActressIndexStore implements ActressIndexStore {
   }
 
   @override
-  Stream<({String key, String digest})> codeMetaDigestEntries() {
-    return _digestEntries((offset) async {
+  ActressDigestFeeder get forEachCodeMetaDigestEntry {
+    return _digestFeeder((offset) async {
       final rows = await _requireDb.query(
         'idx_code_meta',
         columns: ['code', 'raw'],
@@ -365,8 +369,8 @@ class SqfliteActressIndexStore implements ActressIndexStore {
   }
 
   @override
-  Stream<({String key, String digest})> categoryDigestEntries() {
-    return _digestEntries((offset) async {
+  ActressDigestFeeder get forEachCategoryDigestEntry {
+    return _digestFeeder((offset) async {
       final rows = await _requireDb.query(
         'idx_categories',
         columns: ['name', 'payload'],

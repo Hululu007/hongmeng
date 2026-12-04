@@ -321,7 +321,7 @@ class ActressIndexImportService {
   /// 落账：逐文件哈希（来源凭证）+ 四表整表摘要基准 + 导入
   /// 时刻。成功收尾与「已合并部分文件后失败/取消」共用——基准
   /// 恒与库内容一致是读时复算成立的前提。整表摘要走流式口径
-  /// （actressIndexStreamingTableDigest），不再整表物化。
+  /// （actressIndexTableDigestFrom 喂料口径），不再整表物化。
   Future<void> _writeBaselines(
     ActressIndexStore store,
     Map<String, String> fileHashes,
@@ -331,19 +331,19 @@ class ActressIndexImportService {
     }
     await store.setMeta(
       actressIndexDigestMetaKey('idx_videos'),
-      await actressIndexStreamingTableDigest(store.videoDigestEntries()),
+      await actressIndexTableDigestFrom(store.forEachVideoDigestEntry),
     );
     await store.setMeta(
       actressIndexDigestMetaKey('idx_actress_map'),
-      await actressIndexStreamingTableDigest(store.pairDigestEntries()),
+      await actressIndexTableDigestFrom(store.forEachPairDigestEntry),
     );
     await store.setMeta(
       actressIndexDigestMetaKey('idx_code_meta'),
-      await actressIndexStreamingTableDigest(store.codeMetaDigestEntries()),
+      await actressIndexTableDigestFrom(store.forEachCodeMetaDigestEntry),
     );
     await store.setMeta(
       actressIndexDigestMetaKey('idx_categories'),
-      await actressIndexStreamingTableDigest(store.categoryDigestEntries()),
+      await actressIndexTableDigestFrom(store.forEachCategoryDigestEntry),
     );
     await store.setMeta(
       'last_imported_at',
