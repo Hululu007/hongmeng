@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第二页</title>
+<style>
+  body { background: #f3f6ff; font-family: sans-serif; margin: 16px; }
+  button { display: block; width: 100%; margin: 8px 0; padding: 12px; font-size: 15px; }
+  #log { white-space: pre-wrap; font-size: 12px; color: #333; border: 1px solid #ccc; padding: 8px; min-height: 60px; background: #fff; }
+</style>
+</head>
+<body>
+<h3>第二页</h3>
+<p>经 redirectTo 到达时，navigateBack 应直接退出（本页替换了首页历史）；经 navigateTo 到达时应回首页并回 moved:true。</p>
+<button id="bBack">navigateBack</button>
+<button id="bHome">navigateTo → index.html</button>
+<div id="log"></div>
+<script>
+  var logEl = document.getElementById('log');
+  function log(line) { logEl.textContent += line + '\n'; }
+  document.getElementById('bBack').onclick = function () {
+    ant.navigateBack().then(function (res) {
+      log('navigateBack 成功：' + JSON.stringify(res));
+    }).catch(function (e) {
+      log('navigateBack 失败：' + (e.code || '') + ' ' + (e.message || e));
+    });
+  };
+  document.getElementById('bHome').onclick = function () {
+    ant.navigateTo('index.html');
+  };
+  log('第二页已加载');
+</script>
+</body>
+</html>

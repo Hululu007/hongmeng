@@ -1,0 +1,1 @@
+{"appId":"com.example.online","description":"S3 在线站型（manifest-only）验收样例：无包内页面，打开时直拉远端 entry","entry":"https://example.com/","name":"在线站型样例","network":{"allowlist":["example.com"]},"permissions":["navigation","ui"],"version":"1.0.0","versionCode":1}

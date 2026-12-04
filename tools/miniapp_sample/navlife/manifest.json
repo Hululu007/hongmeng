@@ -1,0 +1,1 @@
+{"appId":"com.example.navlife","description":"S3 验收样包：导航组（navigateTo/redirectTo/navigateBack/exitMiniApp）、onShow/onHide 生命周期事件、storage 升级保数据自检","entry":"index.html","name":"导航与生命周期","permissions":["navigation","ui","storage"],"version":"1.0.0","versionCode":1}

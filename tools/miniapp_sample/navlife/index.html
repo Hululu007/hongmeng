@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导航与生命周期</title>
+<style>
+  body { background: #ffffff; font-family: sans-serif; margin: 16px; }
+  button { display: block; width: 100%; margin: 8px 0; padding: 12px; font-size: 15px; }
+  #log { white-space: pre-wrap; font-size: 12px; color: #333; border: 1px solid #ccc; padding: 8px; min-height: 120px; }
+</style>
+</head>
+<body>
+<h3>导航与生命周期（S3 样包 · 首页）</h3>
+<button id="bNav">navigateTo → page2.html</button>
+<button id="bRedirect">redirectTo → page2.html（替换本页）</button>
+<button id="bBack">navigateBack（无历史时应退出并回 moved:false）</button>
+<button id="bExit">exitMiniApp</button>
+<button id="bStorage">storage 自检（写标记→读回）</button>
+<div id="log"></div>
+<script>
+  var logEl = document.getElementById('log');
+  function log(line) {
+    logEl.textContent += line + '\n';
+  }
+  function call(name, promise) {
+    promise.then(function (res) {
+      log(name + ' 成功：' + JSON.stringify(res));
+    }).catch(function (e) {
+      log(name + ' 失败：' + (e.code || '') + ' ' + (e.message || e));
+    });
+  }
+  ant.onShow(function () { log('事件 app.show'); });
+  ant.onHide(function () { log('事件 app.hide'); });
+  document.getElementById('bNav').onclick = function () {
+    call('navigateTo', ant.navigateTo('page2.html'));
+  };
+  document.getElementById('bRedirect').onclick = function () {
+    call('redirectTo', ant.redirectTo('page2.html'));
+  };
+  document.getElementById('bBack').onclick = function () {
+    call('navigateBack', ant.navigateBack());
+  };
+  document.getElementById('bExit').onclick = function () {
+    call('exitMiniApp', ant.exitMiniApp());
+  };
+  document.getElementById('bStorage').onclick = function () {
+    ant.storage.set('navlife.mark', 'v1').then(function () {
+      return ant.storage.get('navlife.mark');
+    }).then(function (value) {
+      log('storage 标记 = ' + value + '（升级到 versionCode 2 后应仍在）');
+    }).catch(function (e) {
+      log('storage 失败：' + (e.code || '') + ' ' + (e.message || e));
+    });
+  };
+  log('首页已加载（SDK 由宿主注入，version=' + ant.version + '）');
+</script>
+</body>
+</html>
