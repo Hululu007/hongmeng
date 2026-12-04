@@ -470,6 +470,11 @@ class MarketIndex {
   final String logo;
   final List<MarketEntry> plugins;
 
+  /// 核心段（索引顶层 `cores[]`）：可替换番茄 Rust 核心的条目集，
+  /// 与 plugins 分段解析（坏条目逐条弃、与 plugins 同口径）；消费面
+  /// 见文件尾核心段（[MarketCoreEntry] / [marketCoreCompatOf]）。
+  final List<MarketCoreEntry> cores;
+
   /// 上架（未下架）条目数——市场源管理列表「N 个插件」徽标口径
   /// （2026-10-17 下架机制：统计与列表同源排除 delisted）
   int get visibleCount => plugins.where((e) => !e.delisted).length;
@@ -480,6 +485,7 @@ class MarketIndex {
     this.updatedAt = '',
     this.logo = '',
     this.plugins = const [],
+    this.cores = const [],
   });
 
   /// 解析索引 JSON 原文；无 plugins 数组或全坏条目仍返回索引（空列表）
@@ -495,12 +501,22 @@ class MarketIndex {
         }
       }
     }
+    final cores = <MarketCoreEntry>[];
+    if (v['cores'] is List) {
+      for (final e in v['cores'] as List) {
+        if (e is Map) {
+          final entry = MarketCoreEntry.parse(e.cast<String, dynamic>());
+          if (entry != null) cores.add(entry);
+        }
+      }
+    }
     return MarketIndex(
       name: v['name']?.toString() ?? '',
       desc: v['desc']?.toString() ?? '',
       updatedAt: v['updatedAt']?.toString() ?? '',
       logo: MarketEntry._nonEmpty(v['logo']) ?? '',
       plugins: plugins,
+      cores: cores,
     );
   }
 }
@@ -891,4 +907,251 @@ String resolveMarketUrl(String url, String? base) {
   final i = base.lastIndexOf('/');
   if (i < 0) return url;
   return '${base.substring(0, i + 1)}$url';
+}
+
+// =====================================================================
+// 核心段（cores[]）——可替换番茄 Rust 核心的条目模型与兼容判定。
+// 三端共用一个市场（2026-12-04 定版）：同一索引、同一条目格式；
+// 核心条目的 **name（核心名称）必填显名**——缺名条目判无效、不进
+// 列表（与三端 cores 上架规矩一致，不许解析器静默吞、也不许无名
+// 上架）。判定唯一出口 [marketCoreCompatOf]：指纹门（核心自报的
+// FRB 内容哈希须与本壳桥 `rustContentHash` 逐字一致——桥 ABI 的
+// 兼容凭据只有这一条）＋平台/ABI 门（沿用插件段现行口径）。
+// =====================================================================
+
+/// 核心条目（索引 cores[] 一条）：载荷 = 单个 libfqapi_core.so。
+/// 字段口径逐字对齐共享仓现行登记（2026-12-04 实盘两条）：
+/// id / name / version（构建版本）/ coreVersion（核心自身版本）/
+/// fingerprint（FRB 内容哈希，旧登记字段名 frbHash 同义）/ abi
+/// （单个进程 ABI）/ platform（如 android-arm64）/ shell（登记方
+/// 壳名）/ shellCompat（登记方壳的版本要求，仅信息面——跨壳版本
+/// 线不可比，兼容与否由指纹门终判，不拿别家的版本号挡本壳）/
+/// sha256 / size / url（相对索引目录）/ updatedAt。
+class MarketCoreEntry {
+  final String id;
+
+  /// 核心名称（必填显名）：卡片与详情的标题唯一来源，缺名条目
+  /// [parse] 直接判无效（返回 null）。
+  final String name;
+  final String version;
+  final String coreVersion;
+
+  /// 桥指纹（FRB rustContentHash）：未声明 = null，判定判红
+  /// （无凭据可验，不许蒙混放行）。
+  final int? fingerprint;
+
+  /// 进程 ABI（单个，如 arm64-v8a）；空 = 未声明（不限）。
+  final String abi;
+
+  /// 平台声明（如 android-arm64）；空 = 未声明（不限）。
+  final String platform;
+
+  /// 登记方壳名（fanren / hongmeng-yingshi 等），仅展示与溯源。
+  final String shell;
+
+  /// 登记方壳的版本要求（仅信息面，见类注释）。
+  final String shellCompat;
+  final String? sha256;
+  final int? size;
+  final String url;
+  final String updatedAt;
+
+  const MarketCoreEntry({
+    required this.id,
+    required this.name,
+    this.version = '',
+    this.coreVersion = '',
+    this.fingerprint,
+    this.abi = '',
+    this.platform = '',
+    this.shell = '',
+    this.shellCompat = '',
+    this.sha256,
+    this.size,
+    required this.url,
+    this.updatedAt = '',
+  });
+
+  String get sizeText {
+    if (size == null || size! <= 0) return '';
+    final mb = size! / 1048576;
+    return mb >= 1
+        ? '${mb.toStringAsFixed(1)} MB'
+        : '${(size! / 1024).round()} KB';
+  }
+
+  static MarketCoreEntry? parse(Map<String, dynamic> v) {
+    final id = v['id']?.toString().trim() ?? '';
+    final name = v['name']?.toString().trim() ?? '';
+    final url = v['url']?.toString().trim() ?? '';
+    // 核心名称必填显名：id/name/url 缺一即无效条目（不进列表、不
+    // 静默补名）——三端 cores 规矩（2026-12-03 凡人线定版、12-04
+    // 三端共用市场定版承接）。
+    if (id.isEmpty || name.isEmpty || url.isEmpty) return null;
+    final fpRaw = v['fingerprint'] ?? v['frbHash'];
+    return MarketCoreEntry(
+      id: id,
+      name: name,
+      version: v['version']?.toString() ?? '',
+      coreVersion: v['coreVersion']?.toString() ?? '',
+      fingerprint: fpRaw == null ? null : int.tryParse(fpRaw.toString()),
+      abi: v['abi']?.toString().trim() ?? '',
+      platform: v['platform']?.toString().trim() ?? '',
+      shell: v['shell']?.toString() ?? '',
+      shellCompat: v['shellCompat']?.toString() ?? '',
+      sha256: MarketEntry._nonEmpty(v['sha256'])?.toLowerCase(),
+      size: int.tryParse(v['size']?.toString() ?? ''),
+      url: url,
+      updatedAt: v['updatedAt']?.toString() ?? '',
+    );
+  }
+}
+
+/// 核心来源行（一条核心在一个市场里的登记；与 MarketOffer 同构）
+class MarketCoreOffer {
+  final MarketCoreEntry entry;
+  final String sourceId;
+  final String sourceName;
+
+  /// entry.url 按来源 base 解析后的绝对地址
+  final String resolvedUrl;
+
+  const MarketCoreOffer({
+    required this.entry,
+    required this.sourceId,
+    required this.sourceName,
+    required this.resolvedUrl,
+  });
+}
+
+/// 归并核心条目：同 id 多市场合并、版本最高者为 best（与插件段
+/// MergedMarketEntry 同口径）。
+class MergedMarketCore {
+  final String id;
+  final String name;
+  final MarketCoreOffer best;
+  final List<MarketCoreOffer> offers;
+
+  const MergedMarketCore({
+    required this.id,
+    required this.name,
+    required this.best,
+    required this.offers,
+  });
+
+  String get version => best.entry.version;
+
+  bool hasUpdate(String localVersion) {
+    if (localVersion.isEmpty) return false;
+    return offers.any(
+      (o) => PluginCenter.compareVersions(o.entry.version, localVersion) > 0,
+    );
+  }
+
+  static List<MergedMarketCore> merge(List<MarketCoreOffer> offers) {
+    final byId = <String, List<MarketCoreOffer>>{};
+    for (final o in offers) {
+      byId.putIfAbsent(o.entry.id, () => []).add(o);
+    }
+    final result = <MergedMarketCore>[];
+    for (final e in byId.entries) {
+      final sorted = [...e.value]..sort(
+          (a, b) => PluginCenter.compareVersions(
+                b.entry.version,
+                a.entry.version,
+              ));
+      final best = sorted.first;
+      result.add(
+        MergedMarketCore(
+          id: e.key,
+          name: best.entry.name,
+          best: best,
+          offers: sorted,
+        ),
+      );
+    }
+    result.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return result;
+  }
+}
+
+/// 核心 platform 声明 → 平台键（android-arm64 → android；
+/// windows-x64 → win32；linux → linux）。无法识别返回 null。
+/// 空声明（不限平台）同样返回 null，调用方按「不限」处理须先判空。
+String? marketCorePlatformKey(String platform) {
+  final head = platform
+      .trim()
+      .toLowerCase()
+      .split(RegExp(r'[-_/]'))
+      .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+  return switch (head) {
+        'android' => 'android',
+        'windows' || 'win32' || 'win' => 'win32',
+        'linux' => 'linux',
+        _ => null,
+      };
+}
+
+/// 核心条目兼容判定（纯函数：核心卡圆点 / 详情兼容行 / 安装守卫
+/// 共用唯一出口，与插件段 [marketCompatOf] 同纪律）。
+/// 判定顺序：指纹门 → 平台门 → 架构门。
+/// - 指纹门（核心专属硬门，familyBlock）：未声明指纹或与本壳桥
+///   [bridgeHash]（FRB rustContentHash）不一致 = 红点——桥 ABI
+///   不合的核心 dlopen 进来也调不通 FRB，先在列表层判红、不让
+///   用户白下流量；原因写清两边指纹数值。
+/// - 平台门：platform 声明的平台键与宿主平台键不一致 = 红点
+///   （设备门、非归属拦，familyBlock 恒假）。
+/// - 架构门：abi 声明与宿主**进程 ABI** 不一致 = 红点（dlopen
+///   硬前提，与插件段同口径）；[processAbi] null（桌面/未知）放行。
+MarketCompatVerdict marketCoreCompatOf(
+  MarketCoreEntry e, {
+  required int bridgeHash,
+  String? platformKey,
+  String? processAbi,
+}) {
+  final fp = e.fingerprint;
+  if (fp == null) {
+    return const MarketCompatVerdict(
+      usable: false,
+      family: kMarketFamilyCommon,
+      familyBlock: true,
+      reason: '该核心没有声明桥指纹，无法确认与本机桥兼容，已拦截',
+    );
+  }
+  if (fp != bridgeHash) {
+    return MarketCompatVerdict(
+      usable: false,
+      family: kMarketFamilyCommon,
+      familyBlock: true,
+      reason: '核心指纹（$fp）与本机桥指纹（$bridgeHash）不一致，'
+          '装上也调不通，已拦截',
+    );
+  }
+  if (e.platform.isNotEmpty) {
+    final entryKey = marketCorePlatformKey(e.platform);
+    final hostKey =
+        platformKey ?? BinaryPluginInfo.platformKeyOf(Platform.operatingSystem);
+    if (entryKey == null || entryKey != hostKey) {
+      return MarketCompatVerdict(
+        usable: false,
+        family: kMarketFamilyCommon,
+        reason: entryKey == 'android'
+            ? '仅移动端，当前设备不支持安装'
+            : '仅 ${marketPlatformLabel(entryKey ?? e.platform)}，'
+                '当前设备不支持安装',
+      );
+    }
+  }
+  final abi = processAbi;
+  if (abi != null && e.abi.isNotEmpty && e.abi != abi) {
+    return MarketCompatVerdict(
+      usable: false,
+      family: kMarketFamilyCommon,
+      reason: '当前设备架构（$abi）不受该核心支持（需要 ${e.abi}）',
+    );
+  }
+  return const MarketCompatVerdict(
+    usable: true,
+    family: kMarketFamilyCommon,
+  );
 }
