@@ -23,8 +23,9 @@ import 'package:ds_player/services/drive/pan_scrape_settings.dart';
 /// - 正缓存记录不再按龄过期（30 天 TTL 是「过段时间又重
 ///   刮」的正主）：只有指纹变/手动强刮/记录缺失才重刮；
 ///   负记录保留 6 小时 TTL 重试。
-/// - 缓存淘汰顺序：负记录→未归档正记录→已归档正记录；
-///   正记录上限 50000 只作安全阀（用户定版）。
+/// - 缓存条数上限取消、设无限（用户 2026-12-04 21:47
+///   –21:50 亲口定版）：永不淘汰、已落账一条不丢；显式
+///   正数安全阀的淘汰顺序为负→未归档正→已归档正。
 /// - 缓存文件与队列状态文件：原子写＋同内容备份账，主账
 ///   截断/损坏走备份自愈，不再整表清零；首载单飞。
 /// - 队列状态迁文件实现（脱离 Hive localCache 整箱清空
@@ -122,8 +123,8 @@ void main() {
       );
     });
 
-    test('出厂正缓存上限为 50000（用户定版安全阀）', () {
-      expect(PanScrapeDefaults.settings.maxCacheEntries, 50000);
+    test('出厂刮削缓存无上限（0=无限，用户定版）', () {
+      expect(PanScrapeDefaults.settings.maxCacheEntries, 0);
     });
   });
 
@@ -241,6 +242,15 @@ void main() {
       final all2 = await mem2.allRecords();
       expect(all2.containsKey('p1'), isTrue);
       expect(all2.containsKey('p2'), isTrue);
+
+      // 默认无限（用户定版）：正负合计 52 条一条不丢。
+      final mem3 = PanScrapeMemoryCache(nowMs: () => t += 10);
+      await mem3.put('p1', 'id:p1', const PanScrapedMeta(title: 'P1'));
+      await mem3.put('p2', 'id:p2', const PanScrapedMeta(title: 'P2'));
+      for (var i = 0; i < 50; i++) {
+        await mem3.put('n$i', 'id:n$i', null);
+      }
+      expect((await mem3.allRecords()).length, 52);
     });
   });
 

@@ -74,11 +74,9 @@ class PanAutoQueuePrefsStore implements PanAutoQueueStore {
 
   static const String storageKey = 'hm_pan_scrape_auto_queue_v1';
 
-  /// 已办指纹账上限（超出丢最旧）：2026-12-04 重刮修复批
-  /// 由 4000 提到 50000（与刮削缓存正记录上限同口径对
-  /// 齐）——指纹账是「已刮认住」的凭据，丢一条即该条目
-  /// 被重新入队；一条约百字节，不再拿正确性换体积。
-  static const int doneCap = 50000;
+  /// 已办指纹账不设上限（用户 2026-12-04 定版「设置无
+  /// 限」同口径）：指纹账是「已刮认住」的凭据，丢一条即
+  /// 该条目被重新入队——已落账一条不丢，不再按条数裁剪。
 
   final Future<SharedPreferences> Function() _prefsProvider;
 
@@ -112,13 +110,6 @@ class PanAutoQueuePrefsStore implements PanAutoQueueStore {
     required Map<String, String> done,
   }) async {
     try {
-      var doneTrimmed = done;
-      if (done.length > doneCap) {
-        final keys = done.keys.toList();
-        doneTrimmed = {
-          for (final key in keys.sublist(keys.length - doneCap)) key: done[key]!,
-        };
-      }
       final prefs = await _prefsProvider();
       await prefs.setString(
         storageKey,
@@ -126,7 +117,7 @@ class PanAutoQueuePrefsStore implements PanAutoQueueStore {
           'pending': [for (final job in pending) job.toJson()],
           'disposals': [for (final job in disposals) job.toJson()],
           'organizes': [for (final job in organizes) job.toJson()],
-          'done': doneTrimmed,
+          'done': done,
         }),
       );
     } catch (_) {
@@ -162,8 +153,6 @@ class PanAutoQueueFileStore implements PanAutoQueueStore {
     final docs = await getApplicationDocumentsDirectory();
     return File('${docs.path}/pan_scrape/pan_scrape_queue.json');
   }
-
-  static const int doneCap = PanAutoQueuePrefsStore.doneCap;
 
   final Future<File> Function() _fileProvider;
   final Future<SharedPreferences> Function() _prefsProvider;
@@ -275,21 +264,14 @@ class PanAutoQueueFileStore implements PanAutoQueueStore {
     Map<String, String> done,
   ) async {
     try {
-      var doneTrimmed = done;
-      if (done.length > doneCap) {
-        final keys = done.keys.toList();
-        doneTrimmed = {
-          for (final key in keys.sublist(keys.length - doneCap)) key: done[key]!,
-        };
-      }
       final file = await _fileProvider();
       await file.parent.create(recursive: true);
       final body = JsonUtils.encode({
         'pending': [for (final job in pending) job.toJson()],
         'disposals': [for (final job in disposals) job.toJson()],
         'organizes': [for (final job in organizes) job.toJson()],
-        'done': doneTrimmed,
-        'doneCount': doneTrimmed.length,
+        'done': done,
+        'doneCount': done.length,
       });
       // 原子写：临时文件刷盘后 rename 转正，主账与备份账
       // 写同一份内容（备份恒为最新好账）；任何一步被杀，

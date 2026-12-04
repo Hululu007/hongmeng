@@ -126,78 +126,41 @@ class PanScrapeCacheRecord {
   }
 }
 
-/// 负记录（刮过但没刮到）条数上限：淘汰负记录只是让它
-/// 提前重试、不丢任何成果，故维持小额；正记录的上限是
-/// 「认住」的凭据，另走各实现的 maxEntries（默认 50000，
-/// 2026-12-04 重刮修复批，用户定版——正记录被淘汰＝被
-/// 当未刮重刮，800 的旧上限对真实媒体库数天即顶满、滚
-/// 动顶掉老记录）。
-const int panScrapeNegativeCacheCap = 800;
-
-/// 分账淘汰：正/负记录各自计数，一类超限不挤另一类（旧
-/// 实现混账按全表最旧一刀切，正记录会被后来的负记录顶
-/// 掉、已归档的成果记录也照淘）。
+/// 容量淘汰（用户 2026-12-04 21:47–21:50 亲口定版，上
+/// 限取消设无限）：出厂 maxEntries = 0 即无限——本函数见
+/// cap ≤ 0 直接返回，**永不淘汰，已落账的记录一条不丢**
+/// （800 的旧上限数天顶满、滚动顶掉老记录正是「过段时
+/// 间又重刮」的根子之一，先定的 50000/200000 两档均被
+/// 此口径盖过）。显式给正数时仍作安全阀，淘汰顺序与鸿
+/// 蒙影视/鸿蒙番茄两线同修定案一致：负记录→未归档正记
+/// 录→已归档正记录，各段取最旧——已归档进媒体库的正记
+/// 录是用户眼里「刮好了」的成果，任何情况下最后才轮到
+/// 它（旧实现混账按全表最旧一刀切，正负不分、归档不论）。
 void evictPanScrapeCacheOverflow(
   Map<String, PanScrapeCacheRecord> items,
   Map<String, String> identityIndex, {
-  required int positiveCap,
-  required int negativeCap,
+  required int cap,
 }) {
-  void evictWhile(bool Function(PanScrapeCacheRecord) test, int cap) {
-    while (true) {
-      PanScrapeCacheRecord? oldest;
-      String? oldestKey;
-      var count = 0;
-      for (final entry in items.entries) {
-        if (!test(entry.value)) continue;
-        count++;
-        if (oldest == null || entry.value.atMs <= oldest.atMs) {
-          oldest = entry.value;
-          oldestKey = entry.key;
-        }
-      }
-      if (count <= cap || oldestKey == null) return;
-      final removed = items.remove(oldestKey);
-      if (removed != null && removed.identityKey.isNotEmpty) {
-        identityIndex.remove(removed.identityKey);
-      }
-    }
-  }
-
-  // 淘汰顺序与鸿蒙影视/鸿蒙番茄两线同修定案对齐（2026-
-  // 12-04）：负记录先淘、正记录里未归档的先于已归档的——
-  // 已归档进媒体库的正记录是用户眼里「刮好了」的成果，
-  // 任何情况下都最后才轮到它。负记录走自己的小额上限
-  // （淘它只提前重试）；正记录在 positiveCap 内按
-  // 未归档→已归档两段各取最旧。
-  evictWhile((r) => r.isNegative, negativeCap);
-  while (true) {
-    var positiveCount = 0;
-    String? oldestUnarchivedKey;
-    var oldestUnarchivedAt = 0;
-    String? oldestArchivedKey;
-    var oldestArchivedAt = 0;
+  if (cap <= 0) return; // 无限：永不淘汰（用户定版）。
+  int rankOf(PanScrapeCacheRecord record) => record.isNegative
+      ? 0
+      : (record.archivedCategory.isEmpty ? 1 : 2);
+  while (items.length > cap) {
+    String? victimKey;
+    PanScrapeCacheRecord? victim;
+    var victimRank = 3;
     for (final entry in items.entries) {
-      final record = entry.value;
-      if (record.isNegative) continue;
-      positiveCount++;
-      if (record.archivedCategory.isEmpty) {
-        if (oldestUnarchivedKey == null ||
-            record.atMs <= oldestUnarchivedAt) {
-          oldestUnarchivedKey = entry.key;
-          oldestUnarchivedAt = record.atMs;
-        }
-      } else {
-        if (oldestArchivedKey == null || record.atMs <= oldestArchivedAt) {
-          oldestArchivedKey = entry.key;
-          oldestArchivedAt = record.atMs;
-        }
+      final rank = rankOf(entry.value);
+      if (victim == null ||
+          rank < victimRank ||
+          (rank == victimRank && entry.value.atMs <= victim.atMs)) {
+        victim = entry.value;
+        victimKey = entry.key;
+        victimRank = rank;
       }
     }
-    if (positiveCount <= positiveCap) break;
-    final victim = oldestUnarchivedKey ?? oldestArchivedKey;
-    if (victim == null) break;
-    final removed = items.remove(victim);
+    if (victimKey == null) return;
+    final removed = items.remove(victimKey);
     if (removed != null && removed.identityKey.isNotEmpty) {
       identityIndex.remove(removed.identityKey);
     }
@@ -243,7 +206,7 @@ abstract class PanScrapeCache {
 class PanScrapePrefsCache implements PanScrapeCache {
   PanScrapePrefsCache({
     Future<SharedPreferences> Function()? prefsProvider,
-    this.maxEntries = 50000,
+    this.maxEntries = 0,
     int Function()? nowMs,
   }) : _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -368,8 +331,7 @@ class PanScrapePrefsCache implements PanScrapeCache {
     evictPanScrapeCacheOverflow(
       _items!,
       _identityIndex!,
-      positiveCap: maxEntries,
-      negativeCap: panScrapeNegativeCacheCap,
+      cap: maxEntries,
     );
     await _persist();
   }
@@ -421,7 +383,7 @@ class PanScrapePrefsCache implements PanScrapeCache {
 
 /// 内存实现（测试用，语义与持久实现一致）。
 class PanScrapeMemoryCache implements PanScrapeCache {
-  PanScrapeMemoryCache({int Function()? nowMs, this.maxEntries = 50000})
+  PanScrapeMemoryCache({int Function()? nowMs, this.maxEntries = 0})
     : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final int Function() _nowMs;
@@ -470,8 +432,7 @@ class PanScrapeMemoryCache implements PanScrapeCache {
     evictPanScrapeCacheOverflow(
       _items,
       _identityIndex,
-      positiveCap: maxEntries,
-      negativeCap: panScrapeNegativeCacheCap,
+      cap: maxEntries,
     );
   }
 
@@ -521,7 +482,7 @@ class PanScrapeMemoryCache implements PanScrapeCache {
 class PanScrapeFileCache implements PanScrapeCache {
   PanScrapeFileCache({
     Future<File> Function()? fileProvider,
-    this.maxEntries = 50000,
+    this.maxEntries = 0,
     int Function()? nowMs,
   }) : _fileProvider = fileProvider ?? _defaultFile,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -712,8 +673,7 @@ class PanScrapeFileCache implements PanScrapeCache {
     evictPanScrapeCacheOverflow(
       _items!,
       _identityIndex!,
-      positiveCap: maxEntries,
-      negativeCap: panScrapeNegativeCacheCap,
+      cap: maxEntries,
     );
     await _persist();
   }
