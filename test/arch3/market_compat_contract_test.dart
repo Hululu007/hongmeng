@@ -1,14 +1,21 @@
 /// 市场兼容标记契约（2026-12-03 用户定版：插件市场区分鸿蒙与鸿蒙
 /// 影视的插件，通用绿点、不能用红点 + 中文原因）：
 /// ①判定表钉死——归属三分（DS 原生 = 鸿蒙本家 / FXP 通用形态 =
-/// 通用 / FXP data 载荷与白名单外模块 = 凡人系红点 familyBlock），
-/// 设备门（平台/架构/minApp）复用既有口径、familyBlock 恒假；
+/// 通用 / FXP 白名单外模块 = 凡人系红点 familyBlock），设备门
+/// （平台/架构/minApp）复用既有口径、familyBlock 恒假；
 /// ②判定只吃索引可见信号（pluginId 命名空间段），平台判定可注入
 /// 平台键、与宿主无关；
 /// ③接线钉死——列表圆点/归属行/只看能装、详情兼容性行、install()
 /// 归属守卫、_installOffer 兜底；旧默认隐藏口径（marketEntryVisible
 /// 预过滤 + 全部架构开关）不得回潮；
-/// ④模块认领集同源（2026-12-04 W1 对齐）：compat 判定的 module
+/// ④2026-12-04 数据包分流（用户令「不能装的全部要修通」）：
+/// 女优库数据库包（data 段、尾段 actress_db）改道判绿
+/// （actressDbRoute），安装交演员库导入路；女优库索引数据包
+/// （尾段 actress_index）改道判绿（actressIndexRoute），安装
+/// 交索引导入路；其余 data 包记待修（红点原因写「待修＋卡点」，
+/// 不写「不支持」）；格式层 data 载荷全校验提取
+/// （extractFxpDataPayloads）钉死纯 data 收、混载/无 data/篡改拒；
+/// ⑤模块认领集同源（2026-12-04 W1 对齐）：compat 判定的 module
 /// 分支只认格式层白名单 fxpKnownModuleIds 一个事实源（含 dsh），
 /// 判定集与格式层常量一致由契约钉死，防再漂移回字面集。
 library;
@@ -117,14 +124,84 @@ void main() {
       expect(near.familyBlock, isTrue);
     });
 
-    test('data 数据包 = 凡人系红点（familyBlock + 中文原因）', () {
-      final v = _of(_fxp('com.fanren.plugin.data.actress_index',
+    test('data 索引包 = 通用绿点 + 改道标记（actressIndexRoute）', () {
+      final e = _fxp('com.fanren.plugin.data.actress_index', category: '数据');
+      final v = _of(e);
+      expect(v.usable, isTrue);
+      expect(v.family, kMarketFamilyCommon);
+      expect(v.familyBlock, isFalse);
+      expect(v.actressDbRoute, isFalse);
+      expect(v.actressIndexRoute, isTrue);
+      expect(v.reason, isNull);
+    });
+
+    test('其余 data 包 = 待修红点（familyBlock + 待修原因，不写不支持）', () {
+      final v = _of(_fxp('com.fanren.plugin.data.something_else',
           category: '数据'));
       expect(v.usable, isFalse);
       expect(v.family, kMarketFamilyForeign);
       expect(v.familyBlock, isTrue);
-      expect(v.reason, contains('data 载荷'));
+      expect(v.actressDbRoute, isFalse);
+      expect(v.actressIndexRoute, isFalse);
+      expect(v.reason, contains('待修'));
+      expect(v.reason, contains('消费入口'));
       expect(v.reason, contains('无法安装'));
+      // 待修口径：不许再用旧「装载器不认」式终态说法。
+      expect(v.reason, isNot(contains('装载器不认')));
+    });
+
+    test('女优库数据库包 = 通用绿点 + 改道标记（actressDbRoute）', () {
+      final e = _fxp('com.fanren.plugin.data.actress_db', category: '数据库');
+      final v = _of(e);
+      expect(v.usable, isTrue);
+      expect(v.family, kMarketFamilyCommon);
+      expect(v.familyBlock, isFalse);
+      expect(v.actressDbRoute, isTrue);
+      expect(v.reason, isNull);
+    });
+
+    test('改道认领判据：只认 data 段 + actress_db 尾段', () {
+      expect(
+        fxpIsActressDbDataEntry(
+            _fxp('com.fanren.plugin.data.actress_db')),
+        isTrue,
+      );
+      expect(
+        fxpIsActressDbDataEntry(
+            _fxp('com.fanren.plugin.data.actress_index')),
+        isFalse,
+      );
+      expect(
+        fxpIsActressDbDataEntry(_fxp('com.fanren.plugin.py.actress_db')),
+        isFalse,
+      );
+      expect(
+        fxpIsActressDbDataEntry(
+            _fxp('com.fanren.plugin.module.actress')),
+        isFalse,
+      );
+    });
+
+    test('索引包认领判据：只认 data 段 + actress_index 尾段', () {
+      expect(
+        fxpIsActressIndexDataEntry(
+            _fxp('com.fanren.plugin.data.actress_index')),
+        isTrue,
+      );
+      expect(
+        fxpIsActressIndexDataEntry(
+            _fxp('com.fanren.plugin.data.actress_db')),
+        isFalse,
+      );
+      expect(
+        fxpIsActressIndexDataEntry(_fxp('com.fanren.plugin.py.actress_index')),
+        isFalse,
+      );
+      expect(
+        fxpIsActressIndexDataEntry(
+            _fxp('com.fanren.plugin.module.actress')),
+        isFalse,
+      );
     });
 
     test('白名单外模块 = 凡人系红点（原因带模块名与认领名单）', () {
@@ -246,6 +323,77 @@ void main() {
       expect(tab, contains('if (compat.familyBlock)'));
       expect(manager, contains('if (compat.familyBlock)'));
       expect(manager, contains('marketCompatOf('));
+    });
+
+    test('数据库包改道接线：判定标记 + 安装分发 + 页面接棒', () {
+      expect(model, contains('bool fxpIsActressDbDataEntry('));
+      expect(model, contains('actressDbRoute'));
+      expect(manager, contains('installDataDbPackage'));
+      expect(manager, contains('ActressImportTask.instance.start'));
+      expect(manager, contains('extractFxpDataPayloads'));
+      expect(manager, contains('dataDbInstalledVersion'));
+      expect(tab, contains('ensureActressModuleForImport'));
+      expect(tab, contains('ActressImportPresenter.present()'));
+      expect(tab, contains('_dataDbInfo'));
+    });
+  });
+
+  group('格式层 data 载荷提取（extractFxpDataPayloads）', () {
+    List<int> buildPkg(
+      List<({String type, String name, List<int> bytes})> payloads,
+    ) =>
+        buildFxpPackageBytes(
+          pluginId: 'com.fanren.plugin.data.actress_db',
+          name: '女优库数据库',
+          version: '20261129slim3',
+          payloads: payloads,
+        );
+
+    test('纯 data 包：提取逐段一致 + 清单 dataFiles 推导', () {
+      final pkg = buildPkg([
+        (type: 'data', name: 'actress_library_slim.db.gz', bytes: [1, 2, 3, 4]),
+      ]);
+      final out = extractFxpDataPayloads(pkg);
+      expect(out, hasLength(1));
+      expect(out.single.name, 'actress_library_slim.db.gz');
+      expect(out.single.bytes, [1, 2, 3, 4]);
+      expect(
+        peekFxpManifest(pkg).dataFiles,
+        ['actress_library_slim.db.gz'],
+      );
+    });
+
+    test('混载其它类型载荷：拒绝（不走数据库导入）', () {
+      final pkg = buildPkg([
+        (type: 'data', name: 'a.db.gz', bytes: [1]),
+        (type: 'py', name: 'x.py', bytes: [2]),
+      ]);
+      expect(
+        () => extractFxpDataPayloads(pkg),
+        throwsA(isA<FormatException>()
+            .having((e) => e.message, 'message', contains('不走数据库导入'))),
+      );
+    });
+
+    test('零载荷包：拒绝（没有任何数据载荷）', () {
+      final pkg = buildPkg(const []);
+      expect(
+        () => extractFxpDataPayloads(pkg),
+        throwsA(isA<FormatException>()
+            .having((e) => e.message, 'message', contains('没有任何数据载荷'))),
+      );
+    });
+
+    test('载荷被篡改：全文件校验拒绝', () {
+      final pkg = buildPkg([
+        (type: 'data', name: 'a.db.gz', bytes: [9, 9, 9, 9]),
+      ]);
+      pkg[pkg.length - 33] = pkg[pkg.length - 33] ^ 0xFF;
+      expect(
+        () => extractFxpDataPayloads(pkg),
+        throwsA(isA<FormatException>()
+            .having((e) => e.message, 'message', contains('校验失败'))),
+      );
     });
   });
 }
