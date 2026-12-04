@@ -198,6 +198,7 @@ class ActressIndexImportService {
 
     final before = await store.counts();
     final stats = <ActressIndexFileStat>[];
+    var mergedAny = false;
     try {
       // 固定合并序：目录 → 映射 → 元数据 → 分类表。
       for (final name in actressIndexPayloadWhitelist.keys) {
@@ -219,18 +220,43 @@ class ActressIndexImportService {
               store, name, entry.bytes),
         };
         stats.add(stat);
+        mergedAny = true;
       }
     } on ActressIndexImportCancelled {
+      // 已合并过文件才刷新基准：保证「基准恒与内容一致」，读时
+      // 复算不会把一次半途取消误报成库损坏；零合并则不落基准。
+      if (mergedAny) await _writeBaselines(store, fileHashes);
       return const ActressIndexImportOutcome(
         ok: false,
         error: '已取消索引导入（已合并的部分保留，重新导入会自动补齐）',
       );
     } on ActressIndexImportException catch (e) {
+      if (mergedAny) await _writeBaselines(store, fileHashes);
       return ActressIndexImportOutcome(ok: false, error: e.message);
     }
 
     // —— 收尾落账：逐文件哈希 + 整表摘要基准（读时复算的基准）——
     onProgress?.call('正在校验', 0, 0);
+    await _writeBaselines(store, fileHashes);
+
+    final after = await store.counts();
+    return ActressIndexImportOutcome(
+      ok: true,
+      files: stats,
+      before: before,
+      after: after,
+      warnings: warnings,
+      receipt: _buildReceipt(stats, before, after, warnings),
+    );
+  }
+
+  /// 落账：逐文件哈希（来源凭证）+ 四表整表摘要基准 + 导入
+  /// 时刻。成功收尾与「已合并部分文件后失败/取消」共用——基准
+  /// 恒与库内容一致是读时复算成立的前提。
+  Future<void> _writeBaselines(
+    ActressIndexStore store,
+    Map<String, String> fileHashes,
+  ) async {
     for (final e in fileHashes.entries) {
       await store.setMeta(actressIndexFileHashMetaKey(e.key), e.value);
     }
@@ -256,16 +282,6 @@ class ActressIndexImportService {
     await store.setMeta(
       'last_imported_at',
       DateTime.now().toIso8601String(),
-    );
-
-    final after = await store.counts();
-    return ActressIndexImportOutcome(
-      ok: true,
-      files: stats,
-      before: before,
-      after: after,
-      warnings: warnings,
-      receipt: _buildReceipt(stats, before, after, warnings),
     );
   }
 
