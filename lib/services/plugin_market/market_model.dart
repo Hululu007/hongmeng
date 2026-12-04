@@ -640,21 +640,44 @@ String fxpPluginNamespace(String pluginId) {
 /// 兼容判定结果：usable = 本机能装能用（绿点）；否则红点 + [reason]
 /// 中文原因。[familyBlock] = 归属层面的不能用（他家包、装载器不认），
 /// 与设备层面的平台/架构/版本门区分（安装拦截与文案口径不同）。
+/// [actressDbRoute] = 女优库数据库包改道标记：usable 的前提下为真，
+/// 安装不走站点装载器、改走演员库数据库导入路（市场层据此分发，
+/// 判定与分发同源、防两处各判一套）。
 class MarketCompatVerdict {
   final bool usable;
   final String family;
   final String? reason;
   final bool familyBlock;
+  final bool actressDbRoute;
 
   const MarketCompatVerdict({
     required this.usable,
     required this.family,
     this.reason,
     this.familyBlock = false,
+    this.actressDbRoute = false,
   });
 
   bool get blocked => !usable;
 }
+
+/// 女优库数据库包认领口径（与模块白名单 fxpKnownModuleIds 同范式）：
+/// data 命名空间里只有这一个尾段是「数据库」——载荷是女优库的
+/// .db.gz/.sql，本壳有现成的演员库数据库导入路能吃（设置→数据
+/// 「导入数据库」同一条），市场点装对它改道即可，不再一律按
+/// 「data 载荷不认」拒。其余 data 包（如女优库索引数据包）不是
+/// 数据库、本壳没有对应的导入入口，维持拒绝。包内终判在安装
+/// 时由提取校验＋导入服务的认库校验把关（索引层认领错了也装
+/// 不进去，只会拿到中文原因）。
+const String fxpActressDbDataTail = 'actress_db';
+
+/// 条目是否女优库数据库包（市场改道的唯一认领判据，判定层与
+/// 安装分发共用）：FXP 条目、data 命名空间、pluginId 尾段命中
+/// 认领口径。
+bool fxpIsActressDbDataEntry(MarketEntry e) =>
+    e.isFxp &&
+    fxpPluginNamespace(e.id) == 'data' &&
+    e.id.split('.').last == fxpActressDbDataTail;
 
 /// 条目兼容判定（纯函数：市场列表圆点 / 详情兼容行 / 安装守卫共用
 /// 唯一出口，防各消费点各判一套漂移）。判定只用索引可见信号——
@@ -677,12 +700,37 @@ MarketCompatVerdict marketCompatOf(
     // 也装不上，先在列表层判红、不让用户白下流量。
     final ns = fxpPluginNamespace(e.id);
     if (ns == 'data') {
+      // 女优库数据库包改道（2026-12-04 三端自查）：载荷是数据库、
+      // 本壳导入路能吃，只是站点装载器不收 data 载荷——按通用判，
+      // 过设备门后带改道标记，安装层据此交演员库导入路落库。
+      if (fxpIsActressDbDataEntry(e)) {
+        final gates = _marketDeviceGates(
+          e,
+          kMarketFamilyCommon,
+          abiBlocked: abiBlocked,
+          appVersion: appVersion,
+          platformKey: platformKey,
+          processAbi: processAbi,
+        );
+        if (!gates.usable) return gates;
+        return const MarketCompatVerdict(
+          usable: true,
+          family: kMarketFamilyCommon,
+          actressDbRoute: true,
+        );
+      }
+      // 其余 data 包（如女优库索引数据包：who's 目录/演员映射/
+      // 番号元数据，逐段实读在案）：数据本身是真数据，但本壳
+      // 还没有给这类数据接上消费入口（索引消费子系统未立），
+      // 按 2026-12-04 用户令「不能装的全部要修通」记为待修——
+      // 红点是待修标记不是终态，原因写明卡点，不写「不支持」。
       return const MarketCompatVerdict(
         usable: false,
         family: kMarketFamilyForeign,
         familyBlock: true,
-        reason: '这是凡人系的数据包（data 载荷），鸿蒙的装载器不认这种'
-            '载荷，无法安装',
+        reason: '待修：这是数据包（data 载荷），鸿蒙还没给这类数据'
+            '接上消费入口，暂时无法安装（不是不支持，是还没修通；'
+            '女优库数据库包已修通、走演员库导入）',
       );
     }
     if (ns == 'module') {
