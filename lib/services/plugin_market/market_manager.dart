@@ -16,6 +16,7 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
 import 'package:ds_player/services/actress/actress_import_task.dart';
+import 'package:ds_player/services/fanqie/core_swap_service.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_package.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
@@ -461,6 +462,110 @@ abstract final class MarketManager {
       }
     }
     return MergedMarketEntry.merge(offers);
+  }
+
+  // ============ 核心段归并与装入（市场核心段）============
+
+  /// 全部启用市场的核心段归并：同 id 版本取最高（与插件段
+  /// [merged] 同口径）。核心条目没有下架/卸载隐藏概念——装入与
+  /// 切换的账在换核账（CoreSwapService），市场面只消费索引。
+  static List<MergedMarketCore> mergedCores() {
+    final offers = <MarketCoreOffer>[];
+    for (final s in sources) {
+      if (!s.enabled) continue;
+      final idx = indexes[s.id];
+      if (idx == null) continue;
+      final sName = s.name.isNotEmpty ? s.name : s.url;
+      for (final e in idx.cores) {
+        offers.add(
+          MarketCoreOffer(
+            entry: e,
+            sourceId: s.id,
+            sourceName: sName,
+            resolvedUrl: resolveMarketUrl(e.url, s.url),
+          ),
+        );
+      }
+    }
+    return MergedMarketCore.merge(offers);
+  }
+
+  /// 核心条目的换核账记录（市场卡「已装入/使用中/已回滚」徽标的
+  /// 数据源；null = 未装入）
+  static CoreRecord? coreRecordOf(String id) =>
+      CoreSwapService.instance.recordOf(id);
+
+  /// 当前使用中的外部芯 id（null = 内置芯）
+  static String? get activeCoreId =>
+      CoreSwapService.instance.activeRecord?.id;
+
+  /// 核心条目兼容判定（市场卡圆点/详情/安装守卫共用；判定唯一
+  /// 出口在 model 层 marketCoreCompatOf，本处只喂设备侧参数）
+  static MarketCompatVerdict coreCompatOf(MarketCoreEntry e) =>
+      marketCoreCompatOf(
+        e,
+        bridgeHash: CoreSwapService.instance.bridgeHash,
+        processAbi: DeviceAbis.processAbi(),
+      );
+
+  /// 安装一颗市场核心：判定守卫（与列表圆点同源 marketCoreCompatOf，
+  /// 不过不下流量）→ 下载（dio 与插件安装同口径）→ 换核账登记
+  /// （与本地导入同一入口、同一校验链）。sha256 未声明拒装——
+  /// 无从验文件真身，不许蒙混装入。已登记记录的纯切换走
+  /// CoreSwapService.activateRecord，不经本入口重复下载。
+  static Future<void> installCore(
+    MarketCoreOffer offer, {
+    void Function(int, int)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final e = offer.entry;
+    if (_installing.contains(e.id)) throw Exception('该核心正在安装中');
+    final verdict = coreCompatOf(e);
+    if (!verdict.usable) {
+      throw Exception('「${e.name}」${verdict.reason}');
+    }
+    if (e.sha256 == null || e.sha256!.isEmpty) {
+      throw Exception('「${e.name}」未声明 sha256，无法校验文件真身，已拒绝安装');
+    }
+    _installing.add(e.id);
+    try {
+      final tmpDir = await getTemporaryDirectory();
+      final tmp = File('${tmpDir.path}/market_core_${e.id}.so');
+      try {
+        if (offer.resolvedUrl.startsWith('http://') ||
+            offer.resolvedUrl.startsWith('https://')) {
+          await _dio.download(
+            applyGithubProxy(offer.resolvedUrl, activeGithubProxy),
+            tmp.path,
+            onReceiveProgress: onProgress,
+            cancelToken: cancelToken,
+          );
+        } else {
+          // 本地市场包：直接拷贝（同盘复制，免网络）
+          final src = File(offer.resolvedUrl);
+          if (!src.existsSync()) {
+            throw Exception('包文件不存在：${offer.resolvedUrl}');
+          }
+          await src.copy(tmp.path);
+          onProgress?.call(1, 1);
+        }
+        await CoreSwapService.instance.registerCore(
+          file: tmp,
+          id: e.id,
+          name: e.name,
+          version: e.version,
+          declaredFingerprint: e.fingerprint,
+          declaredSha256: e.sha256,
+          source: kCoreSourceMarket,
+          sourceLabel: offer.sourceName,
+        );
+        cacheSignal.value++;
+      } finally {
+        if (tmp.existsSync()) tmp.deleteSync();
+      }
+    } finally {
+      _installing.remove(e.id);
+    }
   }
 
   // ============ 本地安装判定（§三）============

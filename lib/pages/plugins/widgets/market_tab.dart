@@ -15,6 +15,7 @@ import 'package:ds_player/pages/actress/actress_import_presenter.dart';
 import 'package:ds_player/pages/live/live_page.dart';
 import 'package:ds_player/pages/plugins/widgets/plugin_search_bar.dart';
 import 'package:ds_player/pages/plugins/widgets/xp_download_dialog.dart';
+import 'package:ds_player/services/fanqie/core_swap_service.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
@@ -46,7 +47,7 @@ class _MarketTabState extends State<MarketTab> {
   // 主体是引擎/运行时）；鸿蒙预置市场已换我们仓库（主体是四档 .exe
   // 条目），默认落「全部」，避免首开市场停在空的环境档（2026-12-01
   // 市场接线批）
-  String _category = 'all'; // all / env（环境）/ app（应用）/ site（站点插件）/ book（小说源）/ audio（听书源）/ comic（漫画源）/ live（直播）/ hiker（海阔规则）
+  String _category = 'all'; // all / env（环境）/ app（应用）/ site（站点插件）/ book（小说源）/ audio（听书源）/ comic（漫画源）/ live（直播）/ hiker（海阔规则）/ core（核心）
 
   /// 搜索词（2026-10-13 三 tab 统一搜索；与类别/安装态 chips 叠加过滤）。
   /// 搜索框默认收起（横幅放大镜按钮唤出，2026-10-13 用户拍板）
@@ -112,6 +113,32 @@ class _MarketTabState extends State<MarketTab> {
     final merged = MarketManager.merged();
     final sources = MarketManager.sources;
     final byId = {for (final m in merged) m.id: m};
+    // 核心段（市场核心段）：与插件段分开归并/分开列表，类别切到
+    // 「核心」时整表换核心卡（摘要条/搜索/安装态过滤/只看能装复用）
+    final cores = MarketManager.mergedCores();
+    final coreMode = _category == 'core';
+    final shownCores = cores.where((c) {
+      final rec = MarketManager.coreRecordOf(c.id);
+      final installed = rec != null;
+      if (_onlyUsable &&
+          !installed &&
+          !MarketManager.coreCompatOf(c.best.entry).usable) {
+        return false;
+      }
+      if (_kw.isNotEmpty) {
+        final kw = _kw.toLowerCase();
+        final hit = c.name.toLowerCase().contains(kw) ||
+            c.id.toLowerCase().contains(kw);
+        if (!hit) return false;
+      }
+      final up = installed && c.hasUpdate(rec?.version ?? '');
+      return switch (_filter) {
+        'update' => up,
+        'installed' => installed,
+        'notinst' => !installed,
+        _ => true,
+      };
+    }).toList();
     // 可见性（2026-12-03 兼容标记口径，用户定版「区分＋标记、不是
     // 下架」）：不适配条目不再默认隐藏——全部条目可浏览，靠卡片圆点
     // 区分（能用绿 / 不能用红 + 原因），装时拦截说明。原「全部架构」
@@ -145,12 +172,17 @@ class _MarketTabState extends State<MarketTab> {
       'market.filter.catComic': () => setState(() => _category = 'comic'),
       'market.filter.catLive': () => setState(() => _category = 'live'),
       'market.filter.catHiker': () => setState(() => _category = 'hiker'),
+      'market.filter.catCore': () => setState(() => _category = 'core'),
       // 只看能装开关（自动化 toggle；_installOffer 兜底拒直驱不适配条目）
       'market.filter.usableOnly': () =>
           setState(() => _onlyUsable = !_onlyUsable),
       for (final m in merged) ...{
         'market.detail.${m.id}': () => _detailSheet(context, m),
         'market.install.${m.id}': () => _installBest(m),
+      },
+      for (final c in cores) ...{
+        'market.core.detail.${c.id}': () => _coreDetailSheet(context, c),
+        'market.core.install.${c.id}': () => _installCoreBest(c),
       },
     });
     if (sources.isEmpty) return _emptyState(context, cs);
@@ -195,7 +227,10 @@ class _MarketTabState extends State<MarketTab> {
             hint: '搜索市场插件…',
           ),
         _filterChips(cs, visible, byId, upCount),
-        Expanded(
+        if (coreMode)
+          Expanded(child: _coreListView(context, cs, shownCores))
+        else
+          Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
               : RefreshIndicator(
@@ -502,6 +537,7 @@ class _MarketTabState extends State<MarketTab> {
               catChip('comic', '漫画源'),
               catChip('live', '直播'),
               catChip('hiker', '海阔规则'),
+              catChip('core', '核心'),
             ],
           ),
         ],
@@ -1033,6 +1069,701 @@ class _MarketTabState extends State<MarketTab> {
       }
     }
     if (mounted) setState(() {});
+  }
+
+  // ======== 核心段（市场核心段）========
+
+  /// 核心列表（类别 = 核心时整表替换插件列表）：复用下拉刷新与
+  /// 底部预留口径，卡片走 [_coreCard]。
+  Widget _coreListView(
+    BuildContext context,
+    ColorScheme cs,
+    List<MergedMarketCore> shownCores,
+  ) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    }
+    return RefreshIndicator(
+      onRefresh: () => _refresh(silent: true),
+      child: shownCores.isEmpty
+          ? ListView(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                0,
+                12,
+                96 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 120),
+                  child: Center(
+                    child: Text(
+                      '该筛选下暂无核心',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : ListView(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                0,
+                12,
+                96 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                for (final c in shownCores) ...[
+                  _coreCard(context, cs, c),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+    );
+  }
+
+  /// 核心卡：圆点（指纹门判定）＋**核心名称**标题＋使用中/已回滚
+  /// 徽标＋指纹信息行＋原因行（红点当场可见），与插件卡同版式。
+  Widget _coreCard(BuildContext context, ColorScheme cs, MergedMarketCore c) {
+    final e = c.best.entry;
+    final verdict = MarketManager.coreCompatOf(e);
+    final rec = MarketManager.coreRecordOf(c.id);
+    final installed = rec != null;
+    final isActive = MarketManager.activeCoreId == c.id;
+    final failed = rec?.state == kCoreStateFailed;
+    final recVersion = rec?.version ?? '';
+    final up = installed && !failed && c.hasUpdate(recVersion);
+    final installing = MarketManager.isInstalling(c.id);
+    final meta = [
+      if (e.coreVersion.isNotEmpty) '核心 v${e.coreVersion}',
+      '构建 v${c.version}',
+      if (e.sizeText.isNotEmpty) e.sizeText,
+      c.best.sourceName,
+    ].join(' · ');
+    return Card(
+      margin: EdgeInsets.zero,
+      child: DsFocusable(
+        onActivate: () => _coreDetailSheet(context, c),
+        borderRadius: 12,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _coreDetailSheet(context, c),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: _initialBadge(cs, c.name),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              _compatDot(verdict),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  c.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (isActive) ...[
+                                const SizedBox(width: 6),
+                                _badge(cs, '使用中'),
+                              ] else if (failed) ...[
+                                const SizedBox(width: 6),
+                                _badge(cs, '已回滚', warn: true),
+                              ],
+                              if (c.offers.length > 1) ...[
+                                const SizedBox(width: 6),
+                                _badge(cs, '${c.offers.length} 源'),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  '指纹 ${e.fingerprint ?? '未声明'} · 本机桥 '
+                  '${CoreSwapService.instance.bridgeHash}'
+                  '${e.abi.isEmpty ? '' : ' · 架构 ${e.abi}'}'
+                  '${e.platform.isEmpty ? '' : ' · 平台 ${e.platform}'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                if (up) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(Icons.upgrade, size: 14, color: cs.primary),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          '已装入 v$recVersion，市场有更新 v${c.version}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else if (!verdict.usable) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    verdict.reason ?? '',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ] else if (failed && rec.failReason.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '已回滚：${rec.failReason}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        [
+                          '核心',
+                          marketFamilyLabel(verdict.family),
+                          if (e.shell.isNotEmpty) '登记方 ${e.shell}',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _coreDetailSheet(context, c),
+                      child: const Text('详情', style: TextStyle(fontSize: 13)),
+                    ),
+                    const SizedBox(width: 4),
+                    if (installing)
+                      const SizedBox(
+                        width: 76,
+                        child: FilledButton.tonal(
+                          onPressed: null,
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      )
+                    else if (!verdict.usable)
+                      const OutlinedButton(
+                        onPressed: null,
+                        child: Text('不支持'),
+                      )
+                    else if (isActive)
+                      const OutlinedButton(
+                        onPressed: null,
+                        child: Text('使用中'),
+                      )
+                    else if (up)
+                      FilledButton(
+                        onPressed: () => _installCoreOffer(c.best),
+                        child: const Text('更新'),
+                      )
+                    else if (failed)
+                      FilledButton(
+                        onPressed: () => _installCoreOffer(c.best),
+                        child: const Text('重新安装'),
+                      )
+                    else if (installed)
+                      FilledButton.tonal(
+                        onPressed: () => _activateCore(c),
+                        child: const Text('切换到此核心'),
+                      )
+                    else
+                      FilledButton.tonal(
+                        onPressed: () => _installCoreOffer(c.best),
+                        child: const Text('安装'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 切换到已登记的核心（不重复下载；下次启动生效）
+  Future<void> _activateCore(MergedMarketCore c) async {
+    final err = CoreSwapService.instance.activateRecord(c.id);
+    if (err != null) {
+      SmartDialog.showToast(err);
+      return;
+    }
+    SmartDialog.showToast('已切换到「${c.name}」，下次启动生效');
+    if (mounted) setState(() {});
+  }
+
+  /// UiActions 直驱入口：已登记且无更新 → 直接切换；其余走安装。
+  void _installCoreBest(MergedMarketCore c) {
+    final rec = MarketManager.coreRecordOf(c.id);
+    if (rec != null &&
+        rec.state == kCoreStateReady &&
+        !c.hasUpdate(rec.version)) {
+      unawaited(_activateCore(c));
+      return;
+    }
+    unawaited(_installCoreOffer(c.best));
+  }
+
+  Future<void> _installCoreOffer(MarketCoreOffer offer) async {
+    final e = offer.entry;
+    // 判定兜底（直驱不经过置灰按钮）：红点核心给中文原因、不进下载
+    final verdict = MarketManager.coreCompatOf(e);
+    if (!verdict.usable) {
+      SmartDialog.showToast('「${e.name}」${verdict.reason}');
+      return;
+    }
+    await _runCoreInstall(offer);
+  }
+
+  /// 核心下载装入：与插件安装同一套 XP 下载弹窗（真实字节进度＋
+  /// 真取消），下载后由 MarketManager.installCore 交换核账登记。
+  Future<void> _runCoreInstall(MarketCoreOffer offer) async {
+    final e = offer.entry;
+    final progress = ValueNotifier<DownloadProgressState>(
+      DownloadProgressState(declaredSize: e.size, startedAt: DateTime.now()),
+    );
+    final cancelToken = CancelToken();
+    var dialogOpen = true;
+    void closeDialog() {
+      if (!dialogOpen) return;
+      dialogOpen = false;
+      SmartDialog.dismiss();
+    }
+
+    void cancelDownload() {
+      if (!cancelToken.isCancelled) cancelToken.cancel('用户取消下载');
+      closeDialog();
+    }
+
+    final session = Object();
+    _activeDownloadCancel = cancelDownload;
+    _activeDownloadSession = session;
+    unawaited(
+      SmartDialog.show(
+        builder: (_) => XpDownloadDialog(
+          progress: progress,
+          fileName: _coreFileName(offer),
+          onCancel: cancelDownload,
+        ),
+      ),
+    );
+    var lastLine = '';
+    try {
+      await MarketManager.installCore(
+        offer,
+        cancelToken: cancelToken,
+        onProgress: (received, total) {
+          final next = progress.value.copyWith(
+            received: received,
+            rawTotal: total,
+          );
+          final line = DownloadProgressMath.downloadedLine(
+            received,
+            next.total,
+          );
+          if (line != lastLine) {
+            lastLine = line;
+            progress.value = next;
+          }
+        },
+      );
+      closeDialog();
+      SmartDialog.showToast('已装入「${e.name}」并设为使用中，下次启动生效');
+    } catch (err) {
+      closeDialog();
+      if (cancelToken.isCancelled) {
+        SmartDialog.showToast('已取消下载 ${e.name}');
+      } else {
+        SmartDialog.showToast('安装失败：$err');
+      }
+    } finally {
+      if (identical(_activeDownloadSession, session)) {
+        _activeDownloadCancel = null;
+        _activeDownloadSession = null;
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 核心下载弹窗文件名行（与插件口径同：地址末段像文件名才用）
+  String _coreFileName(MarketCoreOffer offer) {
+    var seg =
+        offer.resolvedUrl.split('/').last.split('?').first.split('#').first;
+    if (seg.contains('.') && seg.length <= 80) {
+      try {
+        seg = Uri.decodeComponent(seg);
+      } catch (_) {
+        // 解码失败保留原串
+      }
+      if (seg.isNotEmpty) return seg;
+    }
+    return offer.entry.name;
+  }
+
+  /// 核心详情：兼容性行（指纹门结论）＋登记信息（来源市场/登记方/
+  /// 版本要求口径/架构/平台/sha256）＋已装记录（状态/回滚原因）＋
+  /// 来源选择＋安装/更新/切换按钮（footer 联动选中来源）。
+  Future<void> _coreDetailSheet(
+    BuildContext context,
+    MergedMarketCore c,
+  ) async {
+    final cs = Theme.of(context).colorScheme;
+    final selected = ValueNotifier<MarketCoreOffer>(c.best);
+    final e = c.best.entry;
+    final verdict = MarketManager.coreCompatOf(e);
+    final rec = MarketManager.coreRecordOf(c.id);
+    final isActive = MarketManager.activeCoreId == c.id;
+    final failed = rec?.state == kCoreStateFailed;
+    final bridge = CoreSwapService.instance.bridgeHash;
+    Widget kv(String k, String v) => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 76,
+                child: Text(
+                  k,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  v,
+                  style: const TextStyle(fontSize: 12.5, height: 1.5),
+                ),
+              ),
+            ],
+          ),
+        );
+    await showAppSheet<void>(
+      context,
+      title: c.name,
+      heightFactor: 0.72,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: _initialBadge(cs, c.name),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [
+                        if (e.coreVersion.isNotEmpty) '核心 v${e.coreVersion}',
+                        '构建 v${c.version}',
+                        if (e.sizeText.isNotEmpty) e.sizeText,
+                      ].join(' · '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _badge(cs, '可替换核心'),
+                        if (isActive) _badge(cs, '使用中'),
+                        if (failed) _badge(cs, '已回滚', warn: true),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _sectionTitle(context, '兼容性'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: _compatDot(verdict),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  verdict.usable
+                      ? '本机可用 · ${marketFamilyLabel(verdict.family)}'
+                          '（指纹与本机桥一致）'
+                      : '本机不可用 · ${marketFamilyLabel(verdict.family)}'
+                          '：${verdict.reason}',
+                  style: const TextStyle(fontSize: 12.5, height: 1.6),
+                ),
+              ),
+            ],
+          ),
+          _sectionTitle(context, '登记信息'),
+          kv('来源市场', c.best.sourceName),
+          if (e.shell.isNotEmpty) kv('登记方', e.shell),
+          if (e.shellCompat.isNotEmpty)
+            kv(
+              '版本要求',
+              '${e.shellCompat}（登记方壳自己的版本线，跨壳不可比，'
+              '兼容只看指纹）',
+            ),
+          kv('桥指纹', '${e.fingerprint ?? '未声明'}（本机桥 $bridge）'),
+          if (e.abi.isNotEmpty) kv('架构', e.abi),
+          if (e.platform.isNotEmpty) kv('平台', e.platform),
+          if (e.sha256 != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 76,
+                  child: Text(
+                    'SHA-256',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    e.sha256!,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: 'monospace',
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+                DsFocusBox(
+                  onActivate: () {
+                    Clipboard.setData(ClipboardData(text: e.sha256!));
+                    SmartDialog.showToast('SHA-256 已复制');
+                  },
+                  child: InkWell(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: e.sha256!));
+                      SmartDialog.showToast('SHA-256 已复制');
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(Icons.copy, size: 13),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          if (rec != null) ...[
+            _sectionTitle(context, '已装记录'),
+            kv('版本', 'v${rec.version}'),
+            kv('来源', rec.sourceLabel.isEmpty ? rec.source : rec.sourceLabel),
+            kv('装入时间', rec.installedAt),
+            kv(
+              '状态',
+              isActive
+                  ? '使用中（下次启动按本记录定芯）'
+                  : failed
+                      ? '已回滚（不可用）'
+                      : '已装入（未选用）',
+            ),
+            if (failed && rec.failReason.isNotEmpty)
+              kv('回滚原因', rec.failReason),
+          ],
+          _sectionTitle(
+            context,
+            c.offers.length > 1 ? '来源（同 id 择优：默认版本最高者，可切换）' : '来源',
+          ),
+          StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                for (final o in c.offers)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: DsFocusBox(
+                      borderRadius: 10,
+                      onActivate: () {
+                        selected.value = o;
+                        setState(() {});
+                      },
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          selected.value = o;
+                          setState(() {});
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: identical(o, selected.value)
+                                  ? cs.primary
+                                  : cs.outlineVariant,
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(
+                                  identical(o, selected.value)
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_off,
+                                  size: 16,
+                                  color: cs.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      o.sourceName,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'v${o.entry.version}'
+                                      '${o.entry.sizeText.isEmpty ? '' : ' · ${o.entry.sizeText}'}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      footer: ValueListenableBuilder<MarketCoreOffer>(
+        valueListenable: selected,
+        builder: (context, sel, _) {
+          final selVerdict = MarketManager.coreCompatOf(sel.entry);
+          final selRec = MarketManager.coreRecordOf(c.id);
+          final selActive = MarketManager.activeCoreId == c.id;
+          final selFailed = selRec?.state == kCoreStateFailed;
+          final selUp = selRec != null &&
+              !selFailed &&
+              c.hasUpdate(selRec.version);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: SizedBox(
+              width: double.infinity,
+              child: !selVerdict.usable
+                  ? FilledButton.icon(
+                      onPressed: null,
+                      icon: const Icon(Icons.block, size: 16),
+                      label: const Text('本机不可用'),
+                    )
+                  : selActive && !selUp
+                      ? const FilledButton.icon(
+                          onPressed: null,
+                          icon: Icon(Icons.check, size: 16),
+                          label: Text('使用中（下次启动生效）'),
+                        )
+                      : FilledButton.icon(
+                          onPressed: MarketManager.isInstalling(c.id)
+                              ? null
+                              : () {
+                                  Navigator.of(context).pop();
+                                  if (selRec != null &&
+                                      !selFailed &&
+                                      !selUp &&
+                                      !selActive) {
+                                    _activateCore(c);
+                                  } else {
+                                    _installCoreOffer(sel);
+                                  }
+                                },
+                          icon: const Icon(Icons.add, size: 16),
+                          label: Text(
+                            selRec == null
+                                ? '安装 v${sel.entry.version}'
+                                : selFailed
+                                    ? '重新安装 v${sel.entry.version}'
+                                    : selUp
+                                        ? '更新到 v${sel.entry.version}'
+                                        : '切换到此核心',
+                          ),
+                        ),
+            ),
+          );
+        },
+      ),
+    );
+    selected.dispose();
   }
 
   /// 弹窗文件名行：下载地址末段文件名（去 query/锚点、URL 解码）；
