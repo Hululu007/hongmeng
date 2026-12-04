@@ -26,7 +26,10 @@ class PanScrapeAutoBootstrap {
           engine.listDriveFolderFiles(providerId, folderId, page),
       rootFolderIdOf: engine.driveRootFolderId,
       disposalStore: PanAdDisposalPrefsStore(),
-      stateStore: PanAutoQueuePrefsStore(),
+      // 队列状态走文件实现（2026-12-04 重刮修复批）：Prefs
+      // 垫片后端 Hive localCache 整箱清空会连坐指纹账，见
+      // PanAutoQueueFileStore 注释；旧 Prefs 账由其首载迁移。
+      stateStore: PanAutoQueueFileStore(),
       pacingStore: PanScrapePacingPrefsStore(),
       adMover: ({required providerId, required fileId}) async {
         final executor = EnginePanDriveMoveExecutor(
