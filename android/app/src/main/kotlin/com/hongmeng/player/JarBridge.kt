@@ -5,6 +5,12 @@ package com.hongmeng.player
 // com.hongmeng/jarbridge；③摘除「系统出口代理下发」整条链（代理地址字段、
 // 把代理刷进各 jar 加载器的函数及其在建蜘蛛处的调用）——DS 无凡人的系统
 // 出口代理接线，此为有意差异，不设替代实现。
+//
+// Guard 子系统（加固 jar 支持）自火蚁（Huoyi）生产 JarBridge 移植：
+// GuardDexClassLoader / isGuardJar / ensureGuardInit / guardProxyInvoke
+// 四件逐字移植火蚁 moyi/JarBridge.kt 的同名生产实现，仅按本文件既有
+// 结构做接线适配（loaderFor 分支、spiderFor 前置调用、jarProxy 分流、
+// 换包时清 Guard 初始化标记）；识别口径宁窄勿宽，普通 jar 零改动。
 
 import android.content.Context
 import android.os.Handler
@@ -31,6 +37,9 @@ object JarBridge {
     private val loaders = ConcurrentHashMap<String, DexClassLoader>()
     private val spiders = ConcurrentHashMap<String, Any>()
     private val initialized = ConcurrentHashMap.newKeySet<String>()
+    // Guard jar 已完成 Init 预初始化的配置集合（每配置只跑一次，
+    // 失败即清标记以便下次重试）。
+    private val guardInitialized = ConcurrentHashMap.newKeySet<String>()
     // 同一 configId 的解包锁：Dart 侧首页影视区一窗 3 站并发加载时，
     // 3 路 callJson 会同时调 ensureJar；不加锁时它们抢同一个
     // `<configId>.jar.part` 临时文件和同一个目标文件，互相删文件、
@@ -504,12 +513,95 @@ object JarBridge {
         }
     }
 
+    /**
+     * Guard jar 专用加载器：壳内自带同名兼容层 Init，父优先会让 jar 内的
+     * Guard 类拿到壳的 Init，构造时字段初始化直接抛错。专属名子优先
+     * （先在 jar 内找，找不到回落父优先），其余一律父优先，与普通
+     * DexClassLoader 行为一致。
+     */
+    private class GuardDexClassLoader(
+        dexPath: String,
+        optimizedDirectory: String?,
+        librarySearchPath: String?,
+        parent: ClassLoader
+    ) : DexClassLoader(dexPath, optimizedDirectory, librarySearchPath, parent) {
+
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            // getClassLoadingLock 不在 Android 编译 SDK 里；DexClassLoader
+            // 未注册并行加载，类加载锁语义上就是 this，直接锁 this。
+            return synchronized(this) {
+                var loaded = findLoadedClass(name)
+                if (loaded == null) {
+                    loaded = if (isGuardOwnedClass(name)) {
+                        try {
+                            findClass(name)
+                        } catch (ignored: ClassNotFoundException) {
+                            super.loadClass(name, false)
+                        }
+                    } else {
+                        super.loadClass(name, false)
+                    }
+                }
+                if (resolve) resolveClass(loaded)
+                loaded
+            }
+        }
+
+        private fun isGuardOwnedClass(name: String): Boolean {
+            if (!name.startsWith("com.github.catvod.spider.")) return false
+            val simple = name.substringAfterLast('.').substringBefore('$')
+            return simple == "Init" || simple == "DexNative" || simple == "NativeFile" ||
+                simple.endsWith("Guard")
+        }
+    }
+
+    /**
+     * 判别 Guard jar：jar 内同时含 com.github.catvod.spider.DexNative
+     * 与至少一个 com.github.catvod.spider.*Guard 类。任何异常都返回
+     * false，走普通路径，绝不影响现有 jar。
+     */
+    @Suppress("DEPRECATION")
+    private fun isGuardJar(jarFile: File, optimizedDir: File): Boolean {
+        return try {
+            val dexFile = DexFile.loadDex(
+                jarFile.absolutePath,
+                File(optimizedDir, jarFile.name + ".odex").absolutePath,
+                0
+            )
+            try {
+                var hasDexNative = false
+                var hasGuardClass = false
+                val entries = dexFile.entries()
+                while (entries.hasMoreElements()) {
+                    val name = entries.nextElement()
+                    if (name == "com.github.catvod.spider.DexNative") hasDexNative = true
+                    if (name.startsWith("com.github.catvod.spider.") &&
+                        name.substringAfterLast('.').substringBefore('$').endsWith("Guard")
+                    ) {
+                        hasGuardClass = true
+                    }
+                    if (hasDexNative && hasGuardClass) break
+                }
+                hasDexNative && hasGuardClass
+            } finally {
+                runCatching { dexFile.close() }
+            }
+        } catch (error: Throwable) {
+            false
+        }
+    }
+
     private fun loaderFor(context: Context, configId: String, jarPath: String): DexClassLoader {
         return loaders.computeIfAbsent(configId) {
-            JarFilePrep.sealForLoad(File(jarPath))
+            val jar = File(jarPath)
+            JarFilePrep.sealForLoad(jar)
             val optimized = File(context.codeCacheDir, "jarbridge_$configId")
             if (!optimized.exists()) optimized.mkdirs()
-            DexClassLoader(jarPath, optimized.absolutePath, null, context.classLoader)
+            if (isGuardJar(jar, optimized)) {
+                GuardDexClassLoader(jarPath, optimized.absolutePath, null, context.classLoader)
+            } else {
+                DexClassLoader(jarPath, optimized.absolutePath, null, context.classLoader)
+            }
         }
     }
 
