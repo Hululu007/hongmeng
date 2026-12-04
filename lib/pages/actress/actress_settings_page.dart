@@ -16,7 +16,9 @@ import 'actress_all_files_prompt.dart';
 import 'actress_db_intake_flow.dart';
 import 'actress_db_manage_page.dart';
 
-/// 演员库设置页（模块内设置入口：演员库主页右上角齿轮进）。
+/// 演员库设置页（模块内设置入口：演员库主页右上角菜单进——
+/// 原搜索栏齿轮已按 2026-12-04 21:01 用户令摘除，去处并入
+/// 右上角菜单）。
 /// 与设置→数据那张演员库卡、数据库管理页共用同一套管线与账，
 /// 不另起一套：
 /// - 数据库区：状态读同一个槽位（ActressLibraryDb）、导入走
