@@ -120,6 +120,53 @@ bool _matches(String text, List<String> needles) => needles.any(text.contains);
 
 final _cjkText = RegExp(r'[一-鿿　-〿＀-￯]');
 
+/// 已知异常类名前缀（JS Error 家族与各引擎异常的 toString 形态）：
+/// 这类前缀是运行时外壳、不是给用户看的文案，展示前一律剥离，
+/// 只留规则/源自身的消息本体（SOURCE-COMPAT #39：海阔规则
+/// setError 的中文文案曾带「Error: 」前缀整页上屏）。
+const _rawErrorPrefixes = [
+  'Bad state',
+  'Error',
+  'Exception',
+  'StateError',
+  'TypeError',
+  'ReferenceError',
+  'RangeError',
+  'SyntaxError',
+  'EvalError',
+  'URIError',
+  'QjsException',
+  'ApiException',
+  'FormatException',
+  'TimeoutException',
+  'SocketException',
+  'HttpException',
+  'PlatformException',
+  'MissingPluginException',
+  'DioException',
+];
+
+/// 逐层剥异常类名前缀（具名表 + 任意 *Exception 形态），最多 3 层。
+String _stripRawErrorPrefixes(String text) {
+  var out = text;
+  for (var i = 0; i < 3; i++) {
+    var hit = false;
+    for (final p in _rawErrorPrefixes) {
+      if (out.startsWith('$p: ')) {
+        out = out.substring(p.length + 2).trim();
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) {
+      final m = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*Exception: ').firstMatch(out);
+      if (m == null) break;
+      out = out.substring(m.end).trim();
+    }
+  }
+  return out;
+}
+
 /// 站点链用户可见错误收口（与番茄链 userFacingError 同规则、站点版）：
 /// 异常原文可能带签名地址/英文栈，一律不直接上屏——
 /// - 本仓自产的中文文案（蜘蛛/解析层定版中文）剥掉异常类型前缀后透传；
@@ -131,8 +178,7 @@ String siteUserFacingError(
   String fallback = '播放失败，请稍后重试',
 }) {
   if (error is TimeoutException) return '加载超时，请检查网络后重试';
-  var text = error.toString().trim();
-  text = text.replaceFirst(RegExp(r'^[A-Za-z_]*Exception: '), '');
+  final text = _stripRawErrorPrefixes(error.toString().trim());
   if (text.isNotEmpty &&
       text.length <= 120 &&
       _cjkText.hasMatch(text) &&

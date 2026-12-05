@@ -276,7 +276,14 @@ class HikerQjsEval {
       final error = res?['error']?.toString();
       if (error != null && error.isNotEmpty) {
         debugPrint('[hiker-eval] $error\n${res?['log'] ?? ''}');
-        throw QjsException(error);
+        // JS Error 的 toString 自带「Error: 」类名前缀，是运行时
+        // 外壳不是文案本体（规则 setError 的中文消息曾因此整页
+        // 上屏，SOURCE-COMPAT #39）：在引擎边界先剥一层，展示
+        // 收口 siteUserFacingError 另有同口径兜底。
+        throw QjsException(error.replaceFirst(
+            RegExp(r'^(Error|TypeError|ReferenceError|RangeError|'
+                r'SyntaxError|EvalError|URIError): '),
+            ''));
       }
       return HikerEvalOutcome(
         kind: res?['kind']?.toString(),
