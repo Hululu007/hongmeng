@@ -25,8 +25,18 @@ import 'actress_work_page.dart';
 /// 先＋MYTV/db 自动挂载直读），挂载库经 MountedLibraryStore
 /// 登记账＋ActressMountedBrowseView 内嵌浏览（与独立挂载页
 /// 同一份实现），不另立第二本账。
+///
+/// 刷新接线（2026-12-05 挂载不显修复，照番茄回面必刷口径）：
+/// 本面每次（重）载都走登记账的显式重读（reload，读盘上最
+/// 新账）；从本面的「数据库管理」回来即重载；主页递增
+/// [refreshToken]（右上角菜单进管理页返回、或功能行再点已
+/// 选中的「本地数据库」）时 didUpdateWidget 同样触发重载——
+/// 进面＝自动读账、自动开库，不留一次性快照。
 class ActressLocalDbView extends StatefulWidget {
-  const ActressLocalDbView({super.key});
+  const ActressLocalDbView({super.key, this.refreshToken = 0});
+
+  /// 主页持有的刷新代次：变了就重跑 _load（回面/再点触发）。
+  final int refreshToken;
 
   @override
   State<ActressLocalDbView> createState() => _ActressLocalDbViewState();
@@ -48,6 +58,18 @@ class _ActressLocalDbViewState extends State<ActressLocalDbView> {
     unawaited(_load());
   }
 
+  @override
+  void didUpdateWidget(covariant ActressLocalDbView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) {
+      unawaited(_load());
+    }
+  }
+
+  /// （重）载：登记账走显式重读（盘上最新账）；重载时不回退
+  /// 整页转圈——_loading 只在首载为真，旧内容保留到新数据到
+  /// 再整段换上。选中条目在新账里还在就保留（浏览面按路径
+  /// 做 key，不重开），不在了回落第一条。
   Future<void> _load() async {
     final resolution = await ActressLibraryDb.instance.resolveLibrary();
     ActressCounts? counts;
@@ -61,15 +83,36 @@ class _ActressLocalDbViewState extends State<ActressLocalDbView> {
         }
       }
     }
-    final mounts = await MountedLibraryStore.instance.load();
+    final mounts = await MountedLibraryStore.instance.reload();
     if (!mounted) return;
+    final previous = _selectedMount;
+    MountedLibraryEntry? selected;
+    if (mounts.isNotEmpty) {
+      selected = mounts.first;
+      if (previous != null) {
+        for (final entry in mounts) {
+          if (entry.path == previous.path) {
+            selected = entry;
+            break;
+          }
+        }
+      }
+    }
     setState(() {
       _resolution = resolution;
       _counts = counts;
       _mounts = mounts;
-      _selectedMount = mounts.isEmpty ? null : mounts.first;
+      _selectedMount = selected;
       _loading = false;
     });
+  }
+
+  /// 进数据库管理：回来必重载（番茄 _openManage 同款接线）——
+  /// 在管理页新挂/取消的库，回到本面立刻按新账显示。
+  Future<void> _openManage() async {
+    await Get.to(() => const ActressDbManagePage());
+    if (!mounted) return;
+    await _load();
   }
 
   @override
@@ -116,8 +159,7 @@ class _ActressLocalDbViewState extends State<ActressLocalDbView> {
               ),
               TextButton(
                 style: Ds.compactButton(),
-                onPressed: () =>
-                    Get.to(() => const ActressDbManagePage()),
+                onPressed: () => unawaited(_openManage()),
                 child: const Text('数据库管理'),
               ),
             ],
