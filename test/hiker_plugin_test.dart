@@ -433,4 +433,103 @@ void main() {
       expect(() => rt.homeList(), throwsStateError);
     });
   });
+
+  group('口令落账：同名原位替换与插件区判据（海阔对齐批）', () {
+    String ruleWithUrl(String url, {String title = '演示海阔站'}) =>
+        demoRuleJson.replaceFirst(
+          'https://demo.example.com/list/##fyclass##/##fypage##',
+          url,
+        ).replaceFirst('演示海阔站', title);
+
+    test('同名异址导入：原位替换（不并存、位置保留、状态迁移）', () async {
+      final x = await HikerStore.instance
+          .installImportedRule(ruleWithUrl('https://x.example/', title: '站甲'));
+      final a1 = await HikerStore.instance
+          .installImportedRule(ruleWithUrl('https://a1.example/'));
+      final y = await HikerStore.instance
+          .installImportedRule(ruleWithUrl('https://y.example/', title: '站乙'));
+      expect([x.title, a1.title, y.title], ['站甲', '演示海阔站', '站乙']);
+      // 给旧行上禁用 + 收藏态，替换后应迁到新键
+      sites.disableSites([a1.siteKey]);
+      sites.setSiteFavorite(a1.siteKey, true);
+
+      final a2 = await HikerStore.instance
+          .installImportedRule(ruleWithUrl('https://a2.example/'));
+      expect(a2.replacedSameTitle, isTrue);
+      expect(a2.row.id, isNot(a1.id));
+      final account = await HikerStore.instance.readAccount();
+      expect(account, hasLength(3));
+      // 位置保留：新行仍在第 2 位
+      expect(account[1].id, a2.row.id);
+      expect(account.where((r) => r.title == '演示海阔站'), hasLength(1));
+      // 旧站行摘除、新站行在位；禁用/收藏迁到新键、旧键清净
+      expect(sites.byKey(a1.siteKey), isNull);
+      expect(sites.byKey(a2.row.siteKey), isNotNull);
+      expect(sites.isSiteDisabled(a2.row.siteKey), isTrue);
+      expect(sites.isSiteFavorite(a2.row.siteKey), isTrue);
+      expect(sites.isSiteDisabled(a1.siteKey), isFalse);
+      expect(sites.isSiteFavorite(a1.siteKey), isFalse);
+      // 插件区判据：海阔键进插件区、isPluginSite 本体仍不认
+      expect(sites.isPluginZoneSite(a2.row.siteKey), isTrue);
+      expect(sites.isPluginSite(a2.row.siteKey), isFalse);
+    });
+
+    test('同 id 重复口令导入是原位更新、不算替换', () async {
+      final a1 = await HikerStore.instance.installImportedRule(demoRuleJson);
+      final a2 = await HikerStore.instance.installImportedRule(demoRuleJson);
+      expect(a2.row.id, a1.row.id);
+      expect(a2.replacedSameTitle, isFalse);
+      expect(await HikerStore.instance.readAccount(), hasLength(1));
+    });
+
+    test('同名 module 行不替换：只报冲突、两行并存', () async {
+      final mod = await HikerStore.instance.installRule(
+        ruleWithUrl('https://mod.example/'),
+        origin: 'module',
+        pluginId: 'com.fanren.plugin.module.hiker',
+        ruleId: 'mod_test_same_name',
+      );
+      final res = await HikerStore.instance
+          .installImportedRule(ruleWithUrl('https://new.example/'));
+      expect(res.moduleNameConflict, isTrue);
+      expect(res.replacedSameTitle, isFalse);
+      final account = await HikerStore.instance.readAccount();
+      expect(account.where((r) => r.title == '演示海阔站'), hasLength(2));
+      expect(account.map((r) => r.id), contains(mod.id));
+    });
+
+    test('hasRuleIdentical：同 id 同文才算已导入，改一字不算', () async {
+      final row = await HikerStore.instance.importFromJsonText(demoRuleJson);
+      final canonical = HikerRule.parse(demoRuleJson).jsonText;
+      expect(
+        await HikerStore.instance.hasRuleIdentical(row.id, canonical),
+        isTrue,
+      );
+      final mutated =
+          HikerRule.parse(demoRuleJson.replaceFirst('片一', '片二')).jsonText;
+      expect(
+        await HikerStore.instance.hasRuleIdentical(row.id, mutated),
+        isFalse,
+      );
+      expect(
+        await HikerStore.instance.hasRuleIdentical('deadbeef', canonical),
+        isFalse,
+      );
+    });
+
+    test('ruleTextForSiteKey 读回原文（分享口令载荷源）', () async {
+      final row = await HikerStore.instance.importFromJsonText(demoRuleJson);
+      final text = await HikerStore.instance.ruleTextForSiteKey(row.siteKey);
+      expect(text, HikerRule.parse(demoRuleJson).jsonText);
+      expect(await HikerStore.instance.ruleTextForSiteKey('hiker_无此行'), isNull);
+    });
+
+    test('removeBySiteKey 真删：启动对账不复活', () async {
+      final row = await HikerStore.instance.importFromJsonText(demoRuleJson);
+      expect(await HikerStore.instance.removeBySiteKey(row.siteKey), isTrue);
+      await HikerStore.instance.syncIntoSites();
+      expect(sites.byKey(row.siteKey), isNull);
+      expect(await HikerStore.instance.readAccount(), isEmpty);
+    });
+  });
 }
