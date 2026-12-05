@@ -17,6 +17,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/plugin/player_kernel/kernel_view.dart';
@@ -25,9 +26,14 @@ import '../../models/fanqie/media_item.dart';
 import '../../models/fanqie/series_detail.dart';
 import '../../services/fanqie/api_client.dart';
 import '../../services/fanqie/drama_history.dart';
+import '../../services/fanqie/hongguo_danmaku.dart';
 import '../../services/fanqie/hongguo_primary.dart';
+import '../../services/fanqie/hongguo_seasons.dart';
 import '../../services/fanqie/hongguo_upstream_sync.dart';
 import '../../services/fanqie/user_facing_error.dart';
+import '../../utils/storage.dart';
+import '../../utils/storage_pref.dart';
+import '../danmaku/danmaku_view.dart';
 import 'fanqie_drama_session.dart';
 import 'widgets/home_design.dart';
 import 'widgets/home_media_card.dart';
@@ -64,6 +70,25 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
   /// 内联播放会话（首次点播时建，页面销毁时释放）。
   FanqieDramaSession? _session;
 
+  /// 红果正路裁决器（页面级一份）：会话取流、弹幕取 vid、全部季
+  /// 裁决共用同一份按剧缓存，同页不重复裁决。
+  final HongguoPrimaryResolver _hongguoResolver = HongguoPrimaryResolver();
+
+  // ---------- 红果弹幕（仅正路集注入） ----------
+
+  /// 共用弹幕机器的本页控制器（排程/设置/拖动跟随全在机器内，
+  /// 本页只负责按红果 vid 灌池＋心跳喂位置）。
+  final DanmakuViewController _danmaku = DanmakuViewController();
+  final HongguoDanmakuLoader _danmakuLoader = HongguoDanmakuLoader();
+  Timer? _danmakuHeartbeat;
+  String _danmakuKey = '';
+  bool _danmakuPlaying = false;
+
+  // ---------- 全部季 ----------
+
+  final HongguoReservations _reservations = HongguoReservations();
+  List<HongguoSeasonEntry> _seasons = const [];
+
   /// 播放区是否挂在页首（点播置真；关闭播放/返回键关播放置假）。
   bool _playerActive = false;
 
@@ -77,6 +102,8 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
 
   @override
   void dispose() {
+    _danmakuHeartbeat?.cancel();
+    _danmakuLoader.cancel();
     _session?.removeListener(_onSessionChanged);
     _session?.dispose();
     _scroll.dispose();
@@ -101,6 +128,8 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
         _episodes = [for (final volume in volumes) ...volume];
         _loading = false;
       });
+      // 全部季：红果裁决命中才拉相关作品（异步后补，不挡详情首屏）。
+      unawaited(_loadSeasons());
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -127,7 +156,7 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
       episodes: _episodes,
       // 短剧取流红果升正路（2026-12-03 用户令）：会话取址先问红果
       // 裁决器，未命中自动回落番茄阶梯，来源标在播放区下展示。
-      hongguoPrimary: HongguoPrimaryResolver(),
+      hongguoPrimary: _hongguoResolver,
       // 起播失败触发红果上游同步补拉（同步侧 10 分钟节流、全程静默）。
       onPlaybackFailure: HongguoUpstreamSync.instance.onPlaybackFailure,
     );
@@ -137,6 +166,7 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
   }
 
   void _onSessionChanged() {
+    _syncDanmaku();
     if (mounted) setState(() {});
   }
 
@@ -159,9 +189,255 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
   /// 关播放：会话存档停播释放内核，播放区卸下回海报态；详情页
   /// 本身不退（滚动位置、详情数据都在）。
   void _closePlayer() {
+    _stopDanmaku();
     final session = _session;
     if (mounted) setState(() => _playerActive = false);
     if (session != null) unawaited(session.close());
+  }
+
+  // ---------- 红果弹幕接线 ----------
+
+  /// 弹幕同步（会话每次通知都过一遍）：以「集号＋来源标」为键——
+  /// 键不变只保心跳；键变了清池重灌。仅红果正路集取数灌池，
+  /// 番茄后备集/未取址集不挂弹幕（loader 不启、层不显）。
+  void _syncDanmaku() {
+    final session = _session;
+    if (!_playerActive || session == null || !session.started) {
+      _stopDanmaku();
+      return;
+    }
+    final key = '${session.index}|${session.sourceRouteLabel}';
+    if (key == _danmakuKey) {
+      if (session.currentEpisodeIsHongguo) _ensureDanmakuHeartbeat();
+      return;
+    }
+    _danmakuKey = key;
+    _danmakuLoader.cancel();
+    _danmaku.clear();
+    if (!session.currentEpisodeIsHongguo) {
+      _stopDanmakuHeartbeat();
+      return;
+    }
+    _ensureDanmakuHeartbeat();
+    final index = session.index;
+    unawaited(() async {
+      final vid = await _hongguoResolver.vidForEpisode(
+        seriesId: widget.seriesId,
+        title: _title,
+        episodeIndex: index,
+        totalEpisodes: _episodes.length,
+      );
+      if (!mounted || _danmakuKey != key || vid == null) return;
+      final hongguoId =
+          _hongguoResolver.hongguoIdFor(widget.seriesId) ?? widget.seriesId;
+      await _danmakuLoader.loadEpisode(
+        vid: vid,
+        seriesId: hongguoId,
+        duration: Duration(milliseconds: session.durationMs),
+        onPool: (items) {
+          if (!mounted || _danmakuKey != key) return;
+          _danmaku.setItems(items);
+          setState(() {});
+        },
+      );
+    }());
+  }
+
+  /// 弹幕心跳（600ms，与会话节拍同频）：播放时喂位置推进时间轴、
+  /// 暂停时停排程；拖动跟随靠控制器自身的跳变检测（>3s 自动 seek），
+  /// 整集已全量灌池，无需另补窗口。
+  void _ensureDanmakuHeartbeat() {
+    _danmakuHeartbeat ??= Timer.periodic(
+      const Duration(milliseconds: 600),
+      (_) {
+        final session = _session;
+        if (!mounted || session == null) return;
+        final playing = session.isPlaying;
+        if (playing != _danmakuPlaying) {
+          _danmakuPlaying = playing;
+          if (playing) {
+            _danmaku.resume();
+          } else {
+            _danmaku.pause();
+          }
+        }
+        if (playing) _danmaku.onPosition(session.positionMs ~/ 1000);
+      },
+    );
+  }
+
+  void _stopDanmakuHeartbeat() {
+    _danmakuHeartbeat?.cancel();
+    _danmakuHeartbeat = null;
+    _danmakuPlaying = false;
+  }
+
+  void _stopDanmaku() {
+    _stopDanmakuHeartbeat();
+    _danmakuLoader.cancel();
+    _danmakuKey = '';
+    _danmaku.clear();
+  }
+
+  // ---------- 全部季接线 ----------
+
+  /// 全部季加载：红果裁决命中才问芯要相关作品（plan/v 红果路），
+  /// 词干聚合后连同预约态一并落列；任一环失败就不出横列，
+  /// 详情页其余部分不受影响。
+  Future<void> _loadSeasons() async {
+    final isHongguo = await _hongguoResolver.isHongguoSeries(
+      seriesId: widget.seriesId,
+      title: _title,
+      totalEpisodes: _episodes.length,
+    );
+    if (!mounted || !isHongguo) return;
+    final hongguoId =
+        _hongguoResolver.hongguoIdFor(widget.seriesId) ?? widget.seriesId;
+    try {
+      final payload = await ApiClient.instance.hongguoRelatedRaw(hongguoId);
+      if (!mounted) return;
+      final entries = hongguoSeasonAggregate(
+        current: HongguoRelatedWork(
+          id: hongguoId,
+          title: _title,
+          cover: _cover,
+        ),
+        works: parseHongguoRelatedWorks(payload),
+      );
+      setState(() {
+        _seasons = [
+          for (final entry in entries)
+            entry.copyWith(reserved: _reservations.isReserved(entry.work)),
+        ];
+      });
+    } catch (_) {
+      // 相关作品拉不到就不出横列。
+    }
+  }
+
+  /// 点一季：当前季滚回页首；在线的其它季开同类详情页（同为短剧
+  /// 详情页，进去后它自己的红果裁决/全部季照常工作）。
+  void _openSeason(HongguoSeasonEntry entry) {
+    if (entry.isCurrent) {
+      _scrollToTop();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FanqieDramaDetailPage(
+          seriesId: entry.work.id,
+          kind: widget.kind,
+          title: entry.work.title,
+          cover: entry.work.cover,
+        ),
+      ),
+    );
+  }
+
+  /// 未上线季预约切换：状态以服务回的真值落列（不做乐观态）。
+  Future<void> _toggleReserve(HongguoSeasonEntry entry) async {
+    final nowReserved = await _reservations.toggle(entry.work);
+    if (!mounted) return;
+    setState(() {
+      _seasons = [
+        for (final e in _seasons)
+          if (e.work.id == entry.work.id)
+            e.copyWith(reserved: nowReserved)
+          else
+            e,
+      ];
+    });
+    SmartDialog.showToast(nowReserved ? '已预约' : '已取消预约');
+  }
+
+  Widget _seasonCard(HongguoSeasonEntry entry, HomePalette palette) {
+    final work = entry.work;
+    return SizedBox(
+      width: 92,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: entry.online ? () => _openSeason(entry) : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 92,
+                height: 122,
+                child: StoryCover(
+                  item: MediaItem(
+                    id: work.id,
+                    title: work.title,
+                    cover: work.cover,
+                    author: '',
+                    badge: '',
+                    ep: '',
+                    kind: widget.kind,
+                  ),
+                  cacheWidth: 230,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            work.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: palette.ink),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              if (entry.isCurrent)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD4A017),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    '当前',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                )
+              else if (entry.seasonNumber != null)
+                Text(
+                  '第${entry.seasonNumber}季',
+                  style: TextStyle(fontSize: 11, color: palette.muted),
+                ),
+              const Spacer(),
+              if (!entry.online)
+                GestureDetector(
+                  onTap: () => unawaited(_toggleReserve(entry)),
+                  child: Text(
+                    entry.reserved ? '已预约' : '预约',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: entry.reserved
+                          ? palette.muted
+                          : HomePalette.accentStrong,
+                    ),
+                  ),
+                )
+              else if (!entry.isCurrent && entry.seasonNumber == null)
+                Text(
+                  '在线',
+                  style: TextStyle(fontSize: 11, color: palette.muted),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   void _scrollToTop() {
@@ -278,6 +554,12 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
                   ),
                 ),
               ),
+            // 红果弹幕层：仅正路集、开关开、池非空才挂（共用机器的
+            // DanmakuLayer，两内核通用，挂播放器 Stack 顶层）。
+            if (Pref.enableShowDanmaku &&
+                session.currentEpisodeIsHongguo &&
+                _danmaku.hasDanmaku)
+              Positioned.fill(child: DanmakuLayer(controller: _danmaku)),
             if (session.loading)
               const Center(
                 child: CircularProgressIndicator(color: Colors.white),
@@ -426,9 +708,36 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
             _session!.sourceRouteLabel.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              '来源：${_session!.sourceRouteLabel}',
-              style: TextStyle(fontSize: 12, color: palette.muted),
+            child: Row(
+              children: [
+                Text(
+                  '来源：${_session!.sourceRouteLabel}',
+                  style: TextStyle(fontSize: 12, color: palette.muted),
+                ),
+                const Spacer(),
+                if (_session!.currentEpisodeIsHongguo)
+                  TextButton.icon(
+                    onPressed: () {
+                      GStorage.setting.put(
+                        'enableShowDanmaku',
+                        !Pref.enableShowDanmaku,
+                      );
+                      setState(() {});
+                    },
+                    icon: Icon(
+                      Pref.enableShowDanmaku
+                          ? Icons.subtitles
+                          : Icons.subtitles_off,
+                      size: 16,
+                    ),
+                    label: Text(Pref.enableShowDanmaku ? '弹幕开' : '弹幕关'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+              ],
             ),
           ),
         Padding(
@@ -610,6 +919,29 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
                     );
                   },
                 ),
+              // 全部季（红果相关作品词干聚合）：不足两季不渲染整区。
+              if (_seasons.length >= 2) ...[
+                const SizedBox(height: 22),
+                Text(
+                  '全部季',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 176,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _seasons.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (context, index) =>
+                        _seasonCard(_seasons[index], palette),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
