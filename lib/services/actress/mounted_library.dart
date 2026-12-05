@@ -500,6 +500,54 @@ class MountedLibraryItem {
       );
 }
 
+/// 挂载作品 → 壳子标准作品形态（演员库作品页 ActressWorkPage
+/// 吃的数据，2026-12-05 挂载详情换正批）：展示值一律走覆盖
+/// 层优先的 display 口径，覆盖层里已补全的演员/剧照/简介/
+/// 日期/评分/标签一并带上；库里没有的字段留空、不编造。
+/// vodId 用「mounted:<挂载路径>|<行键>」与本地库作品分开
+/// 命名空间——作品页的记忆播放键按 vodId 拼，混用会串断点。
+ActressWork mountedItemToWork(MountedLibraryItem item, String mountPath) {
+  final overlay = item.overlay;
+  final cast = overlay?.cast ?? const <({String name, String avatar})>[];
+  return ActressWork(
+    vodId: 'mounted:$mountPath|${item.rowKey}',
+    title: item.displayTitle,
+    picUrl: item.displayCover,
+    pubdate: overlay?.dateText ?? '',
+    content: overlay?.synopsis ?? '',
+    category: item.category,
+    tags: overlay?.tags ?? const [],
+    actresses: [
+      for (final person in cast)
+        ActressPerson(name: person.name, avatar: person.avatar),
+    ],
+    stills: overlay?.stills ?? const [],
+    score: overlay?.scoreText ?? '',
+  );
+}
+
+/// 挂载作品 → 播放线（作品页线路行/宿主竞速的单元）：拆集
+/// 结果里非磁力的进线；网页形态判与本地/在线线同口径——
+/// 网页地址不当直链塞内核、由宿主走解析。来源恒记「挂载库」。
+List<ActressPlayLine> mountedItemPlayLines(MountedLibraryItem item) => [
+  for (final ep in item.episodes)
+    if (!ep.isMagnet)
+      ActressPlayLine(
+        label: ep.displayName,
+        url: ep.url,
+        source: '挂载库',
+        webPage: actressEpisodeIsWebPage(ep.displayName, ep.url),
+      ),
+];
+
+/// 挂载作品 → 磁力列表（作品页磁力区）：拆集结果里的磁力集，
+/// 点「离线」提交、长按复制与本地作品同形态。
+List<ActressMagnet> mountedItemMagnets(MountedLibraryItem item) => [
+  for (final ep in item.episodes)
+    if (ep.isMagnet)
+      ActressMagnet(url: ep.url, name: ep.displayName, source: '挂载库'),
+];
+
 /// 挂载库打开结果：成功带 reader，失败带中文原因（不抛错到界面）。
 class MountedOpenResult {
   const MountedOpenResult._({this.reader, this.error});

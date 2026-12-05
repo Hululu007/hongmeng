@@ -13,7 +13,7 @@ import 'package:ds_player/services/actress/actress_online_service.dart';
 import 'package:ds_player/services/actress/actress_play_history.dart';
 import 'package:ds_player/services/player/kernel_factory.dart';
 
-/// 演员库播放宿主（2026-12-02 内联播放批从 ActressPlayPage 抽出）：
+/// 演员库播放宿主（2026-12-02 内联播放批抽出）：
 /// 播放接 DS PlayerKernel（壳内统一内核）。起播序照竞速口径——
 /// 调用方给的线序就是优先级（本地库线在前、在线线在后），本宿主
 /// 逐条解析（站内址经 playRaw 转直链）并 setDataSource，内核
@@ -21,9 +21,10 @@ import 'package:ds_player/services/player/kernel_factory.dart';
 /// 只用本宿主自己的字段，不碰详情页的 playback_state_store
 /// （树规：那四个字段只许在那边赋值）。
 ///
-/// 宿主与页面解耦：ActressPlayPage（挂载库详情入口）把它铺满
-/// 整页；演员库作品页把它原地挂进海报头区域内联播（onClose
-/// 非空时控制层返回键/宿主返回都收回海报态）。
+/// 宿主与页面解耦：演员库作品页（本地/在线/挂载三入口共用
+/// 本页）把它原地挂进海报头区域内联播（onClose 非空时控制
+/// 层返回键/宿主返回都收回海报态）。整页播放页形态已于
+/// 2026-12-05 挂载详情换正批退役，全库播放只剩页内这一路。
 ///
 /// 记忆播放（2026-12-02 全站点记忆播放批）：调用方传 historyKey
 /// 即开启——起播成功按 ActressPlayHistory 断点 seek、每 5 秒记
@@ -47,7 +48,8 @@ class ActressPlayerHost extends StatefulWidget {
   final int startIndex;
   final ActressOnlineService? service;
 
-  /// 内联宿主的关闭回调（关播放回海报态）；整页模式传 null。
+  /// 内联宿主的关闭回调（关播放回海报态）；不传则宿主返回
+  /// 键直接退页。
   final VoidCallback? onClose;
 
   /// 记忆键（ActressPlayHistory 的键，如 work:<vodId>）；空＝不记。
@@ -57,8 +59,8 @@ class ActressPlayerHost extends StatefulWidget {
   final String historyTitle;
   final String historyCover;
 
-  /// 断点位置是否跨线路有效：作品页多线同片传 true；挂载页
-  /// 线即集传 false（只认同线/同集断点）。
+  /// 断点位置是否跨线路有效：作品页多线同片传 true；只认
+  /// 同线/同集断点的入口传 false。
   final bool resumeAcrossLines;
 
   @override

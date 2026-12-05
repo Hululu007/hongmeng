@@ -10,6 +10,7 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/actress/actress_library_db.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
+import 'package:ds_player/services/actress/mounted_library.dart';
 import 'package:ds_player/services/actress/actress_offline_port.dart';
 import 'package:ds_player/services/actress/actress_online_service.dart';
 import 'package:ds_player/services/drive/drive_offline_port.dart';
@@ -30,6 +31,11 @@ import 'actress_widgets.dart';
 /// 点大播放键 = 顺序探活、第一条验活的先播；点单条线路 =
 /// 直接从那条起播（宿主内再逐条换线兜底）。
 ///
+/// 2026-12-05 挂载详情换正批：挂载库作品点开也走本页
+/// （[ActressWorkPage.mounted]），自造的挂载详情页＋整页
+/// 播放页退役——用户令挂载作品详情与点播一模一样、播放
+/// 就在详情页。
+///
 /// 2026-12-02 内联播放批（用户令详情页不跳播放器页）：点播
 /// 不再 Get.to 独立播放页，海报头区域原地变播放区挂
 /// [ActressPlayerHost] 页内播（火蚁演员库作品同样是统一详情
@@ -40,18 +46,41 @@ class ActressWorkPage extends StatefulWidget {
   const ActressWorkPage.local({super.key, required String vodId})
     : localVodId = vodId,
       initialWork = null,
-      site = null;
+      site = null,
+      mountedItem = null,
+      mountPath = null;
 
   const ActressWorkPage.online({
     super.key,
     required ActressWork work,
     this.site,
   }) : localVodId = null,
-       initialWork = work;
+       initialWork = work,
+       mountedItem = null,
+       mountPath = null;
+
+  /// 挂载库作品入口（2026-12-05 挂载详情换正批，用户令挂载
+  /// 作品详情与点播/本地作品一模一样、播放就在详情页）：与
+  /// 本地/在线作品共用本页与页内宿主，不再另走自造详情页＋
+  /// 整页播放页。数据由挂载行（＋已叠加的覆盖层）组装，打开
+  /// 时现取补全照旧走 enrichMounted 写回覆盖层。
+  const ActressWorkPage.mounted({
+    super.key,
+    required MountedLibraryItem item,
+    required String mountPath,
+  }) : localVodId = null,
+       initialWork = null,
+       site = null,
+       mountedItem = item,
+       mountPath = mountPath;
 
   final String? localVodId;
   final ActressWork? initialWork;
   final T4Site? site;
+
+  /// 挂载入口的行数据与所属挂载库路径（本地/在线入口为 null）。
+  final MountedLibraryItem? mountedItem;
+  final String? mountPath;
 
   @override
   State<ActressWorkPage> createState() => _ActressWorkPageState();
@@ -111,6 +140,11 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
   }
 
   Future<void> _load() async {
+    final mountedItem = widget.mountedItem;
+    if (mountedItem != null) {
+      _loadMounted(mountedItem);
+      return;
+    }
     if (_isLocal) {
       // 本地支整体收口：查询抛错或卡住都落失败态，不许无限转圈。
       try {
@@ -166,6 +200,48 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
     } catch (_) {
       // JavDB 兜底取不到就只显示已有信息，不报错打断看页。
     }
+  }
+
+  /// 挂载作品：数据全在行里（＋已叠加的覆盖层），同步组装
+  /// 出画、不读库不转圈；打开时现取补全随后异步跑（见
+  /// [_enrichMounted]）。
+  void _loadMounted(MountedLibraryItem item) {
+    _applyMounted(item);
+    setState(() => _loading = false);
+    unawaited(_enrichMounted(item));
+  }
+
+  /// 挂载行 → 本页状态（作品/线路/磁力一次组装）：磁力直接
+  /// 落列表、不经 _appendMagnets——挂载磁力沿旧详情页口径只
+  /// 在用户点「离线」时提交，不随打开自动离线。
+  void _applyMounted(MountedLibraryItem item) {
+    _work = mountedItemToWork(item, widget.mountPath ?? '');
+    _lines = mountedItemPlayLines(item);
+    _magnets = mountedItemMagnets(item);
+  }
+
+  /// 挂载作品现取补全（旧自造详情页同款链，随入口迁入）：
+  /// enrichMounted 按番号只补失效/缺失，补回的新覆盖层写回
+  /// 覆盖层存储、整行重组装生效；浏览面回来时会重读覆盖层
+  /// 对齐。取不到/无变化静默收尾，不打断看页。
+  Future<void> _enrichMounted(MountedLibraryItem item) async {
+    setState(() => _enriching = true);
+    final overlay = await _service.enrichMounted(item);
+    if (!mounted) return;
+    if (overlay == null) {
+      setState(() => _enriching = false);
+      return;
+    }
+    await MountedOverlayStore.instance.write(
+      widget.mountPath ?? '',
+      item.rowKey,
+      overlay,
+    );
+    if (!mounted) return;
+    setState(() {
+      _enriching = false;
+      _applyMounted(item.withOverlay(overlay));
+    });
   }
 
   /// 本地作品读库（_load 的本地支，超时/失败由 _load 收口）。
