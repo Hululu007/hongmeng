@@ -20,7 +20,10 @@ import 'actress_widgets.dart';
 /// 打开、只取分类/标题/封面/播放链接，永不混入演员库名单/
 /// 分类/搜索（规格单第八节）。已修过的行叠加覆盖层展示。
 /// 本体是 [ActressMountedBrowseView]（可内嵌），本页只是给
-/// 它套 AppBar 的独立页形态（数据库管理页的挂载入口走这）。
+/// 它套 AppBar 的独立页形态。管理页挂载入口自 2026-12-05
+/// 13:27 令起不再走这：点条目改登记选库焦点、回演员库本
+/// 页选中换显（见 actress_db_focus.dart）；本独立页形态
+/// 保留备直接路由。
 class ActressMountedListPage extends StatelessWidget {
   const ActressMountedListPage({super.key, required this.entry});
 

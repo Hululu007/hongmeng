@@ -19,9 +19,9 @@ import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 import 'actress_all_files_prompt.dart';
+import 'actress_db_focus.dart';
 import 'actress_db_intake_flow.dart';
 import 'actress_import_presenter.dart';
-import 'actress_mounted_pages.dart';
 
 /// 演员库数据库管理页（模块内入口与设置→数据页的「数据库
 /// 导入 / 挂载 DB」共用同一实现，就是本页）：
@@ -350,9 +350,14 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
                             onPressed: () => _unmount(entry),
                             child: const Text('取消挂载'),
                           ),
-                          onTap: () => Get.to(
-                            () => ActressMountedListPage(entry: entry),
-                          ),
+                          onTap: () {
+                            // 选库不跳页（2026-12-05 13:27 令）：
+                            // 登记选库焦点后返回，演员库主页切
+                            // 本地库面在本页选中这个库换显，不
+                            // 再 push 独立浏览页。
+                            ActressDbFocus.requestMount(entry.path);
+                            Get.back();
+                          },
                         ),
                       ListTile(
                         leading: const Icon(Icons.attach_file),
