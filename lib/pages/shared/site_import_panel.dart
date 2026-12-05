@@ -91,7 +91,7 @@ final List<SiteImportEntry> siteImportEntries = [
     id: 'hikerToken',
     icon: Icons.password_outlined,
     title: '海阔口令导入',
-    subtitle: '粘贴海阔分享口令，导入为海阔站（插件区）',
+    subtitle: '粘贴海阔分享口令，导入为海阔站（扩展区）',
     run: (context) => runHikerTokenImport(context),
   ),
 ];

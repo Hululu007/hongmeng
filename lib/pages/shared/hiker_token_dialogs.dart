@@ -32,7 +32,7 @@ Future<void> runHikerTokenImport(BuildContext context) async {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            '粘贴海阔分享口令（多条粘一起会批量导入），导入后在站点列表的插件区。',
+            '粘贴海阔分享口令（多条粘一起会批量导入），导入后在站点列表的扩展区。',
             style: TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 10),
@@ -108,7 +108,7 @@ Future<void> runHikerTokenTextImport(String text) async {
 String _singleSuccessText(HikerTokenImportOutcome outcome) {
   final base = outcome.replaced
       ? '已替换同名旧规则为新版「${outcome.titleLabel}」'
-      : '已导入海阔规则「${outcome.titleLabel}」，在站点列表插件区';
+      : '已导入海阔规则「${outcome.titleLabel}」，在站点列表扩展区';
   return outcome.moduleNameConflict ? '$base；另有同名模块规则未动' : base;
 }
 
