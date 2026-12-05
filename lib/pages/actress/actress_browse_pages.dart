@@ -20,6 +20,13 @@ import 'actress_work_page.dart';
 /// 页流式合并在线名单池（在线独有人只在第一页并入，后续页
 /// 只给本地行补双标，不重复出人）。计数口径——本地侧只数真
 /// 入库的（actressRoster 按名聚合 video_actress 关联）。
+///
+/// **本地先行口径（与主页/分类墙一致）**：本地名单与本地分
+/// 类页签先行出画，在线池/在线分类名在后台回来后才合并刷
+/// 新——旧口径把第一页与页签都扣在在线池返回之后，在线源
+/// 一站卡死（底层取页无统一超时）就整页永久转圈、页签永远
+/// 只剩「全部」（2026-12-05 真机实报）。在线全灭时本地名单
+/// 照常显示，只在页签行下给一行中文说明。
 class ActressRosterPage extends StatefulWidget {
   const ActressRosterPage({super.key});
 
@@ -31,47 +38,119 @@ class _ActressRosterPageState extends State<ActressRosterPage> {
   final _merge = ActressMergeService();
   var _tabs = <String>['全部'];
   var _tab = '全部';
+  var _tabsGen = 0;
+
+  /// 网格代次：页签/排序变化与在线池到达都推进它，ValueKey
+  /// 换代让 ActressPagedGrid 从第一页重拉（与本地库面的刷新
+  /// 代次同一手法）。
+  var _gridEpoch = 0;
+
+  /// loader 已服务到的最大页码。在线池到达时若用户还停在
+  /// 第一页（≤1），换代合并刷新；已经翻到深页就不换代打断
+  /// 滚动——在线独有人在下次切页签/重进本页时并入（深页本
+  /// 来也只出本地行，在线独有人恒归第一页）。
+  var _pagesServed = 0;
+
+  /// 在线名单池：future 只发一次；快照 null = 还没回来，
+  /// loader 先用本地行出画；回来后（含全灭回空）落快照，
+  /// loader 从此走完整合并口径。
   Future<List<ActressPerson>>? _poolFuture;
+  List<ActressPerson>? _poolSnapshot;
+
+  /// 分类在线池（按分类名存），口径同名单池。
   final _categoryPools = <String, Future<List<ActressPerson>>>{};
+  final _categorySnapshots = <String, List<ActressPerson>>{};
+
+  /// 在线提示行：在线开着、有在线源、池回来却是空（全灭）
+  /// 时才有内容；本地名单照常显示，不拿它挡画。
+  var _onlineNotice = '';
 
   @override
   void initState() {
     super.initState();
     unawaited(_loadTabs());
+    _ensurePool();
   }
 
   bool get _onlineOn => ActressPrefs.onlineEnabled.value;
 
   Future<void> _loadTabs() async {
+    final gen = ++_tabsGen;
     var localCats = <({String name, int count})>[];
     final db = await ActressLibraryDb.instance.open();
     final shape = ActressLibraryDb.instance.shape;
     if (db != null && shape != null) {
       localCats = await actressCategories(actressQueryFnOf(db), shape);
     }
-    var onlineNames = const <String>[];
-    if (_onlineOn) {
-      onlineNames = await _merge.onlineCategoryNames();
-    }
-    if (!mounted) return;
-    final merged = mergeActressCategories(
-      local: localCats,
-      onlineNames: onlineNames,
-    );
+    if (!mounted || gen != _tabsGen) return;
+    // 本地分类先行出片：页签不等在线分类名。
     setState(() {
-      _tabs = ['全部', for (final c in merged.take(12)) c.name];
+      _tabs = [
+        '全部',
+        for (final c in mergeActressCategories(
+          local: localCats,
+          onlineNames: const [],
+        ).take(12))
+          c.name,
+      ];
+    });
+    if (!_onlineOn) return;
+    final onlineNames = await _merge.onlineCategoryNames();
+    if (!mounted || gen != _tabsGen) return;
+    setState(() {
+      _tabs = [
+        '全部',
+        for (final c in mergeActressCategories(
+          local: localCats,
+          onlineNames: onlineNames,
+        ).take(12))
+          c.name,
+      ];
+      // 合并后当前页签若不在表内（本地分类序位移的极端情
+      // 形），回落「全部」，免网格拿着不存在的页签空转。
+      if (!_tabs.contains(_tab)) _tab = '全部';
     });
   }
 
-  Future<List<ActressPerson>> _pool() {
-    return _poolFuture ??= _onlineOn
-        ? _merge.onlinePeoplePool()
-        : Future.value(const []);
+  /// 发起在线名单池（只发一次）并挂落定处理：落快照、更新
+  /// 提示行、还停在第一页时换代合并刷新。
+  void _ensurePool() {
+    if (!_onlineOn || _poolFuture != null) return;
+    final future = _merge.onlinePeoplePool();
+    _poolFuture = future;
+    unawaited(() async {
+      List<ActressPerson> pool;
+      try {
+        pool = await future;
+      } catch (_) {
+        // 单源失败已在服务层逐个吞掉，这里兜的是聚合层意
+        // 外：按空池落定，本地名单不受影响。
+        pool = const [];
+      }
+      _poolSnapshot = pool;
+      if (!mounted) return;
+      _refreshOnlineNotice();
+      if (_pagesServed <= 1) setState(() => _gridEpoch++);
+    }());
   }
 
-  Future<List<ActressPerson>> _categoryPool(String category) {
-    return _categoryPools[category] ??= () async {
-      if (!_onlineOn) return const <ActressPerson>[];
+  void _refreshOnlineNotice() {
+    final pool = _poolSnapshot;
+    final notice = actressRosterOnlineNotice(
+      onlineOn: _onlineOn,
+      poolSettled: pool != null,
+      poolEmpty: pool?.isEmpty ?? false,
+      hasOnlineSites: _merge.online.onlineSitesInOrder().isNotEmpty,
+    );
+    if (notice != _onlineNotice) {
+      setState(() => _onlineNotice = notice);
+    }
+  }
+
+  /// 发起某分类的在线池（只发一次），落定处理同名单池。
+  void _ensureCategoryPool(String category) {
+    if (!_onlineOn || _categoryPools.containsKey(category)) return;
+    final future = () async {
       final works = <ActressWork>[];
       for (var pg = 1; pg <= 2; pg++) {
         final entries = await _merge.onlineCategoryWorks(category, pg: pg);
@@ -79,9 +158,24 @@ class _ActressRosterPageState extends State<ActressRosterPage> {
       }
       return actressPeopleFromWorks(works);
     }();
+    _categoryPools[category] = future;
+    unawaited(() async {
+      List<ActressPerson> pool;
+      try {
+        pool = await future;
+      } catch (_) {
+        pool = const [];
+      }
+      _categorySnapshots[category] = pool;
+      if (!mounted) return;
+      if (_tab == category && _pagesServed <= 1) {
+        setState(() => _gridEpoch++);
+      }
+    }());
   }
 
   Future<List<ActressMergedPerson>> _loadPage(int page) async {
+    if (page > _pagesServed) _pagesServed = page;
     final db = await ActressLibraryDb.instance.open();
     final shape = ActressLibraryDb.instance.shape;
     var local = <ActressPerson>[];
@@ -95,7 +189,8 @@ class _ActressRosterPageState extends State<ActressRosterPage> {
           sort: ActressPrefs.rosterSort.value,
         );
       }
-      pool = await _pool();
+      // 池没回来先用空池合并＝纯本地出画，不许等在线。
+      pool = _poolSnapshot ?? const [];
     } else {
       if (db != null && shape != null) {
         local = await actressRosterInCategory(
@@ -106,7 +201,8 @@ class _ActressRosterPageState extends State<ActressRosterPage> {
           limit: 60,
         );
       }
-      pool = await _categoryPool(_tab);
+      _ensureCategoryPool(_tab);
+      pool = _categorySnapshots[_tab] ?? const [];
     }
     final merged = mergeActressPeople(local: local, online: pool);
     if (page == 1) return merged;
@@ -117,7 +213,34 @@ class _ActressRosterPageState extends State<ActressRosterPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('演员名单')),
+      appBar: AppBar(
+        title: const Text('演员名单'),
+        actions: [
+          PopupMenuButton<ActressRosterSort>(
+            tooltip: '排序',
+            initialValue: ActressPrefs.rosterSort.value,
+            onSelected: (sort) {
+              if (sort == ActressPrefs.rosterSort.value) return;
+              ActressPrefs.setRosterSort(sort);
+              setState(() {
+                _pagesServed = 0;
+                _gridEpoch++;
+              });
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: ActressRosterSort.worksDesc,
+                child: Text('作品最多'),
+              ),
+              PopupMenuItem(
+                value: ActressRosterSort.nameAsc,
+                child: Text('按姓名'),
+              ),
+            ],
+            icon: const Icon(Icons.sort),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           SizedBox(
@@ -130,13 +253,27 @@ class _ActressRosterPageState extends State<ActressRosterPage> {
               itemBuilder: (context, i) => ActressAvTabText(
                 label: _tabs[i],
                 selected: _tabs[i] == _tab,
-                onTap: () => setState(() => _tab = _tabs[i]),
+                onTap: () => setState(() {
+                  _tab = _tabs[i];
+                  _pagesServed = 0;
+                }),
               ),
             ),
           ),
+          if (_onlineNotice.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _onlineNotice,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
           Expanded(
             child: ActressPagedGrid<ActressMergedPerson>(
-              key: ValueKey(_tab),
+              key: ValueKey('$_tab#$_gridEpoch'),
               crossAxisCount: 3,
               childAspectRatio: 0.66,
               emptyMessage: '演员库里还没有演员名单',
