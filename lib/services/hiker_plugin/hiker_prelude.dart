@@ -694,6 +694,53 @@ function __hkRunIncludes(preRuleText) {
   }
 }
 
+// ============ 播放页二次解析（MacCMS player_aaaa 标准解法） ============
+// 海阔选集给「播放页网址」（video:// 前缀）时，真实地址要抓播放页
+// 解 player_aaaa 才拿得到（SOURCE-COMPAT #39）：url 字段按 encrypt
+// 口径解（0 直用 / 1 decodeURIComponent / 2 先 base64 解再
+// decodeURIComponent）；无 player_aaaa 时回落页内首个媒体直链正则。
+function __hkResolvePlayPage(html) {
+  var s = String(html || '');
+  var idx = s.indexOf('player_aaaa');
+  if (idx >= 0) {
+    var start = s.indexOf('{', idx);
+    if (start >= 0) {
+      var depth = 0, end = -1, inStr = false, esc = false;
+      for (var i = start; i < s.length; i++) {
+        var ch = s.charAt(i);
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+        } else if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}') { depth--; if (depth === 0) { end = i; break; } }
+      }
+      if (end > start) {
+        try {
+          var cfg = JSON.parse(s.substring(start, end + 1));
+          var u = cfg && cfg.url != null ? String(cfg.url) : '';
+          if (u) {
+            var enc = parseInt(cfg.encrypt, 10) || 0;
+            if (enc === 1) {
+              try { u = decodeURIComponent(u); } catch (e) {}
+            } else if (enc === 2) {
+              try { u = __hkBytesToStr(__hkB64ToBytes(u.replace(/\s+/g, ''))); } catch (e) {}
+              try { u = decodeURIComponent(u); } catch (e) {}
+            }
+            if (u) return u;
+          }
+        } catch (e) {}
+      }
+    }
+  }
+  var m = /https?:\/\/[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*/.exec(s);
+  if (m) return m[0];
+  m = /https?:\/\/[^\s"'<>\\]+\.mp4[^\s"'<>\\]*/.exec(s);
+  if (m) return m[0];
+  return '';
+}
+
 // ============ 声明式列表规则（一级/搜索基础形态） ============
 // 形态：列表选择器;标题规则;图片规则;描述规则;链接规则[;详情规则]
 // 列表段是 && 链（转 CSS 后代选择），字段段是 pdfh 口径 && 规则。
