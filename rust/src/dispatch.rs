@@ -156,6 +156,10 @@ const ACCOUNT_LIBRARY_PATH: &str = "/api/v1/account/fanqie/library";
 /// its validated bundle and the core re-validates before applying.
 const HONGGUO_UPSTREAM_PATH: &str = "/api/v1/hongguo/upstream";
 
+/// Hongguo playback device identity surface (settings page): GET reads
+/// a snapshot, POST resets. Same body-route shape as the upstream sync.
+const HONGGUO_IDENTITY_PATH: &str = "/api/v1/hongguo/identity";
+
 /// Largest body the account routes accept. Both handlers reject anything
 /// above this, so the loopback adapter refuses it before buffering.
 pub const ACCOUNT_REQUEST_BODY_LIMIT: usize = 16 * 1024;
@@ -167,6 +171,9 @@ pub fn request_body_limit(path: &str) -> Option<usize> {
     match path {
         ACCOUNT_HISTORY_PATH | ACCOUNT_LIBRARY_PATH => Some(ACCOUNT_REQUEST_BODY_LIMIT),
         HONGGUO_UPSTREAM_PATH => Some(crate::endpoints::hongguo_sync::HONGGUO_UPSTREAM_BODY_LIMIT),
+        HONGGUO_IDENTITY_PATH => {
+            Some(crate::endpoints::hongguo_identity::HONGGUO_IDENTITY_BODY_LIMIT)
+        }
         _ => None,
     }
 }
@@ -214,6 +221,9 @@ pub async fn dispatch(server: &Server, req: &Request) -> Response {
     }
     if path == HONGGUO_UPSTREAM_PATH {
         return crate::endpoints::hongguo_sync::handle(ctx, req).await;
+    }
+    if path == HONGGUO_IDENTITY_PATH {
+        return crate::endpoints::hongguo_identity::handle(ctx, req).await;
     }
 
     if path == "/health" {
