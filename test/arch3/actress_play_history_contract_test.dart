@@ -170,10 +170,15 @@ void main() {
       expect(snapshotAt, greaterThan(disposeAt));
     });
 
-    test('整页壳透传记忆参数', () {
-      final page = src('lib/pages/actress/actress_play_page.dart');
-      expect(page, contains('historyKey: historyKey'));
-      expect(page, contains('resumeAcrossLines: resumeAcrossLines'));
+    test('整页壳已退役：播放只剩作品页内联一路', () {
+      // 2026-12-05 挂载详情换正批（用户令挂载作品详情与点播
+      // 一模一样、播放就在详情页）：整页播放页 ActressPlayPage
+      // 随自造挂载详情页一并退役，原「整页壳透传记忆参数」
+      // 锚点作废，改钉文件不存在。
+      expect(
+        File('lib/pages/actress/actress_play_page.dart').existsSync(),
+        isFalse,
+      );
     });
 
     test('作品页 key=work: 前缀＋跨线认', () {
@@ -182,10 +187,16 @@ void main() {
       expect(work, contains('resumeAcrossLines: true'));
     });
 
-    test('挂载页 key=mounted: 前缀＋只认本集', () {
-      final mounted = src('lib/pages/actress/actress_mounted_pages.dart');
-      expect(mounted, contains("historyKey: 'mounted:"));
-      expect(mounted, contains('resumeAcrossLines: false'));
+    test('挂载作品随作品页：vodId 带 mounted: 前缀、断点随作品页跨线口径', () {
+      // 换正后挂载作品与本地作品同一个作品页：记忆键由作品页
+      // 按 vodId 拼 'work:<vodId>'，vodId 在组装单点带
+      // 'mounted:<挂载路径>|<行键>' 前缀与本地作品分开（旧
+      // 'mounted:' 键下的存量断点就此失效、一次性，不迁移）。
+      final lib = src('lib/services/actress/mounted_library.dart');
+      expect(lib, contains(r"'mounted:$mountPath|${item.rowKey}'"));
+      final work = src('lib/pages/actress/actress_work_page.dart');
+      expect(work, contains('ActressWorkPage.mounted'));
+      expect(work, contains('resumeAcrossLines: true'));
     });
   });
 }
