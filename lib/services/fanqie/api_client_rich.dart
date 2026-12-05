@@ -763,6 +763,29 @@ extension ApiClientRich on ApiClient {
     return _decodeEnvelope(response.statusCode, response.bodyBytes);
   }
 
+  /// Pushes the app layer's validated Hongguo upstream bundle (routes +
+  /// protocol constants) into the core; the core re-validates every value
+  /// before anything takes effect. Throws on failure — the sync service
+  /// treats any throw as "keep the last known-good configuration".
+  Future<void> hongguoUpstreamSet(String configJson) async {
+    final response = await _get(
+      _url('/api/v1/hongguo/upstream', {}),
+      method: 'POST',
+      body: utf8.encode(configJson),
+    );
+    await _decodeAsync(response);
+  }
+
+  /// Reads back the Hongguo upstream bundle currently in force in the
+  /// core (an empty map when nothing was ever pushed, i.e. the core runs
+  /// purely on its compiled-in baselines).
+  Future<Map<String, dynamic>> hongguoUpstreamGet() async {
+    final response = await _get(_url('/api/v1/hongguo/upstream', {}));
+    final payload = await _decodeAsync(response);
+    final config = payload['config'];
+    return config is Map ? Map<String, dynamic>.from(config) : <String, dynamic>{};
+  }
+
   Future<List<RelatedSeries>> relatedSeries(String seriesId) async {
     final response = await _get(
       _url('/api/v1/series/${Uri.encodeComponent(seriesId)}/related', {}),
