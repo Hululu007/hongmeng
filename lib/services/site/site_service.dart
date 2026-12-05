@@ -436,6 +436,13 @@ class SiteController extends GetxController {
 
   bool isHikerSite(String key) => hikerSiteKeys.contains(key);
 
+  /// 选站弹层「插件区」判据（鸿蒙海阔对齐批）：.exe 插件站 ∪
+  /// 海阔规则站同区列站（番茄海阔一期口径③）。注意只供展示
+  /// 分区消费——[isPluginSite] 本体不动，修复链等基底判定仍
+  /// 按 .exe 口径，防判据外溢。
+  bool isPluginZoneSite(String key) =>
+      pluginSiteKeys.contains(key) || hikerSiteKeys.contains(key);
+
   /// 海阔规则登记后标记 key（幂等）
   void markHikerSites(Iterable<String> keys) => _setHikerKeys(keys, true);
 

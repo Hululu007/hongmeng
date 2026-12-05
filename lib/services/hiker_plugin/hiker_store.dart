@@ -107,6 +107,25 @@ class HikerImportedRule {
       );
 }
 
+/// 口令导入落账结果（[HikerStore.installImportedRule]）。
+class HikerImportResult {
+  const HikerImportResult({
+    required this.row,
+    required this.replacedSameTitle,
+    required this.moduleNameConflict,
+  });
+
+  /// 落账后的账行。
+  final HikerImportedRule row;
+
+  /// 是否原位替换了同名的另一条规则（id 不同才算替换；
+  /// 同 id 重复导入是更新、不算替换）。
+  final bool replacedSameTitle;
+
+  /// 账内另有同名的模块包规则（未替换，模块同步会复活它）。
+  final bool moduleNameConflict;
+}
+
 class HikerStore {
   HikerStore._();
 
@@ -214,6 +233,142 @@ class HikerStore {
   /// 裸 JSON 直导入口（intake 嗅探命中后调用）。
   Future<HikerImportedRule> importFromJsonText(String jsonText) =>
       installRule(jsonText, origin: 'import');
+
+  /// 按站 key 查账行（长按菜单分享/卸载先查来源用）。
+  Future<HikerImportedRule?> ruleForSiteKey(String siteKey) async {
+    final rows = await readAccount();
+    for (final r in rows) {
+      if (r.siteKey == siteKey) return r;
+    }
+    return null;
+  }
+
+  /// 按站 key 读规则原文（分享口令的载荷来源）；无行/无文件
+  /// 返回 null。
+  Future<String?> ruleTextForSiteKey(String siteKey) async {
+    final row = await ruleForSiteKey(siteKey);
+    if (row == null) return null;
+    final dir = await _storeDir();
+    final f = File('${dir.path}/${row.file}');
+    if (!await f.exists()) return null;
+    return f.readAsString();
+  }
+
+  /// 账内是否已有与 [canonicalJsonText] 逐字一致的同 id 规则
+  /// （剪切板护栏③「已导入不重复弹」的判定：id 在册且落盘
+  /// 原文 canonical 后逐字相等才算已导入；同 id 异内容不算）。
+  Future<bool> hasRuleIdentical(String id, String canonicalJsonText) async {
+    final rows = await readAccount();
+    HikerImportedRule? row;
+    for (final r in rows) {
+      if (r.id == id) {
+        row = r;
+        break;
+      }
+    }
+    if (row == null) return false;
+    final dir = await _storeDir();
+    final f = File('${dir.path}/${row.file}');
+    if (!await f.exists()) return false;
+    try {
+      final stored = HikerRule.parse(await f.readAsString());
+      return stored.jsonText == canonicalJsonText;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 口令导入专用落账（鸿蒙海阔对齐批·同名原位替换）：与
+  /// [installRule] 的差别只在同名处理——账内已有**同名**
+  /// （title 逐字等）规则时，新规则原位替换旧的：不并存两
+  /// 条同名、账内位置保留（取被替换行中最靠前的位置）、站行
+  /// 的禁用/收藏状态迁到新键、内容整体换新（文件按新 id 写、
+  /// 旧文件删净）。origin='module' 的同名行是模块包按期望集
+  /// 对账管辖的，替换必被模块同步复活，故不替换、只在结果里
+  /// 报冲突（同 id 更新仍走覆盖）。同 id 重复导入 = 原位更新。
+  Future<HikerImportResult> installImportedRule(String ruleJsonText) async {
+    final rule = HikerRule.parse(ruleJsonText);
+    final id = hikerRuleIdFor(rule.title, rule.url);
+    final dir = await _storeDir();
+    final fileName = '$id.json';
+    await File('${dir.path}/$fileName').writeAsString(rule.jsonText);
+    final row = HikerImportedRule(
+      id: id,
+      title: rule.title,
+      ruleType: rule.type,
+      category: rule.category,
+      api: rule.homeOrigin,
+      file: fileName,
+      origin: 'import',
+      adult: rule.isAdult,
+    );
+    final title = rule.title.trim();
+    final rows = await readAccount();
+    final removed = <HikerImportedRule>[];
+    final kept = <HikerImportedRule>[];
+    var moduleNameConflict = false;
+    int? insertAt;
+    for (final r in rows) {
+      final sameTitle = r.title.trim() == title;
+      if (r.id == id || (sameTitle && r.origin != 'module')) {
+        insertAt ??= kept.length;
+        removed.add(r);
+        continue;
+      }
+      if (sameTitle) moduleNameConflict = true;
+      kept.add(r);
+    }
+    for (final r in removed) {
+      if (r.file == fileName) continue; // 同 id 文件刚写好，不删
+      final f = File('${dir.path}/${r.file}');
+      if (await f.exists()) await f.delete();
+    }
+    // 状态迁移要在站行重建前先读旧键（重建会摘旧行但不动
+    // 禁用/收藏键集，读序无碍，这里先读后写更直白）。
+    var wasDisabled = false;
+    var wasFavorite = false;
+    final siteRegistered = Get.isRegistered<SiteController>();
+    if (siteRegistered && removed.isNotEmpty) {
+      final c = SiteController.to;
+      wasDisabled = removed.any((r) => c.isSiteDisabled(r.siteKey));
+      wasFavorite = removed.any((r) => c.isSiteFavorite(r.siteKey));
+    }
+    if (insertAt != null) {
+      kept.insert(insertAt.clamp(0, kept.length), row);
+    } else {
+      kept.add(row);
+    }
+    await _writeAccount(kept);
+    await _applyRowsToSites(kept);
+    if (siteRegistered && removed.isNotEmpty) {
+      final c = SiteController.to;
+      final oldKeys = [
+        for (final r in removed)
+          if (r.siteKey != row.siteKey) r.siteKey,
+      ];
+      if (oldKeys.isNotEmpty) {
+        c.enableSites(oldKeys); // 清旧键禁用态（防死键残留）
+        for (final k in oldKeys) {
+          c.setSiteFavorite(k, false);
+        }
+      }
+      if (wasDisabled) c.disableSites([row.siteKey]);
+      if (wasFavorite) c.setSiteFavorite(row.siteKey, true);
+    }
+    Audit.log(
+      'hiker.install',
+      after: {
+        'id': id,
+        'origin': 'import',
+        'replaced': '${removed.any((r) => r.id != id)}',
+      },
+    );
+    return HikerImportResult(
+      row: row,
+      replacedSameTitle: removed.any((r) => r.id != id),
+      moduleNameConflict: moduleNameConflict,
+    );
+  }
 
   /// 按 pluginId 卸载（装载器卸载 .exe 海阔包时连带调用）：
   /// 删规则文件、摘账、摘站行。无此包返回 false。

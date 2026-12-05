@@ -161,8 +161,10 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
   final ScrollController _pluginListCtrl = ScrollController();
   final ScrollController _importListCtrl = ScrollController();
 
-  /// 分区判据（第二批接缝）：pluginSiteKeys 键集命中 = 插件区。
-  bool _isPlugin(T4Site s) => SiteController.to.isPluginSite(s.key);
+  /// 分区判据：插件区 = .exe 插件站 ∪ 海阔规则站（海阔对齐批，
+  /// 番茄一期口径③共用插件区；判据单点在 SiteController
+  /// .isPluginZoneSite，分区/计数/定位三处同源跟随）。
+  bool _isPlugin(T4Site s) => SiteController.to.isPluginZoneSite(s.key);
 
   /// 分区成立判据（点播对齐凡人批笔1）：主切换面（无作用域过滤）
   /// 区签常驻——作用域内有源即分区（鸿蒙无内置集，分区只有插件/
