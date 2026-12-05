@@ -66,6 +66,11 @@ class _ActressHomePageState extends State<ActressHomePage> {
   /// 本地库面开关（功能行「本地数据库」）：true 时本页内容
   /// 区切到本地库面（不跳页），点「全部」切回合并墙。
   var _showLocalDb = false;
+
+  /// 本地库面刷新代次：功能行再点已选中的「本地数据库」、
+  /// 或从数据库管理页回到本地库面时递增，本地库面据此重读
+  /// 登记账（进面＝自动读账，不留旧快照）。
+  var _localDbRefreshToken = 0;
   final _wallCache = <String, List<ActressMergedWork>>{};
   var _wallLoading = false;
 
@@ -259,8 +264,9 @@ class _ActressHomePageState extends State<ActressHomePage> {
           // 右上角唯一设置入口：菜单两项——演员库设置（原搜索栏
           // 齿轮的去处，2026-12-04 21:01 用户令摘齿轮后并入此处）
           // 与数据库管理（原右上角直达项）。两去处都保留；演员库
-          // 设置回来整页重读（与原齿轮行为一致），数据库管理不
-          // 强制重读（与原直达行为一致）。
+          // 设置回来整页重读（与原齿轮行为一致）；数据库管理回来
+          // 若正停在本地库面，递增刷新代次让本地库面重读登记账
+          //（挂载账以盘上为准，不留旧快照）。
           PopupMenuButton<String>(
             icon: const Icon(Icons.storage_outlined, size: 20),
             tooltip: '演员库设置与数据库管理',
@@ -268,7 +274,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
               if (value == 'settings') {
                 unawaited(_openSettings());
               } else if (value == 'db') {
-                Get.to(() => const ActressDbManagePage());
+                unawaited(_openDbManage());
               }
             },
             itemBuilder: (_) => const [
@@ -320,7 +326,9 @@ class _ActressHomePageState extends State<ActressHomePage> {
                   ),
                 Expanded(
                   child: _showLocalDb
-                      ? const ActressLocalDbView()
+                      ? ActressLocalDbView(
+                          refreshToken: _localDbRefreshToken,
+                        )
                       : _mergedBody(context),
                 ),
               ],
@@ -486,6 +494,17 @@ class _ActressHomePageState extends State<ActressHomePage> {
     unawaited(_load());
   }
 
+  /// 进数据库管理（右上角菜单）：回来时若正停在本地库面，
+  /// 递增刷新代次让本地库面重读登记账（在管理页新挂/取消的
+  /// 库立刻算数）；不在本地库面则维持原行为、不强制重读。
+  Future<void> _openDbManage() async {
+    await Get.to(() => const ActressDbManagePage());
+    if (!mounted) return;
+    if (_showLocalDb) {
+      setState(() => _localDbRefreshToken++);
+    }
+  }
+
   /// 顶部搜索框（照火蚁首页顶栏形态）：搜索框是圆角浅底的
   /// 假输入框，点开演员库搜索页。原右端设置齿轮已按 2026-12-04
   /// 21:01 用户令摘除（与右上角入口重叠），去处并入右上角菜单。
@@ -622,7 +641,12 @@ class _ActressHomePageState extends State<ActressHomePage> {
             iconSlot: iconOf(Icons.storage_rounded),
             label: '本地数据库',
             selected: _showLocalDb,
-            onTap: () => setState(() => _showLocalDb = true),
+            // 点它＝显示＋刷新：已在本地库面时再点也递增代次，
+            // 本地库面随即重读登记账（进面自动挂载口径）。
+            onTap: () => setState(() {
+              _showLocalDb = true;
+              _localDbRefreshToken++;
+            }),
           ),
           const SizedBox(width: Ds.sp4),
           item(
