@@ -9,6 +9,7 @@ import 'package:ds_player/services/fanqie/core_swap_service.dart';
 import 'package:ds_player/pages/actress/actress_db_intake_flow.dart';
 import 'package:ds_player/pages/actress/actress_db_manage_page.dart';
 import 'package:ds_player/pages/actress/actress_settings_page.dart';
+import 'package:ds_player/pages/settings/hongguo_device_page.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/app/catalog.dart';
 import 'package:ds_player/services/history_service.dart';
@@ -55,6 +56,9 @@ class _DataTabState extends State<DataTab> {
       'settings.data.core_import': () => unawaited(_importCore()),
       'settings.data.core_restore': () => unawaited(_restoreCore()),
       'settings.data.core_journal': _showCoreJournal,
+      // 红果设备身份页（身份摘要/拉流检测/一键重置）
+      'settings.data.hongguo_device': () =>
+          Get.to(() => const HongguoDevicePage()),
     });
   }
 
@@ -76,6 +80,8 @@ class _DataTabState extends State<DataTab> {
         _actressDbCard(),
         const SizedBox(height: 12),
         _fanqieCoreCard(),
+        const SizedBox(height: 12),
+        _hongguoDeviceCard(),
         const SizedBox(height: 12),
         _imageCard(),
         const SizedBox(height: 12),
@@ -311,6 +317,24 @@ class _DataTabState extends State<DataTab> {
             onTap: _showCoreJournal,
           ),
         ],
+      ),
+    );
+  }
+
+  /// 红果设备身份卡：进「红果设备身份」页（身份摘要、真实拉流
+  /// 检测、一键重置）。身份本体在芯内，本卡只是入口。
+  Widget _hongguoDeviceCard() {
+    return Card(
+      child: ListTile(
+        dense: true,
+        leading: const Icon(Icons.devices_outlined, size: 18),
+        title: const Text('红果设备身份', style: TextStyle(fontSize: 13)),
+        subtitle: const Text(
+          '红果播放的匿名设备身份：查看状态、检测拉流、播放信息为空时重置',
+          style: TextStyle(fontSize: 11),
+        ),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: () => Get.to(() => const HongguoDevicePage()),
       ),
     );
   }
