@@ -374,7 +374,14 @@ class MarketEntry {
     return mb >= 1 ? '${mb.toStringAsFixed(1)} MB' : '${(size! / 1024).round()} KB';
   }
 
-  static MarketEntry? parse(Map<String, dynamic> v) {
+  static MarketEntry? parse(Map<String, dynamic> v) =>
+      _parseWithDropReason(v).$1;
+
+  /// 解析并带回丢弃原因（[MarketIndex.parse] 解析丢弃台账专用）：
+  /// 成功返回 (条目, null)；丢弃返回 (null, 中文原因)。[parse]
+  /// 本体与台账共用此单点，防两处各判一套。
+  static (MarketEntry?, String?) _parseWithDropReason(
+      Map<String, dynamic> v) {
     // .exe 仓库条目适配（我们仓库 fanren-apk-plugins 形态）：带
     // pluginId 的条目按 fxp 归一——id 取 pluginId、校验走 sha256、
     // category 优先读仓库分类字段（fxpRepoCategoryOf）。分发格式硬性
@@ -382,12 +389,16 @@ class MarketEntry {
     final pluginId = v['pluginId']?.toString().trim() ?? '';
     if (pluginId.isNotEmpty) {
       final format = v['format']?.toString().trim() ?? 'fxp1';
-      if (format != 'fxp1') return null;
+      if (format != 'fxp1') {
+        return (null, '分发格式不是 fxp1（声明为「$format」），不进列表');
+      }
       final name = v['name']?.toString() ?? '';
       final version = v['version']?.toString() ?? '';
       final url = v['url']?.toString() ?? '';
-      if (name.isEmpty || version.isEmpty || url.isEmpty) return null;
-      return MarketEntry(
+      if (name.isEmpty || version.isEmpty || url.isEmpty) {
+        return (null, 'FXP 条目四要素不全（name / version / url 有空缺），不进列表');
+      }
+      final entry = MarketEntry(
         id: pluginId,
         name: name,
         desc: v['desc']?.toString() ?? '',
@@ -403,15 +414,17 @@ class MarketEntry {
             ? [for (final a in v['abis'] as List) a.toString()]
             : const [],
       );
+      return (entry, null);
     }
     final id = v['id']?.toString() ?? '';
     final name = v['name']?.toString() ?? '';
     final version = v['version']?.toString() ?? '';
     final url = v['url']?.toString() ?? '';
     if (id.isEmpty || name.isEmpty || version.isEmpty || url.isEmpty) {
-      return null; // 四要素缺一即弃（坏条目不进列表）
+      // 四要素缺一即弃（坏条目不进列表），丢弃原因回台账
+      return (null, '条目四要素不全（id / name / version / url 有空缺），不进列表');
     }
-    return MarketEntry(
+    final entry = MarketEntry(
       id: id,
       name: name,
       author: v['author']?.toString() ?? '',
@@ -450,12 +463,35 @@ class MarketEntry {
       delisted: v['delisted'] == true,
       delistedNote: _nonEmpty(v['delistedNote']),
     );
+    return (entry, null);
   }
 
   static String? _nonEmpty(dynamic v) {
     final s = v?.toString() ?? '';
     return s.isEmpty ? null : s;
   }
+}
+
+/// 索引解析丢弃台账一条（2026-12-05 市场统一方案本线认领件）：
+/// [MarketIndex.parse] 丢弃的条目不再静默消失——id 与中文原因随
+/// 索引实例携带，市场来源管理面显计数＋可展开明细，人工排查与
+/// 索引快照回归对账都有据可查。
+class MarketIndexDrop {
+  /// 条目 id（pluginId 优先、其次 id；两者皆缺时为原始序号占位
+  /// 「#<序号>」，保证每条丢弃都可定位）
+  final String id;
+
+  /// 丢弃原因（中文，面向来源管理面展示）
+  final String reason;
+
+  /// 是否核心段（cores[]）条目（false = plugins[] 段）
+  final bool isCore;
+
+  const MarketIndexDrop({
+    required this.id,
+    required this.reason,
+    this.isCore = false,
+  });
 }
 
 /// 市场索引（索引 JSON 解析结果）
@@ -475,9 +511,17 @@ class MarketIndex {
   /// 见文件尾核心段（[MarketCoreEntry] / [marketCoreCompatOf]）。
   final List<MarketCoreEntry> cores;
 
+  /// 解析丢弃台账：[parse] 丢弃的全部条目（plugins 段＋cores 段，
+  /// 逐条 id＋中文原因）。解析器不许静默丢条目——丢了必须留账，
+  /// 来源管理面与回归对账都读这本账。
+  final List<MarketIndexDrop> drops;
+
   /// 上架（未下架）条目数——市场源管理列表「N 个插件」徽标口径
   /// （2026-10-17 下架机制：统计与列表同源排除 delisted）
   int get visibleCount => plugins.where((e) => !e.delisted).length;
+
+  /// 解析丢弃条目数（来源管理面台账计数口径）
+  int get dropCount => drops.length;
 
   const MarketIndex({
     required this.name,
@@ -486,27 +530,69 @@ class MarketIndex {
     this.logo = '',
     this.plugins = const [],
     this.cores = const [],
+    this.drops = const [],
   });
 
-  /// 解析索引 JSON 原文；无 plugins 数组或全坏条目仍返回索引（空列表）
+  /// 丢弃条目的台账 id：pluginId 优先、其次 id，两者皆缺回落
+  /// 原始序号占位「#<序号>」。
+  static String _dropIdOf(Map<String, dynamic> v, int index) {
+    final pid = v['pluginId']?.toString().trim() ?? '';
+    if (pid.isNotEmpty) return pid;
+    final id = v['id']?.toString().trim() ?? '';
+    if (id.isNotEmpty) return id;
+    return '#$index';
+  }
+
+  /// 解析索引 JSON 原文；无 plugins 数组或全坏条目仍返回索引（空列表）。
+  /// 坏条目逐条进 [drops] 台账（不静默丢），好条目零误记。
   static MarketIndex? parse(String raw) {
     final v = JsonUtils.parseMap(raw);
     if (v == null) return null;
     final plugins = <MarketEntry>[];
+    final drops = <MarketIndexDrop>[];
     if (v['plugins'] is List) {
-      for (final e in v['plugins'] as List) {
-        if (e is Map) {
-          final entry = MarketEntry.parse(e.cast<String, dynamic>());
-          if (entry != null) plugins.add(entry);
+      final list = v['plugins'] as List;
+      for (var i = 0; i < list.length; i++) {
+        final e = list[i];
+        if (e is! Map) {
+          drops.add(MarketIndexDrop(
+            id: '#$i',
+            reason: '条目不是 JSON 对象，无法解析，不进列表',
+          ));
+          continue;
+        }
+        final m = e.cast<String, dynamic>();
+        final (entry, reason) = MarketEntry._parseWithDropReason(m);
+        if (entry != null) {
+          plugins.add(entry);
+        } else {
+          drops.add(MarketIndexDrop(id: _dropIdOf(m, i), reason: reason!));
         }
       }
     }
     final cores = <MarketCoreEntry>[];
     if (v['cores'] is List) {
-      for (final e in v['cores'] as List) {
-        if (e is Map) {
-          final entry = MarketCoreEntry.parse(e.cast<String, dynamic>());
-          if (entry != null) cores.add(entry);
+      final list = v['cores'] as List;
+      for (var i = 0; i < list.length; i++) {
+        final e = list[i];
+        if (e is! Map) {
+          drops.add(MarketIndexDrop(
+            id: '#$i',
+            reason: '核心条目不是 JSON 对象，无法解析，不进列表',
+            isCore: true,
+          ));
+          continue;
+        }
+        final m = e.cast<String, dynamic>();
+        final (entry, reason) = MarketCoreEntry._parseWithDropReason(m);
+        if (entry != null) {
+          cores.add(entry);
+        } else {
+          drops.add(MarketIndexDrop(
+            id: _dropIdOf(m, i),
+            reason: reason!,
+            isCore: true,
+          ));
         }
       }
     }
@@ -517,6 +603,7 @@ class MarketIndex {
       logo: MarketEntry._nonEmpty(v['logo']) ?? '',
       plugins: plugins,
       cores: cores,
+      drops: drops,
     );
   }
 }
@@ -980,16 +1067,24 @@ class MarketCoreEntry {
         : '${(size! / 1024).round()} KB';
   }
 
-  static MarketCoreEntry? parse(Map<String, dynamic> v) {
+  static MarketCoreEntry? parse(Map<String, dynamic> v) =>
+      _parseWithDropReason(v).$1;
+
+  /// 解析并带回丢弃原因（[MarketIndex.parse] 解析丢弃台账专用，
+  /// 与 [MarketEntry._parseWithDropReason] 同范式）。
+  static (MarketCoreEntry?, String?) _parseWithDropReason(
+      Map<String, dynamic> v) {
     final id = v['id']?.toString().trim() ?? '';
     final name = v['name']?.toString().trim() ?? '';
     final url = v['url']?.toString().trim() ?? '';
     // 核心名称必填显名：id/name/url 缺一即无效条目（不进列表、不
     // 静默补名）——三端 cores 规矩（2026-12-03 凡人线定版、12-04
     // 三端共用市场定版承接）。
-    if (id.isEmpty || name.isEmpty || url.isEmpty) return null;
+    if (id.isEmpty || name.isEmpty || url.isEmpty) {
+      return (null, '核心条目缺名或缺要素（id / name / url 有空缺），不进列表');
+    }
     final fpRaw = v['fingerprint'] ?? v['frbHash'];
-    return MarketCoreEntry(
+    final entry = MarketCoreEntry(
       id: id,
       name: name,
       version: v['version']?.toString() ?? '',
@@ -1004,6 +1099,7 @@ class MarketCoreEntry {
       url: url,
       updatedAt: v['updatedAt']?.toString() ?? '',
     );
+    return (entry, null);
   }
 }
 
