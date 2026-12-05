@@ -26,6 +26,7 @@ import '../../models/fanqie/series_detail.dart';
 import '../../services/fanqie/api_client.dart';
 import '../../services/fanqie/drama_history.dart';
 import '../../services/fanqie/hongguo_primary.dart';
+import '../../services/fanqie/hongguo_upstream_sync.dart';
 import '../../services/fanqie/user_facing_error.dart';
 import 'fanqie_drama_session.dart';
 import 'widgets/home_design.dart';
@@ -127,6 +128,8 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
       // 短剧取流红果升正路（2026-12-03 用户令）：会话取址先问红果
       // 裁决器，未命中自动回落番茄阶梯，来源标在播放区下展示。
       hongguoPrimary: HongguoPrimaryResolver(),
+      // 起播失败触发红果上游同步补拉（同步侧 10 分钟节流、全程静默）。
+      onPlaybackFailure: HongguoUpstreamSync.instance.onPlaybackFailure,
     );
     session.addListener(_onSessionChanged);
     _session = session;

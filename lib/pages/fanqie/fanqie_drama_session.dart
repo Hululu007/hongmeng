@@ -108,6 +108,7 @@ class FanqieDramaSession extends ChangeNotifier {
     FanqieHistoryRecorder? recordHistory,
     DramaHistoryEntry? Function(String seriesId)? historyEntryOf,
     void Function(String message)? toast,
+    void Function()? onPlaybackFailure,
     bool enableTick = true,
   }) : _resolveSource = resolveSource,
        _hongguoPrimary = hongguoPrimary,
@@ -116,6 +117,7 @@ class FanqieDramaSession extends ChangeNotifier {
        _recordHistory = recordHistory ?? DramaHistory.record,
        _historyEntryOf = historyEntryOf ?? DramaHistory.entryOf,
        _toast = toast ?? ((message) => SmartDialog.showToast(message)),
+       _onPlaybackFailure = onPlaybackFailure,
        _enableTick = enableTick;
 
   final String seriesId;
@@ -137,6 +139,10 @@ class FanqieDramaSession extends ChangeNotifier {
   final FanqieHistoryRecorder _recordHistory;
   final DramaHistoryEntry? Function(String seriesId) _historyEntryOf;
   final void Function(String message) _toast;
+
+  /// 起播失败回调（红果上游同步的失败触发口；缺省无——未注入时
+  /// 失败路径与基线逐字相同）。同步侧自带节流，回调只管报信。
+  final void Function()? _onPlaybackFailure;
   final bool _enableTick;
 
   PlayerKernel? _kernel;
@@ -327,6 +333,7 @@ class FanqieDramaSession extends ChangeNotifier {
       _disarmFirstFrameWatchdog();
       _loading = false;
       _error = _episodeErrorText(e, attemptSource);
+      _onPlaybackFailure?.call();
       notifyListeners();
     } finally {
       _switching = false;
@@ -388,6 +395,7 @@ class FanqieDramaSession extends ChangeNotifier {
       if (!_firstFrameDeadline.expired(DateTime.now())) return;
       _loading = false;
       _error = dramaStalledFirstFrameText;
+      _onPlaybackFailure?.call();
       notifyListeners();
     });
   }

@@ -19,6 +19,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ds_player/services/automation/debug_automation.dart';
 import 'package:ds_player/services/fanqie/backend_service.dart';
 import 'package:ds_player/services/fanqie/fanqie_account.dart';
+import 'package:ds_player/services/fanqie/hongguo_upstream_sync.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/music/local_music_service.dart';
@@ -564,6 +565,10 @@ Future<void> _bootstrap() async {
   } catch (e) {
     debugPrint('[fanqie] Rust 核心启动失败（不挡本体）：$e');
   }
+  // 红果上游同步（线路＋协议常量）：装入上次落盘的同步配置推给核心；
+  // 无可用缓存时补拉一次。全程静默，失败时核心保留内置基线。
+  unawaited(HongguoUpstreamSync.instance.installCached());
+
   // 番茄账号登录态恢复（加密盒读回内存；未登录时静默）。
   unawaited(FanqieAccountService.instance.restore());
 
