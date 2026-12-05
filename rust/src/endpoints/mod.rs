@@ -18,6 +18,7 @@ pub mod dhcontent;
 pub mod drama;
 pub mod full;
 pub mod home;
+pub mod hongguo_sync;
 pub mod manga;
 pub mod reader_video;
 pub mod reading;

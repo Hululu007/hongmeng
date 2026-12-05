@@ -151,6 +151,11 @@ async fn read_range(path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, St
 const ACCOUNT_HISTORY_PATH: &str = "/api/v1/account/fanqie/history";
 const ACCOUNT_LIBRARY_PATH: &str = "/api/v1/account/fanqie/library";
 
+/// App-layer Hongguo upstream sync (routes + protocol constants). Same
+/// body-route shape as the account adapters: the Dart sync service POSTs
+/// its validated bundle and the core re-validates before applying.
+const HONGGUO_UPSTREAM_PATH: &str = "/api/v1/hongguo/upstream";
+
 /// Largest body the account routes accept. Both handlers reject anything
 /// above this, so the loopback adapter refuses it before buffering.
 pub const ACCOUNT_REQUEST_BODY_LIMIT: usize = 16 * 1024;
@@ -161,6 +166,7 @@ pub const ACCOUNT_REQUEST_BODY_LIMIT: usize = 16 * 1024;
 pub fn request_body_limit(path: &str) -> Option<usize> {
     match path {
         ACCOUNT_HISTORY_PATH | ACCOUNT_LIBRARY_PATH => Some(ACCOUNT_REQUEST_BODY_LIMIT),
+        HONGGUO_UPSTREAM_PATH => Some(crate::endpoints::hongguo_sync::HONGGUO_UPSTREAM_BODY_LIMIT),
         _ => None,
     }
 }
@@ -205,6 +211,9 @@ pub async fn dispatch(server: &Server, req: &Request) -> Response {
     }
     if path == ACCOUNT_LIBRARY_PATH {
         return crate::endpoints::account_library::handle(ctx, req).await;
+    }
+    if path == HONGGUO_UPSTREAM_PATH {
+        return crate::endpoints::hongguo_sync::handle(ctx, req).await;
     }
 
     if path == "/health" {
