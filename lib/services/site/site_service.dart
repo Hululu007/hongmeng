@@ -286,7 +286,7 @@ class SiteController extends GetxController {
   /// 站行 key 全集——**不进 T4Site**（理由同 disabledKeys：profile 刷新
   /// 整体覆盖、合成视图频繁重建，字段化必丢）；双保险的另一半是 key
   /// 前缀 `fxp_`（装载器建行时统一加，见 fxp_loader）。选站弹层的
-  /// 插件区/导入区分区（下一批）按本键集切分名单；小说/听书/漫画插件
+  /// 扩展区/导入区分区（下一批）按本键集切分名单；小说/听书/漫画插件
   /// 站与 DS 自带同类同表合并消费、只靠本键集记来源。
   static const _pluginKeysKey = 'pluginSiteKeys';
 
@@ -436,7 +436,7 @@ class SiteController extends GetxController {
 
   bool isHikerSite(String key) => hikerSiteKeys.contains(key);
 
-  /// 选站弹层「插件区」判据（鸿蒙海阔对齐批）：.exe 插件站 ∪
+  /// 选站弹层「扩展区」判据（鸿蒙海阔对齐批）：.exe 插件站 ∪
   /// 海阔规则站同区列站（番茄海阔一期口径③）。注意只供展示
   /// 分区消费——[isPluginSite] 本体不动，修复链等基底判定仍
   /// 按 .exe 口径，防判据外溢。

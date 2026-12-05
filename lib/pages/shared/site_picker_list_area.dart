@@ -15,7 +15,7 @@ import 'package:ds_player/services/site/site_thumb_service.dart';
 /// 的首行，不动标题/搜索/tag 三行与弹层骨架。
 ///
 /// 两区横向翻页：PageView 默认横滑（新区滑入、旧区滑出、像翻书
-/// 页），页序 0=插件区 / 1=导入区；点区位指示条或左右滑都可切，
+/// 页），页序 0=扩展区 / 1=导入区；点区位指示条或左右滑都可切，
 /// 动画 280ms（kSitePickerZoneFlipDuration）。全程无 rotateY /
 /// Matrix4 透视变换（用户已废止立方体形态）。
 ///
@@ -49,7 +49,7 @@ class SitePickerListArea extends StatelessWidget {
     this.onImportTap,
   });
 
-  /// 当前过滤（tag/关键词）后的插件区名单。
+  /// 当前过滤（tag/关键词）后的扩展区名单。
   final List<T4Site> pluginSites;
 
   /// 当前过滤后的导入区名单。
@@ -117,7 +117,7 @@ class SitePickerListArea extends StatelessWidget {
     );
   }
 
-  /// 区位指示条：两段分段（插件区 N / 导入区 M，N/M = 当前过滤后
+  /// 区位指示条：两段分段（扩展区 N / 导入区 M，N/M = 当前过滤后
   /// 区内数），点按切区（走 PageController 280ms 动画，与手势滑
   /// 动同路）。它属于列表区，不是固定头的一部分。
   Widget _zoneIndicator(BuildContext context) {
@@ -165,7 +165,7 @@ class SitePickerListArea extends StatelessWidget {
       ),
       child: Row(
         children: [
-          segment(kSitePickerZonePlugin, '插件区', pluginSites.length),
+          segment(kSitePickerZonePlugin, '扩展区', pluginSites.length),
           segment(kSitePickerZoneImport, '导入区', importSites.length),
         ],
       ),

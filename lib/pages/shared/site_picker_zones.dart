@@ -10,7 +10,7 @@ import 'package:ds_player/models/t4/t4.dart';
 /// 只改这一处常量（LOG.md 第三批段有标注）。
 const bool kSitePickerCountByZone = true;
 
-/// 分区页序：0 = 插件区，1 = 导入区。
+/// 分区页序：0 = 扩展区，1 = 导入区。
 const int kSitePickerZonePlugin = 0;
 const int kSitePickerZoneImport = 1;
 
@@ -62,7 +62,7 @@ double sitePickerPerspectiveStride(double contentWidth) =>
   return (plugin: plugin, imported: imported);
 }
 
-/// 分区是否成立：作用域内至少有一个插件站。插件区为空 → 整组
+/// 分区是否成立：作用域内至少有一个插件站。扩展区为空 → 整组
 /// 分区不显示，列表区回 DS 原四布局形态（零回归）。
 bool pickerZonesActive(
   List<T4Site> scoped,
@@ -93,7 +93,7 @@ List<T4Site> favoritePickerSites(
 
 /// 导入区「+」瓦片是否出现（用户 2026-12-02 令：导入区加凡人那种
 /// 「+」号导入源）：只在导入区出、且宿主接了导入动作
-/// （hasImportAction）时才出——插件区永不出。瓦片是导入区的固定
+/// （hasImportAction）时才出——扩展区永不出。瓦片是导入区的固定
 /// 首格，站点瓦片全体排在它之后；导入区为空时瓦片独立成格，
 /// 不被空态文案顶掉（空区正是用户要点「+」的场景）。
 bool pickerImportTileVisible({
