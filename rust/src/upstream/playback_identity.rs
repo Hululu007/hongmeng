@@ -9,6 +9,16 @@
 //! This identity is deliberately separate from the persistent `DevicePool`:
 //! it exists only for playback, is never persisted, and its refresh policy is
 //! owned here instead of being inferred from pooled-device usage.
+//!
+//! Pinning contract （注册钉死）: within one process and one generation,
+//! `current()` is idempotent — the first call registers once and every
+//! later call reuses that device until the TTL ends; the only early
+//! re-registration path is the throttled empty-response refresh. The
+//! randomness inside `register()` (fresh cdid/openudid per registration)
+//! is a property of the registration protocol itself, not of consumption:
+//! consumers always see the one pinned device. `reset()` is the explicit
+//! user-driven escape hatch: it drops the cached device and bumps the
+//! generation, so the next `current()` registers a fresh identity.
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -56,6 +66,20 @@ struct IdentityState {
     expires_at: Option<Instant>,
     last_empty_refresh: Option<Instant>,
     register_blocked_until: Option<Instant>,
+    /// Monotonic reset generation: 0 at process start, +1 per user reset.
+    /// Part of the identity's public snapshot so the settings page can
+    /// prove a reset actually took effect.
+    generation: u64,
+}
+
+/// Point-in-time view of the pinned identity for the settings surface.
+#[derive(Debug, Clone)]
+pub(crate) struct IdentitySnapshot {
+    pub device: Option<PlaybackDevice>,
+    pub generation: u64,
+    /// Seconds left on the cached registration; `None` when no device is
+    /// currently cached.
+    pub ttl_remaining_secs: Option<u64>,
 }
 
 /// Lazily registers and reuses one anonymous playback device per process.
@@ -85,6 +109,45 @@ impl PlaybackIdentity {
             }
         }
         self.register_locked(&mut state).await
+    }
+
+    /// Read-only view for the settings surface: never triggers a
+    /// registration, so opening the page cannot mint an identity.
+    pub(crate) async fn snapshot(&self) -> IdentitySnapshot {
+        let state = self.state.lock().await;
+        let now = Instant::now();
+        let live = state
+            .device
+            .as_ref()
+            .zip(state.expires_at)
+            .filter(|(_, expires_at)| now < *expires_at);
+        IdentitySnapshot {
+            device: live.map(|(device, _)| device.clone()),
+            generation: state.generation,
+            ttl_remaining_secs: live
+                .map(|(_, expires_at)| expires_at.saturating_duration_since(now).as_secs()),
+        }
+    }
+
+    /// User-driven identity reset （一键重置）: drops the cached device and
+    /// every refresh/backoff mark, and bumps the generation. Nothing is
+    /// registered here — the next playback `current()` registers fresh —
+    /// and nothing outside this state is touched (no favorites, history,
+    /// accounts, or the persistent Fanqie `DevicePool`).
+    ///
+    /// Returns the new generation.
+    pub(crate) async fn reset(&self) -> u64 {
+        let mut state = self.state.lock().await;
+        state.device = None;
+        state.expires_at = None;
+        state.last_empty_refresh = None;
+        state.register_blocked_until = None;
+        state.generation += 1;
+        log::info!(
+            "playback identity event=reset generation={}",
+            state.generation
+        );
+        state.generation
     }
 
     /// Refreshes only when the empty response belongs to the cached identity
@@ -421,4 +484,155 @@ fn valid_id(value: &str) -> bool {
         && value != "0"
         && value.len() <= 32
         && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// Minimal HTTP/1.1 mock for the registration endpoints: answers the
+    /// device_register POST with a plain (unencrypted) JSON identity —
+    /// `register()` accepts a non-`tc` body verbatim — and counts hits.
+    fn spawn_mock_register_server() -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+        let origin = format!("http://{}", listener.local_addr().expect("local addr"));
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_thread = Arc::clone(&hits);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let hits = Arc::clone(&hits_thread);
+                std::thread::spawn(move || {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    let mut content_length = 0usize;
+                    let mut header_end = None;
+                    loop {
+                        match stream.read(&mut chunk) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                buf.extend_from_slice(&chunk[..n]);
+                                if header_end.is_none() {
+                                    if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+                                        header_end = Some(pos + 4);
+                                        let head =
+                                            String::from_utf8_lossy(&buf[..pos]).to_lowercase();
+                                        for line in head.lines() {
+                                            if let Some(v) = line.strip_prefix("content-length:") {
+                                                content_length = v.trim().parse().unwrap_or(0);
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(end) = header_end {
+                                    if buf.len() >= end + content_length {
+                                        break;
+                                    }
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    let head = String::from_utf8_lossy(&buf).to_lowercase();
+                    let (status, body) = if head.contains("/service/2/device_register/") {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (
+                                200,
+                                r#"{"device_id_str":"12345678901","install_id_str":"10987654321","klink_egdi":"egdi-test"}"#
+                                    .to_string(),
+                            )
+                    } else {
+                        (200, "{}".to_string())
+                    };
+                    let response = format!(
+                        "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                    let _ = stream.flush();
+                });
+            }
+        });
+        (origin, hits)
+    }
+
+    fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack
+            .windows(needle.len())
+            .position(|window| window == needle)
+    }
+
+    /// 注册钉死：同代次内反复取身份只注册一次、回同一台设备。
+    #[tokio::test]
+    async fn current_registers_once_and_pins_the_device() {
+        let (origin, hits) = spawn_mock_register_server();
+        let identity = PlaybackIdentity::new(Some(origin)).expect("identity");
+        let first = identity.current().await.expect("first current");
+        let second = identity.current().await.expect("second current");
+        let third = identity.current().await.expect("third current");
+        assert_eq!(first, second);
+        assert_eq!(second, third);
+        assert_eq!(first.device_id, "12345678901");
+        assert_eq!(first.install_id, "10987654321");
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "one registration must serve the whole generation"
+        );
+        let snapshot = identity.snapshot().await;
+        assert_eq!(snapshot.generation, 0);
+        assert_eq!(snapshot.device.as_ref(), Some(&first));
+        assert!(snapshot.ttl_remaining_secs.is_some_and(|s| s > 0));
+    }
+
+    /// 一键重置：代次 +1、缓存清空、下一次取身份重新注册。
+    #[tokio::test]
+    async fn reset_bumps_generation_and_forces_fresh_registration() {
+        let (origin, hits) = spawn_mock_register_server();
+        let identity = PlaybackIdentity::new(Some(origin)).expect("identity");
+        let before = identity.current().await.expect("current before reset");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+        let generation = identity.reset().await;
+        assert_eq!(generation, 1);
+        let snapshot = identity.snapshot().await;
+        assert_eq!(snapshot.generation, 1);
+        assert!(
+            snapshot.device.is_none(),
+            "reset must drop the cached device without registering"
+        );
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "reset itself must not hit the network"
+        );
+
+        let after = identity.current().await.expect("current after reset");
+        assert_eq!(after.device_id, before.device_id);
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            2,
+            "the first current() after a reset registers fresh"
+        );
+        // And the fresh registration is pinned again.
+        let again = identity.current().await.expect("pinned again");
+        assert_eq!(again, after);
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+    }
+
+    /// 快照只读：未注册时看快照不触发注册。
+    #[tokio::test]
+    async fn snapshot_never_registers() {
+        let (origin, hits) = spawn_mock_register_server();
+        let identity = PlaybackIdentity::new(Some(origin)).expect("identity");
+        let snapshot = identity.snapshot().await;
+        assert!(snapshot.device.is_none());
+        assert_eq!(snapshot.generation, 0);
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
 }
