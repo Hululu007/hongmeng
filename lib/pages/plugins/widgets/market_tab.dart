@@ -2170,11 +2170,89 @@ class _MarketTabState extends State<MarketTab> {
     selected.dispose();
   }
 
+  /// 来源卡解析丢弃台账行（2026-12-05 市场统一方案本线认领件）：
+  /// [MarketIndex.drops] 随索引实例携带——计数一行（0 条显
+  /// 「解析丢弃：无」），非空时点开逐条列 id＋中文原因，不许解析
+  /// 静默丢条目而管理面上无感。
+  Widget _sourceDropLedger(
+    BuildContext context,
+    MarketSource s,
+    Set<String> expanded,
+    VoidCallback refresh,
+  ) {
+    final drops =
+        MarketManager.indexes[s.id]?.drops ?? const <MarketIndexDrop>[];
+    final theme = Theme.of(context);
+    if (drops.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 49, top: 2, bottom: 4),
+        child: Text(
+          '解析丢弃：无',
+          style: TextStyle(
+            fontSize: 11,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final open = expanded.contains(s.id);
+    return Padding(
+      padding: const EdgeInsets.only(left: 49, top: 2, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () {
+              if (open) {
+                expanded.remove(s.id);
+              } else {
+                expanded.add(s.id);
+              }
+              refresh();
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '解析丢弃：${drops.length} 条',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+                Icon(
+                  open ? Icons.expand_less : Icons.expand_more,
+                  size: 14,
+                  color: theme.colorScheme.error,
+                ),
+              ],
+            ),
+          ),
+          if (open)
+            for (final d in drops)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  '${d.isCore ? '核心 · ' : ''}${d.id}：${d.reason}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
   /// 管理市场（§7.3 增补编辑能力）：行内 ⋮ 菜单（编辑/复制地址）+ 启停 /
   /// 删除。行内控件注册 UiActions id（scope 随弹层生命周期绑解；弹层内刷新
   /// 经 sheetSetState 桥接），全部动作可自动化直驱
   Future<void> _manageSheet(BuildContext context) async {
     StateSetter? sheetSetState;
+    // 解析丢弃台账明细的展开态（按来源 id 记，弹层生命周期内有效）
+    final expandedDrops = <String>{};
     Future<void> onChanged() async {
       sheetSetState?.call(() {});
     }
@@ -2386,6 +2464,16 @@ class _MarketTabState extends State<MarketTab> {
                               ],
                             ),
                           ),
+                          // 解析丢弃台账行（解析层留账、来源管理面
+                          // 可见）：索引未拉取不显；已拉取恒显一行
+                          // 计数，丢弃非空可展开逐条明细
+                          if (MarketManager.indexes[s.id] != null)
+                            _sourceDropLedger(
+                              context,
+                              s,
+                              expandedDrops,
+                              () => sheetSetState?.call(() {}),
+                            ),
                         ],
                       ),
                     ),
