@@ -9,6 +9,7 @@ import 'package:ds_player/services/actress/actress_models.dart';
 import 'package:ds_player/services/actress/mounted_library.dart';
 import 'package:ds_player/utils/app_colors.dart';
 
+import 'actress_db_focus.dart';
 import 'actress_db_manage_page.dart';
 import 'actress_mounted_pages.dart';
 import 'actress_widgets.dart';
@@ -32,6 +33,13 @@ import 'actress_work_page.dart';
 /// [refreshToken]（右上角菜单进管理页返回、或功能行再点已
 /// 选中的「本地数据库」）时 didUpdateWidget 同样触发重载——
 /// 进面＝自动读账、自动开库，不留一次性快照。
+///
+/// 选库焦点（2026-12-05 13:27 令「选择数据库不能跳转页面，
+/// 要在当前页面显示」）：管理页点挂载条目不再跳独立浏览
+/// 页，改登记 ActressDbFocus 一次性意图后返回；本面每次
+/// （重）载在 _load 里消费意图，命中即切「挂载库」子面并
+/// 选中该库、内容本页换显（决策走纯函数
+/// actressMountSelectionFor，见 actress_db_focus.dart）。
 class ActressLocalDbView extends StatefulWidget {
   const ActressLocalDbView({super.key, this.refreshToken = 0});
 
@@ -85,17 +93,19 @@ class _ActressLocalDbViewState extends State<ActressLocalDbView> {
     }
     final mounts = await MountedLibraryStore.instance.reload();
     if (!mounted) return;
-    final previous = _selectedMount;
+    // 选中决策（纯函数 actressMountSelectionFor）：选库焦点
+    // 命中优先——切「挂载库」子面选中该库本页换显；没焦点
+    // 时上次选中按路径保留、失效回落第一条（既有口径）。
+    final selection = actressMountSelectionFor(
+      [for (final entry in mounts) entry.path],
+      previousPath: _selectedMount?.path,
+      focusPath: ActressDbFocus.takePendingMountPath(),
+    );
     MountedLibraryEntry? selected;
-    if (mounts.isNotEmpty) {
-      selected = mounts.first;
-      if (previous != null) {
-        for (final entry in mounts) {
-          if (entry.path == previous.path) {
-            selected = entry;
-            break;
-          }
-        }
+    for (final entry in mounts) {
+      if (entry.path == selection.selectedPath) {
+        selected = entry;
+        break;
       }
     }
     setState(() {
@@ -103,6 +113,7 @@ class _ActressLocalDbViewState extends State<ActressLocalDbView> {
       _counts = counts;
       _mounts = mounts;
       _selectedMount = selected;
+      if (selection.focusHit) _tab = 1;
       _loading = false;
     });
   }
