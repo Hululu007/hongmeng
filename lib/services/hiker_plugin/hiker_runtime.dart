@@ -33,6 +33,7 @@ class HikerListItem {
     required this.pic,
     required this.desc,
     required this.url,
+    this.colType = '',
   });
   final String title;
   final String pic;
@@ -40,6 +41,11 @@ class HikerListItem {
 
   /// 条目链接：详情页地址 / @rule= 二级页 / @lazyRule= 取流链。
   final String url;
+
+  /// 海阔排版型（col_type 原文，如 scroll_button/movie_3/text_1）：
+  /// 适配层分段判别的依据（SOURCE-COMPAT #39）——导航/版式件与
+  /// 内容卡靠它分开，丢了它分类就会被摊平进视频列表。
+  final String colType;
 }
 
 /// 一条播放线路（详情转换产出）。
@@ -193,10 +199,33 @@ class HikerRuntime {
 
     return HikerListItem(
       title: _cleanText(pick(['title', 'name'])),
-      pic: pick(['pic_url', 'img', 'pic', 'cover']),
+      pic: cleanPicUrl(pick(['pic_url', 'img', 'pic', 'cover'])),
       desc: _cleanText(pick(['desc', 'description', 'remarks'])),
       url: pick(['url', 'link']),
+      colType: raw['col_type']?.toString().trim() ?? '',
     );
+  }
+
+  /// 图片地址收口：剥尾旗标段与 `@Referer=` 头后缀（海阔图片
+  /// 约定，DS 图片链不认、留在址里图必裂）——只留地址本体。
+  static String cleanPicUrl(String url) {
+    var u = stripFlagSegments(url);
+    final at = u.indexOf('@Referer=');
+    if (at > 0) u = u.substring(0, at);
+    return u.trim();
+  }
+
+  /// 剥海阔尾旗标段（`#…#` 成对段，如 `#isVideo=true#`/`#.jpg#`）：
+  /// 旗标是给海阔本体的呈现/取流提示，不是地址本体；单 `#` 的
+  /// 真 fragment 不动。
+  static String stripFlagSegments(String url) {
+    var u = url.trim();
+    final re = RegExp(r'(#[^#]*#)+$');
+    while (true) {
+      final next = u.replaceFirst(re, '');
+      if (next == u) return u;
+      u = next;
+    }
   }
 
   static String _cleanText(String s) => s
@@ -226,6 +255,21 @@ class HikerRuntime {
         myUrl: urlFor(tid, pg),
         myType: 'category',
         page: pg,
+        opBody: _findRuleBody,
+      ),
+      timeout: _listTimeout,
+    );
+  }
+
+  /// 以规则当前变量状态重跑 find_rule（导航派生分类用，
+  /// SOURCE-COMPAT #39）：分类切换的 lazyRule 已先行执行落账
+  /// （putMyVar 持久化），此处不带分类参数、按规则自身状态出表。
+  Future<List<HikerListItem>> listAtCurrentState({int page = 1}) {
+    return _runList(
+      _driver(
+        myUrl: urlFor('', page),
+        myType: 'category',
+        page: page,
         opBody: _findRuleBody,
       ),
       timeout: _listTimeout,
@@ -345,9 +389,14 @@ class HikerRuntime {
     return [for (final raw in decoded) if (raw is Map) raw];
   }
 
-  /// 详情条目 → 中性详情（启发式与海阔详情页排版对齐：首个带图
-  /// 条目为头图/片名，text_* 段头切线路，rich_text 为简介，
-  /// pic_1 为剧照，可播 url 条目为分集）。
+  /// 详情条目 → 中性详情（按海阔详情页的真实排版词汇映射，
+  /// SOURCE-COMPAT #39）：首个带图条目为头图/片名，rich_text
+  /// 为简介，pic_1 为剧照；带 refreshPage 的 lazyRule 条目是
+  /// 线路切换/排序类 UI 控件（永不入集，其标题可作线路名）；
+  /// text_* 条目带可播址的即选集（瓜子 text_2..5、杏色吧
+  /// text_3、草榴 text_center_1 三规则实证），只带「线路」字样
+  /// 的才是线路段头；头图兜底只认 @lazyRule=/@rule= 播放入口，
+  /// 裸海报地址不再冒充正片。
   static HikerDetailData detailFromItems(
     List<Map<dynamic, dynamic>> items, {
     required String fallbackName,
@@ -364,10 +413,9 @@ class HikerRuntime {
     for (final raw in items) {
       index++;
       final title = _cleanText(raw['title']?.toString() ?? '');
-      final itemPic = (raw['pic_url'] ?? raw['img'] ?? raw['pic'])
-              ?.toString()
-              .trim() ??
-          '';
+      final itemPic = cleanPicUrl(
+          (raw['pic_url'] ?? raw['img'] ?? raw['pic'])?.toString().trim() ??
+              '');
       final url = raw['url']?.toString().trim() ?? '';
       final colType = raw['col_type']?.toString() ?? '';
       final playable = url.isNotEmpty &&
@@ -381,8 +429,23 @@ class HikerRuntime {
         content = _cleanText(raw['title']?.toString() ?? '');
         continue;
       }
+      if (url.contains('@lazyRule=') && url.contains('refreshPage')) {
+        // UI 控件（点按后写变量+原页刷新）：不当分集；标题命名了
+        // 线路时顺手作当前线路名（多线路规则的切换钮即线路表）。
+        if (title.isNotEmpty && !title.contains('排序')) {
+          currentLine = title.replaceFirst(RegExp(r'^✓\s*'), '');
+          lineMap.putIfAbsent(currentLine, () => []);
+        }
+        continue;
+      }
       if (colType.startsWith('text')) {
-        if (title.contains('线路')) {
+        if (playable) {
+          lineMap.putIfAbsent(currentLine, () => []);
+          lineMap[currentLine]!.add((
+            name: title.isEmpty ? '正片' : title,
+            url: stripFlagSegments(url),
+          ));
+        } else if (title.contains('线路')) {
           final idx = title.indexOf('：');
           currentLine =
               (idx >= 0 && idx + 1 < title.length) ? title.substring(idx + 1) : title;
@@ -396,20 +459,27 @@ class HikerRuntime {
           (url.contains('@lazyRule=') ||
               colType.contains('pic') ||
               colType.isEmpty)) {
-        // 头图条目（详情首条）：片名/封面来源；其 url 若可播先记下兜底。
+        // 头图条目（详情首条）：片名/封面来源；其 url 是真播放
+        // 入口（@lazyRule=/@rule=）时才记下作无集兜底。
         name = title;
         pic = itemPic;
-        if (playable) headerPlayUrl = url;
+        if (url.contains('@lazyRule=') || url.contains('@rule=')) {
+          headerPlayUrl = url;
+        }
         continue;
       }
       if (playable) {
         lineMap.putIfAbsent(currentLine, () => []);
-        lineMap[currentLine]!.add((name: title.isEmpty ? '正片' : title, url: url));
+        lineMap[currentLine]!.add((
+          name: title.isEmpty ? '正片' : title,
+          url: stripFlagSegments(url),
+        ));
       }
     }
     if (lineMap.values.every((e) => e.isEmpty) && headerPlayUrl != null) {
       lineMap.putIfAbsent(currentLine, () => []);
-      lineMap[currentLine]!.add((name: '正片', url: headerPlayUrl));
+      lineMap[currentLine]!
+          .add((name: '正片', url: stripFlagSegments(headerPlayUrl)));
     }
     return HikerDetailData(
       name: name,
@@ -423,15 +493,22 @@ class HikerRuntime {
     );
   }
 
-  /// 取流：playId 直链直接回；@lazyRule= 链接拆 input/序列化
-  /// 调用，驱动只装垫片+preRule、调用经 tail 通道全新求值；
+  /// 取流：playId 直链经地址收口后回（剥尾旗标、`video://`
+  /// 播放页二次解析）；@lazyRule= 链接拆 input/序列化调用，
+  /// 驱动只装垫片+preRule、调用经 tail 通道全新求值；
   /// @rule= 链接先跑二级页取首个可播条目再递归（深度上限 3）。
+  /// `toast://` 是海阔的「只弹提示、不起播」约定，直址与
+  /// lazyRule 返回值同口径转中文错误，不让播放器拿它空转。
   Future<String> play(String playId, {int depth = 0}) async {
     if (depth > 3) throw StateError('海阔规则跳转层数过深');
-    final lazyIdx = playId.indexOf('@lazyRule=');
+    final id = playId.trim();
+    if (id.startsWith('toast://')) {
+      throw StateError(id.substring('toast://'.length));
+    }
+    final lazyIdx = id.indexOf('@lazyRule=');
     if (lazyIdx < 0) {
-      if (playId.contains('@rule=')) {
-        final detail = await this.detail(playId);
+      if (id.contains('@rule=')) {
+        final detail = await this.detail(id);
         for (final line in detail.lines) {
           if (line.episodes.isNotEmpty) {
             return play(line.episodes.first.url, depth: depth + 1);
@@ -439,10 +516,10 @@ class HikerRuntime {
         }
         throw StateError('二级页没有可播条目');
       }
-      return playId;
+      return _resolveDirectPlayUrl(id, depth: depth);
     }
-    final input = playId.substring(0, lazyIdx);
-    final rest = playId.substring(lazyIdx + '@lazyRule='.length);
+    final input = id.substring(0, lazyIdx);
+    final rest = id.substring(lazyIdx + '@lazyRule='.length);
     final jsIdx = rest.indexOf('.js:');
     if (jsIdx < 0) {
       throw StateError('lazyRule 链接格式不支持（缺 .js: 段）');
@@ -465,7 +542,40 @@ class HikerRuntime {
     if (value.contains('@lazyRule=') || value.contains('@rule=')) {
       return play(value, depth: depth + 1);
     }
-    return value;
+    return _resolveDirectPlayUrl(value, depth: depth);
+  }
+
+  /// 直址收口：剥尾旗标段；`video://<播放页>` 形态抓播放页经
+  /// 垫片 `__hkResolvePlayPage` 解真实地址（SOURCE-COMPAT #39），
+  /// 解不出给中文实话，不让播放页地址冒充媒体地址黑屏空转。
+  Future<String> _resolveDirectPlayUrl(String url, {required int depth}) async {
+    final u = stripFlagSegments(url);
+    if (!u.startsWith('video://')) return u;
+    final pageUrl = u.substring('video://'.length);
+    if (!pageUrl.startsWith('http')) {
+      throw StateError('播放页地址无效，无法解析真实地址');
+    }
+    final tail = '(function () {'
+        ' var __u = ${JsonUtils.encode(pageUrl)};'
+        ' var __m = /^https?:\\/\\/[^\\/]+/.exec(__u);'
+        ' var __html = fetch(__u, {headers: {'
+        ' "User-Agent": MOBILE_UA,'
+        ' "Referer": (__m ? __m[0] : "") + "/"}});'
+        ' return __hkResolvePlayPage(__html);'
+        ' })()';
+    final outcome = await _evalFn(
+      _driver(myUrl: pageUrl, myType: 'play', opBody: ''),
+      tail: tail,
+      timeout: _playTimeout,
+    );
+    final real = stripFlagSegments((outcome.tailValue ?? '').trim());
+    if (real.isEmpty || real.startsWith('video://')) {
+      throw StateError('播放页里没找到真实播放地址，请换一集或换线路试试');
+    }
+    if (real.contains('@lazyRule=') || real.contains('@rule=')) {
+      return play(real, depth: depth + 1);
+    }
+    return real;
   }
 }
 
