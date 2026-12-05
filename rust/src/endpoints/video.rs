@@ -42,20 +42,40 @@ const VIDEO_VARIANT_BUDGET: Duration = Duration::from_secs(4);
 const VIDEO_RESPONSE_RESERVE: Duration = Duration::from_secs(1);
 static STREAM_TRACE_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-const V5_PLAYER_URL: &str =
-    "https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1";
-
-/// Official single-episode door path, tried on both hosts in
-/// [crate::upstream::playback_routes::VIDEO_MODEL_HOSTS].
-/// Anonymous enhanced V5 door: same path as [V5_PLAYER_URL] but with a
+const V5_PLAYER_PATH: &str = "/novel/player/multi_video_model/player/v1";
+/// Anonymous enhanced V5 door path: same as the V5 player path but with a
 /// trailing slash, signed with the full Medusa/Gorgon envelope.
-const V5_PLAYER_URL_ANON: &str =
-    "https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/";
+const V5_PLAYER_PATH_ANON: &str = "/novel/player/multi_video_model/player/v1/";
+const VIDEO_TAB_PATH: &str = "/reading/bookapi/video_tab/multi_video_model/v1/";
+
+/// Door URLs are built on the effective route hosts (slots a/b): a synced
+/// routes bundle may re-point a host; the paths always stay compiled.
+fn v5_player_url() -> String {
+    format!(
+        "https://{}{}",
+        crate::hongguo_upstream::route_host("a", "api5-normal-sinfonlinea.fqnovel.com"),
+        V5_PLAYER_PATH
+    )
+}
+
+fn v5_player_url_anon() -> String {
+    format!(
+        "https://{}{}",
+        crate::hongguo_upstream::route_host("a", "api5-normal-sinfonlinea.fqnovel.com"),
+        V5_PLAYER_PATH_ANON
+    )
+}
+
+/// Signed `GET video_tab` fallback door base (no body).
+fn video_tab_base() -> String {
+    format!(
+        "https://{}{}",
+        crate::hongguo_upstream::route_host("b", "api5-normal-sinfonlineb.fqnovel.com"),
+        VIDEO_TAB_PATH
+    )
+}
 
 const VIDEO_MODEL_PATH: &str = "/novel/player/video_model/v1/";
-/// Signed `GET video_tab` fallback door base (no body).
-const VIDEO_TAB_BASE: &str =
-    "https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/";
 /// Same-door re-probe delay for an empty body, before the door is parked.
 const SAME_DOOR_REPROBE_DELAY: Duration = Duration::from_millis(250);
 
@@ -390,7 +410,7 @@ async fn fetch_anonymous_v5_door(
         egdi: &device.egdi,
     };
     let signed =
-        crate::sign::v5::sign_anonymous_playback_v5(V5_PLAYER_URL_ANON, anon_body, &signing)
+        crate::sign::v5::sign_anonymous_playback_v5(&v5_player_url_anon(), anon_body, &signing)
             .map_err(ApiError::Internal)?;
     let (raw, _) = Upstream::new(ctx.up.clone())
         .raw_with_headers(&UpstreamRequestSpec {
@@ -418,7 +438,7 @@ async fn fetch_playback_door(
         Door::AnonymousV5 => fetch_anonymous_v5_door(ctx, anon_body, anon_device_id).await,
         Door::V5Player => {
             Upstream::new(ctx.up.clone())
-                .v5_playback(V5_PLAYER_URL, body)
+                .v5_playback(&v5_player_url(), body)
                 .await
         }
         Door::VideoModel => {
@@ -487,7 +507,7 @@ async fn fetch_video_tab_door(ctx: &Ctx, video_id: &str) -> ApiResult<Vec<u8>> {
         cdid,
     };
     let signed =
-        crate::sign::v5::sign_playback_v5_get(VIDEO_TAB_BASE, &[("video_id", video_id)], &identity)
+        crate::sign::v5::sign_playback_v5_get(&video_tab_base(), &[("video_id", video_id)], &identity)
             .map_err(ApiError::Internal)?;
     let (_, query) = signed
         .url

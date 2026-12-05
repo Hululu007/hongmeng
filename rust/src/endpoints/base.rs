@@ -182,9 +182,22 @@ pub fn video_detail_headers() -> Vec<(String, String)> {
 }
 
 pub fn video_detail_url() -> String {
+    // Host (slot b) and the device-profile fields resolve through the
+    // synced Hongguo upstream overrides; every fallback is the compiled
+    // value, so an unsynced build produces this URL byte-identically.
+    let host = format!(
+        "https://{}",
+        crate::hongguo_upstream::route_host("b", "api5-normal-sinfonlineb.fqnovel.com")
+    );
+    let version_code = crate::hongguo_upstream::profile("version_code", "74332");
+    let version_name = crate::hongguo_upstream::profile("version_name", "7.4.3.32");
+    let channel = crate::hongguo_upstream::profile("channel", "update_64");
+    let device_type = crate::hongguo_upstream::profile("device_type", "25053RT47C");
+    let device_brand = crate::hongguo_upstream::profile("device_brand", "Redmi");
+    let os_api = crate::hongguo_upstream::profile("os_api", "36");
+    let os_version = crate::hongguo_upstream::profile("os_version", "16");
     format!(
-        "{HOST_FQNOVELB}/novel/player/video_detail/v1/?iid={{install_id}}\
-&device_id={{device_id}}&ac=wifi&channel=update_64&aid=8662&app_name=novelread&version_code=74332&version_name=7.4.3.32&device_platform=android&os=android&ssmix=a&device_type=25053RT47C&device_brand=Redmi&language=zh&os_api=36&os_version=16&manifest_version_code=74332&resolution=1280*2772&dpi=520&update_version_code=74332&host_abi=arm64-v8a&dragon_device_type=phone&pv_player=74332&compliance_status=0&need_personal_recommend=1&player_so_load=1&is_android_pad_screen=0&cdid={{cdid}}"
+        "{host}/novel/player/video_detail/v1/?iid={{install_id}}&device_id={{device_id}}&ac=wifi&channel={channel}&aid=8662&app_name=novelread&version_code={version_code}&version_name={version_name}&device_platform=android&os=android&ssmix=a&device_type={device_type}&device_brand={device_brand}&language=zh&os_api={os_api}&os_version={os_version}&manifest_version_code={version_code}&resolution=1280*2772&dpi=520&update_version_code={version_code}&host_abi=arm64-v8a&dragon_device_type=phone&pv_player={version_code}&compliance_status=0&need_personal_recommend=1&player_so_load=1&is_android_pad_screen=0&cdid={{cdid}}"
     )
 }
 

@@ -63,19 +63,37 @@ pub(crate) struct Route {
     pub host_index: u8,
 }
 
+/// Resolves a door host through the synced Hongguo upstream overrides:
+/// slots "a"/"b" may be re-pointed by a routes bundle, while the compiled
+/// table entry stays the fallback, so an unsynced build resolves exactly
+/// the hosts it shipped with.
+fn slot_host(slot: &str, compiled: &str) -> String {
+    let bare = compiled.strip_prefix("https://").unwrap_or(compiled);
+    format!(
+        "https://{}",
+        crate::hongguo_upstream::route_host(slot, bare)
+    )
+}
+
 impl Route {
-    pub fn host(self) -> &'static str {
+    pub fn host(self) -> String {
         match self.door {
-            Door::AnonymousV5 => V5_PLAYER_HOST,
-            Door::V5Player => V5_PLAYER_HOST,
-            Door::VideoModel => VIDEO_MODEL_HOSTS
-                .get(self.host_index as usize)
-                .copied()
-                .unwrap_or(VIDEO_MODEL_HOSTS[0]),
-            Door::VideoTab => VIDEO_TAB_HOSTS
-                .get(self.host_index as usize)
-                .copied()
-                .unwrap_or(VIDEO_TAB_HOSTS[0]),
+            Door::AnonymousV5 => slot_host("a", V5_PLAYER_HOST),
+            Door::V5Player => slot_host("a", V5_PLAYER_HOST),
+            Door::VideoModel => {
+                if self.host_index == 0 {
+                    slot_host("a", VIDEO_MODEL_HOSTS[0])
+                } else {
+                    // The routes file's vocabulary is exactly two lines
+                    // (a/b); the second model host stays compiled.
+                    VIDEO_MODEL_HOSTS
+                        .get(self.host_index as usize)
+                        .copied()
+                        .unwrap_or(VIDEO_MODEL_HOSTS[0])
+                        .to_string()
+                }
+            }
+            Door::VideoTab => slot_host("b", VIDEO_TAB_HOSTS[0]),
         }
     }
 
