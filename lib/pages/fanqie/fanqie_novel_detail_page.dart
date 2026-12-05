@@ -40,7 +40,7 @@ import '../../services/history_service.dart';
 import '../../services/media/novel_download_service.dart';
 import '../../services/site/site_service.dart' show SiteController, SiteTuple;
 import '../../services/t4/t4_client.dart';
-import '../shared/zone_source_sheet.dart';
+import '../shared/zone_source_dialog.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/site_zone.dart';
 import '../detail/detail_controller.dart' show DetailArgs;
@@ -349,7 +349,7 @@ class _FanqieNovelDetailPageState extends State<FanqieNovelDetailPage> {
   /// 精确同名命中才整页换过去（形态随新源：番茄虚拟站回番茄
   /// 形态，其余仍站点形态）；未命中如实提示，不冒充换源成功。
   Future<void> _switchSourceSite() async {
-    final entry = await showZoneSourceSheet(
+    final entry = await showZoneSourceDialog(
       context,
       zone: SiteZone.novel,
       currentSiteKey: _sourceKey,
