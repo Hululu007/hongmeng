@@ -1,20 +1,26 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/density.dart';
+import 'package:ds_player/pages/plugins/widgets/xp_download_dialog.dart';
 import 'package:ds_player/services/actress/actress_db_intake.dart';
 import 'package:ds_player/services/actress/actress_import_task.dart';
 import 'package:ds_player/services/actress/actress_library_db.dart';
 import 'package:ds_player/services/actress/actress_models.dart';
 import 'package:ds_player/services/actress/actress_module_manager.dart';
+import 'package:ds_player/services/actress/actress_online_db.dart';
 import 'package:ds_player/services/actress/all_files_access_gate.dart';
 import 'package:ds_player/services/actress/mounted_library.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
+import 'package:ds_player/services/plugin_market/download_progress.dart';
+import 'package:ds_player/services/plugin_market/market_manager.dart';
+import 'package:ds_player/services/plugin_market/market_model.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
@@ -27,6 +33,10 @@ import 'actress_import_presenter.dart';
 /// 导入 / 挂载 DB」共用同一实现，就是本页）：
 /// - 演员库导入：选文件 → 按内容认库（不看后缀）→ 落私有槽；
 ///   库只读消费，内容变更只经换库文件，没有同步/写入功能；
+/// - 在线导入（2026-12-05 凡人口径对齐）：「在线数据库（插件
+///   仓库）」一键——从插件市场同一本索引认领官方数据库包，
+///   XP 下载窗（真进度可取消）→ 市场安装链校验提取 → 既有
+///   ActressImportTask 导入落槽激活，不另起导入实现；
 /// - 挂载库：只登记 + 只读打开，浏览/详情/播放独立成段，
 ///   永不混入演员库名单/分类/搜索；
 /// - 文件访问权限：常驻状态行 + 「获取全部文件权限」按钮（不靠
@@ -52,6 +62,13 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
   ActressCounts? _counts;
   var _mounts = <MountedLibraryEntry>[];
 
+  /// 在线导入查询仓库中（查索引那一段）：期间入口行置忙防连点。
+  var _onlineBusy = false;
+
+  /// 在线导入交棒后挂在导入任务快照上的完成监听（导入完成刷
+  /// 本页计数）；dispose 与重复挂载时摘除。
+  void Function()? _importDoneListener;
+
   /// 全部文件访问状态：null = 非 Android 不适用（整段不显示）。
   bool? _allFilesGranted;
 
@@ -69,6 +86,11 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final listener = _importDoneListener;
+    if (listener != null) {
+      ActressImportTask.instance.snapshot.removeListener(listener);
+      _importDoneListener = null;
+    }
     super.dispose();
   }
 
@@ -174,6 +196,161 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
     final result = await future;
     if (!mounted) return;
     if (result.ok) await _load();
+  }
+
+  /// 在线数据库（插件仓库）一键导入：先过模块未装引导（与市
+  /// 场点装同口径）→ 查仓库索引认领官方数据库包（数据源与市
+  /// 场同一本索引，见 actress_online_db.dart）→ XP 下载窗走
+  /// 市场安装链（下载/校验/提取都在 MarketManager.install 里，
+  /// 与市场点装同一条）→ 导入由 ActressImportTask 接棒、XP
+  /// 导入窗呈现，落槽即激活。查不到/拉不到都给中文原因弹窗，
+  /// 不装空库。
+  Future<void> _importOnline() async {
+    // 已有导入在跑/待确认：先还原 XP 窗口/小条，不并发第二个。
+    if (ActressImportPresenter.interceptIfBusy()) return;
+    final proceed = await ensureActressModuleForImport();
+    if (!proceed || !mounted) return;
+    setState(() => _onlineBusy = true);
+    final lookup = await ActressOnlineDb.lookup();
+    if (!mounted) return;
+    setState(() => _onlineBusy = false);
+    final offer = lookup.offer;
+    if (!lookup.found || offer == null) {
+      await SmartDialog.show(
+        builder: (_) => XpDialog(
+          title: '在线数据库不可用',
+          content: Text(lookup.reason),
+          actions: [
+            TextButton(
+              onPressed: () => SmartDialog.dismiss(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    await _runOnlineInstall(offer);
+    // 导入在服务层任务里跑（关掉本页也照跑）：挂一轮完成监听，
+    // 成功回来刷计数——导入即激活要在本页当场可见。
+    _watchOnlineImportDone();
+  }
+
+  /// 在线包的下载与交棒（与市场页 _runInstall 同形态）：XP 下
+  /// 载窗走 dio 真实字节进度、「取消」/关闭键接 CancelToken 真
+  /// 断下载；MarketManager.install 对数据库包在校验提取后即
+  /// 起 ActressImportTask 并返回，导入进度与结果由 XP 导入窗
+  /// 接棒呈现，这里只报已交棒、不冒充已导入。
+  Future<void> _runOnlineInstall(MarketOffer offer) async {
+    final e = offer.entry;
+    final progress = ValueNotifier<DownloadProgressState>(
+      DownloadProgressState(declaredSize: e.size, startedAt: DateTime.now()),
+    );
+    final cancelToken = CancelToken();
+    var dialogOpen = true;
+    void closeDialog() {
+      if (!dialogOpen) return;
+      dialogOpen = false;
+      SmartDialog.dismiss();
+    }
+
+    void cancelDownload() {
+      if (!cancelToken.isCancelled) cancelToken.cancel('用户取消下载');
+      closeDialog();
+    }
+
+    unawaited(
+      SmartDialog.show(
+        builder: (_) => XpDownloadDialog(
+          progress: progress,
+          fileName: _onlineFileName(offer),
+          onCancel: cancelDownload,
+        ),
+      ),
+    );
+    // 节流：已下载量显示行变化才换快照（与市场页同口径）。
+    var lastLine = '';
+    try {
+      await MarketManager.install(
+        offer,
+        cancelToken: cancelToken,
+        onProgress: (received, total) {
+          final next = progress.value.copyWith(
+            received: received,
+            rawTotal: total,
+          );
+          final line = DownloadProgressMath.downloadedLine(
+            received,
+            next.total,
+          );
+          if (line != lastLine) {
+            lastLine = line;
+            progress.value = next;
+          }
+        },
+      );
+      closeDialog();
+      ActressImportPresenter.present();
+      SmartDialog.showToast(
+        '「${e.name}」已下载，正在导入演员库数据库，进度与结果看导入窗',
+      );
+    } catch (err) {
+      closeDialog();
+      // 用户主动取消不是失败：单独中文提示（与市场页同口径）。
+      if (cancelToken.isCancelled) {
+        SmartDialog.showToast('已取消下载 ${e.name}');
+      } else {
+        SmartDialog.showToast('在线导入失败：$err');
+      }
+    }
+  }
+
+  /// 下载窗文件名行（与市场页 _downloadFileName 同口径）：取
+  /// 下载地址末段，拿不到回落条目名。
+  String _onlineFileName(MarketOffer offer) {
+    var seg =
+        offer.resolvedUrl.split('/').last.split('?').first.split('#').first;
+    if (seg.contains('.') && seg.length <= 80) {
+      try {
+        seg = Uri.decodeComponent(seg);
+      } catch (_) {
+        // 解码失败保留原串
+      }
+      if (seg.isNotEmpty) return seg;
+    }
+    return offer.entry.name;
+  }
+
+  /// 导入任务完成监听：在线交棒后任务在服务层跑，终态（成功/
+  /// 失败）一到就摘监听；成功则整页重载刷计数与状态行。挂载
+  /// 时任务可能已是终态（结果待确认），先按当前值判一次。
+  void _watchOnlineImportDone() {
+    final task = ActressImportTask.instance;
+    final previous = _importDoneListener;
+    if (previous != null) task.snapshot.removeListener(previous);
+    _importDoneListener = null;
+    void onDone(bool ok) {
+      if (ok && mounted) unawaited(_load());
+    }
+
+    final current = task.snapshot.value;
+    if (current.isFinished) {
+      onDone(current.result?.ok ?? false);
+      return;
+    }
+    if (!current.isRunning) return;
+    void listener() {
+      final snap = task.snapshot.value;
+      if (!snap.isFinished) return;
+      task.snapshot.removeListener(listener);
+      if (identical(_importDoneListener, listener)) {
+        _importDoneListener = null;
+      }
+      onDone(snap.result?.ok ?? false);
+    }
+
+    _importDoneListener = listener;
+    task.snapshot.addListener(listener);
   }
 
   Future<void> _mount() async {
@@ -286,6 +463,25 @@ class _ActressDbManagePageState extends State<ActressDbManagePage>
                         subtitle: const Text('导入后替换当前演员库，旧库自动备份一份'),
                         trailing: const Icon(Icons.chevron_right, size: 18),
                         onTap: _import,
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.cloud_download_outlined),
+                        title: const Text('在线数据库（插件仓库）'),
+                        subtitle: Text(
+                          _onlineBusy
+                              ? '正在查询插件仓库…'
+                              : '从插件仓库下载官方数据库包，下载完自动导入',
+                        ),
+                        trailing: _onlineBusy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.chevron_right, size: 18),
+                        onTap: _onlineBusy ? null : _importOnline,
                       ),
                     ],
                   ),
