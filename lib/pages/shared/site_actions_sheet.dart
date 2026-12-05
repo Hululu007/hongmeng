@@ -2,6 +2,10 @@ import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/pages/shared/site_repair_chip.dart';
+import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_clipboard.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_token.dart';
 import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/services/site/site_repair_task.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -230,13 +234,59 @@ Future<void> showSiteActionsSheet(BuildContext context, T4Site s) {
                 );
               },
             ),
+            // 海阔规则站专属（海阔对齐批，番茄一期口径⑤）：分享
+            // 口令 + 按来源真卸载。海阔站不走下面的通用删除/隐藏
+            // ——trashSites 不触 HikerStore 账、启动对账会把站行
+            // 重建出来（假删），隐藏也同理不摘账。
+            if (SiteController.to.isHikerSite(s.key)) ...[
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('分享口令'),
+                subtitle: const Text(
+                  '复制海阔分享口令，粘贴给朋友即可导入',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () async {
+                  Get.back<void>();
+                  final text =
+                      await HikerStore.instance.ruleTextForSiteKey(s.key);
+                  if (text == null) {
+                    SmartDialog.showToast('规则原文找不到了，无法分享');
+                    return;
+                  }
+                  final code = HikerToken.buildShareCode(text);
+                  // 写前先记 seen 账：自家复制的口令回前台不回弹
+                  await HikerClipboardService.markSelfCopied(code);
+                  await Clipboard.setData(ClipboardData(text: code));
+                  SmartDialog.showToast('口令已复制，去粘贴分享吧');
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: Theme.of(sheetContext).colorScheme.error,
+                ),
+                title: Text(
+                  '卸载规则',
+                  style: TextStyle(
+                    color: Theme.of(sheetContext).colorScheme.error,
+                  ),
+                ),
+                subtitle: const Text(
+                  '卸载后该站从列表移除，不会下次启动复活',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () => _confirmUninstallHikerRule(sheetContext, s),
+              ),
+            ],
             // 删除/隐藏（点播对齐凡人批笔1，用户 2026-12-02 令，照
             // 凡人长按菜单双路）：导入站可真删——走 trashSites 进
             // 回收站（可恢复、删当前源自动回落首源、收藏账随删清）；
             // 插件站不删包（卸载归插件中心），只给「隐藏该源」
             // （= 禁用语义，源管理可重新启用）。两路都要二次确认，
-            // 防长按误触直接生效。
-            if (!SiteController.to.isPluginSite(s.key))
+            // 防长按误触直接生效。海阔站已在上面专属支摘走。
+            if (!SiteController.to.isPluginSite(s.key) &&
+                !SiteController.to.isHikerSite(s.key))
               ListTile(
                 leading: Icon(
                   Icons.delete_outline,
@@ -254,7 +304,8 @@ Future<void> showSiteActionsSheet(BuildContext context, T4Site s) {
                 ),
                 onTap: () => _confirmTrashSite(sheetContext, s),
               )
-            else if (!SiteController.to.isSiteDisabled(s.key))
+            else if (!SiteController.to.isSiteDisabled(s.key) &&
+                !SiteController.to.isHikerSite(s.key))
               ListTile(
                 leading: const Icon(Icons.visibility_off_outlined),
                 title: const Text('隐藏该源'),
@@ -299,6 +350,47 @@ Future<void> _confirmTrashSite(BuildContext context, T4Site s) async {
   if (ok != true) return;
   final n = await SiteController.to.trashSites([s.key], from: 'manual');
   SmartDialog.showToast(n > 0 ? '已删除「${s.name}」' : '删除失败，请重试');
+}
+
+/// 海阔规则卸载二次确认（海阔对齐批）：按账行来源分三路——
+/// import 裸导入走 HikerStore.removeBySiteKey 真删（删文件摘
+/// 账摘站行，启动对账不复活）；fxp 规则包走装载器整包卸载
+/// （连带清账）；module 模块带入必须走整包卸载（模块管理器
+/// 按期望集对账，单删 store 行必复活），文案先明示。
+Future<void> _confirmUninstallHikerRule(BuildContext context, T4Site s) async {
+  final row = await HikerStore.instance.ruleForSiteKey(s.key);
+  Get.back<void>();
+  final origin = row?.origin ?? 'import';
+  final body = switch (origin) {
+    'module' =>
+      '「${s.name}」来自海阔模块包，卸载会把整个海阔模块一并卸载，模块内的规则会一起移除。确定卸载吗？',
+    'fxp' => '确定卸载海阔规则包「${s.name}」吗？卸载后该站会从列表移除。',
+    _ => '确定卸载海阔规则「${s.name}」吗？卸载后该站会从列表移除。',
+  };
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => XpDialog(
+      title: '卸载规则',
+      content: Text(body),
+      actions: [
+        dialogActionRow([
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('卸载'),
+          ),
+        ]),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  final done = (origin == 'import' || row == null)
+      ? await HikerStore.instance.removeBySiteKey(s.key)
+      : await FxpLoader.instance.uninstall(row.pluginId);
+  SmartDialog.showToast(done ? '已卸载「${s.name}」' : '卸载没成功，请稍后重试');
 }
 
 /// 隐藏该源二次确认（点播对齐凡人批笔1）：插件站不走删除，确认

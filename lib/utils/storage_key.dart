@@ -347,6 +347,10 @@ abstract final class SettingBoxKey {
   /// DSH 三档批：DshModuleManager 读写；只落稳定态，下载/启动等
   /// 瞬时态不落盘）
   static const String dshEngineState = 'dshEngineState';
+  /// 海阔口令剪切板已弹摘要（sha1 十六进制串，海阔对齐批：
+  /// HikerClipboardService 读写——同一剪贴板内容只弹一次、
+  /// 自家分享口令写前先记此账防回弹）
+  static const String hikerClipboardSeenDigest = 'hikerClipboardSeenDigest';
   /// 演员库在线段开关（默认开；关后主页在线段停用，本地库不
   /// 受影响，演员库设置批：ActressPrefs 读写）
   static const String actressOnlineEnabled = 'actressOnlineEnabled';
