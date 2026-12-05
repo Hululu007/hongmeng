@@ -361,6 +361,24 @@ String actressMergedStatsLine({
   return parts.join('　·　');
 }
 
+/// 名单页在线提示行（纯函数）：在线开着、池已落定却是空
+/// （在线全灭）、且确有在线源在册时，给「先显示本地名单」
+/// 的中文说明；其余情形（在线关/池没回来/池里有人/根本没
+/// 在线源）不提示——没源是主页「没找到 1wk 站」的口径，不
+/// 在名单页重复报。本地名单无论哪种情形都照常显示，本函
+/// 数只决定提示行有没有字。
+String actressRosterOnlineNotice({
+  required bool onlineOn,
+  required bool poolSettled,
+  required bool poolEmpty,
+  required bool hasOnlineSites,
+}) {
+  if (!onlineOn || !poolSettled || !poolEmpty || !hasOnlineSites) {
+    return '';
+  }
+  return '在线源暂时取不到，先显示本地名单';
+}
+
 /// 合并层取数面（页面消费）：持在线服务，把「本地行＋在线行
 /// → 合并行」的取数胶水收在一处，页面只给本地数据与开关。
 class ActressMergeService {
