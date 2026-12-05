@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/pages/shared/hiker_token_dialogs.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
@@ -225,6 +226,12 @@ class _HikerModulePageState extends State<HikerModulePage> {
                   onPressed: _importLocal,
                   icon: const Icon(Icons.file_open_outlined, size: 16),
                   label: const Text('本地导入'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => runHikerTokenImport(context),
+                  icon: const Icon(Icons.password_outlined, size: 16),
+                  label: const Text('口令导入'),
                 ),
               ],
             ),

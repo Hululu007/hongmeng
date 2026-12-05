@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import 'package:ds_player/common/density.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
+import 'package:ds_player/pages/shared/hiker_token_dialogs.dart';
 import 'package:ds_player/pages/shared/profile_url_dialog.dart';
 import 'package:ds_player/pages/shared/py_import_flows.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
@@ -83,6 +84,15 @@ final List<SiteImportEntry> siteImportEntries = [
     title: PyImportFlows.folderRowLabel,
     subtitle: PyImportFlows.folderRowSubtitle,
     run: (_) => PyImportFlows.importPyFolder(),
+  ),
+  // 海阔口令行（海阔对齐批）：与海阔模块页「口令导入」按钮
+  // 同一个 run 函数（hiker_token_dialogs），口径只有一个。
+  SiteImportEntry(
+    id: 'hikerToken',
+    icon: Icons.password_outlined,
+    title: '海阔口令导入',
+    subtitle: '粘贴海阔分享口令，导入为海阔站（插件区）',
+    run: (context) => runHikerTokenImport(context),
   ),
 ];
 
