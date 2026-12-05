@@ -31,6 +31,7 @@
 |---|---|---|---|
 | [docs/DESIGN.md](DESIGN.md) | 项目定位 / T4 协议规格 / 架构分层（其余文档的协议基线） | 持续维护 | 2026-09-15 |
 | [docs/RELEASE.md](RELEASE.md) | 出包步骤 / 版本规则 / 回归门禁 / crash.log | 持续维护 | 2026-09-15 |
+| [docs/release-signing.md](release-signing.md) | 签名轮换血统：双钥双签材料路线 / 双钉 / CI 现生成 lineage 不入仓 / 每版拆包验签名三断言 / 正式切换清单 | 持续维护 | 2026-12-05 |
 | [docs/ROADMAP.md](ROADMAP.md) | 任务总调度：阶段划分 / 任务→文档索引 / 完成标记 | 持续维护 | 2026-09-15 |
 | [docs/SOURCE-COMPAT.md](SOURCE-COMPAT.md) | 源兼容矩阵（已知差异），新坑先补表再修 | 持续维护 | 2026-09-15 |
 | [docs/plugin-build.md](plugin-build.md) | 插件制作通用指导（AI 提示词模板）：六形态判定 / binary·server·source·live·apk 真实 schema / 源引擎对照与四类源格式 / action 协议 / 打包与上架纪律 | 已实施 | 2026-10-08 |
