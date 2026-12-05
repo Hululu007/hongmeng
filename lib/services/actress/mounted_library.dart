@@ -122,6 +122,16 @@ class MountedLibraryStore {
     return entries;
   }
 
+  /// 显式重读盘上登记账：清掉进程内缓存后走 [load] 的盘读
+  /// 路径。本地库面每次（重）载走这里——进面读到的恒是盘上
+  /// 最新账（管理页刚挂上的库立刻算数，不被旧快照挡住）；
+  /// 首读恰逢 IO 抖动把空表也缓存下来整程的隐患也由此堵住。
+  /// 其余消费点（管理页/分发流）维持 [load] 的缓存口径不变。
+  Future<List<MountedLibraryEntry>> reload() async {
+    _cache = null;
+    return load();
+  }
+
   Future<void> _save(List<MountedLibraryEntry> entries) async {
     _cache = entries;
     try {
