@@ -16,6 +16,7 @@ import 'package:ds_player/services/actress/actress_prefs.dart';
 import 'package:ds_player/utils/app_colors.dart';
 
 import 'actress_browse_pages.dart';
+import 'actress_db_focus.dart';
 import 'actress_db_manage_page.dart';
 import 'actress_local_db_view.dart';
 import 'actress_favorites_page.dart';
@@ -348,7 +349,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
         message: '还没有导入演员库数据库，在线源也暂不可用。\n'
             '导入女优库的 .db / .sql（支持 .gz）后，名单、分类、作品都在这里。',
         actionText: '去导入数据库',
-        onAction: () => Get.to(() => const ActressDbManagePage()),
+        onAction: () => unawaited(_openDbManage()),
       );
     }
     final wall = _wallWorks;
@@ -382,8 +383,7 @@ class _ActressHomePageState extends State<ActressHomePage> {
                 ),
                 TextButton(
                   style: Ds.compactButton(),
-                  onPressed: () =>
-                      Get.to(() => const ActressDbManagePage()),
+                  onPressed: () => unawaited(_openDbManage()),
                   child: const Text('去导入'),
                 ),
               ],
@@ -487,22 +487,41 @@ class _ActressHomePageState extends State<ActressHomePage> {
 
   /// 进演员库设置（右上角菜单）：回来整页重读（排序/新库都
   /// 可能变）——原搜索栏齿轮的行为，齿轮摘除后由菜单项承接。
+  /// 设置页里也能进管理页点挂载条目（选库焦点）：意图在时
+  /// 回来同样切本地库面消费（见 _showLocalDbWithFocus）。
   Future<void> _openSettings() async {
     await Get.to(() => const ActressSettingsPage());
     if (!mounted) return;
     setState(() => _loading = true);
     unawaited(_load());
+    _showLocalDbWithFocus();
   }
 
-  /// 进数据库管理（右上角菜单）：回来时若正停在本地库面，
-  /// 递增刷新代次让本地库面重读登记账（在管理页新挂/取消的
-  /// 库立刻算数）；不在本地库面则维持原行为、不强制重读。
+  /// 进数据库管理（右上角菜单与主页各「去导入」入口共用）：
+  /// 回来时若正停在本地库面，递增刷新代次让本地库面重读
+  /// 登记账（在管理页新挂/取消的库立刻算数）；不在本地库
+  /// 面则维持原行为、不强制重读。管理页里点了某个挂载库
+  /// 条目时（选库焦点在账），改走 _showLocalDbWithFocus：
+  /// 切到本地库面并递增代次，本地库面重载时消费意图、在
+  /// 本页选中该库换显（2026-12-05 13:27 令，选库不跳页）。
   Future<void> _openDbManage() async {
     await Get.to(() => const ActressDbManagePage());
     if (!mounted) return;
+    if (_showLocalDbWithFocus()) return;
     if (_showLocalDb) {
       setState(() => _localDbRefreshToken++);
     }
+  }
+
+  /// 选库焦点在账时切本地库面＋递增刷新代次（意图本身留给
+  /// 本地库面的重载消费）；不在账返回 false、页面不动。
+  bool _showLocalDbWithFocus() {
+    if (ActressDbFocus.peekPendingMountPath() == null) return false;
+    setState(() {
+      _showLocalDb = true;
+      _localDbRefreshToken++;
+    });
+    return true;
   }
 
   /// 顶部搜索框（照火蚁首页顶栏形态）：搜索框是圆角浅底的
