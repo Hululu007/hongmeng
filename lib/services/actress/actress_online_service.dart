@@ -437,12 +437,18 @@ class ActressOnlineService {
     }
   }
 
-  /// 在线源分类（首页在线段）：home 的 class 表。
+  /// 在线源分类（首页在线段）：home 的 class 表。必须带
+  /// [siteTimeout]：home 底层（py 桥/蜘蛛自有取页）没有统一
+  /// 超时层，一站卡死会把名单池/分类名这类聚合调用永久扣住
+  /// （名单页卡死实报的根因之一）——超时按无分类续行，与
+  /// [homeWorks] 同口径。
   Future<List<({String tid, String name})>> categoriesOf(
     T4Site site,
   ) async {
     try {
-      final home = await _clientFactory(site).home();
+      final home = await _clientFactory(site)
+          .home()
+          .timeout(siteTimeout, onTimeout: () => null);
       if (home == null) return const [];
       return [
         for (final c in home.classes)
@@ -453,14 +459,21 @@ class ActressOnlineService {
     }
   }
 
-  /// 在线分类作品分页（T4Page → 作品行）。
+  /// 在线分类作品分页（T4Page → 作品行）。同样必须带
+  /// [siteTimeout]（理由见 [categoriesOf]）：超时按空页续行。
   Future<({List<ActressWork> works, bool hasNext})> categoryWorks(
     T4Site site,
     String tid, {
     int pg = 1,
   }) async {
     try {
-      final page = await _clientFactory(site).category(tid: tid, pg: pg);
+      final page = await _clientFactory(site)
+          .category(tid: tid, pg: pg)
+          .timeout(
+            siteTimeout,
+            onTimeout: () =>
+                T4Page(list: const [], page: pg, hasNext: false),
+          );
       return (
         works: [for (final vod in page.list) actressWorkOfT4(vod)],
         hasNext: page.hasNext,
