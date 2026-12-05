@@ -467,6 +467,12 @@ fn match_series(parts: &[&str], q: &Params) -> Option<RouteMatch> {
             params: p,
         });
     }
+    if parts.len() == 2 && parts[1] == "hongguo-related" {
+        return Some(RouteMatch {
+            api: "hongguo_related",
+            params: p,
+        });
+    }
     // 短剧剧评（`gx1/m.java:168-181`）与短剧分享
     // （`m0.java:938-957`，`share_type=7`）。
     if parts.len() >= 2 {

@@ -625,11 +625,42 @@ fn series_related<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, ApiResu
     })
 }
 
+// Hongguo 「全部季」 related works: the same plan/v endpoint and signed
+// chain as `series_related`, but the detail-page provenance the Hongguo
+// spec pins — `from=detail_page_more_related`. Kept as its own route so
+// the two provenances never blur: the response feeds the seasons
+// aggregation in the app layer, whose parser tolerates the upstream
+// shape instead of the typed RelatedSeries model.
+fn hongguo_related<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, ApiResult<Value>> {
+    Box::pin(async move {
+        let series_id = params.get_str("series_id");
+        if series_id.is_empty() || !series_id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(ApiError::BadRequest("缺少有效的series_id参数".to_string()));
+        }
+        let mut p = reading724_params();
+        p.set("scene", "10");
+        p.set("from", "detail_page_more_related");
+        p.set("book_id", series_id.clone());
+        p.set("filter_ids", series_id);
+        Upstream::new(ctx.up.clone())
+            .json(&UpstreamRequestSpec {
+                mode: UpstreamMode::DeviceSigned,
+                host: HOST_FQNOVEL.to_string(),
+                path: SERIES_RELATED_PATH.to_string(),
+                params: p.to_pairs(),
+                headers: dragon_read_headers(),
+                ..Default::default()
+            })
+            .await
+    })
+}
+
 pub fn register(s: &mut Server) {
     s.add_route("homepage_recommend", homepage_recommend);
     s.add_route("channel_tabs", channel_tabs);
     s.add_route("series_feed", series_feed);
     s.add_route("series_related", series_related);
+    s.add_route("hongguo_related", hongguo_related);
     s.add_route("fanqie_video_plan", fanqie_video_plan);
     s.add_route("fanqie_video_feed", fanqie_video_feed);
 }
