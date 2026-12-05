@@ -79,6 +79,25 @@ abstract final class DramaHistory {
     return DramaHistoryEntry.fromJson(_readAll()[seriesId]);
   }
 
+  /// 最近观看的剧（按更新时间倒序，最多 [limit] 部），键为 seriesId。
+  ///
+  /// 红果设备检测的候选源：唐三果口径优先最近观看，本壳短剧历史现成，
+  /// 检测先拿真看过的剧走裁决，比首页候选更贴实测语义。存储未就绪回空表。
+  static List<MapEntry<String, DramaHistoryEntry>> recentEntries({
+    int limit = 3,
+  }) {
+    final all = _readAll();
+    final entries = <MapEntry<String, DramaHistoryEntry>>[];
+    for (final e in all.entries) {
+      final parsed = DramaHistoryEntry.fromJson(e.value);
+      if (parsed != null && e.key.isNotEmpty) {
+        entries.add(MapEntry(e.key, parsed));
+      }
+    }
+    entries.sort((a, b) => b.value.updatedAt.compareTo(a.value.updatedAt));
+    return entries.take(limit).toList();
+  }
+
   static void record({
     required String seriesId,
     required int episodeIndex,

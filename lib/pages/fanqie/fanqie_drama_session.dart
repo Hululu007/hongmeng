@@ -185,6 +185,24 @@ class FanqieDramaSession extends ChangeNotifier {
   String get sourceRouteLabel =>
       episodes.isEmpty ? '' : (_routeLabels[episode.itemId] ?? '');
 
+  /// 当前集是否走了红果正路（弹幕/全部季等红果专属面的注入判据：
+  /// 只有正路集挂，番茄后备集不挂）。
+  bool get currentEpisodeIsHongguo =>
+      sourceRouteLabel == hongguoPrimaryRouteLabel;
+
+  /// 红果正路裁决器（详情页的弹幕/全部季接线要问它要本集 vid 与
+  /// 红果剧 ID；未启用正路时为 null）。
+  HongguoPrimaryResolver? get hongguoPrimary => _hongguoPrimary;
+
+  /// 当前播放位置（毫秒；无内核/未起播回 0）——弹幕心跳的喂数口。
+  int get positionMs => _kernel?.positionInMilliseconds ?? 0;
+
+  /// 当前集总时长（毫秒；内核未报回 0）——弹幕取数的时长参数。
+  int get durationMs => _kernel?.durationInMilliseconds ?? 0;
+
+  /// 是否正在出画播放（弹幕心跳据此推进/暂停）。
+  bool get isPlaying => _kernel?.playerStatus.value.isPlaying ?? false;
+
   /// 首次激活：起播第 [initialIndex] 集（带历史续播判定），并启动
   /// 进度记忆/自动接集的节拍器。重复调用只切集不起新节拍器。
   Future<void> start(int initialIndex) async {

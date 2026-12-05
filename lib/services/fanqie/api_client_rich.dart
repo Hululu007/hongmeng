@@ -786,6 +786,46 @@ extension ApiClientRich on ApiClient {
     return config is Map ? Map<String, dynamic>.from(config) : <String, dynamic>{};
   }
 
+  /// Hongguo 「全部季」 related works, raw decoded envelope.
+  ///
+  /// Rides the core's `hongguo_related` route (plan/v with
+  /// `from=detail_page_more_related`). The payload shape is upstream's,
+  /// not the typed [RelatedSeries] model — the seasons aggregation in
+  /// `hongguo_seasons.dart` parses it tolerantly, so this returns the
+  /// envelope untouched. Failures throw (the caller treats any failure
+  /// as "no seasons row").
+  Future<Map<String, dynamic>> hongguoRelatedRaw(String seriesId) async {
+    final response = await _get(
+      _url('/api/v1/series/${Uri.encodeComponent(seriesId)}/hongguo-related', {}),
+    );
+    return _decodeEnvelope(response.statusCode, response.bodyBytes);
+  }
+
+  /// Hongguo playback device identity snapshot from the core
+  /// (`GET /api/v1/hongguo/identity`). Read-only: the core never
+  /// registers on this route, so an unregistered process reports
+  /// `registered: false` with empty ids. Failures throw.
+  Future<Map<String, dynamic>> hongguoIdentityStatus() async {
+    final response = await _get(_url('/api/v1/hongguo/identity', {}));
+    final payload = await _decodeAsync(response);
+    return payload;
+  }
+
+  /// Resets the Hongguo playback device identity in the core
+  /// (`POST /api/v1/hongguo/identity`, action=reset): the cached device
+  /// is dropped and the generation bumps; the next playback registers
+  /// fresh. Returns the new generation. Failures throw.
+  Future<int> hongguoIdentityReset() async {
+    final response = await _get(
+      _url('/api/v1/hongguo/identity', {}),
+      method: 'POST',
+      body: utf8.encode('{"action":"reset"}'),
+    );
+    final payload = await _decodeAsync(response);
+    final generation = payload['generation'];
+    return generation is num ? generation.toInt() : 0;
+  }
+
   Future<List<RelatedSeries>> relatedSeries(String seriesId) async {
     final response = await _get(
       _url('/api/v1/series/${Uri.encodeComponent(seriesId)}/related', {}),

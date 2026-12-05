@@ -624,10 +624,21 @@ class HongguoPrimaryResolver {
       totalEpisodes: totalEpisodes,
     );
     if (resolution == null) return null;
+    final vid = await _episodeVid(resolution, episodeIndex, title);
+    if (vid == null) return null;
+    return _play(vid, resolution.hongguoSeriesId);
+  }
+
+  /// 本集实际用的红果 vid：网页表内取网页 vid，界外懒取签名全集表
+  /// （每剧最多一次，口径与取流完全一致）。取流与弹幕共用这一口——
+  /// 弹幕的 group_id 必须是真播的那支 vid，不能拿番茄目录章 id 猜。
+  Future<String?> _episodeVid(
+    _SeriesResolution resolution,
+    int episodeIndex,
+    String title,
+  ) async {
     final webVids = resolution.webDetail.vids;
-    if (episodeIndex < webVids.length) {
-      return _play(webVids[episodeIndex], resolution.hongguoSeriesId);
-    }
+    if (episodeIndex < webVids.length) return webVids[episodeIndex];
     // 网页表界外：第 6 集起靠签名详情全集表供 vid（每剧懒取一次）。
     if (!resolution.signedTried) {
       resolution.signedTried = true;
@@ -644,9 +655,57 @@ class HongguoPrimaryResolver {
     }
     final signed = resolution.signed;
     if (signed != null && episodeIndex < signed.vids.length) {
-      return _play(signed.vids[episodeIndex], resolution.hongguoSeriesId);
+      return signed.vids[episodeIndex];
     }
     return null;
+  }
+
+  /// 本剧是否被红果正路认下（供「全部季」横列与设备检测判定注入面）。
+  /// 走与取流同一套裁决（按剧缓存，一剧只裁一次），吞错回 false。
+  Future<bool> isHongguoSeries({
+    required String seriesId,
+    required String title,
+    required int totalEpisodes,
+  }) async {
+    if (normalizeDramaTitle(title).isEmpty) return false;
+    try {
+      final resolution = await _resolveSeries(
+        seriesId: seriesId,
+        title: title,
+        totalEpisodes: totalEpisodes,
+      ).timeout(_timeout);
+      return resolution != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 已裁决缓存里的红果剧 ID（未裁决/未命中回 null，同步不触发裁决）。
+  String? hongguoIdFor(String seriesId) =>
+      _seriesCache[seriesId]?.hongguoSeriesId;
+
+  /// 本集的红果 vid（弹幕取数用）：先裁决再按取流同口径选 vid；
+  /// 未命中/故障回 null——调用方据此不挂弹幕，绝不猜 id。
+  Future<String?> vidForEpisode({
+    required String seriesId,
+    required String title,
+    required int episodeIndex,
+    required int totalEpisodes,
+  }) async {
+    if (episodeIndex < 0 || normalizeDramaTitle(title).isEmpty) return null;
+    try {
+      final resolution = await _resolveSeries(
+        seriesId: seriesId,
+        title: title,
+        totalEpisodes: totalEpisodes,
+      ).timeout(_timeout);
+      if (resolution == null) return null;
+      return await _episodeVid(resolution, episodeIndex, title).timeout(
+        _timeout,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<EpisodeSource?> _play(String vid, String hongguoSeriesId) async {
