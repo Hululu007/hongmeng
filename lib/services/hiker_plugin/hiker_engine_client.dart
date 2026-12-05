@@ -60,26 +60,75 @@ class HikerSpiderClient {
         vodRemarks: item.desc,
       );
 
-  /// 首页：分类 = 规则 class_name/class_url；推荐 = 第一分类
-  /// 第一页（无分类时直接跑 url 模板）。
+  /// 派生分类 typeId 前缀：规则无声明分类（class_name/class_url
+  /// 为空）、分类由首页导航项派生时使用，序号 = 导航项位次。
+  static const navClassPrefix = 'hnav:';
+
+  /// 导航项判别（SOURCE-COMPAT #39）：海阔列表里的分类导航
+  /// 一律是 scroll_button（点按执行 lazyRule 写规则变量+刷新），
+  /// 永不作内容卡——卡片资格不只看单一型字段：导航身份先行。
+  static bool isNavItem(HikerListItem item) => item.colType == 'scroll_button';
+
+  /// 版式件判别：搜索框/空白段/分隔线是排版件；text* 在列表
+  /// 语境里是段头/翻页控件/空态文案；无真详情/播放址的条目
+  /// 出卡只会是占位图＋标题的假卡，一并挡下。
+  static bool isListChrome(HikerListItem item) {
+    final ct = item.colType;
+    if (ct == 'input' ||
+        ct == 'line_blank' ||
+        ct == 'line' ||
+        ct == 'blank_block') {
+      return true;
+    }
+    if (ct.startsWith('text')) return true;
+    if (item.url.isEmpty || item.url == 'hiker://empty') return true;
+    return false;
+  }
+
+  /// 内容卡判别：非导航、非版式件、带真链接才成卡。
+  static bool isContentItem(HikerListItem item) =>
+      !isNavItem(item) && !isListChrome(item);
+
+  List<T4Vod> _contentVods(List<HikerListItem> items) => [
+        for (final item in items)
+          if (isContentItem(item)) _itemToVod(item),
+      ];
+
+  /// 导航项 → 派生分类（名剥激活标记「✓ 」；空名不入列）。
+  static List<T4Category> derivedClasses(List<HikerListItem> items) {
+    final out = <T4Category>[];
+    var n = 0;
+    for (final item in items) {
+      if (!isNavItem(item)) continue;
+      final name = item.title.replaceFirst(RegExp(r'^✓\s*'), '').trim();
+      if (name.isNotEmpty) {
+        out.add(T4Category(typeId: '$navClassPrefix${n++}', name: name));
+      }
+    }
+    return out;
+  }
+
+  /// 首页：分类 = 规则 class_name/class_url 声明优先；无声明时
+  /// 由首页结果的导航项派生（pages 子页框架型规则的分类全在
+  /// 子页表里下发）；推荐列表只收内容卡，导航/版式件不入列。
   Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
       List<T4Vod> list})?> home() async {
     final rt = await _rt();
-    final classes = [
-      for (final c in rt.rule.classes) T4Category(typeId: c.id, name: c.name),
-    ];
-    var list = <T4Vod>[];
+    var items = <HikerListItem>[];
     try {
-      final items = await rt.homeList();
-      list = [for (final item in items) _itemToVod(item)];
+      items = await rt.homeList();
     } catch (_) {
       // 首页推荐拉不到不连坐分类（与 legado 同口径）。
-      list = <T4Vod>[];
+      items = <HikerListItem>[];
     }
+    final declared = rt.rule.classes;
+    final classes = declared.isNotEmpty
+        ? [for (final c in declared) T4Category(typeId: c.id, name: c.name)]
+        : derivedClasses(items);
     return (
       classes: classes,
       filters: const <String, List<T4FilterGroup>>{},
-      list: list,
+      list: _contentVods(items),
     );
   }
 
@@ -89,11 +138,61 @@ class HikerSpiderClient {
     Map<String, String> ext = const {},
   }) async {
     final rt = await _rt();
+    if (tid.startsWith(navClassPrefix)) {
+      return _navCategory(rt, tid, pg);
+    }
     final items = await rt.category(tid, pg);
+    final list = _contentVods(items);
     return T4Page(
-      list: [for (final item in items) _itemToVod(item)],
+      list: list,
       page: pg,
-      hasNext: items.isNotEmpty,
+      hasNext: list.isNotEmpty,
+    );
+  }
+
+  /// 「下一页」翻页控件：text* 条目、标题含「下一页」、带
+  /// lazyRule（点按写页码变量+刷新）。
+  static HikerListItem? nextPagerItem(List<HikerListItem> items) {
+    for (final item in items) {
+      if (item.colType.startsWith('text') &&
+          item.title.contains('下一页') &&
+          item.url.contains('@lazyRule=')) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /// 派生分类页：导航表每次现算（规则变量可能已变）→ 执行目标
+  /// 导航的 lazyRule 写分类变量 → 重跑 find_rule 取该分类首页；
+  /// 第 N 页靠链式执行上一页结果的「下一页」控件逐页推进，
+  /// 无控件即无下一页（诚实终止，不造空页循环）。
+  Future<T4Page> _navCategory(HikerRuntime rt, String tid, int pg) async {
+    final idx = int.tryParse(tid.substring(navClassPrefix.length));
+    if (idx == null || idx < 0) {
+      return T4Page(list: const [], page: pg, hasNext: false);
+    }
+    var items = await rt.listAtCurrentState(page: 1);
+    final navs = [for (final item in items) if (isNavItem(item)) item];
+    if (idx >= navs.length) {
+      return T4Page(list: const [], page: pg, hasNext: false);
+    }
+    await rt.play(navs[idx].url);
+    items = await rt.listAtCurrentState(page: 1);
+    var cur = 1;
+    while (cur < pg) {
+      final next = nextPagerItem(items);
+      if (next == null) {
+        return T4Page(list: const [], page: pg, hasNext: false);
+      }
+      await rt.play(next.url);
+      cur++;
+      items = await rt.listAtCurrentState(page: cur);
+    }
+    return T4Page(
+      list: _contentVods(items),
+      page: pg,
+      hasNext: nextPagerItem(items) != null,
     );
   }
 
@@ -120,7 +219,7 @@ class HikerSpiderClient {
     final rt = await _rt();
     final items = await rt.search(keyword, pg);
     return T4Page(
-      list: [for (final item in items) _itemToVod(item)],
+      list: _contentVods(items),
       page: pg,
       hasNext: false,
     );
