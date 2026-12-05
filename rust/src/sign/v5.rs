@@ -33,6 +33,31 @@ const LICENSE: i64 = 646_637_794;
 const USER_AGENT: &str =
     "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)";
 
+// Effective profile values: a synced upstream override wins when
+// present, the compiled constants above stay the fallback, so an
+// unsynced build signs byte-identically to before.
+fn eff_version_code() -> String {
+    crate::hongguo_upstream::profile("version_code", VERSION_CODE)
+}
+fn eff_version_name() -> String {
+    crate::hongguo_upstream::profile("version_name", VERSION_NAME)
+}
+fn eff_channel() -> String {
+    crate::hongguo_upstream::profile("channel", CHANNEL)
+}
+fn eff_device_type() -> String {
+    crate::hongguo_upstream::profile("device_type", DEVICE_TYPE)
+}
+fn eff_device_brand() -> String {
+    crate::hongguo_upstream::profile("device_brand", DEVICE_BRAND)
+}
+fn eff_os_version() -> String {
+    crate::hongguo_upstream::profile("os_version", OS_VERSION)
+}
+fn eff_os_api() -> String {
+    crate::hongguo_upstream::profile("os_api", OS_API)
+}
+
 const MAGIC: [u8; 16] = [
     0x2d, 0x4b, 0x4f, 0xca, 0x49, 0x75, 0x0d, 0x43, 0x3f, 0xb5, 0xae, 0x2c, 0x22, 0x6d, 0xcc, 0x56,
 ];
@@ -554,7 +579,12 @@ fn medusa(
     let app_id = APP_ID.to_string();
     let license = LICENSE.to_string();
     let f13 = hash_f13_v5(query_hash, body_md5, ts);
-    let flags = [0u8; 8];
+    let flags = crate::hongguo_upstream::flags([0u8; 8]);
+    let version_name = eff_version_name();
+    let channel = eff_channel();
+    let device_type = eff_device_type();
+    let device_brand = eff_device_brand();
+    let os_version = eff_os_version();
 
     let device = proto(&[
         (1, Field::Sint(1)),
@@ -565,19 +595,19 @@ fn medusa(
         string_field(6, "!noperm!"),
         string_field(12, "Asia/Shanghai,8"),
         string_field(13, "zh_CN"),
-        string_field(22, OS_VERSION),
+        string_field(22, os_version.as_str()),
         (25, Field::Sint(state.started_ms)),
-        string_field(30, DEVICE_TYPE),
-        string_field(31, "HONOR"),
-        string_field(32, DEVICE_TYPE),
-        string_field(34, "HONOR"),
+        string_field(30, device_type.as_str()),
+        string_field(31, device_brand.as_str()),
+        string_field(32, device_type.as_str()),
+        string_field(34, device_brand.as_str()),
     ]);
 
     let environment = proto(&[
         string_field(6, "v04.10.03.04-bugfix"),
-        string_field(8, CHANNEL),
+        string_field(8, channel.as_str()),
         bytes_field(12, &device),
-        string_field(14, VERSION_NAME),
+        string_field(14, version_name.as_str()),
     ]);
 
     let message = proto(&[
@@ -587,7 +617,7 @@ fn medusa(
         string_field(4, &app_id),
         string_field(5, identity.device_id),
         string_field(6, &license),
-        string_field(7, VERSION_NAME),
+        string_field(7, version_name.as_str()),
         string_field(8, "v04.10.03-ml-android"),
         (9, Field::Sint(0x040a_0300)),
         bytes_field(10, &flags),
@@ -605,7 +635,7 @@ fn medusa(
         ),
         (17, Field::Sint(ts as i64)),
         string_field(20, "none"),
-        (21, Field::Sint(377)),
+        (21, Field::Sint(crate::hongguo_upstream::field21(377))),
         bytes_field(23, &environment),
         string_field(
             24,
@@ -684,7 +714,12 @@ fn anonymous_medusa(
     state: &ProcessState,
     entropy: AnonymousEntropy,
 ) -> Result<String, String> {
-    const FLAGS: [u8; 8] = [0x44, 0x80, 0, 0, 0, 0, 0, 0];
+    let flags = crate::hongguo_upstream::flags([0x44, 0x80, 0, 0, 0, 0, 0, 0]);
+    let version_name = eff_version_name();
+    let channel = eff_channel();
+    let device_type = eff_device_type();
+    let device_brand = eff_device_brand();
+    let os_version = eff_os_version();
     const ENV_13: i64 = -2;
     const ENV_14: i64 = 200;
     const NESTED: [(i64, i64); 4] = [(1, 305), (2, 4), (3, 694367), (5, 1621072674)];
@@ -715,7 +750,7 @@ fn anonymous_medusa(
         (19, Field::Float(0.0)),
         (20, Field::Float(0.0)),
         (21, Field::Float(0.0)),
-        string_field(22, OS_VERSION),
+        string_field(22, os_version.as_str()),
         (23, Field::Sint(41)),
         (24, Field::Sint(36)),
         (25, Field::Sint(state.started_ms)),
@@ -723,13 +758,13 @@ fn anonymous_medusa(
         (27, Field::Sint(state.started_ms)),
         (28, Field::Sint(now_ms)),
         (29, Field::Sint(-1)),
-        string_field(30, DEVICE_TYPE),
-        string_field(31, DEVICE_BRAND),
-        string_field(32, DEVICE_TYPE),
-        string_field(33, DEVICE_TYPE),
-        string_field(34, DEVICE_BRAND),
-        string_field(35, DEVICE_BRAND),
-        string_field(36, DEVICE_BRAND),
+        string_field(30, device_type.as_str()),
+        string_field(31, device_brand.as_str()),
+        string_field(32, device_type.as_str()),
+        string_field(33, device_type.as_str()),
+        string_field(34, device_brand.as_str()),
+        string_field(35, device_brand.as_str()),
+        string_field(36, device_brand.as_str()),
         (38, Field::Sint(31)),
     ]);
 
@@ -745,10 +780,10 @@ fn anonymous_medusa(
         (5, Field::Sint(7)),
         string_field(6, "v04.10.03.04-bugfix"),
         (7, Field::Sint(entropy.env_pid)),
-        string_field(8, CHANNEL),
+        string_field(8, channel.as_str()),
         bytes_field(12, &device),
         bytes_field(13, &env_13),
-        string_field(14, VERSION_NAME),
+        string_field(14, version_name.as_str()),
     ]);
     let nested = proto(
         &NESTED
@@ -763,10 +798,10 @@ fn anonymous_medusa(
         string_field(4, &app_id),
         string_field(5, identity.device_id),
         string_field(6, &license),
-        string_field(7, VERSION_NAME),
+        string_field(7, version_name.as_str()),
         string_field(8, "v04.10.03-ml-android"),
         (9, Field::Sint(0x040a_0300)),
-        bytes_field(10, &FLAGS),
+        bytes_field(10, &flags),
         (12, Field::Sint(ts as i64)),
         bytes_field(13, &f13),
         bytes_field(14, &query_hash[..6]),
@@ -774,7 +809,7 @@ fn anonymous_medusa(
         string_field(16, &sec_token),
         (17, Field::Sint(ts as i64)),
         string_field(20, "none"),
-        (21, Field::Sint(312)),
+        (21, Field::Sint(crate::hongguo_upstream::field21(312))),
         bytes_field(23, &environment),
         string_field(
             24,
@@ -792,7 +827,7 @@ fn anonymous_medusa(
     let seed_word = (high.wrapping_shl(11) | (entropy.medusa_nonce >> 24)) ^ (high >> 5) ^ high;
     let seed = le32(!seed_word);
 
-    let mut transformed = FLAGS.to_vec();
+    let mut transformed = flags.to_vec();
     transformed.extend_from_slice(&xmxor(&message, &seed_hash));
     transformed.reverse();
     for (index, value) in transformed.iter_mut().enumerate() {
@@ -849,31 +884,38 @@ fn playback_query(
     app_id: &str,
     extra: &[(&str, &str)],
 ) -> String {
+    let version_code = eff_version_code();
+    let version_name = eff_version_name();
+    let channel = eff_channel();
+    let device_type = eff_device_type();
+    let device_brand = eff_device_brand();
+    let os_version = eff_os_version();
+    let os_api = eff_os_api();
     let pairs = [
         ("aid", app_id),
         ("app_name", "novelread"),
-        ("version_code", VERSION_CODE),
-        ("version_name", VERSION_NAME),
-        ("channel", CHANNEL),
+        ("version_code", version_code.as_str()),
+        ("version_name", version_name.as_str()),
+        ("channel", channel.as_str()),
         ("device_platform", "android"),
-        ("device_type", DEVICE_TYPE),
-        ("os_version", OS_VERSION),
-        ("update_version_code", VERSION_CODE),
+        ("device_type", device_type.as_str()),
+        ("os_version", os_version.as_str()),
+        ("update_version_code", version_code.as_str()),
         ("iid", identity.install_id),
         ("cdid", identity.cdid),
         ("device_id", identity.device_id),
         ("ac", "wifi"),
         ("os", "android"),
         ("ssmix", "a"),
-        ("device_brand", DEVICE_BRAND),
+        ("device_brand", device_brand.as_str()),
         ("language", "zh"),
-        ("os_api", OS_API),
-        ("manifest_version_code", VERSION_CODE),
+        ("os_api", os_api.as_str()),
+        ("manifest_version_code", version_code.as_str()),
         ("resolution", RESOLUTION),
         ("dpi", DPI),
         ("host_abi", "arm64-v8a"),
         ("dragon_device_type", "phone"),
-        ("pv_player", VERSION_CODE),
+        ("pv_player", version_code.as_str()),
         ("compliance_status", "0"),
         ("need_personal_recommend", "1"),
         ("player_so_load", "1"),
@@ -973,30 +1015,37 @@ fn push_query_pair(output: &mut String, key: &str, value: &str) {
 /// position; the signing loop only changes its value.
 fn anonymous_playback_query(identity: &AnonymousV5Identity<'_>, ticket: i64) -> String {
     let ticket = ticket.to_string();
+    let version_code = eff_version_code();
+    let version_name = eff_version_name();
+    let channel = eff_channel();
+    let device_type = eff_device_type();
+    let device_brand = eff_device_brand();
+    let os_version = eff_os_version();
+    let os_api = eff_os_api();
     let pairs = [
         ("device_platform", "android"),
         ("os", "android"),
         ("ssmix", "a"),
         ("_rticket", ticket.as_str()),
         ("cdid", identity.cdid),
-        ("channel", CHANNEL),
+        ("channel", channel.as_str()),
         ("aid", "8662"),
         ("app_name", "novelread"),
-        ("version_code", VERSION_CODE),
-        ("version_name", VERSION_NAME),
-        ("manifest_version_code", VERSION_CODE),
-        ("update_version_code", VERSION_CODE),
+        ("version_code", version_code.as_str()),
+        ("version_name", version_name.as_str()),
+        ("manifest_version_code", version_code.as_str()),
+        ("update_version_code", version_code.as_str()),
         ("resolution", ANONYMOUS_RESOLUTION),
         ("dpi", ANONYMOUS_DPI),
-        ("device_type", DEVICE_TYPE),
-        ("device_brand", DEVICE_BRAND),
+        ("device_type", device_type.as_str()),
+        ("device_brand", device_brand.as_str()),
         ("language", "zh"),
-        ("os_api", OS_API),
-        ("os_version", OS_VERSION),
+        ("os_api", os_api.as_str()),
+        ("os_version", os_version.as_str()),
         ("ac", "wifi"),
         ("host_abi", "arm64-v8a"),
         ("dragon_device_type", "phone"),
-        ("pv_player", VERSION_CODE),
+        ("pv_player", version_code.as_str()),
         ("compliance_status", "0"),
         ("need_personal_recommend", "1"),
         ("player_so_load", "1"),
