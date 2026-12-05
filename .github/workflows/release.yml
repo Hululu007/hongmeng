@@ -7,6 +7,11 @@
 # build/symbols*（混淆符号映射表）只留在 runner，绝不进 artifact / Release（RELEASE.md 铁律）。
 # 依赖一次性配置：仓库 Secret ANDROID_DEBUG_KEYSTORE_B64（维护者 debug.keystore 的 Base64，
 # 保证 CI 产物与存量用户已装版本签名一致，可覆盖升级）。
+# 签名轮换（可选一次性配置）：仓库 Secret ANDROID_RELEASE_KEYSTORE_V2_B64 +
+# ANDROID_RELEASE_KEYSTORE_V2_PASSWORD（新发布钥）。两件齐全时 android job 在构建后
+# 以 apksigner 现生成血统链并双签重签全部 APK（旧钥证书→新钥证书），新钥包可直接
+# 覆盖装旧钥包；缺失则保持旧钥单签形态并打 warning——正式轮换发布不得以单签形态
+# 出包（材料路线与切换清单见 docs/release-signing.md）。
 name: Release
 
 on:
@@ -23,6 +28,10 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.2' # 钉死（fork 生态耦合勿升，见 pubspec environment）
+  # 签名双钉（docs/release-signing.md）：LEGACY = 存量已装版本签名证书（旧钥），
+  # RELEASE = 轮换新钥证书。恢复步与签名自证步按构建形态逐一对钉，错钉硬拦。
+  LEGACY_SIGNER_SHA256: '6930c9183a9ae68ec45adbca977962e052f245765dac640c28f46526cb9137bb'
+  RELEASE_SIGNER_SHA256: '3398f373827e972317c19576a822d5995d7160cfa3f1315fc2639236652c8c21'
 
 jobs:
   android:
@@ -145,6 +154,32 @@ jobs:
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>/dev/null \
             | grep -E "Alias name|SHA256:" | head -4
 
+      - name: 恢复轮换新钥（签名轮换；缺 Secret 则单签形态＋warning）
+        id: rotation
+        env:
+          KEYSTORE_V2_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_V2_B64 }}
+          KEYSTORE_V2_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_V2_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_V2_B64" ] || [ -z "$KEYSTORE_V2_PASSWORD" ]; then
+            echo "::warning::轮换新钥 Secret 不全（ANDROID_RELEASE_KEYSTORE_V2_B64 / ANDROID_RELEASE_KEYSTORE_V2_PASSWORD）：本构建为旧钥单签形态。正式轮换发布不得以此形态出包（docs/release-signing.md）。"
+            echo "has_rotation_signing=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ks="$RUNNER_TEMP/hongmeng-release-v2.keystore"
+          printf '%s' "$KEYSTORE_V2_B64" | base64 -d > "$ks"
+          actual="$(keytool -list -v -keystore "$ks" -storepass "$KEYSTORE_V2_PASSWORD" 2>/dev/null \
+            | grep -m1 'SHA256:' | sed -E 's/.*SHA256:[[:space:]]*//' | tr -d ':' | tr 'A-F' 'a-f')"
+          if [ "$actual" != "$RELEASE_SIGNER_SHA256" ]; then
+            echo "::error::轮换新钥证书与双钉不符：期望 $RELEASE_SIGNER_SHA256，Secret 实持 $actual" >&2
+            exit 1
+          fi
+          {
+            printf 'RELEASE_KEYSTORE_V2_FILE=%s\n' "$ks"
+            printf 'RELEASE_STORE_PASSWORD_V2=%s\n' "$KEYSTORE_V2_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "has_rotation_signing=true" >> "$GITHUB_OUTPUT"
+          echo "轮换新钥就位，证书指纹对钉：$actual"
+
       - name: 放开 Gradle 离线开关 + 翻开鸿蒙 Rust 开关（均仅 CI 工作区，不入库）
         run: |
           sed -i 's/^org.gradle.offline=true/org.gradle.offline=false/' android/gradle.properties ext/plugin_mpv/gradle.properties
@@ -160,16 +195,72 @@ jobs:
         working-directory: ext/plugin_mpv
         run: bash ./gradlew assembleRelease
 
-      - name: 签名自证（产物证书须与注入 keystore 同指纹，否则覆盖升级会断）
+      # 签名轮换重签：Gradle 以 debug signingConfig 签名、挂不上 v3 血统链，
+      # 故在此以 apksigner 双签重签全部产物（本体三 ABI + MPV 插件，同钥同链）。
+      # lineage 在 runner 内现生成、不入仓：它是公开证明结构（两钥当场签出），
+      # 且能从任一已发轮换包以 `apksigner lineage --in <apk> --print-certs` 读回。
+      # 见 docs/release-signing.md。
+      - name: 轮换重签（apksigner 双签＋血统链）
+        if: steps.rotation.outputs.has_rotation_signing == 'true'
         run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          lineage_path="$RUNNER_TEMP/hongmeng-rotation-lineage.bin"
+          "$apksigner" rotate --out "$lineage_path" \
+            --old-signer --ks ~/.android/debug.keystore \
+              --ks-pass pass:android --key-pass pass:android \
+              --ks-key-alias androiddebugkey \
+            --new-signer --ks "$RELEASE_KEYSTORE_V2_FILE" \
+              --ks-pass env:RELEASE_STORE_PASSWORD_V2 --key-pass env:RELEASE_STORE_PASSWORD_V2 \
+              --ks-key-alias hongmeng-release
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk \
+                     ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk; do
+            rotated="$RUNNER_TEMP/$(basename "$apk" .apk)-rotated.apk"
+            "$apksigner" sign \
+              --ks ~/.android/debug.keystore \
+                --ks-pass pass:android --key-pass pass:android \
+                --ks-key-alias androiddebugkey \
+              --next-signer --ks "$RELEASE_KEYSTORE_V2_FILE" \
+                --ks-pass env:RELEASE_STORE_PASSWORD_V2 --key-pass env:RELEASE_STORE_PASSWORD_V2 \
+                --ks-key-alias hongmeng-release \
+              --lineage "$lineage_path" \
+              --out "$rotated" "$apk"
+            cp "$rotated" "$apk"
+            rm -f "$rotated" "$rotated.idsig"
+            # 粗自证：v3.1 方案须为 true（细断言在签名自证步）
+            "$apksigner" verify --verbose "$apk" | grep -q 'Verified using v3.1 scheme (APK Signature Scheme v3.1): true'
+            echo "已轮换重签：$apk"
+          done
+
+      - name: 签名自证（产物证书须对双钉，否则覆盖升级会断）
+        env:
+          HAS_ROTATION_SIGNING: ${{ steps.rotation.outputs.has_rotation_signing }}
+        run: |
+          case "$HAS_ROTATION_SIGNING" in
+            true|false) ;;
+            *) echo "::error::轮换恢复步未报告 has_rotation_signing（got '$HAS_ROTATION_SIGNING')" >&2; exit 1 ;;
+          esac
           apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           for apk in build/app/outputs/flutter-apk/app-*-release.apk \
                      ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk; do
             echo "== $(basename "$apk")"
-            "$apksigner" verify --print-certs "$apk" | grep -E "SHA-256 digest" | head -2
+            "$apksigner" verify "$apk"
+            if [ "$HAS_ROTATION_SIGNING" = "true" ]; then
+              # 当前签名者须含新钥证书（API 33+ 口径行）
+              "$apksigner" verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $RELEASE_SIGNER_SHA256"
+              # 血统链须旧→新完整：lineage 首位＝旧钥、末位＝新钥
+              lineage_out="$("$apksigner" lineage --in "$apk" --print-certs)"
+              first="$(printf '%s' "$lineage_out" | grep -m1 'certificate SHA-256 digest' | sed -E 's/.*digest: //')"
+              last="$(printf '%s' "$lineage_out" | grep 'certificate SHA-256 digest' | tail -1 | sed -E 's/.*digest: //')"
+              if [ "$first" != "$LEGACY_SIGNER_SHA256" ] || [ "$last" != "$RELEASE_SIGNER_SHA256" ]; then
+                echo "::error::$apk 血统链不对：首位 $first、末位 $last（期望 $LEGACY_SIGNER_SHA256 → $RELEASE_SIGNER_SHA256）" >&2
+                exit 1
+              fi
+              echo "双签形态对钉：血统链 $LEGACY_SIGNER_SHA256 → $RELEASE_SIGNER_SHA256"
+            else
+              "$apksigner" verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $LEGACY_SIGNER_SHA256"
+              echo "单签形态对钉：签名者＝旧钥 $LEGACY_SIGNER_SHA256"
+            fi
           done
-          # 若本体仍不对：定位 AGP 实际生成/使用的 debug.keystore（近 90 分钟新建）
-          find /home /tmp -name debug.keystore -mmin -90 2>/dev/null | head -5
 
       - name: 收集产物（命名同 dev.ps1 build-release + RELEASE.md）
         run: |
