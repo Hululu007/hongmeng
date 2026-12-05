@@ -36,18 +36,31 @@ use crate::endpoints::drama::{
 };
 use crate::error::{ApiError, ApiResult};
 
-const APP_UA: &str =
-    "com.phoenix.read/74332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)";
-const BOOKMALL_TAB_URL: &str =
-    "https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/bookmall/tab/v";
-const AUDIO_DETAIL_URL: &str =
-    "https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/audio/detail/";
-const TONEINFO_URL: &str =
-    "https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/audio/toneinfo/";
-const DIRECTORY_URL: &str =
-    "https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/directory/all_items/v";
-const PLAYURL_URL: &str =
-    "https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/audio/playurl/";
+/// App UA. The embedded version segment follows the effective
+/// version_code (synced override, else the compiled 74332 baseline).
+fn app_ua() -> String {
+    format!(
+        "com.phoenix.read/{} (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)",
+        crate::hongguo_upstream::profile("version_code", "74332")
+    )
+}
+
+const HG_HOST_FALLBACK: &str = "api5-normal-sinfonlineb.fqnovel.com";
+const BOOKMALL_TAB_PATH: &str = "/reading/bookapi/bookmall/tab/v";
+const AUDIO_DETAIL_PATH: &str = "/reading/bookapi/audio/detail/";
+const TONEINFO_PATH: &str = "/reading/bookapi/audio/toneinfo/";
+const DIRECTORY_PATH: &str = "/reading/bookapi/directory/all_items/v";
+const PLAYURL_PATH: &str = "/reading/bookapi/audio/playurl/";
+
+/// Endpoint URL on the effective route host (slot b): a synced routes
+/// bundle may re-point the host; paths always stay the compiled ones.
+fn hg_url(path: &str) -> String {
+    format!(
+        "https://{}{}",
+        crate::hongguo_upstream::route_host("b", HG_HOST_FALLBACK),
+        path
+    )
+}
 const MEDUSA_CONFIG_KEY: &[u8] = b"\xf1Y3vvn\xa9\x8d4\xf3\x1b\x05z\x9d[\xe4";
 const MEDUSA_CONFIG_IV: [u8; 16] = *b"\x1f\xe1\t\xa4\x12R\x83\xf4\x18\xde\x9e\x05\x1a\x96\x9e\x12";
 const MEDUSA_SIGN_KEY: &[u8] = b"\x8e\xbd\xfa8\x06\xec\xc5\xce\xe7\x94#\xe6\x02\x9e\xd8%@\xbc\"\x18\xbb~\xae\xf7\x1c\xb6\x91\xf7\xaa\x8a\xa2\xf5";
@@ -151,30 +164,37 @@ fn now_secs() -> i64 {
 /// py _params_74332：固定设备/应用参数，extra 覆盖或追加（保序）。
 fn params_74332(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     let (device_id, install_id) = current_devices();
+    let version_code = crate::hongguo_upstream::profile("version_code", "74332");
+    let version_name = crate::hongguo_upstream::profile("version_name", "7.4.3.32");
+    let channel = crate::hongguo_upstream::profile("channel", "update_64");
+    let device_type = crate::hongguo_upstream::profile("device_type", "25053RT47C");
+    let device_brand = crate::hongguo_upstream::profile("device_brand", "Redmi");
+    let os_api = crate::hongguo_upstream::profile("os_api", "36");
+    let os_version = crate::hongguo_upstream::profile("os_version", "16");
     let mut params: Vec<(String, String)> = [
         ("iid", install_id.as_str()),
         ("device_id", device_id.as_str()),
         ("ac", "wifi"),
-        ("channel", "update_64"),
+        ("channel", channel.as_str()),
         ("aid", "8662"),
         ("app_name", "novelread"),
-        ("version_code", "74332"),
-        ("version_name", "7.4.3.32"),
+        ("version_code", version_code.as_str()),
+        ("version_name", version_name.as_str()),
         ("device_platform", "android"),
         ("os", "android"),
         ("ssmix", "a"),
-        ("device_type", "25053RT47C"),
-        ("device_brand", "Redmi"),
+        ("device_type", device_type.as_str()),
+        ("device_brand", device_brand.as_str()),
         ("language", "zh"),
-        ("os_api", "36"),
-        ("os_version", "16"),
-        ("manifest_version_code", "74332"),
+        ("os_api", os_api.as_str()),
+        ("os_version", os_version.as_str()),
+        ("manifest_version_code", version_code.as_str()),
         ("resolution", "1280*2772"),
         ("dpi", "520"),
-        ("update_version_code", "74332"),
+        ("update_version_code", version_code.as_str()),
         ("host_abi", "arm64-v8a"),
         ("dragon_device_type", "phone"),
-        ("pv_player", "74332"),
+        ("pv_player", version_code.as_str()),
         ("compliance_status", "0"),
         ("need_personal_recommend", "1"),
         ("player_so_load", "1"),
@@ -3136,7 +3156,7 @@ fn medusa(
         (18, ProtoField::Bytes(Vec::new())),
         (19, ProtoField::Bytes(body_sm3.to_vec())),
         (20, ProtoField::Str("none".to_string())),
-        (21, ProtoField::SInt32(312)),
+        (21, ProtoField::SInt32(crate::hongguo_upstream::field21(312))),
         (23, ProtoField::Msg(env_msg)),
         (24, ProtoField::Str("{\"cmr\":16777216,\"cmr2\":16777216,\"un_h\":1879194040,\"vpn\":0,\"kd\":0,\"fkd\":3672518972,\"pd\":-1872573247,\"dyn\":\"\",\"do\":0,\"tk\":true}".to_string())),
         (26, ProtoField::Str(String::new())),
@@ -3235,7 +3255,12 @@ fn sixgod(
 /// 注册头按 py 原文固定值（app_version 7.4.3.32、package
 /// com.phoenix.read、aid 8662 等），openudid 为 16 位随机 hex，
 /// clientudid/cdid/req_id 为 uuid4。
-const REGISTER_UA: &str = "com.phoenix.read/74332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
+fn register_ua() -> String {
+    format!(
+        "com.phoenix.read/{} (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)",
+        crate::hongguo_upstream::profile("version_code", "74332")
+    )
+}
 
 fn uuid4_str() -> String {
     let a = next_u64();
@@ -3329,7 +3354,7 @@ async fn hg_register_device() -> Option<(String, String)> {
     let resp = client()
         .ok()?
         .post(&url)
-        .header("User-Agent", REGISTER_UA)
+        .header("User-Agent", register_ua())
         .header("Accept", "application/json")
         .header("Content-Type", "application/json")
         .json(&body)
@@ -3431,7 +3456,7 @@ async fn signed_get(url: &str, extra: &[(&str, &str)]) -> ApiResult<Value> {
             header_map.insert(name, val);
         }
     };
-    push("User-Agent", APP_UA);
+    push("User-Agent", &app_ua());
     push("Accept", "application/json");
     for (k, v) in &signs {
         push(k, v);
@@ -3470,7 +3495,7 @@ async fn signed_post(url: &str, payload: &Value) -> ApiResult<Value> {
     let data_type = "application/json; charset=UTF-8";
     let (signs, signed_url) = sixgod(url, &params, Some(payload), data_type)?;
     let mut headers: Vec<(String, String)> = vec![
-        ("User-Agent".to_string(), APP_UA.to_string()),
+        ("User-Agent".to_string(), app_ua()),
         ("Accept".to_string(), "application/json".to_string()),
         ("Content-Type".to_string(), data_type.to_string()),
     ];
@@ -3586,7 +3611,7 @@ fn book_card(b: &Value) -> Option<Value> {
 
 /// py _bookmall_tab_books：书城 tab=5 一次取书（卡片已去重）。
 async fn bookmall_tab_books(tab_type: &str) -> ApiResult<Vec<Value>> {
-    let resp = signed_get(BOOKMALL_TAB_URL, &[("tab_type", tab_type)]).await?;
+    let resp = signed_get(&hg_url(BOOKMALL_TAB_PATH), &[("tab_type", tab_type)]).await?;
     let mut raw = Vec::new();
     let mut seen = Vec::new();
     collect_book_cards(&resp, &mut raw, &mut seen);
@@ -4235,7 +4260,7 @@ pub(crate) async fn hg_audio_bytes(book: &str, item: &str, tone: &str) -> ApiRes
         "tone_id": tone.parse::<i64>().unwrap_or(0),
         "req_type": 0
     });
-    let body = signed_post(PLAYURL_URL, &payload).await?;
+    let body = signed_post(&hg_url(PLAYURL_PATH), &payload).await?;
     let data = body.get("data").cloned().unwrap_or(json!({}));
     let main_url = text_of(&data, &["main_url"]);
     let encryption_key = text_of(&data, &["encryption_key"]);
@@ -4345,7 +4370,7 @@ pub(crate) async fn catalog(category_id: &str, page: i64) -> ApiResult<Value> {
 /// py _audio_tone_id：toneinfo 的 tts_tones 首个 id 或 recommend_tone，
 /// 失败再从详情 tones 逗号串取首个数字，仍失败报错。
 async fn audio_tone_id(book_id: &str, detail: &Value) -> ApiResult<i64> {
-    let tone_resp = signed_get(TONEINFO_URL, &[("book_id", book_id)]).await;
+    let tone_resp = signed_get(&hg_url(TONEINFO_PATH), &[("book_id", book_id)]).await;
     if let Ok(resp) = tone_resp {
         let data = resp.get("data").cloned().unwrap_or(Value::Null);
         let tones = get(&data, "tts_tones").and_then(arr_of);
@@ -4381,7 +4406,7 @@ async fn book_directory(book_id: &str) -> ApiResult<Vec<Value>> {
     for _ in 0..40 {
         let offset_s = offset.to_string();
         let resp = signed_get(
-            DIRECTORY_URL,
+            &hg_url(DIRECTORY_PATH),
             &[
                 ("book_id", book_id),
                 ("offset", offset_s.as_str()),
@@ -4422,7 +4447,7 @@ pub(crate) async fn detail(series_id: &str) -> ApiResult<Value> {
     if book_id.is_empty() {
         return Err(ApiError::BadRequest("红果听书书号为空".to_string()));
     }
-    let resp = signed_get(AUDIO_DETAIL_URL, &[("book_id", book_id)]).await?;
+    let resp = signed_get(&hg_url(AUDIO_DETAIL_PATH), &[("book_id", book_id)]).await?;
     let data = resp.get("data").cloned().unwrap_or(Value::Null);
     let title = text_of(&data, &["book_name"]);
     let title = if title.is_empty() {
@@ -4710,7 +4735,8 @@ mod tests {
     async fn diag_signed_tab_raw() {
         ensure_registered().await;
         let params = params_74332(&[("tab_type", "5")]);
-        let (signs, signed_url) = sixgod(BOOKMALL_TAB_URL, &params, None, "").expect("sixgod");
+        let (signs, signed_url) =
+            sixgod(&hg_url(BOOKMALL_TAB_PATH), &params, None, "").expect("sixgod");
         let mut header_map = reqwest::header::HeaderMap::new();
         let mut push = |k: &str, v: &str| {
             if let (Ok(name), Ok(val)) = (
@@ -4720,7 +4746,7 @@ mod tests {
                 header_map.insert(name, val);
             }
         };
-        push("User-Agent", APP_UA);
+        push("User-Agent", &app_ua());
         push("Accept", "application/json");
         for (k, v) in &signs {
             push(k, v);
