@@ -343,25 +343,65 @@ impl HgStore {
             Ok(cfg) => cfg.routes.clone(),
             Err(_) => Vec::new(),
         };
-        if routes.is_empty() {
-            return fallback.to_string();
+        resolve_in_table(&routes, slot).unwrap_or_else(|| fallback.to_string())
+    }
+
+    /// The host a synced bundle assigns to a slot, when it differs from
+    /// the built-in line for that slot. `None` when nothing was ever
+    /// applied, or when the synced answer *is* the built-in host (no
+    /// distinct foreign line exists for the slot).
+    pub fn synced_host(&self, slot: &str) -> Option<String> {
+        let routes = match self.cfg.read() {
+            Ok(cfg) => cfg.routes.clone(),
+            Err(_) => Vec::new(),
+        };
+        let resolved = resolve_in_table(&routes, slot)?;
+        let builtin = builtin_routes()
+            .into_iter()
+            .find(|r| r.id == slot)
+            .map(|r| r.host);
+        match builtin {
+            Some(b) if b == resolved => None,
+            _ => Some(resolved),
         }
-        if let Some(route) = routes.iter().find(|r| r.id == slot) {
-            return route.host.clone();
+    }
+
+    /// Ordered host candidates for a slot: the synced line first (it is
+    /// the designated primary), then this shell's own compiled line, so
+    /// the built-in line always keeps an explicit fallback position and
+    /// stays reachable when the synced host is down. Without a distinct
+    /// synced host the list is exactly the compiled line.
+    pub fn route_hosts(&self, slot: &str, compiled: &str) -> Vec<String> {
+        match self.synced_host(slot) {
+            Some(host) if host != compiled => vec![host, compiled.to_string()],
+            _ => vec![compiled.to_string()],
         }
-        if slot == "a" {
-            return routes[0].host.clone();
-        }
-        // Slot "b" without an explicit b entry: prefer a second distinct
-        // host, else share the first.
-        let first = &routes[0].host;
+    }
+}
+
+/// Resolves a slot against one merged route table: the entry carrying
+/// the slot id wins; slot "a" otherwise takes the first entry; slot "b"
+/// otherwise prefers a second distinct host and shares the first when
+/// there is none. `None` only for an empty table.
+fn resolve_in_table(routes: &[HgRoute], slot: &str) -> Option<String> {
+    if routes.is_empty() {
+        return None;
+    }
+    if let Some(route) = routes.iter().find(|r| r.id == slot) {
+        return Some(route.host.clone());
+    }
+    if slot == "a" {
+        return Some(routes[0].host.clone());
+    }
+    let first = &routes[0].host;
+    Some(
         routes
             .iter()
             .map(|r| &r.host)
             .find(|h| *h != first)
             .cloned()
-            .unwrap_or_else(|| first.clone())
-    }
+            .unwrap_or_else(|| first.clone()),
+    )
 }
 
 fn store() -> &'static HgStore {
@@ -399,6 +439,18 @@ pub fn profile(key: &str, fallback: &str) -> String {
 /// Effective host for a route slot ("a" / "b").
 pub fn route_host(slot: &str, fallback: &str) -> String {
     store().route_host(slot, fallback)
+}
+
+/// The distinct synced host for a slot, if a bundle re-pointed it away
+/// from the built-in line.
+pub fn synced_host(slot: &str) -> Option<String> {
+    store().synced_host(slot)
+}
+
+/// Ordered host candidates for a slot (synced line first, this shell's
+/// own compiled line as the explicit fallback).
+pub fn route_hosts(slot: &str, compiled: &str) -> Vec<String> {
+    store().route_hosts(slot, compiled)
 }
 
 #[cfg(test)]
@@ -531,5 +583,66 @@ mod tests {
             .expect("apply stale");
         assert_eq!(s2.field21(377), 377);
         assert_eq!(s2.flags([9u8; 8]), [9u8; 8]);
+    }
+
+    #[test]
+    fn own_line_keeps_a_fallback_slot_behind_the_synced_line() {
+        let s = HgStore::new();
+        // Never applied: no synced line; candidates are the compiled line.
+        assert_eq!(s.synced_host("a"), None);
+        assert_eq!(
+            s.route_hosts("a", "api5-normal-sinfonlinea.fqnovel.com"),
+            vec!["api5-normal-sinfonlinea.fqnovel.com".to_string()]
+        );
+
+        // A bundle re-points slot a: the synced line leads, and this
+        // shell's own compiled line stays as the second candidate.
+        s.apply_json(
+            r#"{"routes":[{"id":"a","host":"api9-normal-sinfonlinea.fqnovel.com","path":"/reading/bookapi/video_tab/video_model/v1/"}]}"#,
+        )
+        .expect("apply");
+        assert_eq!(
+            s.synced_host("a").as_deref(),
+            Some("api9-normal-sinfonlinea.fqnovel.com")
+        );
+        assert_eq!(
+            s.route_hosts("a", "api5-normal-sinfonlinea.fqnovel.com"),
+            vec![
+                "api9-normal-sinfonlinea.fqnovel.com".to_string(),
+                "api5-normal-sinfonlinea.fqnovel.com".to_string(),
+            ]
+        );
+        // Slot b has no synced entry of its own in that bundle: the merged
+        // table answers with the built-in b, which *is* our line, so there
+        // is no distinct synced host and no extra candidate.
+        assert_eq!(s.synced_host("b"), None);
+        assert_eq!(
+            s.route_hosts("b", "api5-normal-sinfonlineb.fqnovel.com"),
+            vec!["api5-normal-sinfonlineb.fqnovel.com".to_string()]
+        );
+
+        // A bundle naming the built-in hosts adds no foreign line at all.
+        let s2 = HgStore::new();
+        s2.apply_json(
+            r#"{"routes":[{"id":"a","host":"api5-normal-sinfonlinea.fqnovel.com","path":"/reading/bookapi/video_tab/video_model/v1/"},{"id":"b","host":"api5-normal-sinfonlineb.fqnovel.com","path":"/reading/bookapi/video_tab/video_model/v1/"}]}"#,
+        )
+        .expect("apply builtin-named");
+        assert_eq!(s2.synced_host("a"), None);
+        assert_eq!(s2.synced_host("b"), None);
+
+        // An entry whose id matches no slot takes no part in slot
+        // resolution (the same rule route_host has always applied):
+        // the merged table still carries the built-in a entry, slot a
+        // resolves to it, and there is no distinct synced line.
+        let s3 = HgStore::new();
+        s3.apply_json(
+            r#"{"routes":[{"id":"upstream","host":"api7-normal-sinfonlinec.fqnovel.com","path":"/reading/bookapi/video_tab/video_model/v1/"}]}"#,
+        )
+        .expect("apply upstream-only");
+        assert_eq!(s3.synced_host("a"), None);
+        assert_eq!(
+            s3.route_hosts("a", "api5-normal-sinfonlinea.fqnovel.com"),
+            vec!["api5-normal-sinfonlinea.fqnovel.com".to_string()]
+        );
     }
 }
