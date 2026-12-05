@@ -13,6 +13,7 @@ import 'package:ds_player/services/site/site_health_store.dart';
 import 'package:ds_player/pages/shared/site_picker_zones.dart';
 import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_clipboard.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
@@ -198,6 +199,10 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _locateCurrent();
       _scrollTagToSelected();
+      // 海阔口令剪切板顺手查（海阔对齐批）：与冷启/回前台同一
+      // 服务同一去重账，不另成一路（选站场景是口令导入的高频
+      // 落点，补上这一查可少等一次回前台）。
+      HikerClipboardService.instance.checkNow();
     });
     // 真机自动化：弹层内部控件按 id 注册（布局循环/打开面板/刷新/全部标签/固定家族 tag）
     // + 全量源条目 site.pick.<key>（tap 语义与搜索/tag 过滤无关，全量注册）

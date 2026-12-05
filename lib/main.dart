@@ -47,6 +47,8 @@ import 'package:ds_player/services/aisub/aisub_module_manager.dart';
 import 'package:ds_player/services/dsh/dsh_module_manager.dart';
 import 'package:ds_player/services/netdisk/netdisk_station_sync.dart';
 import 'package:ds_player/services/netdisk/netdisk_store.dart';
+import 'package:ds_player/pages/shared/hiker_token_dialogs.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_clipboard.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/drive/drive_offline_port.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
@@ -350,6 +352,15 @@ Future<void> _bootstrap() async {
   // （勿逐页挂）——系统压力清引擎解码缓存+裁字节 LRU；退后台只裁字节 LRU，
   // resumed 不动让缓存自然回填
   WidgetsBinding.instance.addObserver(_ImageMemoryTrimObserver());
+  // 海阔口令剪切板全局弹窗（海阔对齐批）：服务自带生命周期观察
+  // （冷启首帧 + 每次回前台各查一次），呈现绑到口令弹窗组
+  // （根导航 context，停在哪个页面都不影响呈现）。
+  HikerClipboardService.instance.presentCandidates = (candidates) {
+    final ctx = SnifferService.navigatorKey.currentContext;
+    if (ctx == null) return Future<void>.value();
+    return showHikerClipboardImportDialog(ctx, candidates);
+  };
+  HikerClipboardService.instance.register();
   // 临时目录与 box 初始化无依赖（PERF B0-7）：随 GStorage 并行
   unawaited(_initTmpPath());
 
