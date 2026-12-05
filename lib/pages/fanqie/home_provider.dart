@@ -8,6 +8,7 @@ import '../../models/fanqie/media_item.dart';
 import '../../services/fanqie/api_client.dart';
 import '../../services/fanqie/app_log.dart';
 import '../../services/fanqie/backend_transport.dart';
+import '../../services/fanqie/drama_adult_channel.dart';
 import '../../services/fanqie/home_feed_cache.dart';
 import '../../services/fanqie/home_page_affinity.dart';
 import '../../services/fanqie/user_facing_error.dart';
@@ -20,11 +21,17 @@ class HomeNotifier extends Notifier<HomeState> {
   // 2026-12-04 用户令：首页分类对齐鸿蒙影视——去掉「视频」档，六分类
   // （推荐/小说/短剧/漫剧/漫画/听书）。「视频」原是本地表末位，摘除不
   // 移位既有下标，默认落点仍为第 0 档「全部」（顶栏显示「推荐」）。
-  static const tabs = ['全部', '小说', '短剧', '漫剧', '漫画', '听书'];
+  // 2026-12-05 四壳功能全集对齐：短剧区「成人」档（番茄原形态
+  // drama_adult_channel）插在「漫剧」后（下标 4），漫画/听书下标各
+  // +1；该档没有书城流，内容是站表成人短剧站的跨站混合（见
+  // [isAdultTab] 与 services/fanqie/drama_adult_channel.dart），池空
+  // 时页面整档摘除不进条。
+  static const tabs = ['全部', '小说', '短剧', '漫剧', '成人', '漫画', '听书'];
   static const tabKinds = {
     '小说': 'book',
     '短剧': 'video',
     '漫剧': 'manju',
+    '成人': 'adultDrama',
     '漫画': 'manga',
     '听书': 'audio',
   };
@@ -76,6 +83,19 @@ class HomeNotifier extends Notifier<HomeState> {
   bool isPanTab(int tabIndex) =>
       panTabEnabled && usesLocalTabs && tabIndex == panTabIndex;
 
+  /// 「成人」档的显示名（短剧区成人频道，番茄原形态同名）。
+  static const adultTabName = '成人';
+
+  /// 「成人」档在本地表里的下标：以 [tabs] 里名字的位置为准，
+  /// 不写死数字（现行表里在「漫剧」后、为 4）。
+  int get adultTabIndex => tabs.indexOf(adultTabName);
+
+  /// 这一格是不是成人档：只认本地表口径——本仓只有首页一个
+  /// [HomeNotifier] 实例（homeProvider，usesLocalTabs 恒真），
+  /// 服务端表口径的下标语义不同，不许命中。
+  bool isAdultTab(int tabIndex) =>
+      usesLocalTabs && tabIndex == adultTabIndex;
+
   ({String name, String kind, int? tabType}) identityOf(int tabIndex) {
     if (isPanTab(tabIndex)) {
       return (name: panHomeCategoryLabel, kind: panKind, tabType: null);
@@ -105,6 +125,10 @@ class HomeNotifier extends Notifier<HomeState> {
   final SearchTabsLoader _searchLoader;
   final CategorySearchLoader _mangaSearchLoader;
   final CategorySearchLoader _manjuSearchLoader;
+
+  /// 「成人」档的混合加载器（测试缝）：缺省走登记表组池
+  /// （[loadAdultDramaMixFromRegistry]）。
+  final AdultDramaLoader _adultDramaLoader;
 
   /// 拉一页首页流，带上顶栏选中下标——上游按 `tab_index` 决定回哪个分类
   /// 的区块。测试注入的加载器在构造期已适配成同一形状（多余参数被忽略）。
@@ -181,6 +205,7 @@ class HomeNotifier extends Notifier<HomeState> {
     SearchTabsLoader? searchLoader,
     CategorySearchLoader? mangaSearchLoader,
     CategorySearchLoader? manjuSearchLoader,
+    AdultDramaLoader? adultDramaLoader,
     HomeFeedCache? feedCache,
     // 鸿蒙口径：成人推荐注入点已随站表体系剥离（_adultRecommendations
     // 恒空桩），此处不再设注入参数。
@@ -221,7 +246,8 @@ class HomeNotifier extends Notifier<HomeState> {
            (searchLoader == null
                ? _searchManju
                : ({int offset = 0}) =>
-                     searchLoader('漫剧', page: offset ~/ 10 + 1));
+                     searchLoader('漫剧', page: offset ~/ 10 + 1)),
+       _adultDramaLoader = adultDramaLoader ?? loadAdultDramaMixFromRegistry;
 
   static Future<List<SearchTab>> _searchManga({int offset = 0}) =>
       ApiClient.instance.searchTabs('漫画', tabType: 8, offset: offset);
@@ -298,6 +324,9 @@ class HomeNotifier extends Notifier<HomeState> {
     // reset() 会把 hasMore 拨回 true；silent 失败要按刷新前的值还原，
     // 先记下来。
     final previousHasMore = feed.hasMore;
+    // 成人档 silent 失败同理：上一轮混合先记下来（reset 换新列表
+    // 对象，这份引用不受影响）。
+    final previousAdultEntries = feed.adultEntries;
     feed.reset();
     // 短剧区随机显示：每次 load（新打开 / 下拉刷新 / 错误重试）新起一轮
     // 洗牌随机源，本轮内（含后续 loadMore 追加）沿用同一个。
@@ -316,6 +345,76 @@ class HomeNotifier extends Notifier<HomeState> {
         hasMore: false,
         clearError: true,
       );
+      return;
+    }
+    // 成人档不拉书城流：内容是站表成人短剧站的跨站随机混合
+    // （drama_adult_channel），整轮一页、无分页、不进快照。加载中
+    // 先把上一轮混合留在屏上（stale-while-revalidate，与主链路
+    // 快照先行同口径）；每轮 load 都重新组池洗牌，下拉刷新即换一轮。
+    if (isAdultTab(tabIndex)) {
+      state = state.copyWith(
+        items: const [],
+        cells: const [],
+        cellsTabIndex: tabIndex,
+        adultEntries: previousAdultEntries,
+        adultEntriesTabIndex: tabIndex,
+        isLoading: true,
+        isLoadMore: false,
+        hasMore: false,
+        clearError: true,
+      );
+      try {
+        final entries = await _adultDramaLoader();
+        if (!ref.mounted ||
+            generation != _generation ||
+            state.tabIndex != tabIndex) {
+          return;
+        }
+        feed
+          ..adultEntries = entries
+          ..loaded = true
+          ..hasMore = false;
+        state = state.copyWith(
+          items: const [],
+          cells: const [],
+          cellsTabIndex: tabIndex,
+          adultEntries: entries,
+          adultEntriesTabIndex: tabIndex,
+          isLoading: false,
+          isLoadMore: false,
+          hasMore: false,
+          clearError: true,
+        );
+      } catch (error) {
+        if (!ref.mounted ||
+            generation != _generation ||
+            state.tabIndex != tabIndex) {
+          return;
+        }
+        if (silent) {
+          // 自动刷新失败：上一轮混合原样留屏，只收加载态。
+          state = state.copyWith(
+            adultEntries: previousAdultEntries,
+            adultEntriesTabIndex: tabIndex,
+            isLoading: false,
+            isLoadMore: false,
+            hasMore: false,
+          );
+          return;
+        }
+        feed.hasMore = false;
+        state = state.copyWith(
+          items: const [],
+          cells: const [],
+          cellsTabIndex: tabIndex,
+          adultEntries: const [],
+          adultEntriesTabIndex: tabIndex,
+          error: userFacingError(error),
+          isLoading: false,
+          isLoadMore: false,
+          hasMore: false,
+        );
+      }
       return;
     }
     // Stale-while-revalidate: show the last rendered cards while the network
@@ -466,7 +565,7 @@ class HomeNotifier extends Notifier<HomeState> {
   /// even on a cache hit, which invalidates requests started by the old tab.
   void selectTab(int index) {
     // 上限跟着下标口径走：走服务端表时是它下发的分类数（首页 11 个），走本地
-    // 表时是本地那 6 个。用错口径会把短剧页的「短剧」（本地下标 2）拦掉或
+    // 表时是本地那 7 个。用错口径会把短剧页的「短剧」（本地下标 2）拦掉或
     // 放进越界下标。
     final limit = usesLocalTabs || state.tabs.isEmpty
         ? tabs.length
@@ -488,6 +587,10 @@ class HomeNotifier extends Notifier<HomeState> {
       // 区块的归属跟着换到新分类：缓存里那份就是这个分类的。
       cellsTabIndex: cached == null ? null : index,
       clearCellsTabIndex: cached == null,
+      // 成人档混合与区块同口径：跟着归属换，切走即不再认作在屏。
+      adultEntries: cached?.adultEntries ?? const [],
+      adultEntriesTabIndex: cached == null ? null : index,
+      clearAdultEntriesTabIndex: cached == null,
       tabs: state.tabs,
       isLoading: false,
       isLoadMore: false,

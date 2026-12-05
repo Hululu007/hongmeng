@@ -18,16 +18,21 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../common/widgets/vod_card.dart';
+import '../../common/widgets/vod_grid.dart';
 import '../../models/fanqie/home_cell.dart';
 import '../../models/fanqie/media_item.dart';
 import '../../models/t4/t4.dart';
 import '../../services/fanqie/api_client.dart';
+import '../../services/fanqie/drama_adult_channel.dart';
 import '../../services/fanqie/fanqie_tab_signal.dart';
 import '../../services/fanqie/home_auto_refresh_gate.dart';
 import '../../services/site/site_service.dart';
+import '../../services/site/site_thumb_service.dart';
 import '../../services/site/zone_browse_sources.dart';
 import '../../services/site/zone_current_site_store.dart';
 import '../../utils/site_zone.dart';
+import '../shared/vod_entry.dart';
 import '../shared/zone_source_dialog.dart';
 import '../zone_browse/zone_browse_controller.dart';
 import '../zone_browse/zone_browse_page.dart';
@@ -65,6 +70,12 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
   /// 一次「刚刷过」——首载就是这一刷，紧接着的切回/回前台不叠加）。
   final HomeAutoRefreshGate _autoRefreshGate = HomeAutoRefreshGate();
 
+  /// 成人档门禁随站表变：站表（装/卸站）与禁用集（禁用切换）的
+  /// Rx 订阅，任一变化重算频道条显隐。worker 生命周期挂在常驻的
+  /// SiteController 上，必须在 dispose 里亲手取消（仓库纪律）。
+  Worker? _sitesWorker;
+  Worker? _disabledWorker;
+
   @override
   void initState() {
     super.initState();
@@ -96,6 +107,18 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
     // - 手动刷新（下拉/右上角钮/错误重试）走 _manualRefresh：
     //   必刷，且完成时重置节流计时。
     WidgetsBinding.instance.addObserver(this);
+    // 成人档进不进条取决于站池（装/卸成人短剧站、禁用切换都会改
+    // 池）：盯住站表与禁用集，变化即重算（见 _onSitesChanged）。
+    // SiteController 由 main 装配先于壳建页注册，与 _heroSliver
+    // 直用 SiteController.to 同口径。
+    _sitesWorker = ever<List<T4Site>>(
+      SiteController.to.sites,
+      (_) => _onSitesChanged(),
+    );
+    _disabledWorker = ever<Set<String>>(
+      SiteController.to.disabledKeys,
+      (_) => _onSitesChanged(),
+    );
     HomeForegroundSignal.returnStamp.addListener(_onReturnedHome);
     // 区域浏览面选了番茄虚拟站的交接：在区域面点番茄条目 → 写
     // FanqieTabSignal → 壳切回首页 tab → 本页消费信号切对应 tab。
@@ -108,6 +131,8 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
 
   @override
   void dispose() {
+    _sitesWorker?.dispose();
+    _disabledWorker?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     HomeForegroundSignal.returnStamp.removeListener(_onReturnedHome);
     FanqieTabSignal.pendingKind.removeListener(_onFanqieTabRequest);
@@ -135,6 +160,55 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
         return;
       }
     }
+  }
+
+  /// 成人档站池（本壳既有成人信号组池，判据单点在
+  /// drama_adult_channel）：非空才进频道条——与其他成人面同一把
+  /// 锁，本档不另造门禁；池空整档摘除、不留灰置占位（番茄原形态
+  /// adultGatedChannels 同口径）。
+  List<T4Site> _adultPool() => adultDramaPool(
+    SiteController.to.activeSites,
+    SiteThumbService.instance.lockedKeys,
+  );
+
+  /// 站表/禁用集变化：重算频道条显隐；正停在成人档而池变空时落回
+  /// 推荐，不留一个进不去内容的选中档。
+  void _onSitesChanged() {
+    if (!mounted) return;
+    final notifier = ref.read(homeProvider.notifier);
+    if (notifier.isAdultTab(ref.read(homeProvider).tabIndex) &&
+        _adultPool().isEmpty) {
+      notifier.selectTab(0);
+    }
+    setState(() {});
+  }
+
+  /// 顶栏点选与横滑共用的选档入口：成人档池空时不进条，横滑落点
+  /// 命中它就跳到它外侧的相邻档（与频道条显隐同一口径），不让
+  /// 内容滑进一个条上不存在的档。
+  void _selectHomeTab(int index) {
+    final notifier = ref.read(homeProvider.notifier);
+    var target = index;
+    if (notifier.isAdultTab(index) && _adultPool().isEmpty) {
+      final current = ref.read(homeProvider).tabIndex;
+      target = index > current ? index + 1 : index - 1;
+      if (target < 0 ||
+          target >= HomeNotifier.tabs.length ||
+          notifier.isAdultTab(target)) {
+        return;
+      }
+    }
+    notifier.selectTab(target);
+  }
+
+  /// 频道条可见下标：成人池非空全显（null）；池空只摘成人档一格，
+  /// 其余下标不重排（delegate 的 visibleIndices 口径）。
+  Set<int>? _homeVisibleIndices(HomeNotifier notifier) {
+    if (_adultPool().isNotEmpty) return null;
+    return {
+      for (var i = 0; i < HomeNotifier.tabs.length; i++)
+        if (i != notifier.adultTabIndex) i,
+    };
   }
 
   /// 品牌行头像切源（番茄式，2026-12-04 21:01 用户令）：轮播上
@@ -255,7 +329,7 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
         child: TabSwipeArea(
           index: state.tabIndex,
           count: HomeNotifier.tabs.length,
-          onSelect: notifier.selectTab,
+          onSelect: _selectHomeTab,
           child: RefreshIndicator(
             onRefresh: _manualRefresh,
             child: CustomScrollView(
@@ -270,7 +344,8 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
                   pinned: true,
                   delegate: HomeTabBarDelegate(
                     selectedIndex: state.tabIndex,
-                    onSelect: notifier.selectTab,
+                    onSelect: _selectHomeTab,
+                    visibleIndices: _homeVisibleIndices(notifier),
                     dark: palette.dark,
                   ),
                 ),
@@ -284,6 +359,11 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
   }
 
   List<Widget> _contentSlivers(HomeState state) {
+    // 成人档自带内容面（站表跨站混合流），不走番茄区块管线，
+    // 先于骨架/错误判读分流。
+    if (ref.read(homeProvider.notifier).isAdultTab(state.tabIndex)) {
+      return _adultSlivers(state);
+    }
     if (state.isLoading && state.items.isEmpty && state.cells.isEmpty) {
       return const [
         SliverToBoxAdapter(child: HomeSkeleton()),
@@ -346,6 +426,88 @@ class _FanqieHomePageState extends ConsumerState<FanqieHomePage>
       slivers.add(const SliverToBoxAdapter(child: HomeStreamFooter.done()));
     }
     return slivers;
+  }
+
+  /// 成人档内容面（番茄原形态对位）：三列海报格、与看剧/漫剧同一
+  /// 张 VodCard；点开走 openVod 统一分发落原站详情链，不新造详情
+  /// 页。加载文案「正在刷新内容」、空态「暂无内容」与原形态同词；
+  /// 下拉刷新走页面级 RefreshIndicator → load() 重新组池洗牌。
+  List<Widget> _adultSlivers(HomeState state) {
+    final entries = state.adultEntriesTabIndex == state.tabIndex
+        ? state.adultEntries
+        : const <AdultDramaEntry>[];
+    if (state.isLoading && entries.isEmpty) {
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 12),
+                Text('正在刷新内容'),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    if (state.error != null && entries.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: HomeFeedError(
+            headline: '加载失败',
+            message: '成人短剧暂时拉不到内容',
+            detail: state.error!,
+            onRetry: () => _manualRefresh(),
+          ),
+        ),
+      ];
+    }
+    if (entries.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: HomeFeedEmpty(
+            title: '暂无内容',
+            message: '成人短剧站暂时没有拉到内容，下拉刷新再试',
+            actionLabel: '刷新',
+            onRefresh: () => _manualRefresh(),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverLayoutBuilder(
+        builder: (context, constraints) => SliverPadding(
+          padding: const EdgeInsets.all(8),
+          sliver: SliverGrid.builder(
+            gridDelegate: vodGridDelegate(
+              constraints.crossAxisExtent,
+              padding: const EdgeInsets.all(8),
+            ),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              final remarks = entry.vod.vodRemarks.trim();
+              return VodCard(
+                vod: entry.vod,
+                fanrenPoster: true,
+                subtitle: remarks.isEmpty
+                    ? entry.site.name
+                    : '${entry.site.name} · $remarks',
+                onTap: () => openVod(
+                  context,
+                  entry.site,
+                  entry.vod,
+                  onAction: (_) {},
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ];
   }
 
   /// 区块管线（凡人口径）：登记过的区块（排行榜 511）自绘；网格块

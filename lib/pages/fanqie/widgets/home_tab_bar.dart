@@ -19,11 +19,15 @@ const panHomeCategoryLabel = '网盘';
 /// （站表驱动）与网盘档已剥离，不在此列。panHomeCategoryLabel 常量
 /// 保留供 provider 的网盘特判对位（本表无此项，特判恒不命中）。
 /// 2026-12-04 用户令：首页分类对齐鸿蒙影视——去掉「视频」档，六分类。
+/// 2026-12-05 四壳对齐：短剧区「成人」档插在「漫剧」后（下标 4，
+/// 与 HomeNotifier.tabs 同步）；该档是否进条由页面按成人短剧站池
+/// 传 visibleIndices 决定（池空整档不画），本表只管构成与顺序。
 const homeCategories = [
   HomeCategory('推荐', Icons.circle),
   HomeCategory('小说', Icons.circle),
   HomeCategory('短剧', Icons.circle),
   HomeCategory('漫剧', Icons.circle),
+  HomeCategory('成人', Icons.circle),
   HomeCategory('漫画', Icons.circle),
   HomeCategory('听书', Icons.circle),
 ];

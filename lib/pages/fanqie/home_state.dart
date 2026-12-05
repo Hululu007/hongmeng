@@ -20,6 +20,10 @@ typedef SearchTabsLoader =
     Future<List<SearchTab>> Function(String query, {int page});
 typedef CategorySearchLoader = Future<List<SearchTab>> Function({int offset});
 
+/// 首页「成人」档（短剧区成人频道）的混合加载器：生产走
+/// drama_adult_channel 的登记表组池＋跨站混合，测试注入假混合。
+typedef AdultDramaLoader = Future<List<AdultDramaEntry>> Function();
+
 /// Immutable view-model of the home recommendation feed.
 class HomeState {
   final List<MediaItem> items;
@@ -39,6 +43,13 @@ class HomeState {
   /// 此时按原来的方式照常渲染。
   final int? cellsTabIndex;
 
+  /// 「成人」档的跨站混合条目；只在 [adultEntriesTabIndex] ==
+  /// 当前 [tabIndex] 时有效（与 [cells] 同一套防串话口径）。
+  final List<AdultDramaEntry> adultEntries;
+
+  /// [adultEntries] 所属的顶栏分类下标；`null` 表示没有成人档数据在屏。
+  final int? adultEntriesTabIndex;
+
   final int tabIndex;
 
   /// 服务端下发的顶栏分类（`data.tab_item`）。空时调用方用 [HomeNotifier.tabs]
@@ -54,6 +65,8 @@ class HomeState {
     this.items = const [],
     this.cells = const [],
     this.cellsTabIndex,
+    this.adultEntries = const [],
+    this.adultEntriesTabIndex,
     this.tabs = const [],
     this.tabIndex = 0,
     this.isLoading = false,
@@ -67,6 +80,9 @@ class HomeState {
     List<HomeCell>? cells,
     int? cellsTabIndex,
     bool clearCellsTabIndex = false,
+    List<AdultDramaEntry>? adultEntries,
+    int? adultEntriesTabIndex,
+    bool clearAdultEntriesTabIndex = false,
     List<HomeTabItem>? tabs,
     int? tabIndex,
     bool? isLoading,
@@ -82,6 +98,10 @@ class HomeState {
       cellsTabIndex: clearCellsTabIndex
           ? null
           : (cellsTabIndex ?? this.cellsTabIndex),
+      adultEntries: adultEntries ?? this.adultEntries,
+      adultEntriesTabIndex: clearAdultEntriesTabIndex
+          ? null
+          : (adultEntriesTabIndex ?? this.adultEntriesTabIndex),
       tabs: tabs ?? this.tabs,
       tabIndex: tabIndex ?? this.tabIndex,
       isLoading: isLoading ?? this.isLoading,
@@ -98,6 +118,10 @@ class _TabFeed {
 
   /// Upstream blocks for the current page; empty when none were recognised.
   List<HomeCell> cells = [];
+
+  /// 「成人」档本轮混合结果（整轮一页、不分页）；只在该档自己的
+  /// feed 上有意义，其他档恒为空。
+  List<AdultDramaEntry> adultEntries = [];
 
   /// 追加页的书：区块管线渲染 `cells`，而分页响应不再带区块结构，新拉的
   /// 书若只进 [items] 就永远进不了网格。这里按去重顺序攒着，发布 state
@@ -133,6 +157,7 @@ class _TabFeed {
   void reset() {
     items = [];
     cells = [];
+    adultEntries = [];
     appendedStreamItems.clear();
     offset = 0;
     sessionId = null;
