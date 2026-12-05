@@ -27,6 +27,7 @@ pub mod egress_proxy;
 pub mod endpoints;
 pub mod error;
 pub mod filter;
+pub mod hongguo_upstream;
 pub mod json;
 pub mod server;
 pub mod sign;
