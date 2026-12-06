@@ -453,6 +453,10 @@ function fileExist(name) {
 function deleteFile(name) {
   try { return !!__hikerDeleteFile(__hkFilePath(name)); } catch (e) { return false; }
 }
+// 原版别名（SOURCE-COMPAT #41）：writeFile 与 saveFile 同义、
+// fileExists 是 fileExist 的复数写法，规则里两种都见。
+function writeFile(name, content) { return saveFile(name, content); }
+function fileExists(name) { return fileExist(name); }
 function getPath(name) { return 'file://' + __hkFilePath(name); }
 function downloadFile(url, path, headers) {
   try {
@@ -470,6 +474,37 @@ function saveImage(urls, path) {
 }
 
 // ============ m3u8 处理 ============
+// urljoin（原版海阔全局，SOURCE-COMPAT #41 补）：相对地址按
+// RFC 3986 对基址解析。此前未定义——__hkAbsolutize 与 pdfh 的
+// 内部调用恒抛 ReferenceError 被 try/catch 吞掉，声明式规则的
+// 相对图/链永远原样透传（裂图/死链且无声）。
+function __hkNormPath(p) {
+  var suffix = '';
+  var q = p.search(/[?#]/);
+  if (q >= 0) { suffix = p.substring(q); p = p.substring(0, q); }
+  var trailing = p.length > 1 && p.charAt(p.length - 1) === '/';
+  var parts = p.split('/'), out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var seg = parts[i];
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') { out.pop(); continue; }
+    out.push(seg);
+  }
+  return '/' + out.join('/') + (trailing && out.length ? '/' : '') + suffix;
+}
+function urljoin(base, rel) {
+  var b = String(base || ''), r = String(rel || '');
+  if (!r) return b;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(r)) return r;
+  var m = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*)([^?#]*)/.exec(b);
+  if (!m) return r;
+  var origin = m[1], basePath = m[2] || '/';
+  if (r.indexOf('//') === 0) return origin.split(':')[0] + ':' + r;
+  if (r.charAt(0) === '/') return origin + __hkNormPath(r);
+  if (r.charAt(0) === '?' || r.charAt(0) === '#') return origin + basePath + r;
+  var dir = basePath.substring(0, basePath.lastIndexOf('/') + 1);
+  return origin + __hkNormPath(dir + r);
+}
 function __hkAbsolutize(base, rel) {
   try { return urljoin(base, rel); } catch (e) { return rel; }
 }
@@ -484,6 +519,14 @@ function __hkFixM3u8(baseUrl, content) {
     }
     return __hkAbsolutize(baseUrl, t);
   }).join('\n');
+}
+// 原版 fixM3u8 全局（SOURCE-COMPAT #41）：签名两说并存
+// （(基址, 正文) 与 (正文, 基址)），按形判别——含 #EXT 的是
+// 清单正文、余者作基址，转内部 __hkFixM3u8(基址, 正文)。
+function fixM3u8(a, b) {
+  var sa = String(a == null ? '' : a), sb = String(b == null ? '' : b);
+  if (sa.indexOf('#EXT') >= 0) return __hkFixM3u8(sb, sa);
+  return __hkFixM3u8(sa, sb);
 }
 function cacheM3u8(url, options, fileName) {
   var content = fetch(url, options || {});
@@ -504,6 +547,23 @@ function clearM3u8AdLazy(url, options, fileName) {
 }
 
 // ============ CryptoJS 子集（词组数组/AES/MD5/SHA/HMAC） ============
+function __hkSaltedMagic() {
+  return [0x53, 0x61, 0x6c, 0x74, 0x65, 0x64, 0x5f, 0x5f]; // 'Salted__'
+}
+function __hkIsSalted(bytes) {
+  if (!bytes || bytes.length < 16) return false;
+  var magic = __hkSaltedMagic();
+  for (var i = 0; i < 8; i++) if (bytes[i] !== magic[i]) return false;
+  return true;
+}
+function __hkZeroIv() {
+  return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+}
+function __hkRandomSalt() {
+  var s = [];
+  for (var i = 0; i < 8; i++) s.push(Math.floor(Math.random() * 256));
+  return s;
+}
 var CryptoJS = (function () {
   function waFromBytes(bytes) {
     var words = [];
@@ -563,17 +623,61 @@ var CryptoJS = (function () {
     HmacMD5: function (m, k) { return waFromBytes(__hkHmacBytes('md5', bytesOf(k), bytesOf(m))); },
     HmacSHA1: function (m, k) { return waFromBytes(__hkHmacBytes('sha1', bytesOf(k), bytesOf(m))); },
     HmacSHA256: function (m, k) { return waFromBytes(__hkHmacBytes('sha256', bytesOf(k), bytesOf(m))); },
+    algo: {
+      MD5: { __hash: 'md5' },
+      SHA1: { __hash: 'sha1' },
+      SHA256: { __hash: 'sha256' },
+    },
+    // EvpKDF（OpenSSL EVP_BytesToKey，MD5 链、默认 1 轮、默认
+    // keySize 4 词=16 字节）：口令式 AES 的派生口径（#41）。
+    EvpKDF: function (password, salt, opts) {
+      opts = opts || {};
+      var keySize = opts.keySize || 4;
+      var iterations = opts.iterations || 1;
+      return waFromBytes(__hkEvpKdfBytes(bytesOf(password),
+        salt ? bytesOf(salt) : [], keySize * 4, iterations));
+    },
+    // PBKDF2（默认 HMAC-SHA1、默认 1 轮——与海阔内置
+    // CryptoJS 3.x 的出厂默认一致，规则要多轮自带 iterations）。
+    PBKDF2: function (password, salt, opts) {
+      opts = opts || {};
+      var keySize = opts.keySize || 4;
+      var iterations = opts.iterations || 1;
+      var algo = (opts.hasher && opts.hasher.__hash) || 'sha1';
+      return waFromBytes(__hkPbkdf2Bytes(algo, bytesOf(password),
+        salt ? bytesOf(salt) : [], iterations, keySize * 4));
+    },
     AES: {
       encrypt: function (msg, key, opts) {
         opts = opts || {};
         var ecb = !!(opts.mode && opts.mode.__ecb);
-        var out = __hkAesRunBytes(bytesOf(msg), bytesOf(key),
-          ecb ? null : bytesOf(opts.iv || ''), ecb ? 'ecb' : 'cbc', true);
+        var salt = null, keyBytes, ivBytes = null;
+        if (typeof key === 'string') {
+          // 口令形态：EvpKDF 派生 key32+IV16，产物走 OpenSSL
+          // Salted__ 容器（toString 回盐头 base64，与真
+          // CryptoJS/OpenSSL 互通）。
+          salt = opts.salt ? bytesOf(opts.salt) : __hkRandomSalt();
+          var derived = __hkEvpKdfBytes(__hkStrToBytes(key), salt, 48, 1);
+          keyBytes = derived.slice(0, 32);
+          ivBytes = derived.slice(32, 48);
+        } else {
+          keyBytes = bytesOf(key);
+          if (opts.iv) ivBytes = bytesOf(opts.iv);
+        }
+        var out = __hkAesRunBytes(bytesOf(msg), keyBytes,
+          ecb ? null : (ivBytes || __hkZeroIv()), ecb ? 'ecb' : 'cbc', true);
         var cp = {
           ciphertext: waFromBytes(out),
-          key: opts.key || null,
-          iv: opts.iv || null,
-          toString: function () { return __hkBytesToB64(out); },
+          key: waFromBytes(keyBytes),
+          iv: waFromBytes(ivBytes || []),
+          salt: salt ? waFromBytes(salt) : null,
+          toString: function () {
+            if (salt) {
+              return __hkBytesToB64(
+                __hkSaltedMagic().concat(salt).concat(out));
+            }
+            return __hkBytesToB64(out);
+          },
         };
         return cp;
       },
@@ -583,9 +687,28 @@ var CryptoJS = (function () {
         if (cipher && cipher.ciphertext) bytes = bytesOf(cipher.ciphertext);
         else if (cipher && cipher.__bytes) bytes = bytesOf(cipher);
         else bytes = __hkB64ToBytes(String(cipher).replace(/\s+/g, ''));
+        // OpenSSL Salted__ 容器：前 8 字节魔数 + 8 字节盐。
+        var salt = null;
+        if (__hkIsSalted(bytes)) {
+          salt = bytes.slice(8, 16);
+          bytes = bytes.slice(16);
+        }
+        if (cipher && cipher.salt) salt = bytesOf(cipher.salt);
         var ecb = !!(opts.mode && opts.mode.__ecb);
-        var out = __hkAesRunBytes(bytes, bytesOf(key),
-          ecb ? null : bytesOf(opts.iv || ''), ecb ? 'ecb' : 'cbc', false);
+        var keyBytes, ivBytes = null;
+        if (typeof key === 'string') {
+          // 口令形态（标杆：草榴 AES.decrypt(密文, 'xxx')）：
+          // 此前把口令当原始密钥、长度不合直接抛错，规则
+          // try/catch 吞成空——全站恒空的根（#41）。
+          var derived = __hkEvpKdfBytes(__hkStrToBytes(key), salt || [], 48, 1);
+          keyBytes = derived.slice(0, 32);
+          ivBytes = derived.slice(32, 48);
+        } else {
+          keyBytes = bytesOf(key);
+          if (opts.iv) ivBytes = bytesOf(opts.iv);
+        }
+        var out = __hkAesRunBytes(bytes, keyBytes,
+          ecb ? null : (ivBytes || __hkZeroIv()), ecb ? 'ecb' : 'cbc', false);
         return waFromBytes(out);
       },
     },
@@ -596,6 +719,15 @@ function getCryptoJS() {
   // CryptoJS 子集已由垫片直接装好，本函数按海阔口径返回空串
   // （规则 eval(getCryptoJS()) 后直接用全局 CryptoJS 不受影响）。
   return '';
+}
+
+// 编码别名与全局 require（SOURCE-COMPAT #41）：原版海阔有
+// hexToBytes/hexToBase64 裸全局与全局 require（与 $.require
+// 同义），此前只有内部 __hkHexToBytes、规则直调即 ReferenceError。
+function hexToBytes(hex) { return __hkHexToBytes(String(hex)); }
+function hexToBase64(hex) { return __hkBytesToB64(__hkHexToBytes(String(hex))); }
+if (typeof globalThis.require === 'undefined') {
+  globalThis.require = function (name) { return $.require(name); };
 }
 
 // ============ 页面/交互杂项 ============
@@ -723,6 +855,11 @@ function __hkResolvePlayPage(html) {
           if (u) {
             var enc = parseInt(cfg.encrypt, 10) || 0;
             if (enc === 1) {
+              // enc=1 两变体：全 hex（偶数长）先 hex 解码，再
+              // decodeURIComponent（#41，此前只解 URI 编码形）。
+              if (/^[0-9a-fA-F]+$/.test(u) && u.length % 2 === 0 && u.length >= 8) {
+                try { u = __hkBytesToStr(__hkHexToBytes(u)); } catch (e) {}
+              }
               try { u = decodeURIComponent(u); } catch (e) {}
             } else if (enc === 2) {
               try { u = __hkBytesToStr(__hkB64ToBytes(u.replace(/\s+/g, ''))); } catch (e) {}
@@ -744,12 +881,32 @@ function __hkResolvePlayPage(html) {
 // ============ 声明式列表规则（一级/搜索基础形态） ============
 // 形态：列表选择器;标题规则;图片规则;描述规则;链接规则[;详情规则]
 // 列表段是 && 链（转 CSS 后代选择），字段段是 pdfh 口径 && 规则。
-function __hkParseListRule(html, ruleStr, baseUrl) {
+function __hkParseListRule(html, ruleStr, baseUrl, isSearch) {
   var segs = String(ruleStr || '').split(';');
-  var listSel = (segs[0] || '').split('&&').map(function (x) { return x.trim(); })
-    .filter(function (x) { return x.length > 0; }).join(' ');
+  // 官方段序（#41）：列表 = 列表;标题;图片;描述;链接;详情；
+  // 搜索 = 列表;标题;链接;描述;详情;图片——搜索形图/址位与
+  // 列表形互换，此前一序通吃致声明式搜索图址互换出假卡。
+  var titleR = segs[1], descR = segs[3], imgR, linkR, detailR;
+  if (isSearch) { linkR = segs[2]; detailR = segs[4]; imgR = segs[5]; }
+  else { imgR = segs[2]; linkR = segs[4]; detailR = segs[5]; }
+  function selOf(s) {
+    return String(s || '').split('&&').map(function (x) { return x.trim(); })
+      .filter(function (x) { return x.length > 0; }).join(' ');
+  }
+  // 列表段 ==> 嵌套（#41）：外层节点内再按子选择器取项，逐层收窄。
+  var listParts = (segs[0] || '').split('==>');
   var nodes = [];
-  try { nodes = JSON.parse(pdfa(html, listSel) || '[]'); } catch (e) { nodes = []; }
+  try { nodes = JSON.parse(pdfa(html, selOf(listParts[0])) || '[]'); } catch (e) { nodes = []; }
+  for (var li = 1; li < listParts.length; li++) {
+    var next = [];
+    for (var ni = 0; ni < nodes.length; ni++) {
+      try {
+        var sub = JSON.parse(pdfa(nodes[ni], selOf(listParts[li])) || '[]');
+        for (var si = 0; si < sub.length; si++) next.push(sub[si]);
+      } catch (e) {}
+    }
+    nodes = next;
+  }
   function field(nodeHtml, r, isUrl) {
     if (!r || !String(r).trim()) return '';
     var v = pdfh(nodeHtml, String(r).trim());
@@ -757,12 +914,12 @@ function __hkParseListRule(html, ruleStr, baseUrl) {
     return v || '';
   }
   return nodes.map(function (nh) {
-    var link = field(nh, segs[4], true);
-    var detail = field(nh, segs[5], true);
+    var link = field(nh, linkR, true);
+    var detail = field(nh, detailR, true);
     return {
-      title: field(nh, segs[1], false),
-      img: field(nh, segs[2], true),
-      desc: field(nh, segs[3], false),
+      title: field(nh, titleR, false),
+      img: field(nh, imgR, true),
+      desc: field(nh, descR, false),
       url: detail || link,
     };
   });

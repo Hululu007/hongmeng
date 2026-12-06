@@ -274,6 +274,45 @@ function __hkHmacBytes(algo, keyBytes, msgBytes) {
   return __hkHashBytes(algo, outer);
 }
 
+// OpenSSL EVP_BytesToKey（MD5 链，CryptoJS EvpKDF 的底层口径，
+// SOURCE-COMPAT #41）：D_i = MD5(D_{i-1} + 口令 + 盐)，iterations>1
+// 时每块再迭代 MD5；拼接到目标长度截断。口令式 AES（Salted__
+// 容器）的 key/IV 就从这条链派生（key 32 + IV 16 = 48 字节）。
+function __hkEvpKdfBytes(passBytes, saltBytes, totalLen, iterations) {
+  var out = [];
+  var block = [];
+  var count = iterations || 1;
+  var salt = saltBytes || [];
+  while (out.length < totalLen) {
+    block = __hkMd5Bytes(block.concat(passBytes).concat(salt));
+    for (var i = 1; i < count; i++) block = __hkMd5Bytes(block);
+    out = out.concat(block);
+  }
+  return out.slice(0, totalLen);
+}
+
+// PBKDF2（RFC 2898，HMAC-<algo> 作 PRF，SOURCE-COMPAT #41）。
+function __hkPbkdf2Bytes(algo, passBytes, saltBytes, iterations, totalLen) {
+  var out = [];
+  var blockIdx = 1;
+  var count = iterations || 1;
+  var salt = saltBytes || [];
+  while (out.length < totalLen) {
+    var msg = salt.concat([
+      (blockIdx >>> 24) & 0xff, (blockIdx >>> 16) & 0xff,
+      (blockIdx >>> 8) & 0xff, blockIdx & 0xff]);
+    var u = __hkHmacBytes(algo, passBytes, msg);
+    var t = u.slice();
+    for (var i = 1; i < count; i++) {
+      u = __hkHmacBytes(algo, passBytes, u);
+      for (var j = 0; j < t.length; j++) t[j] ^= u[j];
+    }
+    out = out.concat(t);
+    blockIdx++;
+  }
+  return out.slice(0, totalLen);
+}
+
 function __hkAesTables() {
   if (__hkAesCache) return __hkAesCache;
   function mul(a, b) {
