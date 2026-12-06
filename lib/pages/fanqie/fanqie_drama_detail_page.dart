@@ -34,6 +34,7 @@ import '../../services/fanqie/user_facing_error.dart';
 import '../../utils/storage.dart';
 import '../../utils/storage_pref.dart';
 import '../danmaku/danmaku_view.dart';
+import '../shared/pinned_stage_body.dart';
 import 'fanqie_drama_session.dart';
 import 'widgets/home_design.dart';
 import 'widgets/home_media_card.dart';
@@ -698,48 +699,59 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
       if (_detail.categories.isNotEmpty) _detail.categories.join(' · '),
       if (_detail.playLabel.isNotEmpty) '${_detail.playLabel}播放',
     ].join('  ');
-    return ListView(
-      controller: _scroll,
-      padding: EdgeInsets.zero,
-      children: [
-        if (_playerActive && _session != null) _playerArea(),
-        if (_playerActive &&
-            _session != null &&
-            _session!.sourceRouteLabel.isNotEmpty)
-          Padding(
+    // 详情页播放器固定（用户 2026-12-05 令）：播放区连来源行钉在
+    // 顶部固定槽（PinnedStageBody），海报/信息/选集/全部季在下方
+    // 独立滚动——滚动不重建播放器、不丢进度；全屏进出仍走
+    // _playerArea 内的同一内核，回固定槽续播。
+    final playing = _playerActive && _session != null;
+    final sourceLabel = playing && _session!.sourceRouteLabel.isNotEmpty
+        ? Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Row(
-              children: [
-                Text(
-                  '来源：${_session!.sourceRouteLabel}',
-                  style: TextStyle(fontSize: 12, color: palette.muted),
-                ),
-                const Spacer(),
-                if (_session!.currentEpisodeIsHongguo)
-                  TextButton.icon(
-                    onPressed: () {
-                      GStorage.setting.put(
-                        'enableShowDanmaku',
-                        !Pref.enableShowDanmaku,
-                      );
-                      setState(() {});
-                    },
-                    icon: Icon(
-                      Pref.enableShowDanmaku
-                          ? Icons.subtitles
-                          : Icons.subtitles_off,
-                      size: 16,
-                    ),
-                    label: Text(Pref.enableShowDanmaku ? '弹幕开' : '弹幕关'),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(fontSize: 12),
-                    ),
+          child: Row(
+            children: [
+              Text(
+                '来源：${_session!.sourceRouteLabel}',
+                style: TextStyle(fontSize: 12, color: palette.muted),
+              ),
+              const Spacer(),
+              if (_session!.currentEpisodeIsHongguo)
+                TextButton.icon(
+                  onPressed: () {
+                    GStorage.setting.put(
+                      'enableShowDanmaku',
+                      !Pref.enableShowDanmaku,
+                    );
+                    setState(() {});
+                  },
+                  icon: Icon(
+                    Pref.enableShowDanmaku
+                        ? Icons.subtitles
+                        : Icons.subtitles_off,
+                    size: 16,
                   ),
-              ],
-            ),
+                  label: Text(Pref.enableShowDanmaku ? '弹幕开' : '弹幕关'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                ),
+            ],
           ),
+        )
+        : null;
+    return PinnedStageBody(
+      controller: _scroll,
+      stage: playing
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _playerArea(),
+                if (sourceLabel != null) sourceLabel,
+              ],
+            )
+          : null,
+      children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           child: Column(
