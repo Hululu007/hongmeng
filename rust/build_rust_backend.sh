@@ -149,6 +149,35 @@ build_android_target() {
   export "$ar_var=$TOOLCHAIN/llvm-ar"
   export "$linker_var=$cc_path"
 
+  # rquickjs-sys generates its FFI bindings with bindgen for the Android
+  # targets (no prebuilt bindings ship for them; see the rquickjs entry in
+  # rust/Cargo.toml). bindgen drives libclang as a library, which cannot
+  # locate a cross sysroot or even clang's own builtin headers by itself,
+  # so feed it both from the pinned NDK: LIBCLANG_PATH selects the NDK's
+  # libclang (the same clang that compiles the C side), and the per-target
+  # BINDGEN_EXTRA_CLANG_ARGS_<target with dashes as underscores> variable
+  # (bindgen's documented lookup) carries --sysroot plus the builtin
+  # header dir. Without these the build dies with
+  # "'stdbool.h' file not found" inside the rquickjs-sys build script.
+  # $TOOLCHAIN already ends in /bin; the LLVM root is its parent.
+  local llvm_root
+  llvm_root="$(dirname "$TOOLCHAIN")"
+  local bindgen_var="BINDGEN_EXTRA_CLANG_ARGS_${rust_target//-/_}"
+  local clang_resource_include=""
+  local clang_inc_candidate
+  for clang_inc_candidate in "$llvm_root"/lib/clang/*/include; do
+    if [ -d "$clang_inc_candidate" ]; then
+      clang_resource_include="$clang_inc_candidate"
+      break
+    fi
+  done
+  if [ -z "$clang_resource_include" ]; then
+    echo "错误：在 $llvm_root/lib/clang 下找不到 clang 内置头目录，bindgen 无法生成 rquickjs 绑定。" >&2
+    exit 1
+  fi
+  export LIBCLANG_PATH="$llvm_root/lib"
+  export "$bindgen_var=--sysroot=$llvm_root/sysroot -I$clang_resource_include"
+
   local jni_dir="$APP_DIR/android/app/src/main/jniLibs/$abi"
   mkdir -p "$jni_dir"
 

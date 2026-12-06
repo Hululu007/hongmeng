@@ -42,7 +42,13 @@ log = "0.4"
 # Core-side Hiker rule engine: QuickJS-ng via rquickjs (MIT), the same
 # QuickJS dialect family the shell's QJS plugin bridge runs, so rule
 # scripts see identical semantics on both backends.
-rquickjs = "0.15"
+# The `bindgen` feature is load-bearing, not optional: rquickjs-sys ships
+# no prebuilt bindings for the Android targets, so without it the Android
+# build dies looking for src/bindings/aarch64-linux-android.rs. With it,
+# bindings are generated at build time; rust/build_rust_backend.sh feeds
+# bindgen the pinned NDK's libclang + sysroot for each Android target.
+# Host builds are unaffected (target == host reuses the bundled bindings).
+rquickjs = { version = "0.15", features = ["bindgen"] }
 # WHATWG text decoding (GBK family) for the engine's `_http`, mirroring
 # the Dart sync HTTP decoder's charset switch.
 encoding_rs = "0.8"
