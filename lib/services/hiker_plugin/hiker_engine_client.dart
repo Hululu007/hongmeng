@@ -211,6 +211,23 @@ class HikerSpiderClient {
     );
   }
 
+  /// 选集址编解码（SOURCE-COMPAT #43）：DS 线路编码以 `#` 分
+  /// 集、`$` 分名址、`$$$` 分线，而海阔取流链（lazyRule 序列化
+  /// 调用）的函数源码本含 `#`/`$`（如 `'#EXT-X-STREAM-INF'`、
+  /// 正则 `/\s+$/`），不转义必被 `T4Vod._parseLines` 劈成假集
+  /// （鉴黄师 v16 实测 1 真集劈成 4 假集）。detail() 编码前
+  /// 转义（`%` 先行）、playRaw() 入口逆序还原，拆解前后逐字
+  /// 无损；无特殊字符的址转义恒等，存量规则行为不变。
+  static String encodeEpisodeUrl(String url) => url
+      .replaceAll('%', '%25')
+      .replaceAll('#', '%23')
+      .replaceAll('\$', '%24');
+
+  static String decodeEpisodeUrl(String url) => url
+      .replaceAll('%24', '\$')
+      .replaceAll('%23', '#')
+      .replaceAll('%25', '%');
+
   /// 详情：中性详情 → DS 线路编码（线路名$$$…、集名$集址、#分集）。
   Future<T4Vod?> detail(String vodId) async {
     final rt = await _rt();
@@ -224,7 +241,8 @@ class HikerSpiderClient {
       playUrl: [
         for (final line in d.lines)
           [
-            for (final ep in line.episodes) '${ep.name}\$${ep.url}',
+            for (final ep in line.episodes)
+              '${ep.name}\$${encodeEpisodeUrl(ep.url)}',
           ].join('#'),
       ].join('\$\$\$'),
     );
@@ -247,7 +265,7 @@ class HikerSpiderClient {
     String flag = '',
   }) async {
     final rt = await _rt();
-    var url = await rt.play(playUrl);
+    var url = await rt.play(decodeEpisodeUrl(playUrl));
     final headers = <String, String>{};
     final semiIdx = url.lastIndexOf(';{');
     if (semiIdx >= 0 && url.endsWith('}')) {
