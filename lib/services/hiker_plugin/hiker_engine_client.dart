@@ -26,6 +26,12 @@ class HikerSpiderClient {
 
   HikerRuntime? _runtime;
 
+  /// home() 取回的首页条目信封（SOURCE-COMPAT #41）：派生
+  /// 分类的导航项位次在规则状态外不变，_navCategory 复用这份
+  /// 条目作导航表、省掉每次点入先行的一遍 find_rule 重跑；
+  /// 信封缺失或不含导航项时仍现算（行为不回退）。
+  List<HikerListItem>? _homeItems;
+
   /// 规则文件路径存 site.ext（HikerStore 落账时写入，与 legado
   /// ext 载荷同范式）；site.api 存规则根址仅作展示与测活兜底。
   String get _rulePath => site.ext.trim();
@@ -117,6 +123,7 @@ class HikerSpiderClient {
     var items = <HikerListItem>[];
     try {
       items = await rt.homeList();
+      _homeItems = items;
     } catch (_) {
       // 首页推荐拉不到不连坐分类（与 legado 同口径）。
       items = <HikerListItem>[];
@@ -163,22 +170,30 @@ class HikerSpiderClient {
     return null;
   }
 
-  /// 派生分类页：导航表每次现算（规则变量可能已变）→ 执行目标
-  /// 导航的 lazyRule 写分类变量 → 重跑 find_rule 取该分类首页；
-  /// 第 N 页靠链式执行上一页结果的「下一页」控件逐页推进，
-  /// 无控件即无下一页（诚实终止，不造空页循环）。
+  /// 派生分类页：导航表优先复用 home() 的首页信封（位次由
+  /// 规则声明序决定、不随变量变；信封缺失/无导航项才现算，
+  /// SOURCE-COMPAT #41）→ 执行目标导航的 lazyRule 写分类
+  /// 变量 → 重跑 find_rule 取该分类首页；第 N 页靠链式执行
+  /// 上一页结果的「下一页」控件逐页推进，无控件即无下一页
+  /// （诚实终止，不造空页循环）。
   Future<T4Page> _navCategory(HikerRuntime rt, String tid, int pg) async {
     final idx = int.tryParse(tid.substring(navClassPrefix.length));
     if (idx == null || idx < 0) {
       return T4Page(list: const [], page: pg, hasNext: false);
     }
-    var items = await rt.listAtCurrentState(page: 1);
-    final navs = [for (final item in items) if (isNavItem(item)) item];
+    final cached = _homeItems;
+    var navs = cached == null
+        ? const <HikerListItem>[]
+        : [for (final item in cached) if (isNavItem(item)) item];
+    if (navs.isEmpty) {
+      final fresh = await rt.listAtCurrentState(page: 1);
+      navs = [for (final item in fresh) if (isNavItem(item)) item];
+    }
     if (idx >= navs.length) {
       return T4Page(list: const [], page: pg, hasNext: false);
     }
     await rt.play(navs[idx].url);
-    items = await rt.listAtCurrentState(page: 1);
+    var items = await rt.listAtCurrentState(page: 1);
     var cur = 1;
     while (cur < pg) {
       final next = nextPagerItem(items);
