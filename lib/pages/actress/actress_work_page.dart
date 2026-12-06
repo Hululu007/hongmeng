@@ -18,6 +18,7 @@ import 'package:ds_player/services/site/detail_enrich_service.dart'
     show extractDetailAvCode;
 import 'package:ds_player/utils/app_colors.dart';
 
+import '../shared/pinned_stage_body.dart';
 import 'actress_person_page.dart';
 import 'actress_player_host.dart';
 import 'actress_widgets.dart';
@@ -116,8 +117,9 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
     super.dispose();
   }
 
-  /// 页内起播：海报头原地变播放区（不跳页），滚回页首让播放区
-  /// 入眼。换起始线路时以新下标重建宿主从该线起播竞速。
+  /// 页内起播：固定舞台原地变播放区（不跳页、舞台本就钉顶
+  /// 常驻），内容滚回顶对齐舞台下沿。换起始线路时以新下标
+  /// 重建宿主从该线起播竞速。
   void _startInline(int index) {
     setState(() => _inlineStart = index);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -448,11 +450,15 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(code ?? '作品详情')),
-        body: ListView(
+        // 固定舞台（用户 2026-12-05 令：详情页上下滑动播放器
+        // 要固定）：海报/播放舞台钉在顶部不随内容滚走，标题/
+        // 信息卡/演员/剧照/简介/线路/磁力在下方独立滚动
+        // （PinnedStageBody 与站点详情页同结构）；舞台只此一
+        // 槽，海报态↔播放态原地切换、播放器不换父不重建。
+        body: PinnedStageBody(
           controller: _scroll,
-          padding: EdgeInsets.zero,
+          stage: _header(context, work),
           children: [
-            _header(context, work),
           Padding(
             padding: const EdgeInsets.all(Ds.sp6),
             child: Column(
@@ -514,8 +520,9 @@ class _ActressWorkPageState extends State<ActressWorkPage> {
     );
   }
 
-  /// 大海报 + 居中播放键（定版形态）。内联播放时本区域原地变
-  /// 播放区（16:9 挂 ActressPlayerHost），版式其余部分不动。
+  /// 大海报 + 居中播放键（定版形态）。本区域即固定舞台槽的
+  /// 内容：内联播放时原地变播放区（16:9 挂 ActressPlayerHost），
+  /// 舞台钉顶不滚、播放器不换父不重建，版式其余部分不动。
   Widget _header(BuildContext context, ActressWork work) {
     final inlineStart = _inlineStart;
     if (inlineStart != null) {
