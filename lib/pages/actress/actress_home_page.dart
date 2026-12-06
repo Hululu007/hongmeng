@@ -65,7 +65,11 @@ class _ActressHomePageState extends State<ActressHomePage> {
   var _wallCategory = '';
 
   /// 本地库面开关（功能行「本地数据库」）：true 时本页内容
-  /// 区切到本地库面（不跳页），点「全部」切回合并墙。
+  /// 区切到本地库面（不跳页），点「全部」切回合并墙。切回
+  /// 靠功能行在场：功能行必须两个面都挂载（合并面在
+  /// _mergedBody 内、本地库面在 build 的切面分支内）——只
+  /// 挂合并面时，一进本地库面切回分支就点不到（2026-12-05
+  /// 23:11 真机实报「回不到演员库首页」的根因，本批已补挂）。
   var _showLocalDb = false;
 
   /// 本地库面刷新代次：功能行再点已选中的「本地数据库」、
@@ -327,8 +331,21 @@ class _ActressHomePageState extends State<ActressHomePage> {
                   ),
                 Expanded(
                   child: _showLocalDb
-                      ? ActressLocalDbView(
-                          refreshToken: _localDbRefreshToken,
+                      ? Column(
+                          children: [
+                            // 功能行在本地库面同样挂一份：回合并墙
+                            // 的正路（「全部」瓦片的切回分支）就挂
+                            // 在这行上；只挂合并面里，一切到本地库
+                            // 面这行就被卸载、切回分支永远点不到，
+                            // 用户困在本地库面出不来（2026-12-05
+                            // 23:11 真机实报，本批根因）。
+                            _entranceRow(context),
+                            Expanded(
+                              child: ActressLocalDbView(
+                                refreshToken: _localDbRefreshToken,
+                              ),
+                            ),
+                          ],
                         )
                       : _mergedBody(context),
                 ),
