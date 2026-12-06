@@ -160,6 +160,11 @@ const HONGGUO_UPSTREAM_PATH: &str = "/api/v1/hongguo/upstream";
 /// a snapshot, POST resets. Same body-route shape as the upstream sync.
 const HONGGUO_IDENTITY_PATH: &str = "/api/v1/hongguo/identity";
 
+/// Core-side Hiker rule engine. Same body-route shape: the shell POSTs
+/// one assembled driver script and the core executes it in its embedded
+/// QuickJS, returning the captured outcome.
+const HIKER_EVAL_PATH: &str = "/api/v1/hiker/eval";
+
 /// Largest body the account routes accept. Both handlers reject anything
 /// above this, so the loopback adapter refuses it before buffering.
 pub const ACCOUNT_REQUEST_BODY_LIMIT: usize = 16 * 1024;
@@ -174,6 +179,7 @@ pub fn request_body_limit(path: &str) -> Option<usize> {
         HONGGUO_IDENTITY_PATH => {
             Some(crate::endpoints::hongguo_identity::HONGGUO_IDENTITY_BODY_LIMIT)
         }
+        HIKER_EVAL_PATH => Some(crate::endpoints::hiker_eval::HIKER_EVAL_BODY_LIMIT),
         _ => None,
     }
 }
@@ -224,6 +230,9 @@ pub async fn dispatch(server: &Server, req: &Request) -> Response {
     }
     if path == HONGGUO_IDENTITY_PATH {
         return crate::endpoints::hongguo_identity::handle(ctx, req).await;
+    }
+    if path == HIKER_EVAL_PATH {
+        return crate::endpoints::hiker_eval::handle(ctx, req).await;
     }
 
     if path == "/health" {

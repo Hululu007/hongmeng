@@ -18,6 +18,7 @@ pub mod dhcontent;
 pub mod drama;
 pub mod full;
 pub mod home;
+pub mod hiker_eval;
 pub mod hongguo_identity;
 pub mod hongguo_sync;
 pub mod manga;

@@ -130,6 +130,22 @@ pub fn apply_to_builder(builder: reqwest::ClientBuilder) -> reqwest::ClientBuild
     }
 }
 
+/// Blocking-client twin of [apply_to_builder], for synchronous callers
+/// (the Hiker core engine's `_http`). Same rules: the shared webpki TLS
+/// config goes on first, then the configured proxy if one is set.
+pub fn apply_to_blocking_builder(
+    builder: reqwest::blocking::ClientBuilder,
+) -> reqwest::blocking::ClientBuilder {
+    let builder = builder.tls_backend_preconfigured(webpki_tls_config());
+    match get_egress_proxy() {
+        Some(url) => match reqwest::Proxy::all(&url) {
+            Ok(proxy) => builder.proxy(proxy),
+            Err(_) => builder,
+        },
+        None => builder,
+    }
+}
+
 /// A lazily built shared client that rebuilds when the proxy changes.
 ///
 /// `client()` helpers used to cache their client in a `OnceLock` built once
