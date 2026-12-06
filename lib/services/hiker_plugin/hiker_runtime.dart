@@ -138,7 +138,8 @@ class HikerRuntime {
     b.writeln('var MY_PAGE = $page;');
     b.writeln('var MY_TYPE = ${JsonUtils.encode(myType)};');
     b.writeln('var MY_KEYWORD = ${JsonUtils.encode(keyword)};');
-    b.writeln('var MY_PARAMS = {};');
+    b.writeln('var MY_NAME = ${JsonUtils.encode(rule.title)};');
+    b.writeln('var MY_PARAMS = ${JsonUtils.encode(_paramsOf(myUrl))};');
     b.writeln(
         'var MOBILE_UA = ${JsonUtils.encode(rule.ua.isNotEmpty ? rule.ua : _mobileUa)};');
     b.writeln('var PC_UA = ${JsonUtils.encode(_pcUa)};');
@@ -152,6 +153,36 @@ class HikerRuntime {
     }
     b.writeln(opBody);
     return b.toString();
+  }
+
+  /// MY_PARAMS 由 MY_URL 的查询串填充（SOURCE-COMPAT #41）：
+  /// 此前恒为 {}，getParam 读不到地址里带的参数（Jable 的
+  /// search() 就靠 getParam('kw') 取词）。分隔兼容 & 与全角＆，
+  /// 值 URL 解码（坏百分号序列原样保留）；## 分段模板无查询串
+  /// 天然不受影响，查询串后的 # 旗标段不入参数。
+  static Map<String, String> _paramsOf(String url) {
+    final q = url.indexOf('?');
+    if (q < 0 || q + 1 >= url.length) return const {};
+    var query = url.substring(q + 1);
+    final hash = query.indexOf('#');
+    if (hash >= 0) query = query.substring(0, hash);
+    String dec(String s) {
+      try {
+        return Uri.decodeComponent(s);
+      } catch (_) {
+        return s;
+      }
+    }
+
+    final out = <String, String>{};
+    for (final pair in query.split(RegExp(r'[&＆]'))) {
+      final eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      final k = dec(pair.substring(0, eq)).trim();
+      if (k.isEmpty) continue;
+      out[k] = dec(pair.substring(eq + 1));
+    }
+    return out;
   }
 
   /// find_rule 操作体：js: 内联直跑；声明式走垫片列表解析
@@ -207,12 +238,24 @@ class HikerRuntime {
     );
   }
 
-  /// 图片地址收口：剥尾旗标段与 `@Referer=` 头后缀（海阔图片
+  /// 图片地址收口：剥尾旗标段与 `@Xxx=` 头后缀（海阔图片
   /// 约定，DS 图片链不认、留在址里图必裂）——只留地址本体。
+  /// 后缀五种（SOURCE-COMPAT #41，此前只剥 `@Referer=`）：
+  /// Referer/User-Agent/Cookie/js/headers，取最先出现处截断。
   static String cleanPicUrl(String url) {
     var u = stripFlagSegments(url);
-    final at = u.indexOf('@Referer=');
-    if (at > 0) u = u.substring(0, at);
+    var cut = u.length;
+    for (final marker in const [
+      '@Referer=',
+      '@User-Agent=',
+      '@Cookie=',
+      '@js=',
+      '@headers=',
+    ]) {
+      final at = u.indexOf(marker);
+      if (at > 0 && at < cut) cut = at;
+    }
+    if (cut < u.length) u = u.substring(0, cut);
     return u.trim();
   }
 
@@ -277,8 +320,24 @@ class HikerRuntime {
     );
   }
 
-  /// 搜索：search_url 的 ** 换关键词（URL 编码）；searchFind
-  /// 缺省时回落 find_rule（MY_URL 已是搜索地址）。
+  /// searchFind 操作体（js: 直跑；声明式按搜索段序解析，
+  /// SOURCE-COMPAT #41）。
+  static const _searchFindBody = '''
+;(function () {
+  var __rule = MY_RULE.searchFind || '';
+  if (__rule.indexOf('js:') === 0) {
+    eval(__rule.slice(3));
+  } else if (__rule) {
+    var __fetchUrl = MY_URL.replace(/##/g, '');
+    var __html = fetch(__fetchUrl);
+    setResult(__hkParseListRule(__html, __rule, __fetchUrl, true));
+  }
+})();''';
+
+  /// 搜索：search_url 的 ** 换关键词（URL 编码）。searchFind
+  /// 有值走其操作体；缺省或 '*'（官方「同 find_rule」哨兵）时
+  /// 先走 input 条目驱动的规则自带搜索路，无 input 条目才回落
+  /// find_rule（SOURCE-COMPAT #41）。
   Future<List<HikerListItem>> search(String keyword, int pg) {
     if (rule.searchUrl.isEmpty) {
       throw StateError('该海阔规则没有搜索地址（search_url 为空）');
@@ -287,36 +346,110 @@ class HikerRuntime {
         .replaceAll('**', Uri.encodeComponent(keyword))
         .replaceAll('##fypage##', '##$pg##')
         .replaceAll('##fypage', '##$pg');
-    const body = '''
-;(function () {
-  var __rule = MY_RULE.searchFind || '';
-  if (__rule.indexOf('js:') === 0) {
-    eval(__rule.slice(3));
-  } else if (__rule) {
-    var __fetchUrl = MY_URL.replace(/##/g, '');
-    var __html = fetch(__fetchUrl);
-    setResult(__hkParseListRule(__html, __rule, __fetchUrl));
-  } else {
-    var __fallback = MY_RULE.find_rule || '';
-    if (__fallback.indexOf('js:') === 0) {
-      eval(__fallback.slice(3));
-    } else if (__fallback) {
-      var __fetchUrl2 = MY_URL.replace(/##/g, '');
-      var __html2 = fetch(__fetchUrl2);
-      setResult(__hkParseListRule(__html2, __fallback, __fetchUrl2));
+    final searchFind = rule.searchFind;
+    if (searchFind.isNotEmpty && searchFind != '*') {
+      return _runList(
+        _driver(
+          myUrl: myUrl,
+          myType: 'search',
+          page: pg,
+          keyword: keyword,
+          opBody: _searchFindBody,
+        ),
+        timeout: _listTimeout,
+      );
     }
+    return _searchViaInputOrFindRule(myUrl, keyword, pg);
   }
-})();''';
-    return _runList(
+
+  /// searchFind 缺省/'*' 时的搜索（SOURCE-COMPAT #41）：原版
+  /// 海阔里这类规则的搜索入口是首页 input 条目的提交函数
+  /// （写 keyword 变量后返回 @rule 链接、调规则自带 search()）；
+  /// 此前壳侧只回落 find_rule、关键词被完全忽略、拿当前分类
+  /// 列表冒充搜索结果（Jable/杏色吧实证）。流程：跑一遍
+  /// find_rule 扫 input 条目 → 绑 input 求值提交函数 → 返回
+  /// 含 @rule 时按列表口径跑其余段；翻页链式执行结果内的
+  /// 「下一页」控件（规则自管页码变量），无控件即无下一页。
+  /// 无 input 条目/提交函数不回 @rule 时回落 find_rule 结果
+  /// （旧行为不回退）。
+  Future<List<HikerListItem>> _searchViaInputOrFindRule(
+      String myUrl, String keyword, int pg) async {
+    final homeItems = await _runList(
       _driver(
         myUrl: myUrl,
         myType: 'search',
-        page: pg,
+        page: 1,
         keyword: keyword,
-        opBody: body,
+        opBody: _findRuleBody,
       ),
       timeout: _listTimeout,
     );
+    HikerListItem? inputItem;
+    for (final item in homeItems) {
+      if (item.colType == 'input' && item.url.contains('function')) {
+        inputItem = item;
+        break;
+      }
+    }
+    if (inputItem == null) return pg == 1 ? homeItems : const [];
+    final tail = '(function () {'
+        ' var input = ${JsonUtils.encode(keyword)};'
+        ' var __f = (${inputItem.url});'
+        ' var __r = (typeof __f === "function") ? __f(input) : __f;'
+        ' return (__r === undefined || __r === null) ? "" : String(__r);'
+        ' })()';
+    final outcome = await _evalFn(
+      _driver(
+        myUrl: myUrl,
+        myType: 'search',
+        page: 1,
+        keyword: keyword,
+        opBody: '',
+      ),
+      tail: tail,
+      timeout: _listTimeout,
+    );
+    final target = (outcome.tailValue ?? '').trim();
+    final ruleIdx = target.indexOf('@rule=');
+    if (ruleIdx < 0) return pg == 1 ? homeItems : const [];
+    final base = target.substring(0, ruleIdx);
+    final rest = target.substring(ruleIdx + '@rule='.length);
+    var items = await _runList(
+      _driver(
+        myUrl: base,
+        myType: 'search',
+        page: 1,
+        keyword: keyword,
+        opBody: _subpageBody(rest),
+      ),
+      timeout: _listTimeout,
+    );
+    var cur = 1;
+    while (cur < pg) {
+      HikerListItem? next;
+      for (final item in items) {
+        if (item.colType.startsWith('text') &&
+            item.title.contains('下一页') &&
+            item.url.contains('@lazyRule=')) {
+          next = item;
+          break;
+        }
+      }
+      if (next == null) return const [];
+      await play(next.url);
+      cur++;
+      items = await _runList(
+        _driver(
+          myUrl: base,
+          myType: 'search',
+          page: cur,
+          keyword: keyword,
+          opBody: _subpageBody(rest),
+        ),
+        timeout: _listTimeout,
+      );
+    }
+    return items;
   }
 
   /// 详情：vodId 含 @rule= 时是二级页链接（拆 input 与规则代码
