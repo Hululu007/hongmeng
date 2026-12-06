@@ -189,5 +189,26 @@ void main() {
       expect(service, contains('restoreConfig(raw)'));
       expect(service, isNot(contains('hongguo_primary')));
     });
+
+    test('自有线路保留锚点：候选表与回落接线（用户 2026-12-05 令）', () {
+      // 核心存储出候选表：他的线路在前、自有编译线路保底在后。
+      final store = read('rust/src/hongguo_upstream.rs');
+      expect(store, contains('pub fn route_hosts'));
+      expect(store, contains('pub fn synced_host'));
+      // 播放阶梯按门组候选：自有线路逐条成独立 route 可选。
+      final routes = read('rust/src/upstream/playback_routes.rs');
+      expect(routes, contains('fn door_hosts_with'));
+      expect(routes, contains('routes_in(&door_hosts())'));
+      // 短剧详情与听书五端点都走候选顺序取数，不再单线单发。
+      final base = read('rust/src/endpoints/base.rs');
+      expect(base, contains('pub fn video_detail_urls'));
+      final video = read('rust/src/endpoints/video.rs');
+      expect(video, contains('for url in video_detail_urls()'));
+      expect(video, contains('v5_player_url_on(&route.host())'));
+      final hg = read('rust/src/endpoints/reading/hongguo.rs');
+      expect(hg, contains('fn hg_urls'));
+      expect(hg, contains('signed_get_any'));
+      expect(hg, contains('signed_post_any'));
+    });
   });
 }
