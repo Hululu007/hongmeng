@@ -159,6 +159,18 @@ build_android_target() {
   # (bindgen's documented lookup) carries --sysroot plus the builtin
   # header dir. Without these the build dies with
   # "'stdbool.h' file not found" inside the rquickjs-sys build script.
+  #
+  # The resource dir must ALSO be pinned to the NDK's own clang with
+  # -resource-dir. LIBCLANG_PATH alone does not pin it: libclang loaded
+  # as a library computes its resource dir from an empty InstalledDir,
+  # and when that relative guess misses it falls back to probing the
+  # host's system clang installs. On the CI runner that put the system
+  # clang 21 resource dir (/usr/lib/llvm-21/lib/clang/21/include) into
+  # the header search list right behind the NDK's clang 19 dir; the two
+  # generations' builtin headers then chain through #include_next and
+  # type definitions get lost, so bionic headers die with
+  # "unknown type name 'uint32_t'" (v2026.12.12 CI run 47603625051).
+  # A workstation without a system llvm-* install never reproduces it.
   # $TOOLCHAIN already ends in /bin; the LLVM root is its parent.
   local llvm_root
   llvm_root="$(dirname "$TOOLCHAIN")"
@@ -175,8 +187,10 @@ build_android_target() {
     echo "错误：在 $llvm_root/lib/clang 下找不到 clang 内置头目录，bindgen 无法生成 rquickjs 绑定。" >&2
     exit 1
   fi
+  local clang_resource_dir
+  clang_resource_dir="$(dirname "$clang_resource_include")"
   export LIBCLANG_PATH="$llvm_root/lib"
-  export "$bindgen_var=--sysroot=$llvm_root/sysroot -I$clang_resource_include"
+  export "$bindgen_var=--sysroot=$llvm_root/sysroot -resource-dir=$clang_resource_dir -I$clang_resource_include"
 
   local jni_dir="$APP_DIR/android/app/src/main/jniLibs/$abi"
   mkdir -p "$jni_dir"
