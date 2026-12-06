@@ -63,72 +63,143 @@ pub(crate) struct Route {
     pub host_index: u8,
 }
 
-/// Resolves a door host through the synced Hongguo upstream overrides:
-/// slots "a"/"b" may be re-pointed by a routes bundle, while the compiled
-/// table entry stays the fallback, so an unsynced build resolves exactly
+/// The effective host lines of every door, as full URLs.
+///
+/// A synced routes bundle may add its own line ahead of a door's
+/// compiled lines, but it can never replace them: this shell's own lines
+/// stay in the table as distinct routes with an explicit fallback
+/// position (the user's standing rule — our own Hongguo lines are kept,
+/// his lines join them). With nothing synced, each door's list is
+/// exactly its compiled table, so an unsynced build resolves precisely
 /// the hosts it shipped with.
-fn slot_host(slot: &str, compiled: &str) -> String {
-    let bare = compiled.strip_prefix("https://").unwrap_or(compiled);
-    format!(
-        "https://{}",
-        crate::hongguo_upstream::route_host(slot, bare)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DoorHosts {
+    /// AnonymousV5 and V5Player doors (slot "a" candidates).
+    pub player: Vec<String>,
+    /// VideoModel door: slot "a" candidates, then the compiled
+    /// `sinfonlinec` line (the routes vocabulary has no slot for it; it
+    /// always stays compiled).
+    pub model: Vec<String>,
+    /// VideoTab door (slot "b" candidates).
+    pub tab: Vec<String>,
+}
+
+/// One door's candidate lines: the synced line first when it is a
+/// distinct host, then the compiled line.
+fn candidates(synced: Option<&str>, compiled: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(host) = synced {
+        let url = format!("https://{host}");
+        if url != compiled {
+            out.push(url);
+        }
+    }
+    out.push(compiled.to_string());
+    out
+}
+
+/// Pure composition behind [`door_hosts`], so tests can drive it with
+/// fixture synced hosts instead of the process-global store.
+fn door_hosts_with(synced_a: Option<&str>, synced_b: Option<&str>) -> DoorHosts {
+    let mut model = candidates(synced_a, VIDEO_MODEL_HOSTS[0]);
+    if !model.iter().any(|h| h == VIDEO_MODEL_HOSTS[1]) {
+        model.push(VIDEO_MODEL_HOSTS[1].to_string());
+    }
+    DoorHosts {
+        player: candidates(synced_a, V5_PLAYER_HOST),
+        model,
+        tab: candidates(synced_b, VIDEO_TAB_HOSTS[0]),
+    }
+}
+
+fn door_hosts() -> DoorHosts {
+    door_hosts_with(
+        crate::hongguo_upstream::synced_host("a").as_deref(),
+        crate::hongguo_upstream::synced_host("b").as_deref(),
     )
 }
 
 impl Route {
-    pub fn host(self) -> String {
+    fn table<'a>(self, hosts: &'a DoorHosts) -> &'a Vec<String> {
         match self.door {
-            Door::AnonymousV5 => slot_host("a", V5_PLAYER_HOST),
-            Door::V5Player => slot_host("a", V5_PLAYER_HOST),
-            Door::VideoModel => {
-                if self.host_index == 0 {
-                    slot_host("a", VIDEO_MODEL_HOSTS[0])
-                } else {
-                    // The routes file's vocabulary is exactly two lines
-                    // (a/b); the second model host stays compiled.
-                    VIDEO_MODEL_HOSTS
-                        .get(self.host_index as usize)
-                        .copied()
-                        .unwrap_or(VIDEO_MODEL_HOSTS[0])
-                        .to_string()
-                }
-            }
-            Door::VideoTab => slot_host("b", VIDEO_TAB_HOSTS[0]),
+            Door::AnonymousV5 | Door::V5Player => &hosts.player,
+            Door::VideoModel => &hosts.model,
+            Door::VideoTab => &hosts.tab,
         }
     }
 
+    pub fn host(self) -> String {
+        self.host_in(&door_hosts())
+    }
+
+    /// This route's host within an explicit door-host table (tests and
+    /// fixture work); [`Route::host`] is the production form.
+    pub fn host_in(self, hosts: &DoorHosts) -> String {
+        let table = self.table(hosts);
+        table
+            .get(self.host_index as usize)
+            .cloned()
+            .unwrap_or_else(|| table[0].clone())
+    }
+
     /// Short label for diagnostics; hosts themselves are not logged.
-    pub fn tag(self) -> &'static str {
+    /// Compiled lines keep their baseline labels; a synced line riding
+    /// ahead of them takes the door label with an `-x` suffix.
+    pub fn tag(self) -> String {
+        self.tag_in(&door_hosts())
+    }
+
+    pub fn tag_in(self, hosts: &DoorHosts) -> String {
+        let host = self.host_in(hosts);
         match self.door {
-            Door::AnonymousV5 => "anon",
-            Door::V5Player => "v5",
-            Door::VideoModel if self.host_index == 1 => "model-c",
-            Door::VideoModel => "model-a",
-            Door::VideoTab => "tab-b",
+            Door::AnonymousV5 => {
+                if host == V5_PLAYER_HOST {
+                    "anon".to_string()
+                } else {
+                    "anon-x".to_string()
+                }
+            }
+            Door::V5Player => {
+                if host == V5_PLAYER_HOST {
+                    "v5".to_string()
+                } else {
+                    "v5-x".to_string()
+                }
+            }
+            Door::VideoModel if host == VIDEO_MODEL_HOSTS[0] => "model-a".to_string(),
+            Door::VideoModel if host == VIDEO_MODEL_HOSTS[1] => "model-c".to_string(),
+            Door::VideoModel => "model-x".to_string(),
+            Door::VideoTab => {
+                if host == VIDEO_TAB_HOSTS[0] {
+                    "tab-b".to_string()
+                } else {
+                    "tab-x".to_string()
+                }
+            }
         }
     }
 }
 
-/// Every route the playback chain may use, in preference order.
+/// Every route the playback chain may use, in preference order: door
+/// order as shipped, and inside a door the synced line (when present)
+/// ahead of this shell's own compiled lines.
 pub(crate) fn routes() -> Vec<Route> {
-    let mut all = vec![
-        Route {
-            door: Door::AnonymousV5,
-            host_index: 0,
-        },
-        Route {
-            door: Door::V5Player,
-            host_index: 0,
-        },
-    ];
-    all.extend((0..VIDEO_MODEL_HOSTS.len()).map(|index| Route {
-        door: Door::VideoModel,
-        host_index: index as u8,
-    }));
-    all.extend((0..VIDEO_TAB_HOSTS.len()).map(|index| Route {
-        door: Door::VideoTab,
-        host_index: index as u8,
-    }));
+    routes_in(&door_hosts())
+}
+
+fn routes_in(hosts: &DoorHosts) -> Vec<Route> {
+    let mut all = Vec::new();
+    for (door, count) in [
+        (Door::AnonymousV5, hosts.player.len()),
+        (Door::V5Player, hosts.player.len()),
+        (Door::VideoModel, hosts.model.len()),
+        (Door::VideoTab, hosts.tab.len()),
+    ] {
+        all.extend((0..count).map(|index| Route {
+            door,
+            host_index: index as u8,
+        }));
+    }
     all
 }
 
@@ -155,7 +226,13 @@ impl PlaybackRouteState {
     /// A speculative (prefetch) caller never probes a cooling route: background
     /// work must not spend the failure budget the foreground needs.
     pub fn plan(&self, now_ms: u64, speculative: bool) -> Vec<Route> {
-        let all = routes();
+        self.plan_for(&routes(), now_ms, speculative)
+    }
+
+    /// [`PlaybackRouteState::plan`] over an explicit route list, so
+    /// fixture route tables (e.g. a synced bundle's shape) can be planned
+    /// without touching the process-global store.
+    fn plan_for(&self, all: &[Route], now_ms: u64, speculative: bool) -> Vec<Route> {
         let mut available: Vec<Route> = all
             .iter()
             .copied()
@@ -170,7 +247,7 @@ impl PlaybackRouteState {
             return available.into_iter().take(1).collect();
         }
         if available.is_empty() {
-            let mut cooling = all;
+            let mut cooling = all.to_vec();
             cooling.sort_by_key(|route| self.health_for(*route).blocked_until_ms);
             return cooling;
         }
@@ -432,12 +509,130 @@ mod tests {
 
     #[test]
     fn route_tags_stay_short_and_address_free() {
-        let tags: Vec<&str> = routes().iter().map(|route| route.tag()).collect();
-        assert_eq!(tags, vec!["anon", "v5", "model-a", "model-c", "tab-b"]);
+        let tags: Vec<String> = routes().iter().map(|route| route.tag()).collect();
+        assert_eq!(
+            tags,
+            ["anon", "v5", "model-a", "model-c", "tab-b"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+        );
         assert_ne!(routes()[2].host(), routes()[3].host());
         assert!(tags.iter().all(|tag| !tag.contains("fqnovel")));
         assert!(routes()
             .iter()
             .all(|route| route.host().starts_with("https://api5-normal-")));
+    }
+
+    #[test]
+    fn door_hosts_without_a_synced_line_are_exactly_the_compiled_tables() {
+        // The pre-sync baseline, line for line: this is the own-line set
+        // the shell shipped with, and it must survive every sync state.
+        let hosts = door_hosts_with(None, None);
+        assert_eq!(hosts.player, vec![V5_PLAYER_HOST.to_string()]);
+        assert_eq!(
+            hosts.model,
+            vec![
+                VIDEO_MODEL_HOSTS[0].to_string(),
+                VIDEO_MODEL_HOSTS[1].to_string(),
+            ]
+        );
+        assert_eq!(hosts.tab, vec![VIDEO_TAB_HOSTS[0].to_string()]);
+        let tags: Vec<String> = routes_in(&hosts)
+            .iter()
+            .map(|route| route.tag_in(&hosts))
+            .collect();
+        assert_eq!(
+            tags,
+            ["anon", "v5", "model-a", "model-c", "tab-b"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_synced_line_joins_each_door_ahead_of_our_own_lines() {
+        let hosts = door_hosts_with(
+            Some("api9-normal-sinfonlinea.fqnovel.com"),
+            Some("api9-normal-sinfonlineb.fqnovel.com"),
+        );
+        assert_eq!(
+            hosts.player,
+            vec![
+                "https://api9-normal-sinfonlinea.fqnovel.com".to_string(),
+                V5_PLAYER_HOST.to_string(),
+            ]
+        );
+        assert_eq!(
+            hosts.model,
+            vec![
+                "https://api9-normal-sinfonlinea.fqnovel.com".to_string(),
+                VIDEO_MODEL_HOSTS[0].to_string(),
+                VIDEO_MODEL_HOSTS[1].to_string(),
+            ]
+        );
+        assert_eq!(
+            hosts.tab,
+            vec![
+                "https://api9-normal-sinfonlineb.fqnovel.com".to_string(),
+                VIDEO_TAB_HOSTS[0].to_string(),
+            ]
+        );
+        let tags: Vec<String> = routes_in(&hosts)
+            .iter()
+            .map(|route| route.tag_in(&hosts))
+            .collect();
+        assert_eq!(
+            tags,
+            [
+                "anon-x", "anon", "v5-x", "v5", "model-x", "model-a", "model-c", "tab-x",
+                "tab-b",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn when_the_synced_lines_are_all_down_our_own_lines_stay_selectable() {
+        // Fixture: a bundle re-pointed both slots, and every route
+        // riding a synced host just failed empty (parked). The plan must
+        // still offer exactly this shell's own five lines, and a success
+        // on one of them leads the next plan — the playback chain runs
+        // end to end on our own lines, no routes file involved.
+        let hosts = door_hosts_with(
+            Some("api9-normal-sinfonlinea.fqnovel.com"),
+            Some("api9-normal-sinfonlineb.fqnovel.com"),
+        );
+        let all = routes_in(&hosts);
+        assert_eq!(all.len(), 9);
+        let mut state = PlaybackRouteState::default();
+        for route in &all {
+            if route.host_in(&hosts).contains("api9-") {
+                state.failed(*route, 0, true);
+            }
+        }
+        let plan = state.plan_for(&all, 1, false);
+        assert_eq!(plan.len(), 5);
+        assert!(plan
+            .iter()
+            .all(|route| !route.host_in(&hosts).contains("api9-")));
+        let own_hosts: Vec<String> = plan.iter().map(|route| route.host_in(&hosts)).collect();
+        for compiled in [
+            V5_PLAYER_HOST,
+            VIDEO_MODEL_HOSTS[0],
+            VIDEO_MODEL_HOSTS[1],
+            VIDEO_TAB_HOSTS[0],
+        ] {
+            assert!(
+                own_hosts.iter().any(|h| h == compiled),
+                "own line {compiled} missing from the all-down plan"
+            );
+        }
+        let lead = plan[0];
+        state.success(lead, 2);
+        assert_eq!(state.plan_for(&all, 3, false).first(), Some(&lead));
     }
 }
