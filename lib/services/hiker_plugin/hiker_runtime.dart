@@ -523,6 +523,28 @@ class HikerRuntime {
     return [for (final raw in decoded) if (raw is Map) raw];
   }
 
+  /// 条目链接可播判别（SOURCE-COMPAT #43）：`hiker://empty`
+  /// 本体是空占位，但 `$()` 无基址构造的取流链形为
+  /// `hiker://empty@lazyRule=…` / `hiker://empty@rule=…`——
+  /// `@` 后才是链接本体、是真播放入口（原版海阔同形可点播，
+  /// 鉴黄师 v16/v17 均此形）；此前以 `hiker://empty` 前缀一概
+  /// 判空，真集条目整条被丢、只剩头图兜底顶替成唯一「正片」
+  /// （真机「播放每次同一集」机理之一）。
+  static bool isPlayableItemUrl(String url) {
+    if (url.isEmpty || url == 'hiker://empty') return false;
+    if (url.startsWith('hiker://empty')) {
+      return url.startsWith('hiker://empty@');
+    }
+    return true;
+  }
+
+  /// 取流形态判别：`@lazyRule=`/`@rule=` 链与 `video://` 播放页
+  /// 是「点开即取流」的入口形态；普通 http(s) 详情页址是导航。
+  static bool isPlayEntryUrl(String url) =>
+      url.contains('@lazyRule=') ||
+      url.contains('@rule=') ||
+      url.startsWith('video://');
+
   /// 详情条目 → 中性详情（按海阔详情页的真实排版词汇映射，
   /// SOURCE-COMPAT #39）：首个带图条目为头图/片名，rich_text
   /// 为简介，pic_1 为剧照；带 refreshPage 的 lazyRule 条目是
@@ -552,9 +574,7 @@ class HikerRuntime {
               '');
       final url = raw['url']?.toString().trim() ?? '';
       final colType = raw['col_type']?.toString() ?? '';
-      final playable = url.isNotEmpty &&
-          url != 'hiker://empty' &&
-          !url.startsWith('hiker://empty');
+      final playable = isPlayableItemUrl(url);
       if (colType == 'pic_1') {
         if (itemPic.isNotEmpty) pics.add(itemPic);
         continue;
@@ -603,6 +623,14 @@ class HikerRuntime {
         continue;
       }
       if (playable) {
+        if (colType.startsWith('movie_') && !isPlayEntryUrl(url)) {
+          // 相关推荐/同演员作品等内容卡（movie_* 带普通详情页
+          // 址）：在海阔详情页是导航卡、点开进另一部详情，不是
+          // 本片选集（SOURCE-COMPAT #43，鉴黄师 v17 实证整排
+          // 误入集、点播回详情页址本身）；带取流形态的海报式
+          // 播放入口仍入集，不误伤。
+          continue;
+        }
         lineMap.putIfAbsent(currentLine, () => []);
         lineMap[currentLine]!.add((
           name: title.isEmpty ? '正片' : title,
