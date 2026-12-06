@@ -578,6 +578,7 @@ abstract final class SettingBoxKey {
   static const String sandboxAptMirror = 'sandboxAptMirror';
   /// qjs 引擎插件开关
   static const String qjsPluginEnabled = 'qjsPluginEnabled';
+  static const String hikerCoreEnabled = 'hikerCoreEnabled';
   /// 文件浏览器源视图模式（list/grid）
   static const String folderViewMode = 'folderViewMode';
   /// 编程调试（playground）各运行时档位

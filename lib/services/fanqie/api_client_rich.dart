@@ -776,6 +776,34 @@ extension ApiClientRich on ApiClient {
     await _decodeAsync(response);
   }
 
+  /// Runs one assembled Hiker driver script inside the core's embedded
+  /// QuickJS (`POST /api/v1/hiker/eval`) and returns the raw outcome
+  /// payload. The payload is NOT envelope-decoded: a JS error comes back
+  /// as `success: false` data (the script ran; its error text is the
+  /// result), while an old core without the route answers 404, which
+  /// surfaces here as an [ApiException] with `statusCode == 404` so the
+  /// caller can latch the core path off and fall back.
+  Future<Map<String, dynamic>> hikerCoreEval(
+    String requestJson, {
+    required Duration timeout,
+  }) async {
+    final response = await _get(
+      _url('/api/v1/hiker/eval', {}),
+      method: 'POST',
+      body: utf8.encode(requestJson),
+      timeout: timeout,
+    );
+    if (response.statusCode == 404) {
+      throw const ApiException('核心未提供海阔引擎路由', statusCode: 404);
+    }
+    if (response.statusCode != 200) {
+      throw ApiException('海阔核心引擎请求失败', statusCode: response.statusCode);
+    }
+    final decoded = JsonUtils.parse(utf8.decode(response.bodyBytes));
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    throw const ApiException('海阔核心引擎响应格式错误');
+  }
+
   /// Reads back the Hongguo upstream bundle currently in force in the
   /// core (an empty map when nothing was ever pushed, i.e. the core runs
   /// purely on its compiled-in baselines).

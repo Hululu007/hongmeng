@@ -1,6 +1,7 @@
 import 'package:ds_player/services/qjs_plugin/hiker_eval.dart';
 import 'package:ds_player/utils/json_utils.dart';
 
+import 'hiker_core_eval.dart';
 import 'hiker_crypto.dart';
 import 'hiker_prelude.dart';
 import 'hiker_rule.dart';
@@ -86,7 +87,7 @@ class HikerRuntime {
     HikerEvalFn? evalFn,
   }) : _evalFn = evalFn ??
             ((script, {tail, timeout = const Duration(seconds: 45)}) =>
-                HikerQjsEval.instance.eval(
+                HikerEvalRouter.instance.eval(
                   script,
                   tail: tail,
                   filesRoot: filesRoot,

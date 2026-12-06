@@ -1262,6 +1262,13 @@ abstract final class Pref {
 
   static set qjsPluginEnabled(bool v) => _setting.put(SettingBoxKey.qjsPluginEnabled, v);
 
+  /// 海阔规则走随包核心内嵌引擎（关=只走 QJS 插件路；核心不可用
+  /// 时组合路自动回落，与本开关无关）
+  static bool get hikerCoreEnabled =>
+      _setting.get(SettingBoxKey.hikerCoreEnabled, defaultValue: true);
+
+  static set hikerCoreEnabled(bool v) => _setting.put(SettingBoxKey.hikerCoreEnabled, v);
+
   /// 沙盒内软件包源偏好（SandboxAptMirror.name；缺省 'huawei'=华为云——
   /// 2026-10-17 用户真机实证清华对 apk fetch 拒绝、华为云跑通后拍板默认）
   static String get sandboxAptMirror =>
