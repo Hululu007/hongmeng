@@ -61,6 +61,44 @@ fn hg_url(path: &str) -> String {
         path
     )
 }
+
+/// Every host line an endpoint may be fetched on, in order: the synced
+/// slot-b line first, then this shell's own compiled line. The compiled
+/// line is always present (see `hongguo_upstream::route_hosts`).
+fn hg_urls(path: &str) -> Vec<String> {
+    crate::hongguo_upstream::route_hosts("b", HG_HOST_FALLBACK)
+        .iter()
+        .map(|host| format!("https://{host}{path}"))
+        .collect()
+}
+
+/// signed_get over the endpoint's host lines in order: the first line
+/// that answers wins; when every line fails, the last error surfaces —
+/// so a dead synced line degrades to this shell's own compiled line
+/// instead of failing the request.
+async fn signed_get_any(path: &str, extra: &[(&str, &str)]) -> ApiResult<Value> {
+    let mut last_error = None;
+    for url in hg_urls(path) {
+        match signed_get(&url, extra).await {
+            Ok(value) => return Ok(value),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.expect("hg_urls always yields the compiled line"))
+}
+
+/// signed_post over the endpoint's host lines, same order and fallback
+/// rule as [signed_get_any].
+async fn signed_post_any(path: &str, payload: &Value) -> ApiResult<Value> {
+    let mut last_error = None;
+    for url in hg_urls(path) {
+        match signed_post(&url, payload).await {
+            Ok(value) => return Ok(value),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.expect("hg_urls always yields the compiled line"))
+}
 const MEDUSA_CONFIG_KEY: &[u8] = b"\xf1Y3vvn\xa9\x8d4\xf3\x1b\x05z\x9d[\xe4";
 const MEDUSA_CONFIG_IV: [u8; 16] = *b"\x1f\xe1\t\xa4\x12R\x83\xf4\x18\xde\x9e\x05\x1a\x96\x9e\x12";
 const MEDUSA_SIGN_KEY: &[u8] = b"\x8e\xbd\xfa8\x06\xec\xc5\xce\xe7\x94#\xe6\x02\x9e\xd8%@\xbc\"\x18\xbb~\xae\xf7\x1c\xb6\x91\xf7\xaa\x8a\xa2\xf5";
@@ -3611,7 +3649,7 @@ fn book_card(b: &Value) -> Option<Value> {
 
 /// py _bookmall_tab_books：书城 tab=5 一次取书（卡片已去重）。
 async fn bookmall_tab_books(tab_type: &str) -> ApiResult<Vec<Value>> {
-    let resp = signed_get(&hg_url(BOOKMALL_TAB_PATH), &[("tab_type", tab_type)]).await?;
+    let resp = signed_get_any(BOOKMALL_TAB_PATH, &[("tab_type", tab_type)]).await?;
     let mut raw = Vec::new();
     let mut seen = Vec::new();
     collect_book_cards(&resp, &mut raw, &mut seen);
@@ -4260,7 +4298,7 @@ pub(crate) async fn hg_audio_bytes(book: &str, item: &str, tone: &str) -> ApiRes
         "tone_id": tone.parse::<i64>().unwrap_or(0),
         "req_type": 0
     });
-    let body = signed_post(&hg_url(PLAYURL_PATH), &payload).await?;
+    let body = signed_post_any(PLAYURL_PATH, &payload).await?;
     let data = body.get("data").cloned().unwrap_or(json!({}));
     let main_url = text_of(&data, &["main_url"]);
     let encryption_key = text_of(&data, &["encryption_key"]);
@@ -4370,7 +4408,7 @@ pub(crate) async fn catalog(category_id: &str, page: i64) -> ApiResult<Value> {
 /// py _audio_tone_id：toneinfo 的 tts_tones 首个 id 或 recommend_tone，
 /// 失败再从详情 tones 逗号串取首个数字，仍失败报错。
 async fn audio_tone_id(book_id: &str, detail: &Value) -> ApiResult<i64> {
-    let tone_resp = signed_get(&hg_url(TONEINFO_PATH), &[("book_id", book_id)]).await;
+    let tone_resp = signed_get_any(TONEINFO_PATH, &[("book_id", book_id)]).await;
     if let Ok(resp) = tone_resp {
         let data = resp.get("data").cloned().unwrap_or(Value::Null);
         let tones = get(&data, "tts_tones").and_then(arr_of);
@@ -4405,8 +4443,8 @@ async fn book_directory(book_id: &str) -> ApiResult<Vec<Value>> {
     let mut offset = 0i64;
     for _ in 0..40 {
         let offset_s = offset.to_string();
-        let resp = signed_get(
-            &hg_url(DIRECTORY_PATH),
+        let resp = signed_get_any(
+            DIRECTORY_PATH,
             &[
                 ("book_id", book_id),
                 ("offset", offset_s.as_str()),
@@ -4447,7 +4485,7 @@ pub(crate) async fn detail(series_id: &str) -> ApiResult<Value> {
     if book_id.is_empty() {
         return Err(ApiError::BadRequest("红果听书书号为空".to_string()));
     }
-    let resp = signed_get(&hg_url(AUDIO_DETAIL_PATH), &[("book_id", book_id)]).await?;
+    let resp = signed_get_any(AUDIO_DETAIL_PATH, &[("book_id", book_id)]).await?;
     let data = resp.get("data").cloned().unwrap_or(Value::Null);
     let title = text_of(&data, &["book_name"]);
     let title = if title.is_empty() {
