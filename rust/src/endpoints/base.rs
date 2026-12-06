@@ -189,6 +189,24 @@ pub fn video_detail_url() -> String {
         "https://{}",
         crate::hongguo_upstream::route_host("b", "api5-normal-sinfonlineb.fqnovel.com")
     );
+    video_detail_url_on(&host)
+}
+
+/// Every host line the detail door may be fetched on, in order: the
+/// synced slot-b line first, then this shell's own compiled line. The
+/// compiled line is always present, so the detail chain keeps working
+/// on our own line when the synced host is down.
+pub fn video_detail_urls() -> Vec<String> {
+    crate::hongguo_upstream::route_hosts("b", "api5-normal-sinfonlineb.fqnovel.com")
+        .iter()
+        .map(|host| video_detail_url_on(&format!("https://{host}")))
+        .collect()
+}
+
+/// The detail URL on one explicit host line (full URL base, no trailing
+/// slash); the device-profile fields resolve through the synced Hongguo
+/// upstream overrides.
+pub fn video_detail_url_on(host: &str) -> String {
     let version_code = crate::hongguo_upstream::profile("version_code", "74332");
     let version_name = crate::hongguo_upstream::profile("version_name", "7.4.3.32");
     let channel = crate::hongguo_upstream::profile("channel", "update_64");

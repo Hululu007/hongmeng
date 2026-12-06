@@ -16,7 +16,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::time::Instant;
 
 use crate::endpoints::base::{
-    video_detail_headers, video_detail_url, Upstream, UpstreamMode, UpstreamRequestSpec,
+    video_detail_headers, video_detail_urls, Upstream, UpstreamMode, UpstreamRequestSpec,
     UA_ANDROID_BROWSER, UA_WINDOWS_BROWSER,
 };
 use crate::endpoints::util::{default_val, go_query_escape, int_default, user_agent_headers};
@@ -48,31 +48,21 @@ const V5_PLAYER_PATH: &str = "/novel/player/multi_video_model/player/v1";
 const V5_PLAYER_PATH_ANON: &str = "/novel/player/multi_video_model/player/v1/";
 const VIDEO_TAB_PATH: &str = "/reading/bookapi/video_tab/multi_video_model/v1/";
 
-/// Door URLs are built on the effective route hosts (slots a/b): a synced
-/// routes bundle may re-point a host; the paths always stay compiled.
-fn v5_player_url() -> String {
-    format!(
-        "https://{}{}",
-        crate::hongguo_upstream::route_host("a", "api5-normal-sinfonlinea.fqnovel.com"),
-        V5_PLAYER_PATH
-    )
+/// Door URLs are built on a door host line: the playback ladder passes
+/// the route's own host (a synced line or one of this shell's compiled
+/// lines), so every line in the route table is fetched on its own host;
+/// the paths always stay compiled.
+fn v5_player_url_on(base: &str) -> String {
+    format!("{base}{V5_PLAYER_PATH}")
 }
 
-fn v5_player_url_anon() -> String {
-    format!(
-        "https://{}{}",
-        crate::hongguo_upstream::route_host("a", "api5-normal-sinfonlinea.fqnovel.com"),
-        V5_PLAYER_PATH_ANON
-    )
+fn v5_player_url_anon_on(base: &str) -> String {
+    format!("{base}{V5_PLAYER_PATH_ANON}")
 }
 
-/// Signed `GET video_tab` fallback door base (no body).
-fn video_tab_base() -> String {
-    format!(
-        "https://{}{}",
-        crate::hongguo_upstream::route_host("b", "api5-normal-sinfonlineb.fqnovel.com"),
-        VIDEO_TAB_PATH
-    )
+/// Signed `GET video_tab` fallback door base (no body) on a door host.
+fn video_tab_base_on(base: &str) -> String {
+    format!("{base}{VIDEO_TAB_PATH}")
 }
 
 const VIDEO_MODEL_PATH: &str = "/novel/player/video_model/v1/";
@@ -397,6 +387,7 @@ enum PlaybackDoorOutcome {
 /// after consecutive all-empty rounds.
 async fn fetch_anonymous_v5_door(
     ctx: &Ctx,
+    base: &str,
     anon_body: &[u8],
     anon_device_id: &mut Option<String>,
 ) -> ApiResult<Vec<u8>> {
@@ -409,9 +400,12 @@ async fn fetch_anonymous_v5_door(
         cdid: &device.cdid,
         egdi: &device.egdi,
     };
-    let signed =
-        crate::sign::v5::sign_anonymous_playback_v5(&v5_player_url_anon(), anon_body, &signing)
-            .map_err(ApiError::Internal)?;
+    let signed = crate::sign::v5::sign_anonymous_playback_v5(
+        &v5_player_url_anon_on(base),
+        anon_body,
+        &signing,
+    )
+    .map_err(ApiError::Internal)?;
     let (raw, _) = Upstream::new(ctx.up.clone())
         .raw_with_headers(&UpstreamRequestSpec {
             mode: UpstreamMode::NoSign,
@@ -435,17 +429,19 @@ async fn fetch_playback_door(
 ) -> PlaybackDoorOutcome {
     use crate::upstream::playback_routes::Door;
     let result = match route.door {
-        Door::AnonymousV5 => fetch_anonymous_v5_door(ctx, anon_body, anon_device_id).await,
+        Door::AnonymousV5 => {
+            fetch_anonymous_v5_door(ctx, &route.host(), anon_body, anon_device_id).await
+        }
         Door::V5Player => {
             Upstream::new(ctx.up.clone())
-                .v5_playback(&v5_player_url(), body)
+                .v5_playback(&v5_player_url_on(&route.host()), body)
                 .await
         }
         Door::VideoModel => {
             let base = format!("{}{VIDEO_MODEL_PATH}", route.host());
             Upstream::new(ctx.up.clone()).v5_playback(&base, body).await
         }
-        Door::VideoTab => fetch_video_tab_door(ctx, video_id).await,
+        Door::VideoTab => fetch_video_tab_door(ctx, video_id, &route.host()).await,
     };
     match result {
         Ok(raw) if !raw.is_empty() => {
@@ -490,7 +486,7 @@ async fn fetch_playback_door(
 /// v5 player envelope in its GET form: the digest that selects the branch is
 /// the digest of zero bytes, and the body-describing headers
 /// (`Content-Type`, `Content-Encoding`, `x-ss-stub`) are omitted.
-async fn fetch_video_tab_door(ctx: &Ctx, video_id: &str) -> ApiResult<Vec<u8>> {
+async fn fetch_video_tab_door(ctx: &Ctx, video_id: &str, base: &str) -> ApiResult<Vec<u8>> {
     let dev = ctx
         .pool
         .get()
@@ -506,9 +502,12 @@ async fn fetch_video_tab_door(ctx: &Ctx, video_id: &str) -> ApiResult<Vec<u8>> {
         install_id: &dev.install_id,
         cdid,
     };
-    let signed =
-        crate::sign::v5::sign_playback_v5_get(&video_tab_base(), &[("video_id", video_id)], &identity)
-            .map_err(ApiError::Internal)?;
+    let signed = crate::sign::v5::sign_playback_v5_get(
+        &video_tab_base_on(base),
+        &[("video_id", video_id)],
+        &identity,
+    )
+    .map_err(ApiError::Internal)?;
     let (_, query) = signed
         .url
         .split_once('?')
@@ -2121,16 +2120,27 @@ fn handle_video_detail<'a>(ctx: &'a Ctx, params: &'a Params) -> BoxFuture<'a, Ap
             has_platform,
         )?;
 
-        Upstream::new(ctx.up.clone())
-            .json(&UpstreamRequestSpec {
-                mode: UpstreamMode::DeviceSigned,
-                method: Some("POST".to_string()),
-                raw_url: Some(video_detail_url()),
-                body: Some(body),
-                headers: video_detail_headers(),
-                ..Default::default()
-            })
-            .await
+        // The detail door is fetched on the slot-b host lines in order:
+        // the synced line first, then this shell's own compiled line, so
+        // a dead synced host cannot take the detail chain down with it.
+        let mut last_error = None;
+        for url in video_detail_urls() {
+            match Upstream::new(ctx.up.clone())
+                .json(&UpstreamRequestSpec {
+                    mode: UpstreamMode::DeviceSigned,
+                    method: Some("POST".to_string()),
+                    raw_url: Some(url),
+                    body: Some(body.clone()),
+                    headers: video_detail_headers(),
+                    ..Default::default()
+                })
+                .await
+            {
+                Ok(value) => return Ok(value),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.expect("video_detail_urls always yields the compiled line"))
     })
 }
 
