@@ -17,7 +17,7 @@ class FolderController extends PagedController<T4Vod> {
 
   @override
   String? precheck() =>
-      args.folder.vodId.isEmpty ? '目录参数缺失，无法打开' : null;
+      args.folder.drillId.isEmpty ? '目录参数缺失，无法打开' : null;
 
   // 分页去重键（同 DrPlayer「新页 vod_id 与已加载完全相同即判底」保险）
   @override
@@ -28,7 +28,7 @@ class FolderController extends PagedController<T4Vod> {
   @override
   Future<PagedResult<T4Vod>> fetchPage(int page) async {
     final p = await T4Client(args.site)
-        .category(tid: args.folder.vodId, pg: page);
+        .category(tid: args.folder.drillId, pg: page);
     return PagedResult(p.list, hasNext: p.hasNext);
   }
 }

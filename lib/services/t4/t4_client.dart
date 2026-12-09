@@ -1,4 +1,3 @@
-import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
 import 'package:ds_player/utils/json_utils.dart';
 
 import 'dart:convert' show base64Encode, jsonEncode, utf8;
@@ -619,20 +618,6 @@ class T4Client {
     return raw.map(T4Vod.fromJson).where((v) => v.isValid).toList();
   }
 
-  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) {
-    if (json == null) return false;
-    final pagecount =
-        toIntOrNull(json['pagecount']) ?? toIntOrNull(json['totalPages']);
-    if (pagecount != null) return pg < pagecount;
-    // pagecount 缺失：无 more 哨兵或空 list 判定
-    if (list.isEmpty) return false;
-    final total =
-        toIntOrNull(json['total']) ?? toIntOrNull(json['recordcount']);
-    final limit = toIntOrNull(json['limit']) ?? toIntOrNull(json['pagesize']);
-    if (total != null && limit != null && limit > 0) {
-      return pg * limit < total;
-    }
-    // 无法判定时假定还有下一页，由空列表翻页终止兜底
-    return true;
-  }
+  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) =>
+      resolveT4HasNext(json, list.length, pg);
 }

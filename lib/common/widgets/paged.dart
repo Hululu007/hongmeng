@@ -185,10 +185,14 @@ abstract class PagedController<T extends Object> extends GetxController {
     }
     _loadingMore = true;
     loadMoreState.value = 1;
+    // 发起时代数（#53 网格切分类代次守卫）：用户触底触发
+    // （expectedSeq=null）也要守——切分类/换源 reload 后旧
+    // 翻页响应晚回来不许追加进新列表（看着像每分类都一样）。
+    final seq = expectedSeq ?? _reloadSeq;
     try {
       final res = await fetchPage(_page + 1);
       // fetchPage await 期间可能已切分类/筛选（代数过期）：丢弃，不污染新列表
-      if (expectedSeq != null && _reloadSeq != expectedSeq) return;
+      if (_reloadSeq != seq) return;
       if (res.items.isEmpty) {
         hasNext = false;
         loadMoreState.value = 0;
@@ -207,7 +211,7 @@ abstract class PagedController<T extends Object> extends GetxController {
       _page++;
       loadMoreState.value = 0;
     } catch (_) {
-      if (expectedSeq != null && _reloadSeq != expectedSeq) return;
+      if (_reloadSeq != seq) return;
       loadMoreState.value = 2;
     } finally {
       _loadingMore = false;

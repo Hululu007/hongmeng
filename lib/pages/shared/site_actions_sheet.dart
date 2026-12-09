@@ -4,6 +4,9 @@ import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/pages/shared/site_repair_chip.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_clipboard.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_cloud6.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_export.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_rule.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_token.dart';
 import 'package:ds_player/services/site/site_health_store.dart';
@@ -259,6 +262,77 @@ Future<void> showSiteActionsSheet(BuildContext context, T4Site s) {
                   await HikerClipboardService.markSelfCopied(code);
                   await Clipboard.setData(ClipboardData(text: code));
                   SmartDialog.showToast('口令已复制，去粘贴分享吧');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('分享短码'),
+                subtitle: const Text(
+                  '上传云剪贴板换短码，复制后粘贴给朋友即可导入',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () async {
+                  Get.back<void>();
+                  final text =
+                      await HikerStore.instance.ruleTextForSiteKey(s.key);
+                  if (text == null) {
+                    SmartDialog.showToast('规则原文找不到了，无法分享');
+                    return;
+                  }
+                  late final HikerRule rule;
+                  try {
+                    rule = HikerRule.parse(text);
+                  } catch (_) {
+                    SmartDialog.showToast('规则原文读不出来，无法分享');
+                    return;
+                  }
+                  try {
+                    final code =
+                        await const HikerCloud6Upload().uploadCloud6ShareCode(
+                      rule,
+                    );
+                    // 写前先记 seen 账：自家复制的口令回前台不回弹
+                    await HikerClipboardService.markSelfCopied(code);
+                    await Clipboard.setData(ClipboardData(text: code));
+                    SmartDialog.showToast('短码已复制，去粘贴分享吧');
+                  } catch (e) {
+                    // 短码没生成：回落长口令分享，不空手而归
+                    final code = HikerToken.buildShareCode(text);
+                    await HikerClipboardService.markSelfCopied(code);
+                    await Clipboard.setData(ClipboardData(text: code));
+                    SmartDialog.showToast('短码没生成，已改复制长口令');
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.file_download_outlined),
+                title: const Text('导出规则文件'),
+                subtitle: const Text(
+                  '把规则存成 json 文件，用系统分享发出去',
+                  style: TextStyle(fontSize: 10.5),
+                ),
+                onTap: () async {
+                  Get.back<void>();
+                  final text =
+                      await HikerStore.instance.ruleTextForSiteKey(s.key);
+                  if (text == null) {
+                    SmartDialog.showToast('规则原文找不到了，无法导出');
+                    return;
+                  }
+                  late final HikerRule rule;
+                  try {
+                    rule = HikerRule.parse(text);
+                  } catch (_) {
+                    SmartDialog.showToast('规则原文读不出来，无法导出');
+                    return;
+                  }
+                  try {
+                    final file = await const HikerExportService()
+                        .writeRuleFile(rule);
+                    await const HikerExportService().shareFile(file);
+                  } catch (e) {
+                    SmartDialog.showToast('导出失败：$e');
+                  }
                 },
               ),
               ListTile(

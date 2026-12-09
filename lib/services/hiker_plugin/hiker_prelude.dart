@@ -57,6 +57,16 @@ function __hkReqRaw(url, o) {
 }
 function __hkFetchRaw(url, options, pc) {
   options = options || {};
+  // ##分类##页 是壳内分段标记，永远不许发给服务器（SOURCE-
+  // COMPAT #53）：规则 fetch(MY_URL) 或 fetch(带分段尾巴的
+  // 地址) 时剥掉尾巴，否则站方对 ## 地址一律回首页，每个
+  // 分类列表都一样。只剥 http(s) 地址的尾段，hiker:// 等
+  // 壳内地址原样。
+  url = String(url);
+  if (/^https?:\/\//i.test(url)) {
+    var segAt = url.indexOf('##');
+    if (segAt > 0) url = url.substring(0, segAt);
+  }
   var headers = {};
   var hasUA = false;
   if (options.headers) {
@@ -160,12 +170,59 @@ function clearVar(key) { __hkStoreDel('var:' + key); }
 function putMyVar(key, value) {
   __hkStoreSet('my:' + __hikerNs + ':' + key,
     (value === undefined || value === null) ? '' : value);
+  __hkMyKeysAdd(key);
 }
 function getMyVar(key, defaultValue) {
   var v = __hkStoreGet('my:' + __hikerNs + ':' + key);
   return (v === '' && defaultValue !== undefined) ? defaultValue : v;
 }
-function clearMyVar(key) { __hkStoreDel('my:' + __hikerNs + ':' + key); }
+// 官方 8.83 的 myVar 族（指南 3.17，番茄 12.48，9ffd2ec）：清 / 列键。
+// 宿主 `local` 只有 get/set/delete 三件、没有列键口，所以键表由垫片
+// 自己在一条 `local` 索引键（`__hk_mykeys:<规则>`）里维护：put 时登
+// 记、清键时摘除。老版本写下的键不在索引里，列键时不出现（只增不追）。
+// 无参 clearMyVar() 只清本规则的 myVar 仓；DS 的 storage0（s0:）
+// 是跨规则全局仓，官方「清 storage0」语义在本壳不跟进——清全局仓
+// 会影响别的规则，DS 从未有过该行为（SOURCE-COMPAT #44）。
+function __hkMyKeysGet() {
+  try {
+    var raw = __hkStoreGet('__hk_mykeys:' + __hikerNs);
+    if (!raw) return [];
+    var arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function __hkMyKeysSet(keys) {
+  try { __hkStoreSet('__hk_mykeys:' + __hikerNs, JSON.stringify(keys)); } catch (e) {}
+}
+function __hkMyKeysAdd(key) {
+  var k = String(key);
+  var keys = __hkMyKeysGet();
+  if (keys.indexOf(k) < 0) { keys.push(k); __hkMyKeysSet(keys); }
+}
+function clearMyVar(key) {
+  if (key === undefined || key === null || key === '') {
+    var keys = __hkMyKeysGet();
+    for (var i = 0; i < keys.length; i++) {
+      __hkStoreDel('my:' + __hikerNs + ':' + keys[i]);
+    }
+    __hkMyKeysSet([]);
+    return;
+  }
+  __hkStoreDel('my:' + __hikerNs + ':' + key);
+  var kept = __hkMyKeysGet();
+  var at = kept.indexOf(String(key));
+  if (at >= 0) { kept.splice(at, 1); __hkMyKeysSet(kept); }
+}
+function listMyVarKeys() {
+  var out = [];
+  var keys = __hkMyKeysGet();
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (k.indexOf('__hk_') === 0) continue;
+    out.push(k);
+  }
+  return out;
+}
 function setItem(key, value) {
   __hkStoreSet('item:' + __hikerNs + ':' + key,
     (value === undefined || value === null) ? '' : value);
@@ -726,6 +783,43 @@ function getCryptoJS() {
 // 同义），此前只有内部 __hkHexToBytes、规则直调即 ReferenceError。
 function hexToBytes(hex) { return __hkHexToBytes(String(hex)); }
 function hexToBase64(hex) { return __hkBytesToB64(__hkHexToBytes(String(hex))); }
+// 纯函数补齐（指南 3.17/3.18，番茄 12.48，9ffd2ec；运行页已有、
+// 原生路缺）：joinUrl 拼相对地址、toCorrectJSONString 纠正 JSON 串。
+function joinUrl(base, rel) {
+  var b = String(base == null ? '' : base);
+  var r = String(rel == null ? '' : rel);
+  if (!r) return b;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(r)) return r;
+  if (r.indexOf('//') === 0) {
+    var m = b.match(/^([a-zA-Z][a-zA-Z0-9+.-]*:)/);
+    return (m ? m[1] : 'http:') + r;
+  }
+  if (r.charAt(0) === '/') {
+    var o = b.match(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/]+)/);
+    return (o ? o[1] : '') + r;
+  }
+  var cut = b.indexOf('?');
+  var head = cut >= 0 ? b.substring(0, cut) : b;
+  var slash = head.lastIndexOf('/');
+  if (slash < 0) return b + '/' + r;
+  return head.substring(0, slash + 1) + r;
+}
+function toCorrectJSONString(text) {
+  var s = String(text == null ? '' : text);
+  try { JSON.parse(s); return s; } catch (e) {}
+  // 常见病：单引号、裸键、尾逗号。按顺序修一轮再回（仍不合法就回原文）。
+  var t = s
+    .replace(/^\uFEFF/, '')
+    .replace(/,\s*([}\]])/g, '$1')
+    .replace(/([{\[])\s*'/g, '$1"')
+    .replace(/'\s*([}\]])/g, '"$1')
+    .replace(/'\s*:/g, '":')
+    .replace(/:\s*'/g, ':"')
+    .replace(/,\s*'/g, ',"')
+    .replace(/'\s*,/g, '",')
+    .replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)\s*:/g, '$1"$2":');
+  try { JSON.parse(t); return t; } catch (e) { return s; }
+}
 if (typeof globalThis.require === 'undefined') {
   globalThis.require = function (name) { return $.require(name); };
 }

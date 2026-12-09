@@ -131,6 +131,9 @@ T4Vod? mergeDetailEnrichment(T4Vod base, T4Vod fresh) {
     playFrom: base.playFrom,
     playUrl: base.playUrl,
     vodTag: base.vodTag,
+    // 作品区是本站详情自己的字段（海阔详情作品卡）：补全只填空缺，
+    // 恒用 base（与播放线路同口径，不被他站详情顶掉）。
+    dramaDetail: base.dramaDetail,
   );
   final gained = merged.vodPic != base.vodPic ||
       merged.vodRemarks != base.vodRemarks ||

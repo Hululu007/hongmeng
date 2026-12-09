@@ -1,7 +1,6 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
-import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
 import 'package:ds_player/utils/json_utils.dart';
 
 /// QJS 源客户端：与 T4Client/PySpiderClient 六方法同构（对外返回同构
@@ -166,15 +165,6 @@ class QjsSpiderClient {
         .toList();
   }
 
-  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) {
-    if (json == null) return false;
-    final pagecount =
-        toIntOrNull(json['pagecount']) ?? toIntOrNull(json['totalPages']);
-    if (pagecount != null) return pg < pagecount;
-    if (list.isEmpty) return false;
-    final limit = toIntOrNull(json['limit']) ?? toIntOrNull(json['pagesize']);
-    final total = toIntOrNull(json['total']);
-    if (limit != null && limit > 0 && total != null) return pg * limit < total;
-    return true;
-  }
+  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) =>
+      resolveT4HasNext(json, list.length, pg);
 }

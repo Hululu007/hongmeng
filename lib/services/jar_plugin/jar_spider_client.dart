@@ -1,7 +1,6 @@
 import 'dart:async' show TimeoutException, unawaited;
 import 'dart:convert' show base64Decode;
 
-import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
@@ -195,15 +194,6 @@ class JarSpiderClient {
         .toList();
   }
 
-  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) {
-    if (json == null) return false;
-    final pagecount =
-        toIntOrNull(json['pagecount']) ?? toIntOrNull(json['totalPages']);
-    if (pagecount != null) return pg < pagecount;
-    if (list.isEmpty) return false;
-    final total = toIntOrNull(json['total']) ?? toIntOrNull(json['recordcount']);
-    final limit = toIntOrNull(json['limit']) ?? toIntOrNull(json['pagesize']);
-    if (total != null && limit != null && limit > 0) return pg * limit < total;
-    return true;
-  }
+  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) =>
+      resolveT4HasNext(json, list.length, pg);
 }

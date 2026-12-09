@@ -5,7 +5,8 @@ import 'package:ds_player/utils/breakpoints.dart';
 
 import 'dart:ui' as ui;
 
-import 'package:ds_player/models/t4/t4.dart' show PlayType, T4Episode, T4Vod;
+import 'package:ds_player/models/t4/t4.dart'
+    show DramaSiteWork, PlayType, T4Episode, T4Vod;
 import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/category/category_controller.dart'
     show openClickerCategory;
@@ -708,6 +709,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
       // 相关推荐表同在同步段读（点播对齐凡人批笔4）：空表整区不
       // 渲染；非视频源控制器侧恒空表，此处不另判 kind
       final related = c.relatedVods.toList();
+      // 作品区同在同步段读（方案B）：只读类型化
+      // DramaSiteDetail.works；空表整区不渲染。
+      final works = c.vod.dramaDetail.works;
       return LayoutBuilder(
         builder: (context, cons) {
           Widget board() => EpisodeBoard(
@@ -731,6 +735,7 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                   const SizedBox(height: 12),
                   SizedBox(height: 260, child: board()),
                   if (related.isNotEmpty) _relatedStrip(c, related),
+                  if (works.isNotEmpty) _worksStrip(c, works),
                 ],
               ),
             );
@@ -755,6 +760,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
               // 页尾相关推荐（点播对齐凡人批笔4）：选集板下方常驻
               // 横滑条，空表不占位
               if (related.isNotEmpty) _relatedStrip(c, related),
+              // 作品区（海阔详情作品卡）：选集板下方、相关推荐同款
+              // 横滑条，空表不占位
+              if (works.isNotEmpty) _worksStrip(c, works),
             ],
           );
         },
@@ -785,6 +793,36 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             itemCount: related.length,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, i) => _relatedCard(c, related[i]),
+          ),
+        ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
+  /// 作品区（方案B）：标题 + 横滑海报小卡（5:7 封面 + 两行片名 +
+  /// 备注行），与相关推荐同款外观但数据完全独立。数据只来自
+  /// DramaSiteDetail.works，空表整区不渲染；点卡时才转 T4Vod，
+  /// 走 controller 原地换片（先停播再换数据，不堆新路由）。
+  Widget _worksStrip(DetailController c, List<DramaSiteWork> works) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 10, 12, 6),
+          child: Text(
+            '作品',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+        SizedBox(
+          height: 134,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: works.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => _relatedCard(c, works[i].toT4Vod()),
           ),
         ),
         const SizedBox(height: 6),

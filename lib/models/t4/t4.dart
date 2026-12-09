@@ -328,6 +328,91 @@ String episodeDisplayName(String rawName, int index) {
   return name;
 }
 
+/// 详情页作品区的一张作品卡（方案B，2026-12-09 用户定版）：
+/// 与相关推荐、选集彻底分开的类型化条目，不借 extra 袋子传数据。
+class DramaSiteWork {
+  final String id;
+  final String title;
+  final String pic;
+  final String desc;
+  final String url;
+
+  const DramaSiteWork({
+    required this.id,
+    required this.title,
+    this.pic = '',
+    this.desc = '',
+    required this.url,
+  });
+
+  factory DramaSiteWork.fromJson(dynamic raw) {
+    final json = raw is Map ? raw : const <String, dynamic>{};
+    String s(List<String> keys) {
+      for (final key in keys) {
+        final value = json[key]?.toString() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+      return '';
+    }
+
+    final url = s(['url', 'vod_id', 'id']);
+    return DramaSiteWork(
+      id: s(['id', 'vod_id', 'url']),
+      title: s(['title', 'vod_name', 'name']),
+      pic: s(['pic', 'vod_pic', 'img', 'pic_url']),
+      desc: s(['desc', 'vod_remarks', 'remarks', 'note']),
+      url: url,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'pic': pic,
+        'desc': desc,
+        'url': url,
+        // 兼容既有 T4 JSON 形状，旧读端仍能认作品卡。
+        'vod_id': id,
+        'vod_name': title,
+        'vod_pic': pic,
+        'vod_remarks': desc,
+      };
+
+  /// 点卡时才转成详情页既有换片入参；渲染与存储始终保留本类型。
+  T4Vod toT4Vod() => T4Vod(
+        vodId: id.isEmpty ? url : id,
+        vodName: title,
+        vodPic: pic,
+        vodRemarks: desc,
+      );
+}
+
+/// 站点详情的类型化扩展（方案B）：作品区只从 [works] 读，
+/// 不与相关推荐共用上限/回落逻辑，也不走 extra 映射。
+class DramaSiteDetail {
+  final List<DramaSiteWork> works;
+
+  const DramaSiteDetail({this.works = const []});
+
+  DramaSiteDetail copyWith({List<DramaSiteWork>? works}) =>
+      DramaSiteDetail(works: works ?? this.works);
+
+  factory DramaSiteDetail.fromJson(dynamic raw) {
+    final list = raw is Map ? raw['works'] : raw;
+    return DramaSiteDetail(
+      works: [
+        if (list is List)
+          for (final work in list)
+            if (work is Map) DramaSiteWork.fromJson(work),
+      ],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'works': [for (final work in works) work.toJson()],
+      };
+}
+
 class T4Vod {
   final String vodId;
   final String vodName;
@@ -350,6 +435,17 @@ class T4Vod {
   final String playUrl;
   final String vodTag;
 
+  /// 类型化站点详情扩展（方案B）：作品区唯一数据源。
+  final DramaSiteDetail dramaDetail;
+
+  /// 作品区便捷读口；真源始终是 [dramaDetail.works]。
+  List<DramaSiteWork> get works => dramaDetail.works;
+
+  /// 目录卡下钻 id（SOURCE-COMPAT #56）：蜘蛛以
+  /// folder_id/drill_id/folderId 声明的目录地址，与 vod_id
+  /// 不同时以它作分类 id 请求下一层；空 = 回落 vod_id。
+  final String folderId;
+
   T4Vod({
     required this.vodId,
     required this.vodName,
@@ -366,7 +462,10 @@ class T4Vod {
     this.playFrom = '',
     this.playUrl = '',
     this.vodTag = '',
-  });
+    this.folderId = '',
+    DramaSiteDetail? dramaDetail,
+    List<DramaSiteWork> works = const [],
+  }) : dramaDetail = dramaDetail ?? DramaSiteDetail(works: works);
 
   factory T4Vod.fromJson(dynamic raw) {
     final json = raw is Map ? raw : const <String, dynamic>{};
@@ -382,6 +481,17 @@ class T4Vod {
       return v?.toString() ?? '';
     }
 
+    // 真实分类标签优先级（#56）：type_name > category >
+    // vod_class > vod_type_name/typeName，蜘蛛写任一即可；
+    // 此前只认 vod_class，写 type_name 的源卡片分类恒丢。
+    String firstOf(List<String> keys) {
+      for (final k in keys) {
+        final v = s(k).trim();
+        if (v.isNotEmpty) return v;
+      }
+      return '';
+    }
+
     return T4Vod(
       vodId: s('vod_id'),
       vodName: s('vod_name'),
@@ -393,11 +503,14 @@ class T4Vod {
       lang: s('vod_lang'),
       actor: s('vod_actor'),
       director: s('vod_director'),
-      vodClass: s('vod_class'),
+      vodClass: firstOf(
+          ['type_name', 'category', 'vod_class', 'vod_type_name', 'typeName']),
       score: s('vod_score'),
       playFrom: sj('vod_play_from'),
       playUrl: sj('vod_play_url'),
       vodTag: s('vod_tag'),
+      folderId: firstOf(['folder_id', 'drill_id', 'folderId']),
+      dramaDetail: DramaSiteDetail.fromJson(json),
     );
   }
 
@@ -406,23 +519,34 @@ class T4Vod {
   bool get isValid =>
       (vodId.isNotEmpty || vodName.isNotEmpty) && vodId != 'no_data';
 
-  T4Vod copyWith({String? vodId, String? vodPic, String? vodName}) => T4Vod(
-    vodId: vodId ?? this.vodId,
-    vodName: vodName ?? this.vodName,
-    vodPic: vodPic ?? this.vodPic,
-    vodRemarks: vodRemarks,
-    content: content,
-    year: year,
-    area: area,
-    lang: lang,
-    actor: actor,
-    director: director,
-    vodClass: vodClass,
-    score: score,
-    playFrom: playFrom,
-    playUrl: playUrl,
-    vodTag: vodTag,
-  );
+  T4Vod copyWith({
+    String? vodId,
+    String? vodPic,
+    String? vodName,
+    String? folderId,
+    List<DramaSiteWork>? works,
+    DramaSiteDetail? dramaDetail,
+  }) =>
+      T4Vod(
+        vodId: vodId ?? this.vodId,
+        vodName: vodName ?? this.vodName,
+        vodPic: vodPic ?? this.vodPic,
+        vodRemarks: vodRemarks,
+        content: content,
+        year: year,
+        area: area,
+        lang: lang,
+        actor: actor,
+        director: director,
+        vodClass: vodClass,
+        score: score,
+        playFrom: playFrom,
+        playUrl: playUrl,
+        vodTag: vodTag,
+        folderId: folderId ?? this.folderId,
+        dramaDetail: dramaDetail ??
+            (works == null ? this.dramaDetail : DramaSiteDetail(works: works)),
+      );
 
   /// 详情图缺省回退（约定）：detail 未返回有效图片时沿用进详情页前
   /// 列表卡片的图（如红果果等源 detail 不回传 vod_pic）
@@ -435,6 +559,10 @@ class T4Vod {
   /// 目录型条目（文件管理器式源）：宽松匹配，兼容 'folder xxx' 附加词形态
   /// （对齐 DrPlayer vod_tag.includes('folder')，勿改全等；docs/t4/FOLDER-DESIGN.md §3.1）
   bool get isFolder => vodTag.contains('folder');
+
+  /// 下钻请求 id：显式 folderId 优先，缺失回落 vod_id 本身
+  /// （folder 页以它作分类 id 发 category 请求）。
+  String get drillId => folderId.isNotEmpty ? folderId : vodId;
 
   /// msearch 条目（TVBox 源生态约定）：vod_id 带 `msearch:` 前缀 = 搜索
   /// 关键词入口，点击不进详情、拿名字跳全局搜索（SOURCE-COMPAT #27）
@@ -503,6 +631,41 @@ class T4Page {
   final int page;
   final bool hasNext;
   const T4Page({required this.list, required this.page, required this.hasNext});
+}
+
+/// 分页 hasNext 判定单点（SOURCE-COMPAT #55，移植番茄 12.74
+/// pagecount=0 语义）：各引擎客户端（T4/drpy3/py/jar/qjs/cms）
+/// 共用，禁止再各写一份。
+///
+/// - `pagecount`/`totalPages` 为正 = 真实总页数，按
+///   `pg < pagecount` 收口；
+/// - 缺失或 ≤0 = 总页数未知（AV研究院等 py 源回 0）：此前
+///   `pg < 0` 恒假、第一页就判死翻页；现在本页有货就允许
+///   翻下一页，空页自然停；
+/// - 未知时再看 `total`/`recordcount` 与 `limit`/`pagesize`
+///   估算；都判不出假定还有下一页，由空列表翻页终止兜底。
+bool resolveT4HasNext(
+  Map<String, dynamic>? json,
+  int listLength,
+  int pg,
+) {
+  if (json == null) return false;
+  int? toInt(dynamic v) {
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v);
+    return null;
+  }
+
+  final pagecount = toInt(json['pagecount']) ?? toInt(json['totalPages']);
+  if (pagecount != null && pagecount > 0) return pg < pagecount;
+  if (listLength <= 0) return false;
+  final total = toInt(json['total']) ?? toInt(json['recordcount']);
+  final limit = toInt(json['limit']) ?? toInt(json['pagesize']);
+  if (total != null && limit != null && limit > 0) {
+    return pg * limit < total;
+  }
+  return true;
 }
 
 /// novel / pics 为壳子自定义阅读协议（docs/reader/READER-DESIGN.md §3.1）：

@@ -59,11 +59,18 @@ class HikerSpiderClient {
     return runtime;
   }
 
-  T4Vod _itemToVod(HikerListItem item) => T4Vod(
+  /// 条目 → T4 卡（#56 folder 元信息透传）：目录卡带
+  /// vodTag=folder＋folderId，openVod 既有分发进 /folder
+  /// 目录页以 drillId 作分类 id 请求作品网格；真实分类名
+  /// 进 vodClass 作卡片标签。普通卡行为不变。
+  static T4Vod itemToVod(HikerListItem item) => T4Vod(
         vodId: item.url,
         vodName: item.title,
         vodPic: item.pic,
         vodRemarks: item.desc,
+        vodClass: item.category,
+        vodTag: item.isFolder ? 'folder' : '',
+        folderId: item.isFolder ? item.drillId : '',
       );
 
   /// 派生分类 typeId 前缀：规则无声明分类（class_name/class_url
@@ -97,7 +104,7 @@ class HikerSpiderClient {
 
   List<T4Vod> _contentVods(List<HikerListItem> items) => [
         for (final item in items)
-          if (isContentItem(item)) _itemToVod(item),
+          if (isContentItem(item)) itemToVod(item),
       ];
 
   /// 导航项 → 派生分类（名剥激活标记「✓ 」；空名不入列）。
@@ -117,6 +124,8 @@ class HikerSpiderClient {
   /// 首页：分类 = 规则 class_name/class_url 声明优先；无声明时
   /// 由首页结果的导航项派生（pages 子页框架型规则的分类全在
   /// 子页表里下发）；推荐列表只收内容卡，导航/版式件不入列。
+  /// 规则 pages 有两页以上可当 tab 的小程序页时，顶部多 tab
+  /// 分类（`page:<path>`）排在最前（移植：番茄 12.50，76de4a0）。
   Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
       List<T4Vod> list})?> home() async {
     final rt = await _rt();
@@ -129,15 +138,24 @@ class HikerSpiderClient {
       items = <HikerListItem>[];
     }
     final declared = rt.rule.classes;
-    final classes = declared.isNotEmpty
-        ? [for (final c in declared) T4Category(typeId: c.id, name: c.name)]
-        : derivedClasses(items);
+    final classes = <T4Category>[
+      for (final page in hikerUiPages(rt.rule))
+        T4Category(typeId: '$pageTabPrefix${page.path}', name: page.label),
+      if (declared.isNotEmpty)
+        for (final c in declared) T4Category(typeId: c.id, name: c.name)
+      else
+        ...derivedClasses(items),
+    ];
     return (
       classes: classes,
       filters: const <String, List<T4FilterGroup>>{},
       list: _contentVods(items),
     );
   }
+
+  /// 顶部多 tab 的分类 id 前缀（与 hiker_runtime 的
+  /// [hikerPageTabPrefix] 同值，适配层本地一份免跨层引用）。
+  static const pageTabPrefix = hikerPageTabPrefix;
 
   Future<T4Page> category({
     required String tid,
@@ -147,6 +165,24 @@ class HikerSpiderClient {
     final rt = await _rt();
     if (tid.startsWith(navClassPrefix)) {
       return _navCategory(rt, tid, pg);
+    }
+    // 顶部多 tab 的小程序页：`page:<path>` 直接跑那一页自己的脚本，
+    // 不套分类取数（那一页有自己的 myUrl 与 exports 方法）。
+    if (tid.startsWith(pageTabPrefix)) {
+      final items = await rt.catalogForPage(
+        tid.substring(pageTabPrefix.length),
+        pg,
+      );
+      final list = _contentVods(items);
+      return T4Page(list: list, page: pg, hasNext: list.isNotEmpty);
+    }
+    // folder 下钻（#56）：tid 是目录卡的 @rule 子页地址时按
+    // 目录求值出作品网格，不进 detail。hasNext 以本页有货
+    // 为准（子页脚本自管页码时靠空页终止，与上游同口径）。
+    if (tid.contains('@rule=')) {
+      final items = await rt.catalogSubpage(tid, pg);
+      final list = _contentVods(items);
+      return T4Page(list: list, page: pg, hasNext: list.isNotEmpty);
     }
     final items = await rt.category(tid, pg);
     final list = _contentVods(items);
@@ -245,6 +281,7 @@ class HikerSpiderClient {
               '${ep.name}\$${encodeEpisodeUrl(ep.url)}',
           ].join('#'),
       ].join('\$\$\$'),
+      dramaDetail: d.dramaDetail,
     );
   }
 

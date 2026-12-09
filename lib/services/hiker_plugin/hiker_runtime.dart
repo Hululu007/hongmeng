@@ -1,3 +1,5 @@
+import 'package:ds_player/models/t4/t4.dart'
+    show DramaSiteDetail, DramaSiteWork;
 import 'package:ds_player/services/qjs_plugin/hiker_eval.dart';
 import 'package:ds_player/utils/json_utils.dart';
 
@@ -5,6 +7,7 @@ import 'hiker_core_eval.dart';
 import 'hiker_crypto.dart';
 import 'hiker_prelude.dart';
 import 'hiker_rule.dart';
+import 'hiker_text_clean.dart';
 
 /// 海阔运行时（鸿蒙海阔批·件1）：把一条海阔规则的某个操作
 /// （home/category/detail/search/play）组装成驱动脚本，交
@@ -35,6 +38,9 @@ class HikerListItem {
     required this.desc,
     required this.url,
     this.colType = '',
+    this.kind = '',
+    this.folderId = '',
+    this.category = '',
   });
   final String title;
   final String pic;
@@ -47,6 +53,22 @@ class HikerListItem {
   /// 适配层分段判别的依据（SOURCE-COMPAT #39）——导航/版式件与
   /// 内容卡靠它分开，丢了它分类就会被摊平进视频列表。
   final String colType;
+
+  /// 目录卡元信息（SOURCE-COMPAT #56，移植番茄 12.68 folder
+  /// 下钻）：规则以 kind/vod_tag/extra.kind=folder 声明的女优/
+  /// 分类卡是目录不是单片，点开应以 [folderId] 再请求目录出
+  /// 作品网格，不能进 detail 把作品列表误当选集（「暂无剧集」
+  /// 根因）。[category] 是规则声明的真实分类名
+  /// （type_name>category>vod_class），卡片标签优先显示它。
+  final String kind;
+  final String folderId;
+  final String category;
+
+  bool get isFolder => kind == 'folder';
+
+  /// 下钻 id：显式 folder_id 优先，缺失回落条目 url 本身
+  /// （@rule 子页地址即下钻址）。
+  String get drillId => folderId.isNotEmpty ? folderId : url;
 }
 
 /// 一条播放线路（详情转换产出）。
@@ -64,12 +86,152 @@ class HikerDetailData {
     required this.content,
     required this.lines,
     required this.pics,
+    this.dramaDetail = const DramaSiteDetail(),
   });
   final String name;
   final String pic;
   final String content;
   final List<HikerPlayLine> lines;
   final List<String> pics;
+
+  /// 类型化站点详情（方案B，2026-12-09 用户定版）：作品卡只进
+  /// [DramaSiteDetail.works]，不借 extra，也不与相关推荐混流。
+  final DramaSiteDetail dramaDetail;
+
+  List<DramaSiteWork> get works => dramaDetail.works;
+}
+
+/// 规则声明的一个小程序页面（pages 里的一页），供壳里顶部多 tab 用
+/// （移植：番茄 12.50，76de4a0）。
+class HikerUiPage {
+  const HikerUiPage({
+    required this.path,
+    required this.label,
+    required this.isEntry,
+  });
+
+  final String path;
+
+  /// 壳里显示的 tab 名（认得出的中文名，认不出就用 path 尾段）。
+  final String label;
+
+  /// 是不是规则入口页（入口页通常就是首页）。
+  final bool isEntry;
+
+  @override
+  String toString() => 'HikerUiPage($path → $label)';
+}
+
+/// 顶部多 tab 的分类 id 前缀：`page:<path>`。
+const String hikerPageTabPrefix = 'page:';
+
+/// pages 里不该当成顶部 tab 的页：详情、播放、搜索、网页容器这些
+/// 不是"换一面看列表"，列成 tab 只会点了空白。
+const _hikerNonTabPageSegments = {
+  'detail',
+  'details',
+  'info',
+  'play',
+  'player',
+  'playpage',
+  'video',
+  'read',
+  'reader',
+  'search',
+  'webview',
+  'web',
+  'browser',
+  'about',
+  'setting',
+  'settings',
+};
+
+/// path → tab 中文名。认不出就看 path 最后一段，首字母大写。
+const _hikerPageLabels = {
+  'index': '首页',
+  'home': '首页',
+  'main': '首页',
+  'first': '首页',
+  'shouye': '首页',
+  'category': '分类',
+  'categories': '分类',
+  'class': '分类',
+  'classes': '分类',
+  'type': '分类',
+  'types': '分类',
+  'fenlei': '分类',
+  'rank': '排行',
+  'ranking': '排行',
+  'top': '排行',
+  'paihang': '排行',
+  'hot': '热播',
+  'new': '最新',
+  'latest': '最新',
+  'zuixin': '最新',
+  'topic': '专题',
+  'topics': '专题',
+  'special': '专题',
+  'zt': '专题',
+  'mine': '我的',
+  'user': '我的',
+  'my': '我的',
+};
+
+/// 这一页的名字是不是「首页」（index/home/main 这类别名）。
+bool _hikerPageIsHome(String path) =>
+    _hikerPageLabel(path, isEntry: false) == '首页';
+
+String _hikerPageLabel(String path, {required bool isEntry}) {
+  final segments = path
+      .split(RegExp(r'[/\\]'))
+      .where((s) => s.trim().isNotEmpty)
+      .toList();
+  final last = segments.isEmpty ? path : segments.last;
+  final key = last.replaceAll(RegExp(r'\.(js|json|html?)$'), '').toLowerCase();
+  final known = _hikerPageLabels[key];
+  if (known != null) return known;
+  if (isEntry) return '首页';
+  final cleaned = key.replaceAll(RegExp(r'[_\-]+'), ' ').trim();
+  if (cleaned.isEmpty) return path;
+  return cleaned
+      .split(' ')
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1))
+      .join(' ');
+}
+
+bool _hikerPageIsNonTab(String path) {
+  final segments = path
+      .toLowerCase()
+      .split(RegExp(r'[/\\_\-\.]'))
+      .where((s) => s.isNotEmpty);
+  return segments.any(_hikerNonTabPageSegments.contains);
+}
+
+/// 规则 pages → 顶部 tab 清单（入口页在最前，详情/播放类页剔掉）。
+///
+/// 只有两页以上才有"多页"可言：一页时返回空表，浏览页照旧只出分类条。
+/// DS 没有上游的 entryPagePath 字段，入口页按「名字认得出首页」优先、
+/// 认不出取第一页（与上游的回落序一致）。
+List<HikerUiPage> hikerUiPages(HikerRule rule) {
+  final paths = rule.pages.keys.where((p) => !_hikerPageIsNonTab(p)).toList();
+  if (paths.length < 2) return const [];
+  // tab 条第一颗得是"首页"那一面：优先取名字认得出「首页」的页，
+  // 认不出才退成第一个能当 tab 的页，别把分类顶到首页前面。
+  final entry = paths.firstWhere(_hikerPageIsHome, orElse: () => paths.first);
+  paths.sort((a, b) {
+    if (a == entry) return -1;
+    if (b == entry) return 1;
+    return a.compareTo(b);
+  });
+  return [
+    for (final path in paths)
+      HikerUiPage(
+        path: path,
+        label: _hikerPageLabel(path, isEntry: path == entry),
+        isEntry: path == entry,
+      ),
+  ];
 }
 
 const _pcUa =
@@ -104,18 +266,68 @@ class HikerRuntime {
   static const _listTimeout = Duration(seconds: 45);
   static const _playTimeout = Duration(seconds: 30);
 
-  /// url 模板拼装：##fyclass##/##fypage## 是分段占位——替换后
-  /// 保留 ## 分隔（真规则实测口径：鉴黄师 find_rule 按
-  /// MY_URL.split('##') 取分类段，pp[1] 是分类、页码另走
-  /// MY_PAGE）。模板尾段共享分隔符的形态（##fyclass##fypage，
-  /// 尾个占位无尾随 ##）一并处理。声明式规则由宿主取数时去 ##
-  /// 标记拼真实地址（见垫片 getResCode 与声明式操作体）。
-  String urlFor(String classId, int page) {
-    var u = rule.url;
-    u = u.replaceAll('##fyclass##', '##$classId##');
-    u = u.replaceAll('##fypage##', '##$page##');
-    u = u.replaceAll('##fypage', '##$page');
-    return u;
+  /// url 模板拼装（SOURCE-COMPAT #53，移植番茄 12.72 分类
+  /// 修复）：模板型 url——占位嵌在路径/查询里
+  /// （`https://站/list/fyclass/fypage.html`）或 ## 分段里
+  /// （`hiker://empty##fyclass##fypage`）——整条代入即 MY_URL，
+  /// 不再挂分段尾巴。此前只代入 `##fyclass##` 分段形态，路径
+  /// 模板的 fyclass/fypage 原样留在地址里发给服务器，站方对
+  /// 这种地址一律回首页/同一页，于是每个分类列表都一样
+  /// （官方 App 正常）。分段形态代入后仍保留 ## 分隔
+  /// （鉴黄师 find_rule 按 MY_URL.split('##') 取分类段的口径
+  /// 不变）；声明式规则由宿主取数时去 ## 标记拼真实地址
+  /// （见垫片 getResCode 与声明式操作体），JS 规则 fetch 时
+  /// 垫片剥 ## 尾巴（见 hiker_prelude __hkFetchRaw）。
+  String urlFor(String classId, int page) =>
+      substituteTemplate(rule.url, cls: classId, page: page);
+
+  /// 海阔 url 模板整条代入（纯函数）：[firstPage=…]、
+  /// fypage@起值@*步长@、fypage@偏移、裸占位
+  /// fyclass/fypage/fyarea/fyyear/fysort/fyAll、%%→**→关键词。
+  /// DS 无筛选值下发，fyarea/fyyear/fysort 代入空串（与上游
+  /// 无筛选时同口径）。js:/data:/file:/blob: 与非
+  /// hiker://empty## 的 hiker:// 地址不是模板，原样返回。
+  static String substituteTemplate(
+    String template, {
+    required String cls,
+    required int page,
+    String keyword = '',
+  }) {
+    var out = template;
+    if (RegExp(r'^(js|data|file|blob):', caseSensitive: false)
+        .hasMatch(out)) {
+      return out;
+    }
+    if (out.toLowerCase().startsWith('hiker://') &&
+        !out.toLowerCase().startsWith('hiker://empty##')) {
+      return out;
+    }
+    final fp = RegExp(r'\[firstPage=([^\]]*)\]').firstMatch(out);
+    if (fp != null) {
+      if (page == 1) {
+        out = fp.group(1)!;
+      } else {
+        out = out.replaceAll(RegExp(r'\[firstPage=[^\]]*\]'), '');
+      }
+    }
+    out = out.replaceAllMapped(
+      RegExp(r'fypage@(-?\d+)@\*(-?\d+)@'),
+      (m) =>
+          '${int.parse(m.group(1)!) + (page - 1) * int.parse(m.group(2)!)}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'fypage@(-?\d+)(?!@)'),
+      (m) => '${page + int.parse(m.group(1)!)}',
+    );
+    out = out.replaceAll(RegExp(r'\bfypage\b'), '$page');
+    out = out.replaceAll(RegExp(r'\bfyclass\b'), cls);
+    out = out.replaceAll(RegExp(r'\bfyarea\b'), '');
+    out = out.replaceAll(RegExp(r'\bfyyear\b'), '');
+    out = out.replaceAll(RegExp(r'\bfysort\b'), '');
+    out = out.replaceAll('fyAll', cls);
+    out = out.replaceAll('%%', '**');
+    if (out.contains('**')) out = out.split('**').join(keyword);
+    return out;
   }
 
   String _driver({
@@ -220,6 +432,48 @@ class HikerRuntime {
     ];
   }
 
+  /// 条目的 folder/分类元信息收割（#56）：目录卡认
+  /// `kind=folder`/`vod_tag=folder`/`extra.kind=folder`，下钻
+  /// id 认 `folder_id`/`drill_id`/`folderId`/`extra` 内同名键，
+  /// 缺失回落条目 url 本身（@rule 子页地址即下钻址）。真实
+  /// 分类优先级 `type_name`>`category`>`vod_class`（extra 内
+  /// 同名键兜底），与 TVBox 路一致。
+  static ({String kind, String folderId, String category}) itemFolderMeta(
+    Map raw,
+    String url,
+  ) {
+    final extra = raw['extra'];
+    final extraMap = extra is Map ? extra : const {};
+    String pick(List<Object?> values) {
+      for (final v in values) {
+        final s = '${v ?? ''}'.trim();
+        if (s.isNotEmpty) return s;
+      }
+      return '';
+    }
+
+    final rawKind = pick([raw['kind'], raw['vod_tag'], extraMap['kind']]);
+    final kind = rawKind == 'folder' ? 'folder' : '';
+    var folderId = pick([
+      raw['folder_id'],
+      raw['drill_id'],
+      raw['folderId'],
+      extraMap['folderId'],
+      extraMap['folder_id'],
+      extraMap['drillId'],
+    ]);
+    if (folderId.isEmpty && kind == 'folder') folderId = url;
+    final category = pick([
+      raw['type_name'],
+      raw['category'],
+      raw['vod_class'],
+      extraMap['type_name'],
+      extraMap['category'],
+      extraMap['vod_class'],
+    ]);
+    return (kind: kind, folderId: folderId, category: category);
+  }
+
   static HikerListItem _itemFromMap(Map raw) {
     String pick(List<String> keys) {
       for (final k in keys) {
@@ -229,12 +483,17 @@ class HikerRuntime {
       return '';
     }
 
+    final url = pick(['url', 'link']);
+    final meta = itemFolderMeta(raw, url);
     return HikerListItem(
       title: _cleanText(pick(['title', 'name'])),
       pic: cleanPicUrl(pick(['pic_url', 'img', 'pic', 'cover'])),
       desc: _cleanText(pick(['desc', 'description', 'remarks'])),
-      url: pick(['url', 'link']),
+      url: url,
       colType: raw['col_type']?.toString().trim() ?? '',
+      kind: meta.kind,
+      folderId: meta.folderId,
+      category: meta.category,
     );
   }
 
@@ -242,26 +501,107 @@ class HikerRuntime {
   /// 约定，DS 图片链不认、留在址里图必裂）——只留地址本体。
   /// 后缀五种（SOURCE-COMPAT #41，此前只剥 `@Referer=`）：
   /// Referer/User-Agent/Cookie/js/headers，取最先出现处截断。
+  /// 头表单独解析见 [splitPicSuffix]：带头的封面把头拼回
+  /// `@Key=Value` 形态（`parseT4PicUrl` 的取图口径），图片链
+  /// 收到头才取得到图（指南 3.7，977 条规则用这套给封面补头）。
   static String cleanPicUrl(String url) {
-    var u = stripFlagSegments(url);
-    var cut = u.length;
-    for (final marker in const [
+    final split = splitPicSuffix(url);
+    if (split.url.isEmpty) return '';
+    if (split.headers.isEmpty) return split.url;
+    // 值里带 `@` 的头拼不回 `@Key=Value` 形态（parseT4PicUrl
+    // 按 `@` 切段会劈坏值）：这类头丢弃，只保地址本体。
+    final suffix = StringBuffer();
+    for (final e in split.headers.entries) {
+      if (e.value.contains('@')) continue;
+      suffix.write('@${e.key}=${e.value}');
+    }
+    return '${split.url}$suffix';
+  }
+
+  /// 拆海阔图片地址：`base@Referer=…@headers={…}` → 本体 + 请求头表
+  /// （移植：番茄 12.52，419f0b4，指南 3.7）。
+  ///
+  /// - `@headers={JSON}` 里的键值逐项进头表（同键以后出现的为准）；
+  /// - `@Referer=` / `@User-Agent=` / `@Cookie=<redacted> 同名头；
+  /// - `@js=` 是 Glide 侧字节加工脚本，壳里不执行（如实忽略，地址仍剥干净）；
+  /// - `#originalSize#` / `#ignoreVideo=true#` 等 `#旗标#` 一并剥掉；
+  ///   `#ignoreImg=true#` 表示「不要这张图」，回空地址；
+  /// - 其余尾旗标段（如 `#.jpg#`）仍按 DS 既有口径剥干净（见
+  ///   [stripFlagSegments]），不留进取图地址。
+  ///
+  /// 没有后缀时原样返回，headers 为空表。
+  static ({String url, Map<String, String> headers}) splitPicSuffix(
+    String raw,
+  ) {
+    var text = raw.trim();
+    if (text.isEmpty) return (url: '', headers: const {});
+    // 图片旗标：只剥不影响取址的那几个。
+    for (final flag in const ['#originalSize#', '#ignoreVideo=true#']) {
+      text = text.replaceAll(flag, '');
+    }
+    if (text.contains('#ignoreImg=true#')) {
+      return (url: '', headers: const {});
+    }
+    const markers = <String>[
+      '@headers=',
       '@Referer=',
       '@User-Agent=',
       '@Cookie=',
       '@js=',
-      '@headers=',
-    ]) {
-      final at = u.indexOf(marker);
-      if (at > 0 && at < cut) cut = at;
+    ];
+    final headers = <String, String>{};
+    var first = -1;
+    for (final marker in markers) {
+      final index = text.indexOf(marker);
+      if (index > 0 && (first < 0 || index < first)) first = index;
     }
-    if (cut < u.length) u = u.substring(0, cut);
-    return u.trim();
+    if (first <= 0) {
+      return (url: stripFlagSegments(text), headers: headers);
+    }
+    final base = text.substring(0, first);
+    var rest = text.substring(first);
+    while (rest.isNotEmpty) {
+      String? matched;
+      for (final marker in markers) {
+        if (rest.startsWith(marker)) {
+          matched = marker;
+          break;
+        }
+      }
+      if (matched == null) break;
+      rest = rest.substring(matched.length);
+      // 值到下一个标记为止；@js= 吃到结尾（脚本里可能带 @）。
+      var cut = rest.length;
+      if (matched != '@js=') {
+        for (final marker in markers) {
+          final index = rest.indexOf(marker);
+          if (index >= 0 && index < cut) cut = index;
+        }
+      }
+      final value = rest.substring(0, cut).trim();
+      rest = rest.substring(cut);
+      if (value.isEmpty || matched == '@js=') continue;
+      if (matched == '@headers=') {
+        final decoded = JsonUtils.parse(value);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final key = '${entry.key}'.trim();
+            final headerValue = '${entry.value}'.trim();
+            if (key.isEmpty || headerValue.isEmpty) continue;
+            headers[key] = headerValue;
+          }
+        }
+        // 头 JSON 坏了就只剥后缀：宁可少一个头，也别把整段塞进 URL。
+        continue;
+      }
+      headers[matched.substring(1, matched.length - 1)] = value;
+    }
+    return (url: stripFlagSegments(base), headers: headers);
   }
 
   /// 剥海阔尾旗标段（`#…#` 成对段，如 `#isVideo=true#`/`#.jpg#`）：
   /// 旗标是给海阔本体的呈现/取流提示，不是地址本体；单 `#` 的
-  /// 真 fragment 不动。
+  /// 真 fragment 不动。图片地址仍走这条（图片后缀口径不变）。
   static String stripFlagSegments(String url) {
     var u = url.trim();
     final re = RegExp(r'(#[^#]*#)+$');
@@ -272,11 +612,81 @@ class HikerRuntime {
     }
   }
 
-  static String _cleanText(String s) => s
-      .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .trim();
+  /// 官方页面旗标表（指南 3.14，番茄 12.48，9ffd2ec，按官方
+  /// `UrlDetector.clearTag` 同名表补全）：只认表里的名字，规则
+  /// 自造的旗标原样保留，免得把真锚点吃掉（官方表里也没有的
+  /// `noCookie`/`isVertical` 一律不认）。
+  static const hikerPageFlags = <String>{
+    'noLoading',
+    'noHistory',
+    'noRecordHistory',
+    'noRefresh',
+    'noPre',
+    'autoPage',
+    'autoCache',
+    'cacheOnly',
+    'background',
+    'pre',
+    'immersiveTheme',
+    'fullTheme',
+    'readTheme',
+    'gameTheme',
+    'originalSize',
+    'ignoreVideo=true',
+    'isVideo=true',
+    'ignoreImg=true',
+    'isMusic=true',
+    'ignoreMusic=true',
+    'ignoreM3U8',
+    'isM3u8',
+    'm3u8',
+    // 官方 8.83 表里此前没认的旗标：自动阅读、内存分页、
+    // 极速播放、元数据校验、线程数（`threads=N` 按名认）。
+    'autoReader',
+    'memoryPage',
+    'fastPlayMode',
+    'checkMetadata=false',
+  };
+
+  /// 把地址里的页面旗标（`#isVideo=true#`、`#immersiveTheme#` 等）剥掉。
+  ///
+  /// 官方写法是「地址#旗标1#旗标2#」，旗标之间共用一个 `#`。
+  /// 按 `#` 切段判定，段与段互不影响：官方表里的段进 flags、
+  /// 未知段（地址自己的锚点、规则自造片段）原顺序保留；末尾
+  /// 没闭合的旗标段（如 `#isVideo=true`）同样剥离。取流链
+  /// （play）与选集址经此收口，图片地址仍走 [stripFlagSegments]。
+  static ({String url, Set<String> flags}) splitPageFlags(String raw) {
+    final flags = <String>{};
+    var url = raw.trim();
+    if (url.isEmpty || !url.contains('#')) return (url: url, flags: flags);
+    final firstHash = url.indexOf('#');
+    final head = url.substring(0, firstHash);
+    final tail = url.substring(firstHash + 1);
+    final parts = tail.split('#');
+    final endsWithHash = parts.isNotEmpty && parts.last.isEmpty;
+    if (endsWithHash) parts.removeLast();
+    final kept = <String>[];
+    for (final part in parts) {
+      if (part.isEmpty) continue;
+      final eq = part.indexOf('=');
+      final name = eq < 0 ? part : part.substring(0, eq);
+      // `#threads=3#` 是官方表里的正则旗标（并发数），值不固定，按名认。
+      final isThreads = name == 'threads' && eq > 0 && part.length > eq + 1;
+      if (hikerPageFlags.contains(part) || isThreads) {
+        flags.add(part);
+        continue;
+      }
+      kept.add(part);
+    }
+    if (kept.isEmpty) return (url: head.trim(), flags: flags);
+    final rebuilt = '$head#${kept.join('#')}${endsWithHash ? '#' : ''}'.trim();
+    return (url: rebuilt, flags: flags);
+  }
+
+  /// 单行文本清洗（标题/描述）：转义/URL 编码/base64/双层实体/
+  /// 标签/GBK 乱码/区块指令逐种按形态还原（移植：番茄 12.53/12.54，
+  /// 见 [cleanHikerText]）；正常中文一个字不动。
+  static String _cleanText(String s) => cleanHikerText(s);
 
   /// 首页推荐（第一分类第一页；无分类时直接 url 模板）。
   Future<List<HikerListItem>> homeList() {
@@ -300,6 +710,74 @@ class HikerRuntime {
         myType: 'category',
         page: pg,
         opBody: _findRuleBody,
+      ),
+      timeout: _listTimeout,
+    );
+  }
+
+  /// 多页 tab 的列表取数（移植：番茄 12.50，76de4a0）：跑该页自己
+  /// 的脚本，条目仍走同一套映射。
+  ///
+  /// 页脚本是模块（写了 `$.exports`）时取它的 home/index 方法；是纯
+  /// 脚本页就整页直跑。跑不出条目返回空页（不抛，页面显示"暂无内容"
+  /// 比一句规则报错友好）。
+  Future<List<HikerListItem>> catalogForPage(String pagePath, int page) async {
+    final code = rule.pages[pagePath] ?? '';
+    if (code.trim().isEmpty) return const [];
+    try {
+      return await _runList(
+        _driver(
+          myUrl: 'hiker://page/$pagePath',
+          myType: 'category',
+          page: page,
+          opBody: _pageBody(pagePath, code),
+        ),
+        timeout: _listTimeout,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 小程序页脚本 → 操作体：模块页走 `$.require` 取 home/index/
+  /// onLoad（垫片 `$.require` 按 `__hikerPages` 取码，`js:` 前缀
+  /// 由其内部剥掉）；纯脚本页去 `js:` 前缀后直跑。
+  String _pageBody(String pagePath, String code) {
+    if (code.contains(r'$.exports')) {
+      return '(function(){ var m = \$.require(${JsonUtils.encode(pagePath)}); '
+          'if (m && typeof m.home === "function") { m.home(); } '
+          'else if (m && typeof m.index === "function") { m.index(); } '
+          'else if (m && typeof m.onLoad === "function") { m.onLoad(); } '
+          'else { setResult([]); } })();';
+    }
+    final body = code.startsWith('js:') ? code.substring(3) : code;
+    return ';(function () { eval(${JsonUtils.encode(body)}); })();';
+  }
+
+  /// folder 下钻的 @rule 子页目录求值（#56）：folderId 是条目
+  /// 自带的 @rule 地址，求值结果按目录网格映射，而不是进
+  /// detail 把作品列表误当单片选集（点女优/分类卡「暂无
+  /// 剧集」根因）。基址里的 fypage 占位按当前页代入，
+  /// MY_PAGE 同步下发，规则自管页码变量的形态靠「下一页」
+  /// 控件链式推进由适配层判 hasNext 时另行处理——此处只
+  /// 求当前页一面。
+  Future<List<HikerListItem>> catalogSubpage(String folderId, int pg) {
+    final ruleIdx = folderId.indexOf('@rule=');
+    if (ruleIdx < 0) {
+      throw StateError('目录下钻地址缺少 @rule= 段，无法求值');
+    }
+    final base = substituteTemplate(
+      folderId.substring(0, ruleIdx),
+      cls: '',
+      page: pg,
+    );
+    final rest = folderId.substring(ruleIdx + '@rule='.length);
+    return _runList(
+      _driver(
+        myUrl: base,
+        myType: 'category',
+        page: pg,
+        opBody: _subpageBody(rest),
       ),
       timeout: _listTimeout,
     );
@@ -342,10 +820,15 @@ class HikerRuntime {
     if (rule.searchUrl.isEmpty) {
       throw StateError('该海阔规则没有搜索地址（search_url 为空）');
     }
-    final myUrl = rule.searchUrl
-        .replaceAll('**', Uri.encodeComponent(keyword))
-        .replaceAll('##fypage##', '##$pg##')
-        .replaceAll('##fypage', '##$pg');
+    // 搜索址同模板口径整条代入（#53）：** 换编码后关键词，
+    // 裸 fypage/fyclass 一并代入（此前只认 ##fypage 分段形态，
+    // 路径模板搜索址的 fypage 原样发服务器、翻页恒第一页）。
+    final myUrl = substituteTemplate(
+      rule.searchUrl,
+      cls: '',
+      page: pg,
+      keyword: Uri.encodeComponent(keyword),
+    );
     final searchFind = rule.searchFind;
     if (searchFind.isNotEmpty && searchFind != '*') {
       return _runList(
@@ -491,8 +974,10 @@ class HikerRuntime {
     return detailFromItems(itemsFromOutcomeRaw(outcome), fallbackName: '');
   }
 
-  /// @rule= 余段 → 操作体：js:/.js: 形态直跑序列化调用；纯名字
-  /// 按 pages 页 path 取代码跑。
+  /// @rule= 余段 → 操作体：js:/.js: 形态直跑序列化调用；
+  /// 声明式 && 规则走垫片列表解析（宿主取数 MY_URL 去 ##
+  /// 分段标记，#56 folder 子页的声明式形态）；纯名字按
+  /// pages 页 path 取代码跑。
   String _subpageBody(String rest) {
     final jsIdx = rest.indexOf('.js:');
     if (rest.startsWith('js:')) {
@@ -500,6 +985,18 @@ class HikerRuntime {
     }
     if (jsIdx >= 0) {
       return ';(function () { eval(${JsonUtils.encode(rest.slice(jsIdx + 4))}); })();';
+    }
+    final looksJs = rest.contains('function') ||
+        rest.contains('=>') ||
+        rest.contains('return') ||
+        RegExp(r'\$\.\w+\s*\(').hasMatch(rest);
+    if (rest.contains('&&') && !looksJs) {
+      return '''
+;(function () {
+  var __fetchUrl = MY_URL.replace(/##/g, '');
+  var __html = fetch(__fetchUrl);
+  setResult(__hkParseListRule(__html, ${JsonUtils.encode(rest)}, __fetchUrl));
+})();''';
     }
     return '''
 ;(function () {
@@ -564,6 +1061,9 @@ class HikerRuntime {
     final lineMap = <String, List<({String name, String url})>>{};
     var currentLine = '播放线路';
     String? headerPlayUrl;
+    // 作品区：详情脚本里的网格卡（非播放入口）全量收下，不设上限。
+    final works = <DramaSiteWork>[];
+    final workIds = <String>{};
 
     var index = 0;
     for (final raw in items) {
@@ -580,7 +1080,7 @@ class HikerRuntime {
         continue;
       }
       if (colType == 'rich_text') {
-        content = _cleanText(raw['title']?.toString() ?? '');
+        content = cleanHikerRichText(raw['title']?.toString() ?? '');
         continue;
       }
       if (url.contains('@lazyRule=') && url.contains('refreshPage')) {
@@ -597,7 +1097,7 @@ class HikerRuntime {
           lineMap.putIfAbsent(currentLine, () => []);
           lineMap[currentLine]!.add((
             name: title.isEmpty ? '正片' : title,
-            url: stripFlagSegments(url),
+            url: splitPageFlags(url).url,
           ));
         } else if (title.contains('线路')) {
           final idx = title.indexOf('：');
@@ -623,25 +1123,43 @@ class HikerRuntime {
         continue;
       }
       if (playable) {
-        if (colType.startsWith('movie_') && !isPlayEntryUrl(url)) {
-          // 相关推荐/同演员作品等内容卡（movie_* 带普通详情页
-          // 址）：在海阔详情页是导航卡、点开进另一部详情，不是
-          // 本片选集（SOURCE-COMPAT #43，鉴黄师 v17 实证整排
-          // 误入集、点播回详情页址本身）；带取流形态的海报式
-          // 播放入口仍入集，不误伤。
+        // 网格卡且不是播放入口 → 作品（点卡进它的详情页，不在这里
+        // 当选集；方案B 收进 DramaSiteDetail.works）。card/film 与 movie_* 同判：
+        // 旧代码只拦 movie_*，card/film 带普通详情址的卡会误入选集。
+        final isGridCol = colType.startsWith('movie_') ||
+            colType == 'card' ||
+            colType == 'film';
+        if (isGridCol && url.isNotEmpty && !isPlayEntryUrl(url)) {
+          if (title.isNotEmpty || itemPic.isNotEmpty) {
+            if (workIds.add(url)) {
+              works.add(
+                DramaSiteWork(
+                  id: url,
+                  title: title.isEmpty ? '未命名' : title,
+                  pic: itemPic,
+                  desc: _cleanText(
+                    (raw['desc'] ?? raw['remarks'] ?? raw['note'])
+                            ?.toString() ??
+                        '',
+                  ),
+                  url: url,
+                ),
+              );
+            }
+          }
           continue;
         }
         lineMap.putIfAbsent(currentLine, () => []);
         lineMap[currentLine]!.add((
           name: title.isEmpty ? '正片' : title,
-          url: stripFlagSegments(url),
+          url: splitPageFlags(url).url,
         ));
       }
     }
     if (lineMap.values.every((e) => e.isEmpty) && headerPlayUrl != null) {
       lineMap.putIfAbsent(currentLine, () => []);
       lineMap[currentLine]!
-          .add((name: '正片', url: stripFlagSegments(headerPlayUrl)));
+          .add((name: '正片', url: splitPageFlags(headerPlayUrl).url));
     }
     return HikerDetailData(
       name: name,
@@ -652,6 +1170,7 @@ class HikerRuntime {
           if (e.value.isNotEmpty) HikerPlayLine(e.key, e.value),
       ],
       pics: pics,
+      dramaDetail: DramaSiteDetail(works: works),
     );
   }
 
@@ -707,11 +1226,12 @@ class HikerRuntime {
     return _resolveDirectPlayUrl(value, depth: depth);
   }
 
-  /// 直址收口：剥尾旗标段；`video://<播放页>` 形态抓播放页经
-  /// 垫片 `__hkResolvePlayPage` 解真实地址（SOURCE-COMPAT #39），
+  /// 直址收口：剥页面旗标段（官方表，见 [splitPageFlags]，未知段
+  /// 保留）；`video://<播放页>` 形态抓播放页经垫片
+  /// `__hkResolvePlayPage` 解真实地址（SOURCE-COMPAT #39），
   /// 解不出给中文实话，不让播放页地址冒充媒体地址黑屏空转。
   Future<String> _resolveDirectPlayUrl(String url, {required int depth}) async {
-    final u = stripFlagSegments(url);
+    final u = splitPageFlags(url).url;
     if (!u.startsWith('video://')) return u;
     final pageUrl = u.substring('video://'.length);
     if (!pageUrl.startsWith('http')) {
@@ -730,7 +1250,7 @@ class HikerRuntime {
       tail: tail,
       timeout: _playTimeout,
     );
-    final real = stripFlagSegments((outcome.tailValue ?? '').trim());
+    final real = splitPageFlags((outcome.tailValue ?? '').trim()).url;
     if (real.isEmpty || real.startsWith('video://')) {
       throw StateError('播放页里没找到真实播放地址，请换一集或换线路试试');
     }

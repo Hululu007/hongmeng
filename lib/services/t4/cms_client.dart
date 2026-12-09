@@ -338,16 +338,15 @@ class CmsClient {
   @visibleForTesting
   static bool hasNext(CmsPage? page, List<T4Vod> list, int pg) {
     if (page == null) return false;
-    final pc = page.pagecount;
-    if (pc != null) return pg < pc;
-    if (list.isEmpty) return false;
-    final total = page.total;
-    final limit = page.limit;
-    if (total != null && limit != null && limit > 0) {
-      return pg * limit < total;
-    }
-    // 无法判定时假定还有下一页，空列表翻页终止兜底
-    return true;
+    return resolveT4HasNext(
+      {
+        'pagecount': page.pagecount,
+        'total': page.total,
+        'limit': page.limit,
+      },
+      list.length,
+      pg,
+    );
   }
 
   static int? _toInt(dynamic v) {

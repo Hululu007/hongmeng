@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:ds_player/models/t4/t4.dart';
-import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
 import 'package:ds_player/services/drpy3/drpy3_host.dart';
 import 'package:ds_player/services/drpy3/drpy3_service.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
@@ -183,14 +182,6 @@ class Drpy3SpiderClient {
         .toList();
   }
 
-  bool _resolveHasNext(Map<String, dynamic> json, List<T4Vod> list, int pg) {
-    final pagecount =
-        toIntOrNull(json['pagecount']) ?? toIntOrNull(json['totalPages']);
-    if (pagecount != null) return pg < pagecount;
-    if (list.isEmpty) return false;
-    final limit = toIntOrNull(json['limit']) ?? toIntOrNull(json['pagesize']);
-    final total = toIntOrNull(json['total']);
-    if (limit != null && limit > 0 && total != null) return pg * limit < total;
-    return true;
-  }
+  bool _resolveHasNext(Map<String, dynamic> json, List<T4Vod> list, int pg) =>
+      resolveT4HasNext(json, list.length, pg);
 }
