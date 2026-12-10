@@ -2,7 +2,7 @@ name: ds_player
 description: "DsPlayer Open - AI 多功能智能规则聚合壳子（浏览器 · 规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 2026.12.14+20261214
+version: 2026.12.15+20261215
 
 environment:
   sdk: ">=3.13.0"
@@ -312,7 +312,7 @@ flutter:
     # 版本档案：**只随包当前版本**。
     # ⚠️ 升版本必须同步改这里的文件名：tools/doc_check.ps1 检查 C 卡漏改；
     # 若指向不存在的文件，flutter build 直接失败，不会静默带旧档案。
-    - path: docs/changelog/v2026.12.14.md
+    - path: docs/changelog/v2026.12.15.md
 
   fonts:
     - family: custom_icon
