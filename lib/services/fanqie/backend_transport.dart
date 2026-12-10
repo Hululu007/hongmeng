@@ -464,6 +464,28 @@ class RustBackendTransport implements BackendTransport {
     if (request != null && request.isCancelled) {
       throw BackendRequestAborted('请求已取消');
     }
+    // 启动去切换（SOURCE-COMPAT #61）：核心起芯进行中时，首个请求
+    // 在此等就绪再走原路——不等出连接拒绝、把首页骨架闪成错误页。
+    // 等待有界：不超本次请求剩余预算，且不超核心起芯死线（15 秒，
+    // 与 BackendService.startupTimeout 同值）；起芯失败/超时后照旧
+    // 走 HTTP 回落，调用方按原口径报错/重试。无起芯在途时不等待
+    // （测试与从不起芯的调用方行为不变）。_waitHealthy 走到这里时
+    // 会话已 ready（_publish 在先），不会自等。
+    if (!_coreRunning) {
+      final attempt = _attempt;
+      if (attempt != null) {
+        final budgetMs = timeout == null
+            ? 15000
+            : (timeout!.inMilliseconds < 15000
+                ? timeout!.inMilliseconds
+                : 15000);
+        await Future.any<void>([
+          attempt.future.then<void>((_) {}, onError: (_, __) {}),
+          Future<void>.delayed(Duration(milliseconds: budgetMs)),
+          if (request != null) request.whenCancelled,
+        ]);
+      }
+    }
     if (!_coreRunning) {
       return _httpFallback.send(
         method,
