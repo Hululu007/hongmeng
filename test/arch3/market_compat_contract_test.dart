@@ -1,6 +1,6 @@
-/// 市场兼容标记契约（2026-12-03 用户定版：插件市场区分鸿蒙与鸿蒙
+/// 市场兼容标记契约（2026-12-03 用户定版：插件市场区分多源合映与多源合映
 /// 影视的插件，通用绿点、不能用红点 + 中文原因）：
-/// ①判定表钉死——归属三分（DS 原生 = 鸿蒙本家 / FXP 通用形态 =
+/// ①判定表钉死——归属三分（DS 原生 = 多源合映本家 / FXP 通用形态 =
 /// 通用 / FXP 白名单外模块 = 凡人系红点 familyBlock），设备门
 /// （平台/架构/minApp）复用既有口径、familyBlock 恒假；
 /// ②判定只吃索引可见信号（pluginId 命名空间段），平台判定可注入
@@ -276,7 +276,7 @@ void main() {
     });
 
     test('归属词表：本家/通用/凡人系展示名', () {
-      expect(marketFamilyLabel(kMarketFamilyHome), '鸿蒙（DS 系）');
+      expect(marketFamilyLabel(kMarketFamilyHome), '多源合映（DS 系）');
       expect(marketFamilyLabel(kMarketFamilyCommon), '通用');
       expect(marketFamilyLabel(kMarketFamilyForeign), '凡人系');
     });

@@ -151,7 +151,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                       child: _buildThemeCard(context),
                     ),
-                    // 网盘账号区（鸿蒙网盘批：五家登录状态与登入口，
+                    // 网盘账号区（多源合映网盘批：五家登录状态与登入口，
                     // 与凡人「我的」页同位；登入中心并入此页口径）
                     const Padding(
                       padding: EdgeInsets.fromLTRB(12, 12, 12, 0),

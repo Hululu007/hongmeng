@@ -719,7 +719,7 @@ class DsBridge {
   static Future<String> _deviceName() async {
     if (!PlatformUtils.isAndroid) return Platform.operatingSystem;
     try {
-      final r = await const MethodChannel('com.hongmeng/kernel_plugin')
+      final r = await const MethodChannel('com.duoyuan.heying/kernel_plugin')
           .invokeMethod<Map<dynamic, dynamic>>('deviceInfo');
       final m = r?.cast<String, dynamic>();
       return '${m?['manufacturer'] ?? ''} ${m?['model'] ?? ''}'.trim();

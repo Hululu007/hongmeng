@@ -223,7 +223,7 @@ Future<void> _showManualDialog(
       quickSearch: quickSearch ? 1 : 0,
       filterable: filterable ? 1 : 0,
     );
-    // 鸿蒙 py 分区（规格单第三之一节）：手动添加的裸 py 源没有类型
+    // 多源合映 py 分区（规格单第三之一节）：手动添加的裸 py 源没有类型
     // 声明，添加后异步判区（名称标签→探活→影视兜底），判出非影视
     // 自动写回站行；token = api（脚本地址变化即新源行，不串记录）
     if (resolved.sourceType == 'py-online') {

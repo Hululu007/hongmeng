@@ -150,7 +150,7 @@ void main() {
       );
       expect(
         actressDbMagnetMessage,
-        '这是磁力库，鸿蒙暂不支持磁力库导入；演员库请导入女优库的 .sql / .db 文件',
+        '这是磁力库，多源合映暂不支持磁力库导入；演员库请导入女优库的 .sql / .db 文件',
       );
       expect(
         actressDbUnknownMessage,

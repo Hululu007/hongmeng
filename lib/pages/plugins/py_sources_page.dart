@@ -320,7 +320,7 @@ class _PySourcesPageState extends State<PySourcesPage>
     setState(() {});
   }
 
-  /// 手动改区（鸿蒙「py 导入分区域」批，规格单第三之一节）：四区单选
+  /// 手动改区（多源合映「py 导入分区域」批，规格单第三之一节）：四区单选
   /// ＋恢复自动判区。结果存 SiteController.pyZoneOverrides 独立覆盖
   /// 集，扫描刷新不冲掉；选「自动判区」摘覆盖并按文件头重导。
   Future<void> _changeZone(T4Site site) async {

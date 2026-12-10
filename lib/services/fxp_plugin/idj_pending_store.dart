@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:ds_player/utils/json_utils.dart';
 
-/// .idjplugin 待装账（鸿蒙规格单第六/七节）：「打开方式」收到的
+/// .idjplugin 待装账（多源合映规格单第六/七节）：「打开方式」收到的
 /// .idjplugin 本批**只登记不安装**——idj 引擎（QuickJS shim + eval
 /// 端口）在后续 idj 批落地，本批把包原样落盘 + 记账，保证文件不丢、
 /// 不被 DS 原 .json 导入路吞成普通配置。idj 批开工时消费本账：

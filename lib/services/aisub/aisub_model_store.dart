@@ -6,7 +6,7 @@ import 'package:dio/dio.dart';
 import 'aisub_model_catalog.dart';
 import 'aisub_module_manager.dart';
 
-/// 识别模型仓（鸿蒙 aisub 批）：按语种下载/校验/删除的收口。
+/// 识别模型仓（多源合映 aisub 批）：按语种下载/校验/删除的收口。
 ///
 /// 下载口径（用户口径：XP 式进度、SHA 校验、断点续传走仓内现行
 /// 件）：进度快照与市场下载共用 DownloadProgressState + XP 弹窗

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 鸿蒙动态图标「八卦胶片卷」（用户 2026-12-01 定版动态方案）：
+/// 多源合映动态图标「八卦胶片卷」（用户 2026-12-01 定版动态方案）：
 /// 底层（八卦金框＋中央榜一女优＋银盘）静止，胶片环层（9 格女优头像
 /// ＋齿孔）匀速整圈旋转。双层资产由 tools/gen_bagua_reel_source.py
 /// 合成：assets/images/reel_base.png（含中央）＋ reel_ring.png（透明环）。

@@ -62,14 +62,14 @@ void main() {
 
   test('原生桥锚点（通道/回读/DONT_KILL_APP/注册行）', () {
     final kt = File(
-      'android/app/src/main/kotlin/com/hongmeng/player/TransformIconPlugin.kt',
+      'android/app/src/main/kotlin/com/duoyuan/heying/TransformIconPlugin.kt',
     ).readAsStringSync();
-    expect(kt, contains('"com.hongmeng/transform_icon"'));
+    expect(kt, contains('"com.duoyuan.heying/transform_icon"'));
     expect(kt, contains('"setLauncherIcon"'));
     expect(kt, contains('PackageManager.DONT_KILL_APP'));
     expect(kt, contains('getComponentEnabledSetting'));
     final main = File(
-      'android/app/src/main/kotlin/com/hongmeng/player/MainActivity.kt',
+      'android/app/src/main/kotlin/com/duoyuan/heying/MainActivity.kt',
     ).readAsStringSync();
     expect(main, contains('TransformIconPlugin.register(this, flutterEngine)'));
   });

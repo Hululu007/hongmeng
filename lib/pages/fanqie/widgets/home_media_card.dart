@@ -39,7 +39,7 @@ String homeScoreText(double score) => score == score.roundToDouble()
 
 /// 封面图（2026-12-02 真机首验修复：番茄官方封面走回凡人原栈）。
 ///
-/// 一期鸿蒙适配曾把封面换到 DS 的 T4Image 栈，真机首验出现「漫剧
+/// 一期多源合映适配曾把封面换到 DS 的 T4Image 栈，真机首验出现「漫剧
 /// 全占位、短剧部分占位、个别小说在 hero 与榜单两处同时无封面」。
 /// 字段层已对账排除（MediaItem 解析与凡人逐字一致、榜单 cover 有
 /// 映射、hero 选片要求 cover 非空）——失败发生在加载层。T4 栈与

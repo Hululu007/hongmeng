@@ -300,7 +300,7 @@ async fn fallback_bytevc2_only_is_served_flagged_and_inconclusive_stays_an_error
 /// bytevc2) and the model carries a fallback_api, so the chain probes
 /// the fallback. The probe answering 503 decides nothing; its
 /// indecision must not downgrade the decided rejection into the
-/// generic chain-failure message. 鸿蒙口径与游戏版/凡人不同处：定局的
+/// generic chain-failure message. 多源合映口径与游戏版/凡人不同处：定局的
 /// CodecRejected 在本树走 bytevc2 救援路径出源（打 codec 标），游戏版
 /// 是终局拒绝——两边共同的性质是「不被未定局吞成整链失效」。
 #[tokio::test]

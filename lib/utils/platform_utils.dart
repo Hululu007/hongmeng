@@ -54,7 +54,7 @@ abstract final class PlatformUtils {
     }
     if (!Platform.isAndroid) return;
     try {
-      _isTv = await const MethodChannel('com.hongmeng/kernel_plugin')
+      _isTv = await const MethodChannel('com.duoyuan.heying/kernel_plugin')
               .invokeMethod<bool>('isTvMode') ??
           false;
     } catch (_) {}
@@ -62,7 +62,7 @@ abstract final class PlatformUtils {
     // 重读会误判（原生侧同款注释）。通道缺失/异常安全回落 false
     try {
       _isLandscapePanel =
-          await const MethodChannel('com.hongmeng/kernel_plugin')
+          await const MethodChannel('com.duoyuan.heying/kernel_plugin')
                   .invokeMethod<bool>('naturalLandscape') ??
               false;
     } catch (_) {}
@@ -91,7 +91,7 @@ abstract final class PlatformUtils {
   static Future<void> initEmulatorCheck() async {
     if (!Platform.isAndroid) return;
     try {
-      _isEmulator = await const MethodChannel('com.hongmeng/kernel_plugin')
+      _isEmulator = await const MethodChannel('com.duoyuan.heying/kernel_plugin')
               .invokeMethod<bool>('isEmulator') ??
           false;
     } catch (_) {}

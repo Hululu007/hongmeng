@@ -28,7 +28,7 @@ import 'package:ds_player/utils/storage.dart';
 
 import 'fxp_package.dart';
 
-/// .exe 装载器（鸿蒙规格单第三节）：自凡人 ApkPluginStations 的安装
+/// .exe 装载器（多源合映规格单第三节）：自凡人 ApkPluginStations 的安装
 /// 链移植，接缝按 DS 落——
 /// - 登记表：凡人 SourceRegistry → DS SiteController 站点表，装载器
 ///   **直建站行**（不走 sdcard spider 扫描目录，与 DS 自带导入同形

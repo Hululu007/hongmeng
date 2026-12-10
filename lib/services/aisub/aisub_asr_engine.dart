@@ -6,7 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'aisub_model_catalog.dart';
 import 'aisub_segmenter.dart';
 
-/// ASR 引擎端口（鸿蒙 aisub 批）：会话层只认本端口——喂 16kHz
+/// ASR 引擎端口（多源合映 aisub 批）：会话层只认本端口——喂 16kHz
 /// 单声道 s16le PCM、收 [AsrEvent]（**流时钟**：自引擎 start 起
 /// 的相对时间，会话层按锚点换算成媒体时间轴）。引擎实现可换
 /// （本批 = sherpa-onnx FFI；测试用假引擎）。

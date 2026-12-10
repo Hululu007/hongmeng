@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/version_compare.dart';
 
-/// idj 插件的 manifest 模型与包解析（鸿蒙 idj 批·件2）：校验口径
+/// idj 插件的 manifest 模型与包解析（多源合映 idj 批·件2）：校验口径
 /// 与凡人/魔蚁现行实现逐条一致（同一个 .idjplugin 三端通用，
 /// 校验不一致就会出现一端装得上、一端装不上）。与凡人的差异
 /// 只有落账载体：凡人用 SharedPreferences，DS 照 legado/fxp

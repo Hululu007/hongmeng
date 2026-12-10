@@ -233,7 +233,7 @@ class TransformPackManifest {
   /// 包 id（ascii 小写，作命名空间与账本键）。
   final String id;
 
-  /// 核心名称：市场条目与变身页显示的名字（如「鸿蒙」），必填。
+  /// 核心名称：市场条目与变身页显示的名字（如「多源合映」），必填。
   final String name;
 
   /// 包版本（展示与比对用）。
@@ -351,7 +351,7 @@ const String builtinPackId = 'builtin';
 /// 两处变更时须同步——契约测试钉住逐字相等）。
 final TransformPackManifest builtinPackManifest = TransformPackManifest(
   id: builtinPackId,
-  name: '鸿蒙',
+  name: '多源合映',
   version: 'builtin',
   kernel: const TransformKernelSpec(
     protocol: TransformKernelProtocol.dsNative,
@@ -366,7 +366,7 @@ final TransformPackManifest builtinPackManifest = TransformPackManifest(
   settings: const TransformSettingsSpec(namespace: builtinPackId),
   icon: const TransformIconSpec(
     aliasSuffix: 'IconDefaultAlias',
-    launcherLabel: '鸿蒙',
+    launcherLabel: '多源合映',
   ),
 );
 
@@ -392,7 +392,7 @@ final TransformPackManifest emptyPackManifest = TransformPackManifest(
   settings: const TransformSettingsSpec(namespace: 'sample'),
   icon: const TransformIconSpec(
     aliasSuffix: 'IconPackAlias',
-    launcherLabel: '鸿蒙',
+    launcherLabel: '多源合映',
   ),
 );
 

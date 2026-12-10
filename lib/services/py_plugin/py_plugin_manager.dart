@@ -22,7 +22,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 /// AIDL 同步调用由 Kotlin 侧切后台线程，Dart 侧仅 await MethodChannel。
 abstract final class PyPluginManager {
   static const pluginPackage = PythonPluginDescriptor.pkg;
-  static const MethodChannel _channel = MethodChannel('com.hongmeng/py_plugin');
+  static const MethodChannel _channel = MethodChannel('com.duoyuan.heying/py_plugin');
 
   static String? _version;
   static String? _pluginVersion;
@@ -164,7 +164,7 @@ abstract final class PyPluginManager {
   }
 
   /// 通用文件/目录选择通道已于 2026-10-03 归位 PathPickerBridge（独立
-  /// method channel 'com.hongmeng/path_picker'），Dart 入口在
+  /// method channel 'com.duoyuan.heying/path_picker'），Dart 入口在
   /// lib/services/infra/path_picker.dart 的 PathPicker；此处仅保留存储权限/appops
   /// 相关通道（hasStoragePermission/ensure/openAppDetailsSettings 等）。
 

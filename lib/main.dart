@@ -106,9 +106,9 @@ import 'package:ds_player/services/log/log_record.dart';
 
 EdgeInsets? tmpPadding;
 
-/// 冷启动入口路由：直进主界面。鸿蒙批已整段移除 DS 的开屏验证
+/// 冷启动入口路由：直进主界面。多源合映批已整段移除 DS 的开屏验证
 /// （童锁冷启动拦截：默认开、首启落验证页、拼错退出应用），启动链
-/// 不再有任何验证门与旁路分支（定位与移除清单见鸿蒙 REPORT_SPLASH）。
+/// 不再有任何验证门与旁路分支（定位与移除清单见多源合映 REPORT_SPLASH）。
 String initialRoute() => Routes.shell;
 
 /// SmartDialog 全局 loading 构建（无进度场景）：统一四点合图 spinner
@@ -426,7 +426,7 @@ Future<void> _bootstrap() async {
     ..put(HikerModuleManager()) // 海阔小程序模块管理器（同上：装载器对账折算的消费端）
     ..put(AisubModuleManager()) // AI 实时字幕模块管理器（同上：装载器对账折算的消费端）
     ..put(DshModuleManager()) // DSH 本机引擎模块管理器（同上：装载器对账折算的消费端）
-    ..put(PluginIntakeService()) // 鸿蒙插件包 intake（.exe 装载器启动对账；.exe/.idjplugin 消费在 PyIncomingService 分发段）
+    ..put(PluginIntakeService()) // 多源合映插件包 intake（.exe 装载器启动对账；.exe/.idjplugin 消费在 PyIncomingService 分发段）
     ..put(MusicFavoriteService())
     ..put(LocalMusicService())
     ..put(MusicDownloadService())
@@ -467,7 +467,7 @@ Future<void> _bootstrap() async {
               // 旧渠道固化的 IMPORTANCE_LOW+PRIVATE 无法代码更新，部分 ROM
               // 锁屏不显示——换新 ID 由原生预创建 DEFAULT+PUBLIC，audio_service
               // 见同 ID 存在即跳过创建。改渠道 ID 必须两处同步。
-              androidNotificationChannelId: 'com.hongmeng.music.v2',
+              androidNotificationChannelId: 'com.duoyuan.heying.music.v2',
               androidNotificationChannelName: '音乐播放',
               // ongoing=false + stopForegroundOnPause=false（设计 §八 原组合
               // true/true 实锤冲突：暂停即 stopForeground → 进程冻结 → 通知

@@ -15,7 +15,7 @@ class HomeCategory {
 /// 不写死下标）。
 const panHomeCategoryLabel = '网盘';
 
-/// 鸿蒙口径：与 HomeNotifier.tabs 严格平行（推荐=全部位）；影视档
+/// 多源合映口径：与 HomeNotifier.tabs 严格平行（推荐=全部位）；影视档
 /// （站表驱动）与网盘档已剥离，不在此列。panHomeCategoryLabel 常量
 /// 保留供 provider 的网盘特判对位（本表无此项，特判恒不命中）。
 /// 2026-12-04 用户令：首页分类对齐鸿蒙影视——去掉「视频」档，六分类。

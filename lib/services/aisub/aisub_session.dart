@@ -17,7 +17,7 @@ import 'aisub_translator.dart';
 /// AI 字幕会话状态（字幕面板 AI 段展示用）。
 enum AiSubSessionState { idle, starting, running, stopped, unavailable }
 
-/// AI 实时字幕会话（鸿蒙 aisub 批 P2/P4 编排层）：一个播放页一
+/// AI 实时字幕会话（多源合映 aisub 批 P2/P4 编排层）：一个播放页一
 /// 个会话——旁路取 PCM → 引擎识别 → 分句 → 攒批翻译 → 只走
 /// [ExternalSubController] 的 live 条目上屏（不另起渲染层）。
 ///

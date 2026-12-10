@@ -4,7 +4,7 @@ import 'idj_manifest.dart';
 import 'idj_runtime.dart';
 import 'idj_store.dart';
 
-/// idj 引擎的 T4 适配层（鸿蒙 idj 批·件3 消费闭环）：把
+/// idj 引擎的 T4 适配层（多源合映 idj 批·件3 消费闭环）：把
 /// [IdjRuntime] 的契约结果包成 DS 消费端认识的 T4 形状
 /// （T4Client 的第七个引擎分发目标，与 py/qjs/drpy3/cms/web/
 /// legado 同范式）。详情产出的 playUrl 走 DS 既有「线路$集」

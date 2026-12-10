@@ -893,7 +893,7 @@ function evalPrivateJS(code) { return eval(String(code)); }
 function initConfig(obj) {
   globalThis.config = Object.assign({}, globalThis.config || {}, obj || {});
 }
-// 动态条目 UI（updateItem/addItem* 等）：鸿蒙消费走 T4 列表契约、
+// 动态条目 UI（updateItem/addItem* 等）：多源合映消费走 T4 列表契约、
 // 无海阔的动态页模型，给空实现使规则不因缺函数中断（覆盖面登记）。
 function updateItem(item) {}
 function deleteItem(id) {}
@@ -910,8 +910,8 @@ function findReachableIP(ips, port) {
 }
 function registerDNS(dns) {}
 function fetchCodeByWebView(url, options) { return fetch(url, options); }
-function startProxyServer(port) { throw new Error('鸿蒙暂不支持 startProxyServer'); }
-function loadJavaClass(classPath) { throw new Error('鸿蒙暂不支持 loadJavaClass'); }
+function startProxyServer(port) { throw new Error('多源合映暂不支持 startProxyServer'); }
+function loadJavaClass(classPath) { throw new Error('多源合映暂不支持 loadJavaClass'); }
 function registerTask(id, obj) {}
 function unRegisterTask(id) {}
 

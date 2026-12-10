@@ -173,7 +173,7 @@ class CategoryChipsBar extends StatelessWidget {
 /// 分类栏专用 chip（点播对齐凡人批笔2）：高 36、横向内边距 14，
 /// 选中态渐变填充——照凡人分类 chip 的渐变形态，但色值走本主题
 /// 主色深浅两档（cs.primary → HSL 明度 -0.10），不引进凡人的
-/// teal 硬编码（鸿蒙主题令牌优先，与演员库批「界面照搬、主题
+/// teal 硬编码（多源合映主题令牌优先，与演员库批「界面照搬、主题
 /// 不搬」同口径）。未选 = surfaceContainerHigh 浅底 + 次级文字。
 /// 只用在 [CategoryChipsBar] 内：全局 PillButton 不动，筛选面板/
 /// 选集/弹层等其它胶囊保持原样。

@@ -15,7 +15,7 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
-/// py 导入两条路的共用流程（鸿蒙「py 导入」批）：权限前置 → 选择器
+/// py 导入两条路的共用流程（多源合映「py 导入」批）：权限前置 → 选择器
 /// → PyImportService 落盘 → 扫描登记 → 汇总弹窗，全程无 BuildContext
 /// 依赖（SmartDialog 全局呈现，与 PyIncomingService 同形态）。
 ///

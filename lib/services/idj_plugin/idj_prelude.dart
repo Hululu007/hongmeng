@@ -1,4 +1,4 @@
-/// idj host 垫片 JS 原文（鸿蒙 idj 批，从凡人树 idj_runtime.dart 逐字
+/// idj host 垫片 JS 原文（多源合映 idj 批，从凡人树 idj_runtime.dart 逐字
 /// 移植，两端 .exe/idj 通用口径要求垫片行为一致，不许在这边改口径）：
 /// 把宿主原生全局（request/get/post/pdfa/pdfh/pd）包成 idj1 规格的
 /// `host.*`（http/html/crypto/codec/m3u8/url/log/error/has/storage），

@@ -32,7 +32,7 @@ void main() {
 
   test('本体 PluginTrust 的 PINNED 与声明的官方签名一致', () {
     final trust = read(
-        'android/app/src/main/kotlin/com/hongmeng/player/PluginTrust.kt');
+        'android/app/src/main/kotlin/com/duoyuan/heying/PluginTrust.kt');
     expect(trust.contains(releaseCert), isTrue,
         reason: 'PluginTrust 缺 release 证书（用户插件会被拒绝加载）');
     expect(trust.contains(debugCert), isTrue,
@@ -52,13 +52,13 @@ void main() {
     // 加载/绑定类入口必须先在方法体内调 isTrusted。列表按「能执行外部代码
     // 或能决定外部 so 路径」的口径维护；新增同类入口时把文件加进来。
     const guarded = {
-      'android/app/src/main/kotlin/com/hongmeng/player/kernel_bridge/FfmpegDecoderLoader.kt':
+      'android/app/src/main/kotlin/com/duoyuan/heying/kernel_bridge/FfmpegDecoderLoader.kt':
           'System.load',
-      'android/app/src/main/kotlin/com/hongmeng/player/kernel_bridge/KernelBridgeHost.kt':
+      'android/app/src/main/kotlin/com/duoyuan/heying/kernel_bridge/KernelBridgeHost.kt':
           'PathClassLoader',
-      'android/app/src/main/kotlin/com/hongmeng/player/PyPluginBridge.kt':
+      'android/app/src/main/kotlin/com/duoyuan/heying/PyPluginBridge.kt':
           'bindService',
-      'android/app/src/main/kotlin/com/hongmeng/player/MainActivity.kt':
+      'android/app/src/main/kotlin/com/duoyuan/heying/MainActivity.kt':
           'queryNativeLibDir',
     };
     for (final e in guarded.entries) {
@@ -78,7 +78,7 @@ void main() {
 
   test('信任模型含 TOFU 记录（否则三方插件包全部不可用）', () {
     final trust = readRaw(
-        'android/app/src/main/kotlin/com/hongmeng/player/PluginTrust.kt');
+        'android/app/src/main/kotlin/com/duoyuan/heying/PluginTrust.kt');
     expect(trust.contains('recordedCerts'), isTrue,
         reason: '缺 TOFU 记录读取 → 三方签名插件装载后无法加载');
     expect(trust.contains('recordFromApk'), isTrue,
@@ -89,7 +89,7 @@ void main() {
 
   test('装机路径在拉起系统安装器之前记录信任', () {
     final act = readRaw(
-        'android/app/src/main/kotlin/com/hongmeng/player/MainActivity.kt');
+        'android/app/src/main/kotlin/com/duoyuan/heying/MainActivity.kt');
     // installApkFromCache 是所有 APK 安装（市场 + 导入）的唯一出口
     final idx = act.indexOf('"installApkFromCache"');
     expect(idx, greaterThanOrEqualTo(0));
@@ -100,7 +100,7 @@ void main() {
 
   test('通用包探测（isPackageInstalled）不带签名门（IDM+ 等外部 App 也用）', () {
     final act = readRaw(
-        'android/app/src/main/kotlin/com/hongmeng/player/MainActivity.kt');
+        'android/app/src/main/kotlin/com/duoyuan/heying/MainActivity.kt');
     final idx = act.indexOf('"isPackageInstalled"');
     expect(idx, greaterThanOrEqualTo(0));
     // 只取这一个 when 分支：到下一个 handler 键（行首缩进 20 空格的 "key" ->）为止

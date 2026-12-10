@@ -35,7 +35,7 @@ import 'package:ds_player/utils/storage_pref.dart';
 /// 市场来源持久化 / 索引拉取与缓存 / 多市场归并择优 / 本地安装判定 /
 /// 在线安装（import 静默导入 / apk 系统安装器）。纯 UI 无关，可单测。
 abstract final class MarketManager {
-  /// 预置市场（首启 seed 用，用户可删可禁用）：鸿蒙口径（规格单第
+  /// 预置市场（首启 seed 用，用户可删可禁用）：多源合映口径（规格单第
   /// 三节，用户 2026-12-01 令「把 DS 的插件市场克隆过来、地址用
   /// 我们的」）——不再指 DS 原作者的市场源，换成凡人/火蚁共用插件
   /// 仓库（fanren-apk-plugins，现行 109 包）；地址单一来源 =
@@ -417,7 +417,7 @@ abstract final class MarketManager {
   /// 未命名来源显示 url 尾段。
   static List<MergedMarketEntry> merged() {
     final offers = <MarketOffer>[];
-    // .exe 已卸载记录（鸿蒙市场批）：循环外读一次，条目级判定见下
+    // .exe 已卸载记录（多源合映市场批）：循环外读一次，条目级判定见下
     final fxpUninstalled = FxpMarket.readUninstalledVersions();
     for (final s in sources) {
       if (!s.enabled) continue;
@@ -429,7 +429,7 @@ abstract final class MarketManager {
         // 检查全走 merged()，此处单点过滤即全壳一致；条目与包仍保留在
         // 仓库（已装用户的本地记录/徽标匹配不受影响）
         if (e.delisted) continue;
-        // .exe 条目「已卸载隐藏」（鸿蒙市场批，凡人口径）：卸载过的
+        // .exe 条目「已卸载隐藏」（多源合映市场批，凡人口径）：卸载过的
         // 包同版本在市场隐藏、仓库出更高版才重新出现；已装条目豁免
         // （local 是 probeLocal 的同步快照，保证卸载入口可达）
         if (e.isFxp &&
@@ -716,7 +716,7 @@ abstract final class MarketManager {
           if (v != null) next[e.id] = (true, v);
         }
       }
-      // .exe 站点插件（鸿蒙市场批）：安装态查装载器账。枚举走索引
+      // .exe 站点插件（多源合映市场批）：安装态查装载器账。枚举走索引
       // 原文不走 merged()——merged 的已卸载隐藏过滤会摘掉「已装但带
       // 旧卸载记录」的条目，探测绕开它才不会自锁（装完永不显示已装）
       for (final s in sources) {
@@ -900,7 +900,7 @@ abstract final class MarketManager {
     BinaryPluginManager.invalidateScan();
   }
 
-  // ============ .exe 站点插件包（鸿蒙市场批，type=fxp）============
+  // ============ .exe 站点插件包（多源合映市场批，type=fxp）============
 
   /// .exe 包安装分发支：读下载好的包字节 → [FxpMarket.installBytesVerified]
   /// （sha256 验 + 包内 pluginId 与条目一致核对）→ 装载器安装（点播/

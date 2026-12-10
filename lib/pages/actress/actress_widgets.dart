@@ -11,7 +11,7 @@ import 'package:ds_player/utils/app_colors.dart';
 /// 火蚁 AvStyle 点缀色（照 huoyi actress_av_style 定值，来源
 /// 语义色、不随主题变）：番号红与来源角标绿/蓝、选中胶囊浅粉。
 // 配色口径（用户 2026-12-02 17:51 令）：只搬火蚁版式与
-// 功能、不搬 AvStyle 主题——本文件全部颜色走鸿蒙自家令牌
+// 功能、不搬 AvStyle 主题——本文件全部颜色走多源合映自家令牌
 // AppColors（随外观深浅/皮肤变）：番号红字＝danger、本地与
 // 「有资源」＝success、在线与选中态＝primary、字幕＝warning、
 // 收藏星＝gold。
@@ -291,7 +291,7 @@ class ActressSourceBadges extends StatelessWidget {
 }
 
 /// 浅色胶囊（照火蚁 AvPill 形态）：选中＝主色浅底＋主色粗
-/// 体字，未选＝底面＋浅边（颜色走鸿蒙令牌）。分类行/筛选行
+/// 体字，未选＝底面＋浅边（颜色走多源合映令牌）。分类行/筛选行
 /// 共用。
 class ActressAvPill extends StatelessWidget {
   const ActressAvPill({
@@ -340,7 +340,7 @@ class ActressAvPill extends StatelessWidget {
 }
 
 /// 页签式文字（照火蚁 AvTabText 形态）：选中＝主色粗体＋
-/// 2.5px 主色下划线，未选＝次级灰字（颜色走鸿蒙令牌）。
+/// 2.5px 主色下划线，未选＝次级灰字（颜色走多源合映令牌）。
 /// 名单页筛选行用。
 class ActressAvTabText extends StatelessWidget {
   const ActressAvTabText({
@@ -381,7 +381,7 @@ class ActressAvTabText extends StatelessWidget {
   }
 }
 
-/// 合并作品卡（照火蚁 AvWorkCard 规格、配色走鸿蒙令牌）：
+/// 合并作品卡（照火蚁 AvWorkCard 规格、配色走多源合映令牌）：
 /// 3:4 封面圆角 8、标题一行粗体、番号红字（danger）＋
 /// 「有资源」绿字（success，有来源标记才出＝该条目确有来源
 /// 线路）＋徽标（字幕 warning/高清 primary，真字段才出）、

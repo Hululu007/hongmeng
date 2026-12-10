@@ -100,7 +100,7 @@ abstract final class PySourceStore {
       ..addAll(paths);
   }
 
-  /// 外部装载源的 key → 真实路径（鸿蒙 .exe 装载器，2026-12-01）：插件站
+  /// 外部装载源的 key → 真实路径（多源合映 .exe 装载器，2026-12-01）：插件站
   /// 的 py 载荷落 app 支持目录、不在 sdcard 扫描目录里，装载器建行时把
   /// `fxp_*` key 的落盘路径登记到这里。与扫描索引 [_resolvedPaths] 分开
   /// 存：扫描每次整体刷新会清掉重填，混存会被下一次扫描抹掉插件站的

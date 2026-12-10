@@ -11,7 +11,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 /// 兼容修复也只覆盖单入口）。调用方一行拿物理路径；取消/解析失败返回 null
 /// （解析失败已统一 toast 引导，用户取消静默）。
 ///
-/// 平台分流：Android 走 SAF——原生 [PathPickerBridge]（`com.hongmeng/
+/// 平台分流：Android 走 SAF——原生 [PathPickerBridge]（`com.duoyuan.heying/
 /// path_picker`，独立于 py 插件通道）钉 `com.android.documentsui`（2026-10-03
 /// vivo 实锤：隐式 ACTION_OPEN_DOCUMENT 被厂商文件管理接管，返回私有
 /// provider URI）+ chooser 面板兜底 + 物理路径三级解析；桌面走 file_picker
@@ -23,7 +23,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 abstract final class PathPicker {
   PathPicker._();
 
-  static const _channel = MethodChannel('com.hongmeng/path_picker');
+  static const _channel = MethodChannel('com.duoyuan.heying/path_picker');
 
   /// 选目录，返回物理路径；null=用户取消或解析失败（已 toast）。
   /// Android 上走 OPEN_DOCUMENT_TREE，带持久化读写授权副作用

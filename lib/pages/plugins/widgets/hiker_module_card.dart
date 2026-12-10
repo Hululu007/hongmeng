@@ -11,7 +11,7 @@ import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 
 import 'plugin_card.dart';
 
-/// 插件中心「功能模块」区（鸿蒙海阔模块批）：海阔小程序模块卡，
+/// 插件中心「功能模块」区（多源合映海阔模块批）：海阔小程序模块卡，
 /// 与引擎/内核卡同用 PluginCard 模板同格排版。
 ///
 /// 露出纪律（模块制度口径）：**已装才出现**——未装时整区不渲染

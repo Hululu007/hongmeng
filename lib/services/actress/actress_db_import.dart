@@ -10,7 +10,7 @@ import 'actress_library_db.dart';
 import 'actress_models.dart';
 import 'actress_sql_import.dart';
 
-/// 演员库导入层（鸿蒙规格单第八节）：统一入口按内容认库分路——
+/// 演员库导入层（多源合映规格单第八节）：统一入口按内容认库分路——
 /// 二进制 .db/.db.gz 走直导（流式解压落临时文件 → 只读校验 →
 /// 换库），SQL 文本走回放导入（actress_sql_import.dart），站点
 /// 库/磁力库/认不出的文件当场给中文原因。无版本门：收不收只看
@@ -436,7 +436,7 @@ class ActressDbImportService {
       case ActressDbFileKind.magnet:
         return const ActressImportResult(
           ok: false,
-          error: '这是磁力库，鸿蒙暂不支持磁力库导入；演员库请导入女优库的 .sql / .db 文件',
+          error: '这是磁力库，多源合映暂不支持磁力库导入；演员库请导入女优库的 .sql / .db 文件',
         );
       case ActressDbFileKind.unknown:
         return const ActressImportResult(

@@ -5,7 +5,7 @@ import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/site_zone.dart';
 import 'package:ds_player/utils/vod_name_text.dart' show stripNameHtml;
 
-/// 详情页多线路取数（鸿蒙「火蚁多线路详情页取数」批，规格单第四之二节；
+/// 详情页多线路取数（多源合映「火蚁多线路详情页取数」批，规格单第四之二节；
 /// 用户 2026-12-01 18:46 两令：移植火蚁取数机制、DS 详情页大致不变）。
 ///
 /// 火蚁口径（tree_104 detail_screen.dart/_supplement＋adult_scrape_service）：

@@ -1,10 +1,10 @@
-# 鸿蒙 Rust 构建步脚手架（规格单评审项 2 / 第一节）
+# 多源合映 Rust 构建步脚手架（规格单评审项 2 / 第一节）
 
 > 状态：本体已整搬＋构建步已接真（2026-12-01 番茄一期批）。fqapi_core 本体
 > （59,435 行 Rust：签名/设备注册/端点）已整目录搬入；构建脚本换成凡人现行
 > 真脚本（FRB 绑定再生＋双 ABI 交叉编译＋jniLibs 落位，NDK 钉 28.2.13676358）；
 > gradle 校验升级为 ELF 头核验。开关默认仍关——出包时先跑构建脚本产出 .so、
-> 再以 hongmengRustEnabled=true 构建（或改 gradle.properties 默认值），
+> 再以 duoyuanRustEnabled=true 构建（或改 gradle.properties 默认值），
 > 开关关时本段不注册任何任务、不改变既有构建行为。本机无 Cargo/JDK，
 > 真编译与 gradle 任务真跑未验。
 
@@ -19,10 +19,10 @@
 
 ## 构建开关与接入点
 
-- 开关：`android/gradle.properties` 的 `hongmengRustEnabled`（默认 `false`）。
+- 开关：`android/gradle.properties` 的 `duoyuanRustEnabled`（默认 `false`）。
 - 构建脚本：`rust/build_rust_backend.sh`（cargo ndk 交叉编译 → jniLibs），
   凡人侧对应物是其 scripts/build_rust_backend.ps1/.sh，本仓照此形态。
-- gradle 接入：`android/app/build.gradle.kts` 尾部「鸿蒙 Rust 脚手架」段——开关开启时
+- gradle 接入：`android/app/build.gradle.kts` 尾部「多源合映 Rust 脚手架」段——开关开启时
   注册 `verifyFqapiCore` 校验任务并挂到全部 `merge*NativeLibs` 任务前（照凡人
   verifyRequiredNativeLibraries 的挂法）：jniLibs 缺 `libfqapi_core.so` 直接构建失败
   并给出中文提示，防「没编 Rust 也出包」的假绿。开关关闭时该段不注册任何任务。
@@ -41,7 +41,7 @@
    在 DS 的装载复核 + 验包必备集补列（生产播放路修复在凡人侧先行，修好随链搬）。
 5. Android DNS 定性（已定）：fqapi_core 的上游请求在 Rust 内自做（upstream/
    客户端），属「非 bionic 运行时自做域名请求」形态——凡人现行做法是设备
-   画像与上游主机走 IP/内置解析口径且已在凡人真机跑通，鸿蒙照搬同一核心
+   画像与上游主机走 IP/内置解析口径且已在凡人真机跑通，多源合映照搬同一核心
    同一口径，不另改；真机 DNS 行为随一期真机验一并核（docs/reference/
    android-dns-solution.go 的方案是兜底选项，代码层暂不动）。
 6. 出包验包：APK 解包核对 jniLibs 内 libfqapi_core.so 在位且 ABI 齐

@@ -17,13 +17,13 @@ import 'package:ds_player/services/site/sub_link_import.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
 /// 外部 intent 接收端（docs/plugin/PY-PLUGIN-DESIGN.md §6.4 扩展）：
-/// Kotlin 经 com.hongmeng/py_plugin 通道转发两类外部输入——
+/// Kotlin 经 com.duoyuan.heying/py_plugin 通道转发两类外部输入——
 /// 1. 「用 DsPlayer 打开」py 源文件（content/file 流字节）→ 弹窗确认
 ///    → 安装为 sdcard 本地源（换源列表带 (PY) 标识）
 /// 2. dsplayer://sub 订阅深链（壳子通用能力，见 SubLinkImport）
 ///    → 转交通用层：确认 → 下载 → 落盘 sdcard/dsplayer 对应目录
 class PyIncomingService extends GetxService {
-  static const MethodChannel _channel = MethodChannel('com.hongmeng/py_plugin');
+  static const MethodChannel _channel = MethodChannel('com.duoyuan.heying/py_plugin');
 
   @override
   void onInit() {
@@ -92,7 +92,7 @@ class PyIncomingService extends GetxService {
           final bytes = args['bytes'];
           debugPrint('[PyIncoming]py文件 name=$name bytesType=${bytes.runtimeType}');
           if (bytes is Uint8List && name.isNotEmpty) {
-            // 鸿蒙插件包（规格单第七节）：.exe 站点包 / .idjplugin 由
+            // 多源合映插件包（规格单第七节）：.exe 站点包 / .idjplugin 由
             // 原生 ImportGate 嗅探后转发到本通道——先交泛化 intake 按
             // 内容嗅探消费（与原生 pluginKindOf 同规则），未命中才回落
             // 下方原有 .py 路，DS 原导入行为不回归

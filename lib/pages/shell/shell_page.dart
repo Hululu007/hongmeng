@@ -71,7 +71,7 @@ class ShellController extends GetxController {
   ///（编程调试/沙盒/Py 源管理/壳转 T4/嗅探测试）
   final showLabTab = Pref.showLabTab.obs;
 
-  /// 网盘常驻 tab（默认开，鸿蒙网盘批）：五家网盘＋媒体墙＋115
+  /// 网盘常驻 tab（默认开，多源合映网盘批）：五家网盘＋媒体墙＋115
   /// 离线；与 agent/lab 同为常驻开关（设置-外观可关）。
   final showDriveTab = Pref.showDriveTab.obs;
 
@@ -366,7 +366,7 @@ class ShellController extends GetxController {
   }
 
   /// tab 切换语义咽喉（Rail/底栏/自动化 nav 同入口）。
-  /// 鸿蒙口径：首页已换番茄（FanqieHomePage，Riverpod 供流），
+  /// 多源合映口径：首页已换番茄（FanqieHomePage，Riverpod 供流），
   /// DS 原 HomeController 的切回补拉钩子不复活原形——番茄首页常驻
   /// 保活、靠 HomeForegroundSignal 感知切回：本方法在改下标之外
   /// 把「切到哪/从哪来」单向写给信号，首页订阅后过节流门静默刷新

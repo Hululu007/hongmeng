@@ -20,16 +20,16 @@ configurations.all {
 }
 
 
-// 鸿蒙（2026-12-01 改名）：全新 applicationId 的独立 App，无 DS 覆盖升级
+// 多源合映（2026-12-01 改名）：全新 applicationId 的独立 App，无 DS 覆盖升级
 // 关系。release 仍恒用 debug keystore（本地 ~/.android/debug.keystore，
 // 指纹 342f445d…f7b3），不引入独立 release keystore——无授权校验，签名
 // 无安全意义，要的只是任何构建环境（有没有 key.properties）签名一致、
-// 鸿蒙自身版本间可覆盖升级。
+// 多源合映自身版本间可覆盖升级。
 
 // AGP 9 口径：旧 Project.android(Action<BaseAppModuleExtension>) 扩展函数
 // 已被 AGP 9 判 error 级弃用，改按新 DSL 类型 ApplicationExtension 配置。
 extensions.configure<ApplicationExtension> {
-    namespace = "com.hongmeng.player"
+    namespace = "com.duoyuan.heying"
     compileSdk = 36
 
     // 不定义自定义 release signingConfig：release 一律用系统默认 debug
@@ -74,12 +74,12 @@ extensions.configure<ApplicationExtension> {
     }
 
     defaultConfig {
-        // 身份 = 鸿蒙（2026-12-01 改名定版）：全新 applicationId，与 DS 是
+        // 身份 = 多源合映（2026-12-01 改名定版）：全新 applicationId，与 DS 是
         // 两个独立 App（不覆盖升级、数据不互通）。Kotlin 包名已同步改名
-        // com.hongmeng.player（目录/插件桥 stub/python 插件白名单两侧对齐）。
+        // com.duoyuan.heying（目录/插件桥 stub/python 插件白名单两侧对齐）。
         // 签名仍恒用 debug keystore：新 App 无覆盖升级包袱，此举只为任何
         // 构建环境签名一致、自装自升级不被签名阻碍。
-        applicationId = "com.hongmeng.player"
+        applicationId = "com.duoyuan.heying"
         // minSdk/targetSdk 显式钉死，不随 Flutter SDK 漂移（flutter.minSdkVersion=24）
         minSdk = 24
         // targetSdk 28：为「端内执行插件」（app 数据目录 dlopen/exec 下载的二进制/脚本引擎）
@@ -155,19 +155,19 @@ dependencies {
     implementation("com.google.code.gson:gson:2.10.1")
 }
 
-// ===== 鸿蒙：番茄 Rust 核心（fqapi_core）构建步（规格单评审项 2）=====
-// 开关：android/gradle.properties 的 hongmengRustEnabled（默认 false，关闭时
+// ===== 多源合映：番茄 Rust 核心（fqapi_core）构建步（规格单评审项 2）=====
+// 开关：android/gradle.properties 的 duoyuanRustEnabled（默认 false，关闭时
 // 本段不注册任何任务、不改变既有构建）。开启时把 verifyFqapiCore 挂到全部
 // merge*NativeLibs 前（照凡人 verifyRequiredNativeLibraries 的挂法）：
 // libfqapi_core.so 由 rust/build_rust_backend.sh 预先编入 src/main/jniLibs，
 // 校验不只查在位，还核 ELF 头（类别/字节序/类型/机器码须与 ABI 相符），
 // 缺失或不符即构建失败并中文提示，防「没编 Rust 也出包」的假绿。
 // 本体已随番茄一期批整搬（rust/ 即 crate 根，见 rust/README.md）。
-val hongmengRustEnabled =
-    providers.gradleProperty("hongmengRustEnabled").map { it.toBoolean() }.getOrElse(false)
-if (hongmengRustEnabled) {
+val duoyuanRustEnabled =
+    providers.gradleProperty("duoyuanRustEnabled").map { it.toBoolean() }.getOrElse(false)
+if (duoyuanRustEnabled) {
     val verifyFqapiCore = tasks.register("verifyFqapiCore") {
-        group = "hongmeng"
+        group = "duoyuan"
         description = "校验 jniLibs 已含合格的 libfqapi_core.so（鸿蒙番茄 Rust 核心）"
         // ABI 目录 -> (ELF 类别字节, e_machine)：arm64-v8a = ELF64/AArch64
         // （class 2, machine 183）；armeabi-v7a = ELF32/ARM（class 1, machine 40）。

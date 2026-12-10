@@ -1,7 +1,7 @@
 /// 首页浏览器：下载入队（系统 DownloadManager）平台通道。
 ///
 /// 设计稿 §8.3 / 交接单 T5 选型 ①：在 MainActivity 增加
-/// `com.hongmeng/download` MethodChannel，走系统 DownloadManager——
+/// `com.duoyuan.heying/download` MethodChannel，走系统 DownloadManager——
 /// 通知栏进度/完成后点按打开都是系统原生能力，无需自绘管理页。
 /// 非 Android（桌面）调用返回失败，由 UI 提示不支持（桌面冻结条款：
 /// 只保证不崩）。
@@ -21,7 +21,7 @@ class BrowserDownloadResult {
 }
 
 abstract final class BrowserDownloader {
-  static const MethodChannel _channel = MethodChannel('com.hongmeng/download');
+  static const MethodChannel _channel = MethodChannel('com.duoyuan.heying/download');
 
   /// 交给系统下载。返回失败原因（不抛）。
   static Future<BrowserDownloadResult> enqueue({

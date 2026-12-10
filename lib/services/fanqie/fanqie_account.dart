@@ -8,9 +8,9 @@ import 'encrypted_hive.dart';
 /// 番茄账号登录态（鸿蒙番茄一期，照凡人口径落 DS 存储）。
 ///
 /// 登录本体在原生侧：`FanqieAccountPlugin`（通道
-/// `com.hongmeng/fanqie_account`）弹官方 WebView 登录窗，凭据与验证码
+/// `com.duoyuan.heying/fanqie_account`）弹官方 WebView 登录窗，凭据与验证码
 /// 全程归官方页，本层只拿到 Cookie 的内存副本。凡人口径是 Cookie 不
-/// 落盘、每次导入现登录；鸿蒙在此之上把登录态落进加密 Hive box
+/// 落盘、每次导入现登录；多源合映在此之上把登录态落进加密 Hive box
 /// （`fanqie_account`），使「已登录」状态跨重启可见、可退出，Cookie
 /// 只存加密 box、不进明文存储、不进日志。
 ///
@@ -18,7 +18,7 @@ import 'encrypted_hive.dart';
 /// / fanqieHistoryPage），凭据只经 POST body 交给 Rust 核心，不进 URL。
 class FanqieAccountService extends ChangeNotifier {
   FanqieAccountService({MethodChannel? channel, ApiClient? apiClient})
-    : _channel = channel ?? const MethodChannel('com.hongmeng/fanqie_account'),
+    : _channel = channel ?? const MethodChannel('com.duoyuan.heying/fanqie_account'),
       _apiClient = apiClient ?? ApiClient.instance;
 
   static final FanqieAccountService instance = FanqieAccountService();

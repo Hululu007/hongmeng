@@ -13,7 +13,7 @@ bool aiSubLlmConfigured() =>
     Pref.agentApiKey.trim().isNotEmpty &&
     Pref.agentModel.trim().isNotEmpty;
 
-/// cue 批量翻译器（鸿蒙 aisub 批 P3）：定版 cue 攒批后一次
+/// cue 批量翻译器（多源合映 aisub 批 P3）：定版 cue 攒批后一次
 /// completeOnce 译完（编号进编号出），译文按分句器序号回填。
 ///
 /// 攒批口径（降调用量）：满 8 条 / 累计 1200 字 / 最老一条等满

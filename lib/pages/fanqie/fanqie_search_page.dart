@@ -1,4 +1,4 @@
-/// 番茄搜索页（鸿蒙一期，DS 风格新写）：调 ApiClient.searchTabs
+/// 番茄搜索页（多源合映一期，DS 风格新写）：调 ApiClient.searchTabs
 /// 分组呈现（小说/短剧/漫剧/漫画/听书/视频），空查询时给热门搜索，
 /// 输入时给搜索建议。结果点击分发与首页同口径（fanqie_open）。
 library;

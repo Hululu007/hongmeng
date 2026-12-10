@@ -8,15 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 /// 封装通道与方法名，两侧逐字对齐；仅通道与契约，不接业务面。
 void main() {
   final kt = File(
-          'android/app/src/main/kotlin/com/hongmeng/player/MainActivity.kt')
+          'android/app/src/main/kotlin/com/duoyuan/heying/MainActivity.kt')
       .readAsStringSync();
   final dart =
       File('lib/services/platform_channels.dart').readAsStringSync();
 
   group('宿主注册', () {
     test('三通道名在 MainActivity 注册', () {
-      expect(kt, contains('"com.hongmeng/app_exit"'));
-      expect(kt, contains('"com.hongmeng/tts"'));
+      expect(kt, contains('"com.duoyuan.heying/app_exit"'));
+      expect(kt, contains('"com.duoyuan.heying/tts"'));
       // boot 名随官方保留（与 dsplayer/pdf 同例），不带本体前缀
       expect(kt, contains('"dsplayer/boot"'));
     });
@@ -47,8 +47,8 @@ void main() {
 
   group('Dart 消费口', () {
     test('三封装类与通道名/方法名与宿主逐字一致', () {
-      expect(dart, contains("MethodChannel('com.hongmeng/app_exit')"));
-      expect(dart, contains("MethodChannel('com.hongmeng/tts')"));
+      expect(dart, contains("MethodChannel('com.duoyuan.heying/app_exit')"));
+      expect(dart, contains("MethodChannel('com.duoyuan.heying/tts')"));
       expect(dart, contains("MethodChannel('dsplayer/boot')"));
       expect(dart, contains('class AppExitChannel'));
       expect(dart, contains('class TtsChannel'));

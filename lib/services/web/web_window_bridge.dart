@@ -13,14 +13,14 @@ import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 /// Web 源多开窗口桥（主引擎侧，docs/web/WEB-WINDOW-DESIGN.md v2）。
 ///
-/// 原生 WebWindowActivity 的 ds 桥信封经 `com.hongmeng/webwin` 通道转发到
+/// 原生 WebWindowActivity 的 ds 桥信封经 `com.duoyuan.heying/webwin` 通道转发到
 /// 本引擎处理（req/store/openVod/播放全能力保留——DsBridge 窗口实例 +
 /// DsWindowHook 回转窗口），结果回程 resolve 页面 Promise；webresolve
 /// 哨兵的 resolver 回查经 evalJs 通道借道窗口页面执行。
 class WebWindowBridge {
   WebWindowBridge._();
 
-  static const _channel = MethodChannel('com.hongmeng/webwin');
+  static const _channel = MethodChannel('com.duoyuan.heying/webwin');
 
   /// 活窗口表：winId → entry（open 成功建、onWindowGone 摘）
   static final _windows = <int, _WindowEntry>{};

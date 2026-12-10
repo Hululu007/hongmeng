@@ -1,4 +1,4 @@
-// 鸿蒙全部文件权限主动提醒批契约测试（规格单四之三 21:25 令）：
+// 多源合映全部文件权限主动提醒批契约测试（规格单四之三 21:25 令）：
 // 会话抑制门决策（已授予永不弹、未授予只弹一次、重启可再弹）→
 // 权限被拒错误识别（FileSystemException 的 Permission denied /
 // errno 13 形态）→ 外路挂载路径判定（私有副本不触发、外路触发、
@@ -97,7 +97,7 @@ void main() {
   });
 
   group('isExternalMountPath 外路挂载判定', () {
-    const docs = '/data/user/0/com.hongmeng.player/app_docs';
+    const docs = '/data/user/0/com.duoyuan.heying/app_docs';
 
     test('私有副本（文档目录内）不是外路', () {
       expect(

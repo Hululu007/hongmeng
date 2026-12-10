@@ -1,4 +1,4 @@
-/// XBPQ 引擎的 T4 适配（鸿蒙 XBPQ 原生引擎批，清单 J6）：
+/// XBPQ 引擎的 T4 适配（多源合映 XBPQ 原生引擎批，清单 J6）：
 /// 把 [XbpqContentClient] 的中性结果映射到壳内 T4 模型，
 /// 方法形状与 LegadoSpiderClient / HikerSpiderClient 完全
 /// 同构（T4Client 分发面只加分支、不改签名）。site.ext＝

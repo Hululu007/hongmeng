@@ -33,7 +33,7 @@ abstract final class SettingBoxKey {
 
   // 主题/外观
   static const String themeMode = 'themeMode';
-  /// 界面主题皮肤（'ds'=放映手册默认 / 'fanren'=凡人主题，鸿蒙主题批；
+  /// 界面主题皮肤（'ds'=放映手册默认 / 'fanren'=凡人主题，多源合映主题批；
   /// Pref.themeSkin 与 AppColors 凡人双轨消费）
   static const String themeSkin = 'themeSkin';
   /// 凡人主题下的界面风格（'classic'=经典 / 'archive'=档案，
@@ -324,7 +324,7 @@ abstract final class SettingBoxKey {
   static const String showAgentTab = 'showAgentTab';
   /// 底部导航常驻实验室 tab（默认开；孵化功能收口，2026-10-20 用户需求）
   static const String showLabTab = 'showLabTab';
-  /// 底部导航常驻网盘 tab（默认开；鸿蒙网盘批，五家网盘＋媒体墙）
+  /// 底部导航常驻网盘 tab（默认开；多源合映网盘批，五家网盘＋媒体墙）
   static const String showDriveTab = 'showDriveTab';
   /// 实验室网盘管理（Emby/WebDAV/Alist 服务器）成站露出开关（默认开；
   /// ds.netdisks 批：关 = 账号保留但不注册为片库站点）

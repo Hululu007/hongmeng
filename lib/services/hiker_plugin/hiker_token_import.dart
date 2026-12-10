@@ -6,7 +6,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'hiker_store.dart';
 import 'hiker_token.dart';
 
-/// 海阔口令导入服务（鸿蒙海阔对齐批·件2）：口令文本 → 云短码
+/// 海阔口令导入服务（多源合映海阔对齐批·件2）：口令文本 → 云短码
 /// 先联网取回 → 解码规则 → HikerStore 口令落账（同名原位
 /// 替换）。单条与批量共用同一条链：批量只是把成段文本按
 /// [HikerTokenScan] 切段后逐条走单条链，逐条成败分开记账、

@@ -9,7 +9,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'hiker_rule.dart';
 import 'hiker_store.dart';
 
-/// 海阔小程序模块管理器（鸿蒙海阔模块批，用户 2026-12-02 裁定按
+/// 海阔小程序模块管理器（多源合映海阔模块批，用户 2026-12-02 裁定按
 /// 模块口径与演员库同格）：「可安装模块」的海阔侧收口，与
 /// ActressModuleManager 同账法——页面（插件中心模块区条目＋模块
 /// 主页）预埋在壳里、模块包（.exe 的 module 载荷）只带规则与激活

@@ -20,11 +20,11 @@ void main() {
   String read(String path) => File(path).readAsStringSync();
 
   const hostIface =
-      'android/app/src/main/kotlin/com/hongmeng/player/kernel_bridge/IKernelBridge.kt';
+      'android/app/src/main/kotlin/com/duoyuan/heying/kernel_bridge/IKernelBridge.kt';
   const stubIface =
-      'ext/plugin_ijk/app/src/main/kotlin/com/hongmeng/player/kernel_bridge/IKernelBridge.kt';
+      'ext/plugin_ijk/app/src/main/kotlin/com/duoyuan/heying/kernel_bridge/IKernelBridge.kt';
   const hostKt =
-      'android/app/src/main/kotlin/com/hongmeng/player/kernel_bridge/KernelBridgeHost.kt';
+      'android/app/src/main/kotlin/com/duoyuan/heying/kernel_bridge/KernelBridgeHost.kt';
   const ijkKt =
       'ext/plugin_ijk/app/src/main/kotlin/com/dsplayer/plugin/ijk/IjkKernelBridge.kt';
 

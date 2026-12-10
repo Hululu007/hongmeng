@@ -1,4 +1,4 @@
-/// legado 书源导入与落账（鸿蒙 legado 批·件3）：书源 JSON 导入
+/// legado 书源导入与落账（多源合映 legado 批·件3）：书源 JSON 导入
 /// （单源对象 / 数组批量）、按 bookSourceName+bookSourceUrl 去重、
 /// 按 bookSourceType 分发进 DS 站点表同表合并。
 ///

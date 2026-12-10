@@ -26,7 +26,7 @@ const String kMarketTypeLive = 'live';
 const String kMarketTypeServer = 'server';
 const String kMarketTypeSource = 'source';
 
-/// 鸿蒙 .exe 站点插件包（FXPK/fxp1，规格单第三节，2026-12-01 市场接线批）：
+/// 多源合映 .exe 站点插件包（FXPK/fxp1，规格单第三节，2026-12-01 市场接线批）：
 /// 我们仓库（fanren-apk-plugins）的条目形态——索引字段是 pluginId/format/
 /// sha256/category（中文分类），与 DS 原生条目的 id/type/md5 不同构，
 /// [MarketEntry.parse] 识别后归一到本 type；安装不走本市场的 type 安装
@@ -35,7 +35,7 @@ const String kMarketTypeFxp = 'fxp';
 
 /// 条目类别（2026-09-19 todo4#9）：env = 环境（引擎/运行时，给壳子供能力，
 /// 默认）；app = 应用（整合包/电视源包等面向完整使用场景的条目）。
-/// 鸿蒙四档（规格单第三节，2026-12-01）：site = 站点插件（.exe 视频站包）/
+/// 多源合映四档（规格单第三节，2026-12-01）：site = 站点插件（.exe 视频站包）/
 /// book = 小说源 / audio = 听书源 / comic = 漫画源——四档载荷同走 .exe
 /// 装载器（lib/services/fxp_plugin/），靠包内 zone 分发建行，不走本市场
 /// 的 type 安装链；类别只做索引声明、筛选与徽标。
@@ -46,14 +46,14 @@ const String kMarketCategoryBook = 'book';
 const String kMarketCategoryAudio = 'audio';
 const String kMarketCategoryComic = 'comic';
 
-/// 鸿蒙分流档（2026-12-01 市场接线批）：live = .exe 直播包（归直播路，
+/// 多源合映分流档（2026-12-01 市场接线批）：live = .exe 直播包（归直播路，
 /// 安装仍走 fxp 装载器、由装载器直写 liveProfiles，不进四档筛选）；
 /// idj = .exe 内含 idj 载荷的包（用户 18:05 定版单列一类，归 idj 区段
 /// 口径，不进站点/小说/听书/漫画四档筛选；一期点装给中文原因）。
 const String kMarketCategoryLive = 'live';
 const String kMarketCategoryIdj = 'idj';
 
-/// 海阔规则档（鸿蒙海阔批，用户 18:37 最终定版）：海阔小程序是
+/// 海阔规则档（多源合映海阔批，用户 18:37 最终定版）：海阔小程序是
 /// 应用性质插件、市场独立单列一类「海阔规则」——.exe 包内载荷
 /// 是海阔规则 JSON（类别字段 = hiker），点装走 fxp 装载器的海阔
 /// 载荷支登记进海阔引擎账，不进站点/小说/听书/漫画四档筛选。
@@ -88,7 +88,7 @@ String marketCategoryLabel(String key) => switch (key) {
     };
 
 /// 我们仓库 index 的分类字段（中文内容分类，按包内 zone/contentType
-/// 实拉判定，仓库侧登记）→ 市场档位（鸿蒙市场索引适配，用户 18:03
+/// 实拉判定，仓库侧登记）→ 市场档位（多源合映市场索引适配，用户 18:03
 /// 定版）：影视/短剧归站点档，小说/听书/漫画各一档，直播归直播路，
 /// idj 单列。字段缺失/未知值兜底归站点档（仅旧索引会出现；装载器建行
 /// 以包内 zone 为准，归档只是显示口径，不影响落点）。
@@ -247,7 +247,7 @@ class MarketEntry {
   final List<String> abis;
 
   /// 类别（2026-09-19 todo4#9）：'env'=环境（引擎/运行时类，默认）/
-  /// 'app'=应用（整合包、电视源包等面向完整能力的条目）；鸿蒙四档
+  /// 'app'=应用（整合包、电视源包等面向完整能力的条目）；多源合映四档
   /// （2026-12-01）：'site'=站点插件 / 'book'=小说源 / 'audio'=听书源 /
   /// 'comic'=漫画源。旧 manifest 未声明归 env；非法值也归 env（白名单
   /// 解析见 [marketCategoryOf]）。
@@ -276,7 +276,7 @@ class MarketEntry {
   /// idj 载荷包分流档（归 idj 区段，不进四档筛选）
   bool get isIdjCategory => category == kMarketCategoryIdj;
 
-  /// 海阔规则档（鸿蒙海阔批）：市场独立一类，点装走装载器海阔支。
+  /// 海阔规则档（多源合映海阔批）：市场独立一类，点装走装载器海阔支。
   bool get isHikerCategory => category == kMarketCategoryHiker;
 
   /// .exe 站点插件包（我们仓库形态，安装走 fxp 装载器分发支）
@@ -717,17 +717,17 @@ bool marketEntryVisible(
 }) =>
     installed || (entry.adaptsToCurrentPlatform() && !abiBlocked);
 
-/// 条目归属（2026-12-03 用户定版：插件市场要区分鸿蒙与鸿蒙影视的
-/// 插件）：home = 鸿蒙本家（DS 系原生条目，索引 id/type 形态）；
-/// common = 通用（FXP .exe 共用格式、鸿蒙装载器认的载荷形态）；
-/// foreign = 凡人系（鸿蒙影视/凡人那套的包，鸿蒙装载器不认）。
+/// 条目归属（2026-12-03 用户定版：插件市场要区分多源合映与鸿蒙影视的
+/// 插件）：home = 多源合映本家（DS 系原生条目，索引 id/type 形态）；
+/// common = 通用（FXP .exe 共用格式、多源合映装载器认的载荷形态）；
+/// foreign = 凡人系（鸿蒙影视/凡人那套的包，多源合映装载器不认）。
 const String kMarketFamilyHome = 'home';
 const String kMarketFamilyCommon = 'common';
 const String kMarketFamilyForeign = 'foreign';
 
 /// 归属词表 → 展示名（model 层单一来源，列表圆点旁文案/详情共用）
 String marketFamilyLabel(String family) => switch (family) {
-      kMarketFamilyHome => '鸿蒙（DS 系）',
+      kMarketFamilyHome => '多源合映（DS 系）',
       kMarketFamilyForeign => '凡人系',
       _ => '通用',
     };
@@ -816,7 +816,7 @@ MarketCompatVerdict marketCompatOf(
   String? processAbi,
 }) {
   if (e.isFxp) {
-    // 归属先判：载荷形态是鸿蒙装载器认不认的硬边界（格式层
+    // 归属先判：载荷形态是多源合映装载器认不认的硬边界（格式层
     // parseFxpPackage 只收 py/jar/m3u/icon/hiker/module/idj 载荷、
     // 模块只认 fxpKnownModuleIds）——索引段与之对不上的包下载完
     // 也装不上，先在列表层判红、不让用户白下流量。
@@ -868,7 +868,7 @@ MarketCompatVerdict marketCompatOf(
         usable: false,
         family: kMarketFamilyForeign,
         familyBlock: true,
-        reason: '待修：这是数据包（data 载荷），鸿蒙还没给这类数据'
+        reason: '待修：这是数据包（data 载荷），多源合映还没给这类数据'
             '接上消费入口，暂时无法安装（不是不支持，是还没修通；'
             '女优库数据库包与索引数据包已修通、走演员库导入）',
       );
@@ -880,7 +880,7 @@ MarketCompatVerdict marketCompatOf(
           usable: false,
           family: kMarketFamilyForeign,
           familyBlock: true,
-          reason: '这是凡人系的模块包，模块「$moduleId」不在鸿蒙认领'
+          reason: '这是凡人系的模块包，模块「$moduleId」不在多源合映认领'
               '名单（${fxpKnownModuleIds.join(' / ')}）内，无法安装',
         );
       }

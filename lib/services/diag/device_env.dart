@@ -3,11 +3,11 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart' show MethodChannel;
 
 /// 设备环境桥（docs/player/HARMONY-DIAG-DESIGN.md §4.2）：Android 经
-/// `com.hongmeng/device_info` MethodChannel 读 `android.os.Build`；
+/// `com.duoyuan.heying/device_info` MethodChannel 读 `android.os.Build`；
 /// 桌面端不注册通道，字段统一 `unknown`——诊断报告在桌面自测必须能
 /// 正常生成，任何失败都不许抛错阻塞（逐字段兜底 + 整体 try-catch）。
 abstract final class DeviceEnv {
-  static const _channel = MethodChannel('com.hongmeng/device_info');
+  static const _channel = MethodChannel('com.duoyuan.heying/device_info');
 
   static Map<String, String>? _cache;
 

@@ -43,7 +43,7 @@ class HongguoUpstreamSync {
       final response = await http
           .get(
             Uri.parse(url),
-            headers: const {'User-Agent': 'hongmeng-route-sync/1.0'},
+            headers: const {'User-Agent': 'duoyuan-route-sync/1.0'},
           )
           .timeout(_timeout);
       if (response.statusCode != 200) return null;

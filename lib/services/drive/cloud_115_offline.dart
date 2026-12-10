@@ -29,7 +29,7 @@
 //   齐一对当没查到，不拿猜的数字糊弄。
 // - 删任务：POST /web/ {hash[0]…, flag:0, ac:"task_del"}，
 //   flag 固定 0（1 连源文件一起删）；凡人侧只有注释备查，
-//   鸿蒙网盘批落了 deleteTasks 方法与任务页长按删除。
+//   多源合映网盘批落了 deleteTasks 方法与任务页长按删除。
 // - 番号匹配：文件名先过提码（pan115ExtractCode，照
 //   CodeExtractor.kt 的制式与屏蔽前缀表移植），提码与详情
 //   番号归一后精确相等才算命中；提不出码的文件退回文件
@@ -599,7 +599,7 @@ class Pan115OfflineClient {
 
   static final Uri _webUrl = Uri.parse('https://clouddownload.115.com/web/');
 
-  /// 删除离线任务（鸿蒙网盘批补齐：凡人侧只有协议注释备查、
+  /// 删除离线任务（多源合映网盘批补齐：凡人侧只有协议注释备查、
   /// 未落方法，用户口径离线四件含删任务）：POST /web/
   /// {hash[0]…, flag:0, ac:"task_del"}，flag 固定 0 = 只删任务
   /// 不删已下文件。返回服务端是否认账（响应 state/errcode

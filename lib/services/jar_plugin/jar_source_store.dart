@@ -1,6 +1,6 @@
 import 'jar_bridge.dart';
 
-/// jar 站登记表（鸿蒙 jar 蜘蛛运行时批）：站点 key → [JarSiteSpec]
+/// jar 站登记表（多源合映 jar 蜘蛛运行时批）：站点 key → [JarSiteSpec]
 /// 的静态登记（照 PySourceStore 外部装载源路径登记的范式——与扫描/
 /// 持久化索引分开存，互不冲刷）。
 ///

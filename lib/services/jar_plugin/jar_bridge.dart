@@ -98,8 +98,8 @@ class JarClassInfo {
       );
 }
 
-/// jar 桥门面（鸿蒙 jar 蜘蛛运行时批）：MethodChannel
-/// 'com.hongmeng/jarbridge'，原生侧契约——
+/// jar 桥门面（多源合映 jar 蜘蛛运行时批）：MethodChannel
+/// 'com.duoyuan.heying/jarbridge'，原生侧契约——
 /// ensureJar{configId,url,md5}→{path,md5}；
 /// call{siteId,configId,jarPath,className,ext,method,args}→{text}；
 /// release{siteId}；jarProxy{siteId,configId,jarPath,className,ext,
@@ -110,7 +110,7 @@ class JarClassInfo {
 class JarBridge {
   JarBridge._();
 
-  static const _channel = MethodChannel('com.hongmeng/jarbridge');
+  static const _channel = MethodChannel('com.duoyuan.heying/jarbridge');
   static final Map<String, String> _jarPaths = {};
 
   /// 同一 configId 正在跑的解包任务：并发的 callJson 共用同一份在途

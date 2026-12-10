@@ -152,7 +152,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
   // 重新开始（不同布局步长不同，恢复旧偏移无意义）
   final ScrollController _listCtrl = ScrollController();
   bool _locatedCurrent = false;
-  // 分区（鸿蒙第三批，规格单第四节）：扩展区/导入区翻页状态。
+  // 分区（多源合映第三批，规格单第四节）：扩展区/导入区翻页状态。
   // _zoneIndex 当前区；_zoneInitDone 打开后按当前源所在区定初始区
   // （只定一次，之后用户翻页为准）；两区各自独立滚动控制器
   // （定位/滚动互不串）。分区不成立时这些都不参与渲染。
@@ -168,7 +168,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
   bool _isPlugin(T4Site s) => SiteController.to.isPluginZoneSite(s.key);
 
   /// 分区成立判据（点播对齐凡人批笔1）：主切换面（无作用域过滤）
-  /// 区签常驻——作用域内有源即分区（鸿蒙无内置集，分区只有插件/
+  /// 区签常驻——作用域内有源即分区（多源合映无内置集，分区只有插件/
   /// 导入两区，凡人三区签里的「内置」不出现）；带 filter 的作用域
   /// 面沿用旧判据（命中源里有插件站才分区），避免特化 tab 的列表
   /// 形态被无插件站作用域强行换掉。
@@ -523,7 +523,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
   Widget _countText(ColorScheme cs) {
     return Obx(() {
       final scoped = _scopedSites();
-      // 计数口径（鸿蒙第三批）：分区成立且 kSitePickerCountByZone
+      // 计数口径（多源合映第三批）：分区成立且 kSitePickerCountByZone
       // 开时，total/matched 收窄到当前区子集（暂按「当前区数量」
       // 实现，用户未定版——切换只改 site_picker_zones 的常量）；
       // 否则沿 DS 原全量口径。_zoneIndex 是 State 字段，切区
@@ -826,7 +826,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                 final currentKey =
                     widget.currentSiteKey ??
                     SiteController.to.current.value?.key;
-                // 分区模式（鸿蒙第三批，规格单第四节）：分区成立
+                // 分区模式（多源合映第三批，规格单第四节）：分区成立
                 // 且过滤后仍有站 → 列表区换「两区翻页＋三列透视卡」
                 // （固定头三行不动）。成立判据见 _zonesActive：主面
                 // 区签常驻（点播对齐凡人批笔1），作用域面沿旧判据；

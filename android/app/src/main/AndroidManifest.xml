@@ -15,7 +15,7 @@
     <!-- ============================================================
          调试指令总线权限（2026-10-21 外部实测报告 F-01/F-02 修复）
          ============================================================
-         背景：`com.hongmeng.DEBUG` 广播此前用两参数 registerReceiver
+         背景：`com.duoyuan.heying.DEBUG` 广播此前用两参数 registerReceiver
          注册（targetSdk 28 下默认 exported），**设备上任何已安装应用**
          都能投递指令，实测可执行 sandbox / factoryreset / agent_cfg，
          以及免 UI 注入授权（`license key:<码>`）。
@@ -30,7 +30,7 @@
          已知代价：**release 包的 adb 自动化不再可用**（安全优先；debug 包
          用明文注册，开发/验收流程不受影响）。MCP 控制面不受影响（走进程内
          通道，不经广播）。-->
-    <!-- 权限名按 applicationId 派生：release = com.hongmeng.player
+    <!-- 权限名按 applicationId 派生：release = com.duoyuan.heying
          .permission.DEBUG_BUS；debug 用明文注册不声明本权限。
          **勿改成固定字面量**——debug/release 同签名不同包名，声明同名
          signature 权限会让第二个包 INSTALL_FAILED_DUPLICATE_PERMISSION
@@ -78,7 +78,7 @@
          首启自动弹一次授权框，用户点过「不允许」即永不重弹（重装才重置）；媒体
          通知虽被 AOSP 豁免此权限，MagicOS 等国产 ROM 的通知管理层未必放行豁免
          （荣耀 Android 16 无系统通知栏排查主 suspect）。声明后由运行时申请接管：
-         MusicController._publishTrack 咽喉点经 MediaNotif（com.hongmeng/media_notif
+         MusicController._publishTrack 咽喉点经 MediaNotif（com.duoyuan.heying/media_notif
          通道）起播时申请，每次安装只主动弹一次 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- 后台灵动岛悬浮窗（岛形胶囊形态退后台在挖孔处保留岛，docs/music/MUSIC-BALL-FUSION-DESIGN.md §七） -->
@@ -98,7 +98,7 @@
         android:name="android.hardware.touchscreen"
         android:required="false"/>
     <application
-        android:label="鸿蒙"
+        android:label="多源合映"
         android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
@@ -147,8 +147,8 @@
              线 S1 同构）：每套变身包一个别名，切换＝启用目标别名＋禁用
              其余（原生 TransformIconPlugin 通道），桌面图标与名称随之
              换、包名不变（applicationId 恒定）。默认别名对应内置包、
-             初始启用；空包别名初始禁用。图标与名称先用现行鸿蒙素材
-             占位登记（@mipmap/ic_launcher／「鸿蒙」），各包真图真名
+             初始启用；空包别名初始禁用。图标与名称先用现行多源合映素材
+             占位登记（@mipmap/ic_launcher／「多源合映」），各包真图真名
              随素材后换、登记面不变。TV 桌面（leanback）与手机桌面
              并存口径随 filter 一并迁入别名，不变。 -->
         <activity-alias
@@ -156,7 +156,7 @@
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="鸿蒙"
+            android:label="多源合映"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -169,7 +169,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="鸿蒙"
+            android:label="多源合映"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -178,7 +178,7 @@
             </intent-filter>
         </activity-alias>
         <!-- DS 包别名（DS 内核对齐第四段）：初始禁用，桌面名「DS」；
-             图标素材先用现行鸿蒙图占位，与空包别名同口径 -->
+             图标素材先用现行多源合映图占位，与空包别名同口径 -->
         <activity-alias
             android:name=".IconDsAlias"
             android:enabled="false"
@@ -241,7 +241,7 @@
                 <data android:mimeType="application/zip"/>
                 <data android:mimeType="application/x-zip-compressed"/>
             </intent-filter>
-            <!-- 鸿蒙插件包文件关联（规格单第七节，2026-12-01 地基批）：
+            <!-- 多源合映插件包文件关联（规格单第七节，2026-12-01 地基批）：
                  .exe 站点包与 .idjplugin 两路，照凡人现行双路写法登记到
                  本导入门（DS 的外部导入统一走 ImportGate，不挂 MainActivity）：
                  ①MIME 路（自定义/常见可执行 MIME）②扩展名路（*/* +
@@ -391,7 +391,7 @@
         <receiver
             android:name=".widget.ReelWidgetProvider"
             android:exported="true"
-            android:label="鸿蒙·胶片卷">
+            android:label="多源合映·胶片卷">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>

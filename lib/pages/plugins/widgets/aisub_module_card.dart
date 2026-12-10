@@ -11,7 +11,7 @@ import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 
 import 'plugin_card.dart';
 
-/// 插件中心「功能模块」区（鸿蒙 aisub 批）：AI 实时字幕模块卡，
+/// 插件中心「功能模块」区（多源合映 aisub 批）：AI 实时字幕模块卡，
 /// 与海阔模块卡同用 PluginCard 模板同格排版。
 ///
 /// 露出纪律（模块制度口径）：**已装才出现**——未装时整卡不渲染

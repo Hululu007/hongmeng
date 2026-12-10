@@ -40,7 +40,7 @@ class KernelBridgeEvent {
 /// 的本质差异：桥接插件必须 APK 安装（dex 载体），**无 files 导入通道**。
 abstract final class KernelBridgeManager {
   static const MethodChannel _channel =
-      MethodChannel('com.hongmeng/kernel_bridge');
+      MethodChannel('com.duoyuan.heying/kernel_bridge');
 
   static final StreamController<KernelBridgeEvent> _events =
       StreamController.broadcast();

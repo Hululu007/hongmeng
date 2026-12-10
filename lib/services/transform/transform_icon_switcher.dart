@@ -30,12 +30,12 @@ abstract class TransformIconSwitcher {
 }
 
 /// 原生通道实现（通道与方法口径与鸿蒙影视线 S1 同构）：
-/// com.hongmeng/transform_icon 的 setLauncherIcon
+/// com.duoyuan.heying/transform_icon 的 setLauncherIcon
 /// {alias, knownAliases} → bool，原生侧启停别名后回读核验。
 /// 非 Android 平台（桌面调试）无桌面别名概念，只记账不抛错——
 /// 变身账本照常推进，图标面在该平台本就不存在。
 class PlatformTransformIconSwitcher implements TransformIconSwitcher {
-  static const _channel = MethodChannel('com.hongmeng/transform_icon');
+  static const _channel = MethodChannel('com.duoyuan.heying/transform_icon');
 
   /// 最近一次账面图标别名（非 Android 平台的记账值；Android 以
   /// 原生回读为准，此值仅作同进程内的状态镜像）。

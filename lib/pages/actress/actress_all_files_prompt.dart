@@ -9,7 +9,7 @@ import 'package:ds_player/services/actress/all_files_access_gate.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
-/// 全部文件权限主动提醒（鸿蒙规格单四之三 21:25 令）：演员库 DB
+/// 全部文件权限主动提醒（多源合映规格单四之三 21:25 令）：演员库 DB
 /// 导入/挂载链撞全部文件访问权限的场景共用这一个弹窗——查状态与
 /// 跳设置页走 DS 既有 StoragePermission 门面（底层 Kotlin 已实现
 /// 11+ 本应用专属「所有文件访问」页＋三级兜底），本类只管弹窗
@@ -73,7 +73,7 @@ class ActressAllFilesPrompt with WidgetsBindingObserver {
             '导入或挂载演员库数据库时，需要直接读取数据库文件。'
             '部分手机没开「全部文件访问」时，读不到下载目录等位置的 '
             '.db / .sql 文件，导入和挂载会失败。\n\n'
-            '点「获取全部文件权限」会打开系统设置页，在那里为鸿蒙开启即可；'
+            '点「获取全部文件权限」会打开系统设置页，在那里为多源合映开启即可；'
             '开启后只读取你主动选中的数据库文件。',
           ),
           actions: [

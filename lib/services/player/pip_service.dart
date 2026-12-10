@@ -21,7 +21,7 @@ import 'package:get/get.dart';
 /// 详情体不进小窗），退出时弹出。宿主登记见 DetailController/LiveController
 /// 的 enterPip（autoPiP 与手动按钮统一入口）。
 abstract final class PipService {
-  static const MethodChannel _channel = MethodChannel('com.hongmeng/pip');
+  static const MethodChannel _channel = MethodChannel('com.duoyuan.heying/pip');
 
   /// 全局 PiP 状态（原生回调驱动；桌面/进入失败恒 false）
   static final RxBool isInPip = false.obs;

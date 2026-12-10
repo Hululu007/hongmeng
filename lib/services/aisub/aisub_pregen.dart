@@ -35,7 +35,7 @@ class AiSubPregenResult {
   final bool translatedAll;
 }
 
-/// 点播整片预生成（鸿蒙 aisub 批 P5）：旁路以最快速度解完整片
+/// 点播整片预生成（多源合映 aisub 批 P5）：旁路以最快速度解完整片
 /// 音频（ffmpeg 不限速、ASR 逐片吃），定版 cue 攒批译完后按
 /// SRT 落缓存——重播时它就是一条普通外挂字幕，走现行外挂管线
 /// 直接加载，不再重复识别。缓存键 = 播流地址 sha256（换源/换

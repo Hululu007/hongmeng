@@ -367,7 +367,7 @@ class VodLayoutView extends StatelessWidget {
 
 /// 触底加载 footer 五态：加载中转圈 / 失败点击重试 / 到底小灰字 /
 /// 空闲留白 / 空闲且有下一页时「加载更多」钮（点播对齐凡人批笔3：
-/// 凡人是哨兵自动加载＋按钮并存——鸿蒙自动链是滚动触底＋80% 预取，
+/// 凡人是哨兵自动加载＋按钮并存——多源合映自动链是滚动触底＋80% 预取，
 /// 按钮给不滚动时（如 TV 焦点流/短列表）的手动翻页入口）
 /// （state 语义来自 PagedController.loadMoreState：0 空闲 1 加载中 2 失败）
 class LoadMoreFooter extends StatelessWidget {

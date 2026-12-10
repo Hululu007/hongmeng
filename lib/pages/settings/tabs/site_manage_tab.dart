@@ -1125,7 +1125,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
               ],
             );
           }),
-        // 本地 py 源区块（鸿蒙「py 导入」批）：导入 py 文件 / 挂载
+        // 本地 py 源区块（多源合映「py 导入」批）：导入 py 文件 / 挂载
         // py 文件夹 / py 源管理跳转，独立文件避免本页继续膨胀
         const PyImportSection(),
         // 接口源分组（docs/ui/SITE-MANUAL-SPLIT-DESIGN.md §六）：过滤手动源，

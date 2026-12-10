@@ -282,7 +282,7 @@ class SiteController extends GetxController {
     SiteBackup.save(); // 独立直写点同步快照（同 disabledKeys 范式）
   }
 
-  /// 插件站来源键集（鸿蒙规格单第三节，2026-12-01）：.exe 装载器直建的
+  /// 插件站来源键集（多源合映规格单第三节，2026-12-01）：.exe 装载器直建的
   /// 站行 key 全集——**不进 T4Site**（理由同 disabledKeys：profile 刷新
   /// 整体覆盖、合成视图频繁重建，字段化必丢）；双保险的另一半是 key
   /// 前缀 `fxp_`（装载器建行时统一加，见 fxp_loader）。选站弹层的
@@ -329,7 +329,7 @@ class SiteController extends GetxController {
     );
   }
 
-  /// legado 书源 key 集（鸿蒙 legado 批，2026-12-01）：与
+  /// legado 书源 key 集（多源合映 legado 批，2026-12-01）：与
   /// pluginSiteKeys 同范式的独立键集——legado 导入的站行要与 .exe
   /// 插件站、DS 自带站可区分（来源标记），且 profile 刷新不丢。
   /// 小说/听书/漫画 legado 站与 DS 自带同类同表合并消费，只靠本
@@ -375,7 +375,7 @@ class SiteController extends GetxController {
     );
   }
 
-  /// idj 插件站 key 集（鸿蒙 idj 批，2026-12-01）：与 pluginSiteKeys /
+  /// idj 插件站 key 集（多源合映 idj 批，2026-12-01）：与 pluginSiteKeys /
   /// legadoSiteKeys 同范式的独立键集——idj 插件产出的站行要与
   /// .exe 插件站、legado 书源、DS 自带站可区分（来源标记，用户
   /// 「idj 单列一类」口径），且 profile 刷新不丢。key 前缀 `idj_`
@@ -417,7 +417,7 @@ class SiteController extends GetxController {
     );
   }
 
-  /// 海阔规则站 key 集（鸿蒙海阔批，2026-12-01）：与 pluginSiteKeys /
+  /// 海阔规则站 key 集（多源合映海阔批，2026-12-01）：与 pluginSiteKeys /
   /// legadoSiteKeys / idjSiteKeys 同范式的独立键集——海阔规则产出
   /// 的站行要与 .exe 插件站、legado 书源、idj 插件站可区分（来源
   /// 标记；海阔在市场里单列一类，站行来源同理），且 profile 刷新
@@ -436,7 +436,7 @@ class SiteController extends GetxController {
 
   bool isHikerSite(String key) => hikerSiteKeys.contains(key);
 
-  /// 选站弹层「扩展区」判据（鸿蒙海阔对齐批）：.exe 插件站 ∪
+  /// 选站弹层「扩展区」判据（多源合映海阔对齐批）：.exe 插件站 ∪
   /// 海阔规则站同区列站（番茄海阔一期口径③）。注意只供展示
   /// 分区消费——[isPluginSite] 本体不动，修复链等基底判定仍
   /// 按 .exe 口径，防判据外溢。
@@ -468,7 +468,7 @@ class SiteController extends GetxController {
     );
   }
 
-  /// XBPQ 规则站 key 集（鸿蒙 XBPQ 原生引擎批，清单 J6）：
+  /// XBPQ 规则站 key 集（多源合映 XBPQ 原生引擎批，清单 J6）：
   /// 与 pluginSiteKeys / legadoSiteKeys 同范式的独立键集——
   /// XBPQ 原生引擎登记的站行要与 .exe 插件站、legado 书源、
   /// 海阔规则站可区分（来源标记），且 profile 刷新不丢。
@@ -510,7 +510,7 @@ class SiteController extends GetxController {
     );
   }
 
-  /// 裸 py 源手动改区覆盖集（鸿蒙「py 导入分区域」批，规格单第三之
+  /// 裸 py 源手动改区覆盖集（多源合映「py 导入分区域」批，规格单第三之
   /// 一节）：key → category（影视/小说/听书/漫画）。**不进 T4Site**
   /// （理由同 disabledKeys：本地扫描落行会按文件头整行重导 category，
   /// 字段化必丢）；扫描落行前先套覆盖再落行（见 _doSyncPyLocalSources），
@@ -1111,7 +1111,7 @@ class SiteController extends GetxController {
               existing != null &&
               existing.name ==
                   '${s.headerTitle}${PySourceStore.displayNameSuffix}';
-          // 鸿蒙 py 分区（规格单第三之一节）：落行 category 先套手动
+          // 多源合映 py 分区（规格单第三之一节）：落行 category 先套手动
           // 改区覆盖、再套同 sha 探活记录，最后才是扫描重导值——手动
           // 改区与探活写回不被文件变更重扫冲掉
           final zoneOverride = pyZoneOverrideOf(site.key);

@@ -13,7 +13,7 @@ import 'package:ds_player/utils/storage_pref.dart';
 /// 单一事实源）；端口漂移不做动态刷新（onPortChanged 单播槽位已被 drpy3
 /// 占用），detail 页每次进入幂等重建通知自然刷新，足够用。
 abstract final class BackgroundPlay {
-  static const _channel = MethodChannel('com.hongmeng/background');
+  static const _channel = MethodChannel('com.duoyuan.heying/background');
 
   static Future<void> startIfEnabled() async {
     if (!Platform.isAndroid || !Pref.backgroundPlay) return;

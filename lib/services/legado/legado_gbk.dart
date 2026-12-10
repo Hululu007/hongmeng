@@ -1,4 +1,4 @@
-/// GBK 解码（鸿蒙 legado 批：自凡人 gbk_codec.dart 原样移植，仅改
+/// GBK 解码（多源合映 legado 批：自凡人 gbk_codec.dart 原样移植，仅改
 /// 表文件 import 名）。书源站多为 GBK 编码，引擎取回字节先经
 /// [decodeHttpBody] 按 Content-Type / 页面头声明分流 GBK/UTF-8。
 import 'dart:convert';

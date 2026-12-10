@@ -262,7 +262,7 @@ class MiniAppBridge {
   Future<void> emit(String event, [dynamic data]) async {
     try {
       await callbacks.evaluateJavascript(
-        'window.__hongmengEmit && window.__hongmengEmit('
+        'window.__duoyuanEmit && window.__duoyuanEmit('
         '${JsonUtils.encode(event)}, ${JsonUtils.encode(data)})',
       );
     } catch (_) {}
@@ -280,7 +280,7 @@ class MiniAppBridge {
       case 'env.getSystemInfo':
         return <String, dynamic>{
           'platform': defaultTargetPlatform.name,
-          'appName': '鸿蒙',
+          'appName': '多源合映',
           'appId': manifest.appId,
           'permissions': manifest.permissions,
           'version': kMiniAppHostSdkVersion,

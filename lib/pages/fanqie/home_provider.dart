@@ -207,7 +207,7 @@ class HomeNotifier extends Notifier<HomeState> {
     CategorySearchLoader? manjuSearchLoader,
     AdultDramaLoader? adultDramaLoader,
     HomeFeedCache? feedCache,
-    // 鸿蒙口径：成人推荐注入点已随站表体系剥离（_adultRecommendations
+    // 多源合映口径：成人推荐注入点已随站表体系剥离（_adultRecommendations
     // 恒空桩），此处不再设注入参数。
     this.initialTabIndex = 0,
     this.usesLocalTabs = false,
@@ -811,7 +811,7 @@ class HomeNotifier extends Notifier<HomeState> {
   /// 各取首分类第一页前 6 条，置于推荐流最前面。单源失败只跳过该源，
   /// 整体 10 秒封顶，不拖慢推荐流；取不到源时推荐流保持原样。
   /// 推荐 tab 的成人推荐：凡人侧靠站表登记＋午夜门禁（影视/站表
-  /// 体系），鸿蒙按规格剥离站表驱动内容——恒空，推荐流保持原样。
+  /// 体系），多源合映按规格剥离站表驱动内容——恒空，推荐流保持原样。
   Future<List<MediaItem>> _adultRecommendations() async => const [];
 
   /// 卡片种类的紧凑统计，给日志用（`book:12,audio:1`）。
@@ -1130,7 +1130,7 @@ class HomeNotifier extends Notifier<HomeState> {
 final homeProvider = NotifierProvider<HomeNotifier, HomeState>(
   // 顶栏走本地分类表（推荐/小说/短剧/漫剧/漫画/听书）：服务端
   // 下发的 11 项里没有「短剧/漫剧」，过滤不出这套组合，身份口径整条
-  // 走本地表（usesLocalTabs 机制）。鸿蒙口径：影视档（站表驱动）与
+  // 走本地表（usesLocalTabs 机制）。多源合映口径：影视档（站表驱动）与
   // 网盘档已剥离，panTabEnabled 恒关。
   () => HomeNotifier(usesLocalTabs: true, panTabEnabled: false),
 );

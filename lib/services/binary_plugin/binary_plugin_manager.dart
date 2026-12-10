@@ -262,7 +262,7 @@ abstract final class BinaryPluginManager {
   static Future<void> ensureExecutable(String path) async {
     try {
       if (Platform.isAndroid) {
-        await const MethodChannel('com.hongmeng/kernel_plugin')
+        await const MethodChannel('com.duoyuan.heying/kernel_plugin')
             .invokeMethod('chmod', {'path': path, 'mode': 448}); // 0o700
       } else if (Platform.isLinux) {
         await Process.run('chmod', <String>['700', path]);

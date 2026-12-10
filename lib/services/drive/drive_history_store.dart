@@ -1,7 +1,7 @@
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 
-/// 网盘播放历史（鸿蒙网盘批）：媒体墙「继续观看」段的数据源。
+/// 网盘播放历史（多源合映网盘批）：媒体墙「继续观看」段的数据源。
 ///
 /// 凡人侧墙面读壳的播放历史筛网盘作品；DS 的全局历史是站点维度
 /// 的模型，网盘文件套不进去，故网盘自带一份轻历史：按

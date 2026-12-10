@@ -103,63 +103,63 @@ import 'package:get/get.dart';
 ///
 /// 用法（配合 adb，彻底替代坐标盲点；自绘控件经 UiActions 注册表按 id 点击）：
 /// ```
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action tab   --es arg 1    # 切 tab（0首页/1点播/2电视/3搜索）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action site  --es arg DS音乐  # 按名切源（纯数字=按序号）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action kernel --es arg mpv  # 切内核 exo/mpv
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action hwrender --es arg 0/1
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action play                # 进当前点播列表第一个详情并自动播放
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action shelf               # 切书架 tab
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action reader --es arg novel # 详情页触发当前章解析（novel/pics 源进阅读视图）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action download --es arg start # 小说下载 start|pause|resume|cancel|retry_failed
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action live   --es arg <URL>  # 配置并启用电视地址
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action channel --es arg CCTV4  # 电视切台（按名包含/纯数字序号）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action source --es arg 2      # 当前频道切源（序号 1 起）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action repeat --es arg 3      # 循环模式 0停止/1顺序/2列表循环/3单集循环
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action seekend                # seek 至片尾-2s 并恢复播放
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action fs                   # 进全屏（竖屏视频可测上下滑切集）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action line   --es arg 1      # 详情切线路（序号 0 起）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action quality --es arg 1     # 切画质（序号 0 起）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action ep     --es arg 5      # 跳第 n 集（序号 0 起，按播放序列）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action lastep                # 跳当前线路最后一集（续播下一部验证入口）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action speed  --es arg 2.0    # 倍速
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action danmu                # 弹幕开关
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action pip                  # 画中画
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action fav                  # 收藏/取消收藏当前片
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action nav    --es arg settings # 路由跳转（settings/favorite/history）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action tap    --es arg player.next # 按语义 id 点击自绘控件
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action mktinstall --es arg <条目id> # 安装市场条目（官方 install 链）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action svc    --es arg "start|stop|restart|autostart <服务id> [on|off]" # 服务控制直驱
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action danmaku_base --es arg <baseURL> # 弹幕接口注入（空串重置官方）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action qjs    --es arg start|ping|crash|stat # :qjs 引擎进程隔离验证
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action list                  # logcat 列出当前全部可点 id
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_open             # 进音乐播放页（队列有货时）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_play_pause      # 音乐播放/暂停
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_next            # 音乐下一首
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_prev            # 音乐上一首
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_queue_show      # 弹音乐播放列表面板
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_fav_toggle      # 收藏/取消当前曲
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_ball_toggle    # 前台挂件形态切换（ball/island/off/无参=循环）——旧「悬浮球开关」语义升级
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_widget_form    # 前台挂件形态（ball/island/off/无参=循环，融合篇 §七）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_island_bg      # 后台灵动岛悬浮窗开关（on/off/无参=切换）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_url --es arg <mp3直链>  # 注入单轨直链播放（播放管线验收）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_sw_toggle       # 音乐播放器开关（on/off/无参=切换）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_play_at --es arg <i>  # 音乐队列跳第 i 首（0 起）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_lib_tab --es arg local|fav  # 我的音乐切分区（页面已开时）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action local_scan            # 触发本地音乐扫描（logcat 报剔除/补录条数）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action music_download --es arg all|current  # 收藏全量下载 / 当前曲下载
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action local_radar           # 音乐雷达扫描（logcat 报发现/分组/加密计数）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action local_radar_import --es arg all  # 雷达结果全选导入
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action back
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action reload               # 重载点播列表
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action install --es arg <zip/apk绝对路径>  # 插件包导入（binary 验收）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action binplug --es arg "status|start|stop|restart|kill9 [插件名]"  # binary 插件服务控制（缺插件名取首个）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action exit                 # 退出 app
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action perf --es arg start # 帧时间采样开（debug-only，T18）
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action perf --es arg stop  # 输出 build/raster p50/p95 到 logcat
-/// adb shell am broadcast -a com.hongmeng.DEBUG --es action dump                # 状态转储到 logcat [DSDEBUG]
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action tab   --es arg 1    # 切 tab（0首页/1点播/2电视/3搜索）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action site  --es arg DS音乐  # 按名切源（纯数字=按序号）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action kernel --es arg mpv  # 切内核 exo/mpv
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action hwrender --es arg 0/1
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action play                # 进当前点播列表第一个详情并自动播放
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action shelf               # 切书架 tab
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action reader --es arg novel # 详情页触发当前章解析（novel/pics 源进阅读视图）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action download --es arg start # 小说下载 start|pause|resume|cancel|retry_failed
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action live   --es arg <URL>  # 配置并启用电视地址
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action channel --es arg CCTV4  # 电视切台（按名包含/纯数字序号）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action source --es arg 2      # 当前频道切源（序号 1 起）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action repeat --es arg 3      # 循环模式 0停止/1顺序/2列表循环/3单集循环
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action seekend                # seek 至片尾-2s 并恢复播放
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action fs                   # 进全屏（竖屏视频可测上下滑切集）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action line   --es arg 1      # 详情切线路（序号 0 起）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action quality --es arg 1     # 切画质（序号 0 起）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action ep     --es arg 5      # 跳第 n 集（序号 0 起，按播放序列）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action lastep                # 跳当前线路最后一集（续播下一部验证入口）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action speed  --es arg 2.0    # 倍速
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action danmu                # 弹幕开关
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action pip                  # 画中画
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action fav                  # 收藏/取消收藏当前片
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action nav    --es arg settings # 路由跳转（settings/favorite/history）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action tap    --es arg player.next # 按语义 id 点击自绘控件
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action mktinstall --es arg <条目id> # 安装市场条目（官方 install 链）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action svc    --es arg "start|stop|restart|autostart <服务id> [on|off]" # 服务控制直驱
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action danmaku_base --es arg <baseURL> # 弹幕接口注入（空串重置官方）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action qjs    --es arg start|ping|crash|stat # :qjs 引擎进程隔离验证
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action list                  # logcat 列出当前全部可点 id
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_open             # 进音乐播放页（队列有货时）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_play_pause      # 音乐播放/暂停
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_next            # 音乐下一首
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_prev            # 音乐上一首
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_queue_show      # 弹音乐播放列表面板
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_fav_toggle      # 收藏/取消当前曲
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_ball_toggle    # 前台挂件形态切换（ball/island/off/无参=循环）——旧「悬浮球开关」语义升级
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_widget_form    # 前台挂件形态（ball/island/off/无参=循环，融合篇 §七）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_island_bg      # 后台灵动岛悬浮窗开关（on/off/无参=切换）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_url --es arg <mp3直链>  # 注入单轨直链播放（播放管线验收）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_sw_toggle       # 音乐播放器开关（on/off/无参=切换）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_play_at --es arg <i>  # 音乐队列跳第 i 首（0 起）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_lib_tab --es arg local|fav  # 我的音乐切分区（页面已开时）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action local_scan            # 触发本地音乐扫描（logcat 报剔除/补录条数）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action music_download --es arg all|current  # 收藏全量下载 / 当前曲下载
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action local_radar           # 音乐雷达扫描（logcat 报发现/分组/加密计数）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action local_radar_import --es arg all  # 雷达结果全选导入
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action back
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action reload               # 重载点播列表
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action install --es arg <zip/apk绝对路径>  # 插件包导入（binary 验收）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action binplug --es arg "status|start|stop|restart|kill9 [插件名]"  # binary 插件服务控制（缺插件名取首个）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action exit                 # 退出 app
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action perf --es arg start # 帧时间采样开（debug-only，T18）
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action perf --es arg stop  # 输出 build/raster p50/p95 到 logcat
+/// adb shell am broadcast -a com.duoyuan.heying.DEBUG --es action dump                # 状态转储到 logcat [DSDEBUG]
 /// ```
 abstract final class DebugAutomation {
-  static const _channel = MethodChannel('com.hongmeng/debug');
+  static const _channel = MethodChannel('com.duoyuan.heying/debug');
 
   /// main() 里调用
   static void register() {
@@ -2085,7 +2085,7 @@ abstract final class DebugAutomation {
     },
     'reload': (arg) async {
       VodController.to.reload();
-      // 鸿蒙口径：首页已换番茄（Riverpod 供流自管理），DS 原
+      // 多源合映口径：首页已换番茄（Riverpod 供流自管理），DS 原
       // HomeController 补拉分支随旧首页退役。
     },
     'exit': (arg) async {

@@ -11,7 +11,7 @@ import 'package:ds_player/services/aisub/aisub_module_manager.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
-/// AI 实时字幕模块主页（鸿蒙 aisub 批）：插件中心「功能模块」区
+/// AI 实时字幕模块主页（多源合映 aisub 批）：插件中心「功能模块」区
 /// 字幕卡的落点，与演员库/海阔模块的管理页同格——模块状态/启停、
 /// 原生件在位情况、识别模型管理、翻译与显示缺省、卸载全在本页
 /// 收口。

@@ -1,4 +1,4 @@
-// 鸿蒙 .exe 直播插件契约测试（规格单第五节）：
+// 多源合映 .exe 直播插件契约测试（规格单第五节）：
 // 格式层——kind 加 liveM3u/livePlatform、zone/contentType 固定
 // live、只认 lives 地址形态（平台地址 / m3u 地址 / 包内 m3u 载荷
 // 二选一），py 蜘蛛直播拒装；

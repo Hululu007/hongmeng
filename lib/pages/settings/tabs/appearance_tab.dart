@@ -340,7 +340,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
             },
           ),
         ),
-        // 界面主题（鸿蒙主题批，用户 18:28 令：切换就放在 DS 原来
+        // 界面主题（多源合映主题批，用户 18:28 令：切换就放在 DS 原来
         // 主题设置的位置）：放映手册＝DS 原主题；凡人主题＝凡人配色
         // 与组件面整套（金 · 深蓝紫），与上方主题模式（亮/暗）正交
         // 叠加。切换即时生效、落盘保持，不另开页面不另设入口
@@ -770,7 +770,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
         // 导航组、与自带页签同列；行本体在 ActressNavToggleRow，
         // 已装才出现、关掉只藏入口不卸载）。
         const ActressNavToggleRow(),
-        // 底部导航常驻网盘（鸿蒙网盘批，默认开）：五家网盘＋
+        // 底部导航常驻网盘（多源合映网盘批，默认开）：五家网盘＋
         // 媒体墙＋115 离线收口页；与自带页签开关同列同形态。
         SwitchListTile(
           dense: true,

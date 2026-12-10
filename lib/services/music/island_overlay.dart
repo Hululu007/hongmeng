@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 /// 原生侧 IslandOverlay.kt；全部调用吞异常（桌面 MissingPluginException /
 /// 未授权 BadTokenException 静默——调用方无需判平台）。
 abstract final class IslandOverlay {
-  static const _ch = MethodChannel('com.hongmeng/island');
+  static const _ch = MethodChannel('com.duoyuan.heying/island');
 
   static Future<bool> isPermissionGranted() async {
     try {

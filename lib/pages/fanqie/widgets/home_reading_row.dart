@@ -11,7 +11,7 @@ import 'home_shelf.dart';
 /// 首页继续阅读行（凡人口径，2026-12-02 移植批补）：
 /// 仅推荐页签、有阅读史时出现**一行文字**（无封面无卡），点进
 /// 按阅读史续读；可关（Pref.homeReadingRowClosed 持久化）。
-/// 凡人原实现 widgets/home/home_reading_row.dart；鸿蒙一期只落
+/// 凡人原实现 widgets/home/home_reading_row.dart；多源合映一期只落
 /// 了 home_shelf 版式注释、行本体未随迁（phase-2 seam），本批补齐。
 /// 数据走 HistoryService 通用账：番茄小说/漫画站键的条目且带
 /// 阅读进度（滚动比/漫画页/章序任一）才算「在读」。

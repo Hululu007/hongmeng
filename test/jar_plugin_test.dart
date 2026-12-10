@@ -1,4 +1,4 @@
-// 鸿蒙 jar 蜘蛛运行时移植批契约测试（装载器放行路）：
+// 多源合映 jar 蜘蛛运行时移植批契约测试（装载器放行路）：
 // 真包头形态（仓库 jar 包抽样 airav.exe 的站行）过清单解析 →
 // 自造 jar 包整链（解包→落盘 jars/→建 jar-local 站行→
 // JarSourceStore 规格登记→installed.json 往返→卸载摘净）→

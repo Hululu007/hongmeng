@@ -25,7 +25,7 @@ import 'package:ds_player/utils/storage_pref.dart';
 /// 确定性失败（403/404）记忆本次会话不再重试，暂时性失败（429/5xx/
 /// 超时/取消）不记忆，滚回视口自然重发。
 abstract final class T4ImageCache {
-  static const MethodChannel _channel = MethodChannel('com.hongmeng/image');
+  static const MethodChannel _channel = MethodChannel('com.duoyuan.heying/image');
 
   /// 内存缓存 LRU：上限 1024 项或 96MB（先到先逐）。仅供 bytes 版
   /// fetch()（漫画）与高宽比计算；卡片 FileImage 路径不经过此表。

@@ -1,4 +1,4 @@
-/// 鸿蒙 legado 批契约测试：真书源夹具解析、规则求值（CSS /
+/// 多源合映 legado 批契约测试：真书源夹具解析、规则求值（CSS /
 /// JSONPath / 正则 / URL 模板）、四链解析（假 HTTP）、novel://
 /// 载荷与 DS PlayResolver 的跨层契约、导入落账（去重 / type 分发
 /// / 拒收中文原因 / 卸载）、intake 嗅探路由。

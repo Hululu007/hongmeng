@@ -10,11 +10,11 @@ import 'helpers/test_env.dart';
 /// 未启用已拒→不再弹（指路 toast 每会话一次）。通道异常按启用兜底。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  // 通道名随改名批与 lib/原生两侧同步迁为 com.hongmeng/media_notif
+  // 通道名随改名批与 lib/原生两侧同步迁为 com.duoyuan.heying/media_notif
   // （media_notif.dart:19 与 MainActivity.kt:1229 一致）；本测试原 mock
   // 旧名 com.dsplayer/media_notif 永不命中，isEnabled 走异常兜底被当
   // 「已启用」→ 永不申请（CI 实败 requestCount 0 vs 1）。
-  const ch = MethodChannel('com.hongmeng/media_notif');
+  const ch = MethodChannel('com.duoyuan.heying/media_notif');
   var requestCount = 0;
 
   setUpAll(initTestEnv);

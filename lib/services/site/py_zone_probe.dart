@@ -9,7 +9,7 @@ import 'package:ds_player/services/site/source_kind_detector.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/site_zone.dart';
 
-/// 裸 py 源自动判区（鸿蒙「py 导入分区域」批，规格单第三之一节；
+/// 裸 py 源自动判区（多源合映「py 导入分区域」批，规格单第三之一节；
 /// 用户 2026-12-01 18:17 点名）：py 文件大众化、谁都能写、没有清单
 /// 可声明类型，导入后按三段判据补判区域——
 /// ⓪ 文件内容静态信号（SourceKindDetector：@header 类型声明 /

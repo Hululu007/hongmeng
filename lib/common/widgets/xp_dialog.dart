@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/common/widgets/xp_window_kit.dart';
 
-/// XP 弹窗壳（2026-12-04 用户令：鸿蒙这边所有弹窗都用 XP 一样的
+/// XP 弹窗壳（2026-12-04 用户令：多源合映这边所有弹窗都用 XP 一样的
 /// 窗口）：全壳普通弹窗的统一出口——窗框与标题栏只此一处实现
 /// （[XpWindowFrame]＋[XpTitleBar]，与市场下载/演员库导入两扇
 /// 旗舰 XP 窗共用 xp_window_kit 一套皮），各调用点只把原来的

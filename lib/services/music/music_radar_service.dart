@@ -102,7 +102,7 @@ class MusicRadarService extends GetxService {
   static MusicRadarService get to => Get.find();
 
   static const MethodChannel _channel =
-      MethodChannel('com.hongmeng/kernel_plugin');
+      MethodChannel('com.duoyuan.heying/kernel_plugin');
 
   final scanning = false.obs;
 

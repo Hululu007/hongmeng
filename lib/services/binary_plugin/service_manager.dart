@@ -776,7 +776,7 @@ abstract final class ServiceManager {
       return (base.startsWith('node24') ||
               base == 'php' ||
               base.startsWith('mediaProxy')) &&
-          cmd.contains('com.hongmeng');
+          cmd.contains('com.duoyuan.heying');
     } catch (_) {
       return false;
     }
@@ -813,7 +813,7 @@ abstract final class ServiceManager {
 
   // ============ 前台服务承载（keepAlive，仅 Android）============
 
-  static const _fgChannel = MethodChannel('com.hongmeng/service_host');
+  static const _fgChannel = MethodChannel('com.duoyuan.heying/service_host');
 
   /// 通知栏随 keepAlive 运行数联动（2026-10-13 升级：标题带占端口统计 +
   /// 网关在跑时正文显网关地址+复制按钮）；桌面端 keepAlive 自动降级为跟

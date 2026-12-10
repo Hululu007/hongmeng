@@ -76,7 +76,7 @@ class CloudPan115OfflinePage extends StatefulWidget {
     BuildContext context,
     CloudDriveFile file,
   ) {
-    // 鸿蒙接缝：凡人走 openDramaSiteItem 进片库浏览链；DS 走网盘
+    // 多源合映接缝：凡人走 openDramaSiteItem 进片库浏览链；DS 走网盘
     // 自己的详情页（种子登记 → detail → resolve 起播）。
     return openDriveFile(context, providerId: 'pan115', file: file);
   }

@@ -18,7 +18,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_worker.dart'
     show QjsWorkerConfig;
 import 'package:ds_player/utils/storage_pref.dart';
 
-/// 海阔规则专用 eval 端口（鸿蒙海阔批·件1，L2）：照 idj_eval 的范式
+/// 海阔规则专用 eval 端口（多源合映海阔批·件1，L2）：照 idj_eval 的范式
 /// 给海阔运行时新开的 QuickJS 求值入口——不动原生 qjs so、不动原
 /// JsSpider 契约、不动 [QjsRunnerPool.evalScript]。
 ///

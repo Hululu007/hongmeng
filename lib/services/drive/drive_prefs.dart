@@ -1,6 +1,6 @@
 import 'package:ds_player/utils/storage.dart';
 
-/// 网盘移植专用键值垫片（鸿蒙规格单第九节存储接缝）：凡人网盘全套
+/// 网盘移植专用键值垫片（多源合映规格单第九节存储接缝）：凡人网盘全套
 /// 以 SharedPreferences 为后端，DS 无此依赖、存储正统是 Hive 的
 /// GStorage。本垫片沿用 `SharedPreferences` 的同名 API（getInstance
 /// ＋get/set/remove 子集），让移植代码调用面零改动，后端落

@@ -17,7 +17,7 @@ import 'actress_library_version.dart';
 import 'actress_models.dart';
 import 'actress_prefs.dart';
 
-/// 演员库工作库（鸿蒙规格单第八节）：激活的库按解析序定——
+/// 演员库工作库（多源合映规格单第八节）：激活的库按解析序定——
 /// 导入落槽的私有槽文件 `女优库.db`（应用文档目录）恒优先；
 /// 槽空时走标准位置自动挂载（手机根 `MYTV/db/`，用户
 /// 2026-12-04 令对齐鸿蒙番茄）：候选逐个只读校验、首个过关

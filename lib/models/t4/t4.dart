@@ -106,28 +106,28 @@ class T4Site {
   /// 解析；无协议层六方法（detail 走 WebVodRegistry 静态数据）
   bool get isWeb => sourceType == 'web';
 
-  /// legado 阅读书源（鸿蒙 legado 批，2026-12-01）：sourceType=
+  /// legado 阅读书源（多源合映 legado 批，2026-12-01）：sourceType=
   /// 'legado'，ext 存本地源 JSON 文件路径——T4Client 据此把六方法
   /// 转发给 LegadoSpiderClient（引擎适配层）
   bool get isLegado => sourceType == 'legado';
 
-  /// idj 插件站（鸿蒙 idj 批，2026-12-01）：sourceType='idj'，
+  /// idj 插件站（多源合映 idj 批，2026-12-01）：sourceType='idj'，
   /// ext 存插件 pluginId——T4Client 据此把六方法转发给
   /// IdjSpiderClient（QuickJS + host 垫片运行时）
   bool get isIdj => sourceType == 'idj';
 
-  /// 海阔规则站（鸿蒙海阔批，2026-12-01）：sourceType='hiker'，
+  /// 海阔规则站（多源合映海阔批，2026-12-01）：sourceType='hiker'，
   /// ext 存本地规则 JSON 文件路径——T4Client 据此把六方法转发给
   /// HikerSpiderClient（QuickJS + 海阔垫片运行时）
   bool get isHiker => sourceType == 'hiker';
 
-  /// XBPQ 规则站（鸿蒙 XBPQ 原生引擎批，清单 J6，2026-12-04）：
+  /// XBPQ 规则站（多源合映 XBPQ 原生引擎批，清单 J6，2026-12-04）：
   /// sourceType='xbpq'，ext 存本地规则 JSON 文件路径——T4Client
   /// 据此把六方法转发给 XbpqSpiderClient（壳内原生声明式规则
   /// 解释引擎，无 JS 运行时）
   bool get isXbpq => sourceType == 'xbpq';
 
-  /// jar 插件站（鸿蒙 jar 蜘蛛运行时批，2026-12-01）：sourceType=
+  /// jar 插件站（多源合映 jar 蜘蛛运行时批，2026-12-01）：sourceType=
   /// 'jar-local'，fxp 插件包 jar 站；ext 存站行 ext，jar 文件登记在
   /// JarSourceStore（站点 key → JarSiteSpec）——T4Client 据此把
   /// 六方法转发给 JarSpiderClient（原生 jar 桥运行时）

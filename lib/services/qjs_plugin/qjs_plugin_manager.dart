@@ -40,7 +40,7 @@ class QjsPluginManager {
   /// plugin.json name 与市场条目 id 同名，probeLocal 按 scan name 对账）
   static const marketDir = 'qjs-win';
 
-  static const _channel = MethodChannel('com.hongmeng/kernel_plugin');
+  static const _channel = MethodChannel('com.duoyuan.heying/kernel_plugin');
 
   /// 探测结果缓存（invalidate 重新探测）。
   Map<String, dynamic>? _info;

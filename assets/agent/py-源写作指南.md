@@ -1,6 +1,6 @@
 # py 影视源写作指南（Agent 精要版）
 
-鸿蒙/DsPlayer 的 Python 站点源（TVBox 系 Spider 契约）。完整基类与内置示例
+多源合映/DsPlayer 的 Python 站点源（TVBox 系 Spider 契约）。完整基类与内置示例
 在插件工程 `ext/plugin_python/app/src/main/python/base/spider.py` 与
 `engine/demo_source.py`；本指南只给写源/改源/修源够用的契约面。
 

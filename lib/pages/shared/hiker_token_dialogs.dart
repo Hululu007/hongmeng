@@ -9,7 +9,7 @@ import 'package:ds_player/services/hiker_plugin/hiker_token.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_token_import.dart';
 import 'package:ds_player/services/t4/sniffer.dart';
 
-/// 海阔口令导入的弹窗组（鸿蒙海阔对齐批·件3/件6）：粘贴框、
+/// 海阔口令导入的弹窗组（多源合映海阔对齐批·件3/件6）：粘贴框、
 /// 批量汇总、剪切板确认三窗共用同一条导入链
 /// （[HikerTokenImport]），选站导入面板与海阔模块页的口令
 /// 入口、剪切板全局弹窗都从这里进，保证口径只有一个。

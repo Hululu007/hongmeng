@@ -10,7 +10,7 @@ import 'package:get/get.dart';
 /// Android 经 TrafficStats 按 uid 统计接收字节每秒差分；桌面（MPV）1s 轮询
 /// media_kit/mpv 的 `cache-speed` 属性并入同一出口，读取失败保持空串静默。
 abstract final class NetSpeedMonitor {
-  static const _channel = MethodChannel('com.hongmeng/kernel_plugin');
+  static const _channel = MethodChannel('com.duoyuan.heying/kernel_plugin');
   static Timer? _timer;
   static int _lastBytes = -1;
   static DateTime _lastAt = DateTime.now();

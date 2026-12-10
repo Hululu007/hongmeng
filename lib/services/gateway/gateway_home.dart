@@ -30,7 +30,7 @@ abstract final class GatewayHome {
   /// app 启动时间（main() 里赋值，运行时长用）
   static DateTime? startedAt;
 
-  static const _channel = MethodChannel('com.hongmeng/kernel_plugin');
+  static const _channel = MethodChannel('com.duoyuan.heying/kernel_plugin');
 
   /// 合成按键（网页遥控器消费）。非 Android/通道未就绪返回 false。
   ///

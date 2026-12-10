@@ -10,7 +10,7 @@ import 'actress_generic_db.dart';
 import 'actress_models.dart';
 import 'all_files_access_gate.dart';
 
-/// 挂载库（鸿蒙规格单第八节，自凡人 mounted_library 移植）：
+/// 挂载库（多源合映规格单第八节，自凡人 mounted_library 移植）：
 /// 女优库只认导入版的数据库；其他 .db 走这里的「挂载」简易
 /// 模式——只登记＋只读打开，无视它的字段结构，只取四样：分类、
 /// 标题、封面、播放链接（外加番号列捎带），按分类浏览、点开

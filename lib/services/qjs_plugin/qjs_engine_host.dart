@@ -44,7 +44,7 @@ void runQjsEngine() {
 
 /// 引擎进程侧主机：持有与主进程的 MethodChannel，接受指令。
 class QjsEngineHost {
-  static const channel = MethodChannel('com.hongmeng/qjs_engine');
+  static const channel = MethodChannel('com.duoyuan.heying/qjs_engine');
 
   /// 宿主注入的配置（bootstrap 传入；引擎进程不调 path_provider）
   Map<String, dynamic>? config;

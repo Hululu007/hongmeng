@@ -10,7 +10,7 @@ import 'package:ds_player/utils/platform_utils.dart';
 /// 未装任何候选包返回 false 由调用方回落系统分享面板。
 abstract final class IdmDownloader {
   static const MethodChannel _channel =
-      MethodChannel('com.hongmeng/kernel_plugin');
+      MethodChannel('com.duoyuan.heying/kernel_plugin');
 
   /// IDM+ 系下载器候选包名（按优先级：付费版在前）
   static const List<String> _candidates = [

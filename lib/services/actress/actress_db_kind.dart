@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'actress_byte_lines.dart';
 
-/// 数据库文件按内容识别（鸿蒙规格单第八节，自凡人同名文件移植）：
+/// 数据库文件按内容识别（多源合映规格单第八节，自凡人同名文件移植）：
 /// 导入入口不信后缀——选完文件后软件自己认类型：二进制库认
 /// SQLite 文件头魔数、合并/瘦身库认 schema_meta 里的 format
 /// 标记、女优库认 videos/actresses 表、站点库认 station_meta
@@ -14,7 +14,7 @@ import 'actress_byte_lines.dart';
 /// 识别出的数据库文件类型。
 enum ActressDbFileKind {
   /// 站点库：含 station_meta 表与 moyi-station-library 格式标记
-  /// （鸿蒙不走这条路，导入口如实告知改走插件包）。
+  /// （多源合映不走这条路，导入口如实告知改走插件包）。
   station,
 
   /// 女优库：女优库格式（videos/actresses 等表）的 SQL 文本，
@@ -23,7 +23,7 @@ enum ActressDbFileKind {
   /// 都是整库，slimLibrary 标记位单独带出供读层分流。
   actress,
 
-  /// 磁力分类库：女优库格式且播放地址是磁力链接（鸿蒙本批不
+  /// 磁力分类库：女优库格式且播放地址是磁力链接（多源合映本批不
   /// 做磁力并存合并，导入口如实告知）。
   magnet,
 

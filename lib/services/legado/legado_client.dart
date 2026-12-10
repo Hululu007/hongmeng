@@ -1,4 +1,4 @@
-/// legado 书源引擎客户端（鸿蒙 legado 批）：自凡人
+/// legado 书源引擎客户端（多源合映 legado 批）：自凡人
 /// legado_content.dart 的 LegadoContentClient 原样移植——搜索 /
 /// 发现 / 详情+目录 / 正文四链的规则口径、分页上限（目录与正文
 /// 各 5 轮）、挑战页判定、详情兜底（<title> / og:image）全部照

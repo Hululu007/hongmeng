@@ -18,7 +18,7 @@ APK Signature Scheme v3/v3.1 的签名血统链（lineage）。形态与凡人�
   - v3.1 段：新钥为当前签名者并携血统链（API 33+）；
   - 血统链顺序恒为 旧钥证书 → 新钥证书。
 - 覆盖安装成立条件（平台规则）：同一 applicationId
-  （`com.hongmeng.player`）+ versionCode 递增 + 签名兼容——API 28+ 设备以
+  （`com.duoyuan.heying`）+ versionCode 递增 + 签名兼容——API 28+ 设备以
   血统链证明新钥是旧钥的合法轮换后继，API 24–27 设备走 v2 旧钥身份。
   两条路都认账，覆盖装数据保留。
 
@@ -56,7 +56,7 @@ APK Signature Scheme v3/v3.1 的签名血统链（lineage）。形态与凡人�
 能力已备齐（新钥已生成、双 Secret 已就位、工作流已接线），切换即下一次
 发版，清单如下：
 
-1. `gh secret list --repo hoyittvggfh45/hongmeng` 确认三件 Secret 在位
+1. `gh secret list --repo hoyittvggfh45/duoyuan-heying` 确认三件 Secret 在位
    （`ANDROID_DEBUG_KEYSTORE_B64` + 两件 `ANDROID_RELEASE_KEYSTORE_V2_*`）。
 2. 升版文档门照常（pubspec + 版本档案 + 归档指针同笔），打 tag 触发构建。
 3. CI 日志确认：「恢复轮换新钥」输出对钉成功、「轮换重签」对四件产物
@@ -84,7 +84,7 @@ APK Signature Scheme v3/v3.1 的签名血统链（lineage）。形态与凡人�
    验过，且 v2、v3、v3.1 三方案均为 true；API 33+ 口径行签名者＝新钥
    证书、API 24–32 口径行签名者＝旧钥证书。
 3. **同包名覆盖条件**：`aapt dump badging <主包>` 包名 ＝
-   `com.hongmeng.player`（与上版一致）、versionCode 严格大于上版。
+   `com.duoyuan.heying`（与上版一致）、versionCode 严格大于上版。
 
 （三断言的全文指纹见第二节双钉；轮换版之前的存量版本为旧钥单签，
 其拆包验按旧口径只断签名者＝旧钥，不在此列。）

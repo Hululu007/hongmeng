@@ -363,7 +363,7 @@ class ApiClient {
   }
 
   /// 番茄搜索（多 tab 分组返回）。注：凡人原件此处注释误标「书旗」，
-  /// 鸿蒙移植时改正——本方法走的是番茄官方搜索端点。
+  /// 多源合映移植时改正——本方法走的是番茄官方搜索端点。
   Future<List<SearchTab>> searchTabs(
     String query, {
     int page = 1,

@@ -62,6 +62,11 @@ class PySpiderService : Service() {
             "com.dsplayer.ds_player.pro",
             "com.dsplayer.ds_player.pro.debug",
             "com.dsplayer.ds_player.debug",
+            // 多源合映改名后宿主包名（2026-12-10 同步新增；旧名保留兼容已装 DS 本体）
+            "com.duoyuan.heying",
+            "com.duoyuan.heying.pro",
+            "com.duoyuan.heying.pro.debug",
+            "com.duoyuan.heying.debug",
             // 鸿蒙改名后宿主包名（2026-12-01 同步新增；旧名保留兼容已装 DS 本体）
             "com.hongmeng.player",
             "com.hongmeng.player.pro",

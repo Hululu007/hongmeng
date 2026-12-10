@@ -38,8 +38,8 @@ class HomeHero extends StatelessWidget {
   /// 官方 `@string/gl`。
   static const String categoryLabel = '分类';
 
-  /// 鸿蒙自己的品牌名（用户定名「鸿蒙」）。
-  static const String brandName = '鸿蒙';
+  /// 多源合映自己的品牌名（用户定名「多源合映」）。
+  static const String brandName = '多源合映';
 
   /// 右上角放大镜圆钮的回调：搜索入口常驻。
   final VoidCallback onSearch;

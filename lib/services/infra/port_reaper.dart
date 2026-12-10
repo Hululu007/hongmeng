@@ -16,7 +16,7 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 ///   spawn 的 worker 子进程命令行常走 sdcard 路径不含包名，此前全被误判
 ///   「其他应用占用」不敢杀）；
 /// - Windows/Linux：/proc 与 netstat 全 uid 可见无隔离，必须 cmdline 含
-///   `com.hongmeng` 段（本 app 体系 exec/脚本/workDir 必含）；`force`
+///   `com.duoyuan.heying` 段（本 app 体系 exec/脚本/workDir 必含）；`force`
 ///   强杀模式同样保留此校验（无 uid 隔离下放开即误杀系统进程）。
 ///
 /// [reap] 杀谁完全由调用方传入的端口集决定：普通清理传 stopped 项端口
@@ -205,17 +205,17 @@ abstract final class PortReaper {
   }
 
   /// 属主校验：本 app spawn 的进程 executable 路径必含自身包名段
-  ///（/data/user/0/com.hongmeng.…/…，debug/release 同主域）。cmdline 读
+  ///（/data/user/0/com.duoyuan.heying.…/…，debug/release 同主域）。cmdline 读
   /// 不到（他 uid）= 非我属主，绝不误杀。
   /// Windows：[winCmdlines] 为 CIM 预取的 pid→命令行表——本 app 体系进程
-  /// 的 exec/脚本/workDir 路径含 `com.hongmeng` 段（plugins 目录/服务树），
+  /// 的 exec/脚本/workDir 路径含 `com.duoyuan.heying` 段（plugins 目录/服务树），
   /// 与 Android cmdline 语义对齐；查不到的 pid 按非我属主处理
   static bool _isOurs(int pid, {Map<int, String>? winCmdlines}) {
     if (winCmdlines != null) {
-      return winCmdlines[pid]?.contains('com.hongmeng') ?? false;
+      return winCmdlines[pid]?.contains('com.duoyuan.heying') ?? false;
     }
     try {
-      return File('/proc/$pid/cmdline').readAsStringSync().contains('com.hongmeng');
+      return File('/proc/$pid/cmdline').readAsStringSync().contains('com.duoyuan.heying');
     } catch (_) {
       return false;
     }
@@ -254,7 +254,7 @@ abstract final class PortReaper {
   }
 
   /// 一次 CIM 查询取候选 pid 的命令行（`<pid>\t<cmdline>` 行，GBK 控制台
-  /// 解码——匹配目标 com.hongmeng 为 ASCII 段不受影响）。查询失败/超时
+  /// 解码——匹配目标 com.duoyuan.heying 为 ASCII 段不受影响）。查询失败/超时
   /// 返回空表（全部按非我属主，宁可不杀）
   static Future<Map<int, String>> _winCmdlines(Set<int> candidates) async {
     try {

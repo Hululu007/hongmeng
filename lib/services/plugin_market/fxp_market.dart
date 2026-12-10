@@ -12,7 +12,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
-/// .exe 站点插件仓库服务（鸿蒙规格单第三节市场接线批，2026-12-01）：
+/// .exe 站点插件仓库服务（多源合映规格单第三节市场接线批，2026-12-01）：
 /// 我们仓库（fanren-apk-plugins）的索引拉取 / 校验安装汇合点 / 静默
 /// 对账新版 / 已卸载隐藏记录。规则逐项对齐凡人现行仓库客户端
 /// （apk_plugin_repo.dart）与 2026-11-27 定版老规矩三条：

@@ -4,7 +4,7 @@ import 'package:ds_player/utils/json_utils.dart';
 
 import 'actress_models.dart';
 
-/// 字段名启发式映射层（鸿蒙规格单第八节，自凡人 actress_generic_db
+/// 字段名启发式映射层（多源合映规格单第八节，自凡人 actress_generic_db
 /// 移植）：外来库的表名、字段名不一定是女优库结构——先动态探
 /// 结构（sqlite_master 列出所有表，每张表 PRAGMA table_info 列
 /// 出字段），再按字段名启发式映射，不认死字段名。

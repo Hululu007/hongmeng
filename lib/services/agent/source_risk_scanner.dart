@@ -30,7 +30,7 @@ abstract final class SourceRiskScanner {
   static bool get aiConfigured =>
       Pref.agentBaseUrl.trim().isNotEmpty && Pref.agentModel.trim().isNotEmpty;
 
-  static const _channel = MethodChannel('com.hongmeng/py_plugin');
+  static const _channel = MethodChannel('com.duoyuan.heying/py_plugin');
 
   /// 配置标记同步到原生 SP（ImportGateActivity 无引擎读不了 Hive，据此
   /// 控制智能安装按钮显隐）。启动幂等 + agent 配置保存时调用；失败静默

@@ -5,10 +5,10 @@
 // 魔蚁实物包无需改一行即可跑。两处底座差异：
 // - 传输：魔蚁走 webview_flutter 的 JavaScriptChannel postMessage
 //   ＋ __moyiResolve 回调；本壳是 flutter_inappwebview，改走
-//   callHandler('HongmengMiniApp', 信封JSON)——handler 的返回值
+//   callHandler('DuoyuanHeyingMiniApp', 信封JSON)——handler 的返回值
 //   即 Promise 结算值，信封形态与魔蚁一致 {callId, api, params}
 //   → {callId, ok, data|code, message}；
-// - 事件入口改名 __hongmengEmit（宿主→页面），内部名不进公开面。
+// - 事件入口改名 __duoyuanEmit（宿主→页面），内部名不进公开面。
 //
 // 注入方式：本地包由 MiniAppServer 在服务端写进 HTML <head>
 // 最前（主路径）；容器页另以 AT_DOCUMENT_START 用户脚本预注册
@@ -17,7 +17,7 @@
 // 与魔蚁口径一致）。包不得自引 ant-sdk.js。
 class MiniAppSdkScript {
   /// inappwebview JavaScript handler 名（桥信封入口）。
-  static const String handlerName = 'HongmengMiniApp';
+  static const String handlerName = 'DuoyuanHeyingMiniApp';
 
   static const String script = r'''
 (function () {
@@ -38,7 +38,7 @@ class MiniAppSdkScript {
         reject(noHost);
         return;
       }
-      bridge.callHandler('HongmengMiniApp', JSON.stringify({
+      bridge.callHandler('DuoyuanHeyingMiniApp', JSON.stringify({
         callId: callId, api: api, params: params || {}
       })).then(function (payload) {
         if (payload && payload.ok) {
@@ -59,7 +59,7 @@ class MiniAppSdkScript {
     });
   }
 
-  window.__hongmengEmit = function (event, data) {
+  window.__duoyuanEmit = function (event, data) {
     if (event === 'miniApp.open') launchOptions = data || null;
     var list = (listeners[event] || []).slice();
     for (var i = 0; i < list.length; i++) {

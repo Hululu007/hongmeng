@@ -1,4 +1,4 @@
-/// legado 书源模型与引擎中性结果形状（鸿蒙 legado 批）。
+/// legado 书源模型与引擎中性结果形状（多源合映 legado 批）。
 ///
 /// 模型自凡人 legado_content.dart 的 LegadoSource 原样移植（字段口径
 /// 不变：只认 bookSourceName/Url/Type/Group、searchUrl、exploreUrl、
@@ -6,7 +6,7 @@
 /// enabled 等字段凡人引擎本就不读，照现状不读）。
 ///
 /// 结果形状是引擎与 DS 消费端之间的中性契约（凡人原用其壳的
-/// DramaSite* 类型，鸿蒙不搬壳类型，由 legado_engine_client 适配成
+/// DramaSite* 类型，多源合映不搬壳类型，由 legado_engine_client 适配成
 /// T4 形状）。
 import 'package:ds_player/utils/json_utils.dart';
 

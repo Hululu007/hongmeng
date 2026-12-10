@@ -10,7 +10,7 @@ import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/legado/legado_store.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
-/// 插件中心「书源」区段（鸿蒙四区站点适配批）：legado 阅读书源的
+/// 插件中心「书源」区段（多源合映四区站点适配批）：legado 阅读书源的
 /// 管理面。此前 LegadoStore 只有吸入（打开方式/剪贴板）与引擎账，
 /// 没有任何页面能看到已导入书源、更删不掉——小说/听书/漫画三区
 /// 共用这批源，管理面缺位等于导入后无处管理。本区段承接三件事：

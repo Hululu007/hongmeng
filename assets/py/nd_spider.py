@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# —— 鸿蒙移植注记（2026-12-02）：本文件为 DS 官方 1.2.7 随包
+# —— 多源合映移植注记（2026-12-02）：本文件为 DS 官方 1.2.7 随包
 # nd_spider.py 原文（实验室网盘管理主源，Emby/WebDAV/Alist 三协议），
 # 由壳侧 NetdiskStationSync 释放到应用支持目录 netdisks/ 后经
 # PySourceStore 外部路径注册为 py-local 站点，账号配置走站点 ext。

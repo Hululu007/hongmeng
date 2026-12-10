@@ -18,7 +18,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
-/// 海阔小程序模块主页（鸿蒙海阔模块批）：插件中心「功能模块」区
+/// 海阔小程序模块主页（多源合映海阔模块批）：插件中心「功能模块」区
 /// 海阔卡的落点，与演员库模块的管理页同格——模块状态/启停、带入
 /// 规则清单、加规则入口、卸载全在本页收口。
 ///

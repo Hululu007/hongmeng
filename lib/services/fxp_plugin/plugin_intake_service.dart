@@ -20,9 +20,9 @@ import 'fxp_loader.dart';
 import 'fxp_package.dart';
 import 'idj_pending_store.dart';
 
-/// 泛化 intake 服务（鸿蒙规格单第七节，地基批件4 的 Dart 消费端）：
+/// 泛化 intake 服务（多源合映规格单第七节，地基批件4 的 Dart 消费端）：
 /// 原生 ImportGate 内容嗅探命中 .exe/.idjplugin 后转发主任务，字节经
-/// com.hongmeng/py_plugin 通道到达 PyIncomingService——它在原有 .py
+/// com.duoyuan.heying/py_plugin 通道到达 PyIncomingService——它在原有 .py
 /// 路之前先问本服务：命中插件包由本服务消费，未命中回落 DS 原有
 /// 导入路（py/js/json 等行为不回归）。
 ///
@@ -30,17 +30,17 @@ import 'idj_pending_store.dart';
 /// - FXPK 魔数 → .exe 站点包：确认框 → [FxpLoader] 安装链；
 /// - .idjplugin 后缀 + JSON 骨架（{ 开头且含 "manifest"/"files"）→
 ///   只登记入 [IdjPendingStore] 待装账，正式安装在插件中心 idj
-///   区段消费（鸿蒙 idj 批，2026-12-01），回执告知用户已收下；
+///   区段消费（多源合映 idj 批，2026-12-01），回执告知用户已收下；
 /// - JSON 文本含 "bookSourceName" 与 "bookSourceUrl" 双键 →
-///   legado 阅读书源：交 [LegadoStore] 导入（鸿蒙 legado 批，
+///   legado 阅读书源：交 [LegadoStore] 导入（多源合映 legado 批，
 ///   2026-12-01；TVBox 配置 JSON 无此双键，不误吞原配置导入路）；
 /// - JSON 单对象命中海阔规则骨架（title + find_rule/searchFind/
 ///   detail_find_rule 任一，见 isHikerRuleMap）→ 海阔规则：交
-///   [HikerStore] 直导进引擎账（鸿蒙海阔批，2026-12-01；与
+///   [HikerStore] 直导进引擎账（多源合映海阔批，2026-12-01；与
 ///   legado/idj/TVBox 配置骨架互斥，不误吞）；
 /// - JSON 对象/数组含 XBPQ 锚键「分类url」（对象形态另需
 ///   「站名」）→ XBPQ 规则：交 [XbpqStore] 导入原生引擎账
-///   （鸿蒙 XBPQ 原生引擎批，清单 J6，2026-12-04；分类url 是
+///   （多源合映 XBPQ 原生引擎批，清单 J6，2026-12-04；分类url 是
 ///   XBPQ 专有键，TVBox 配置/书源/海阔骨架均无此键，不误吞）；
 /// - 其余 → 返回 false，调用方走原路。
 ///

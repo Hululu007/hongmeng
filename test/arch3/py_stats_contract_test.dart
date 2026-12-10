@@ -45,7 +45,7 @@ void main() {
 
     test('宿主桥注册 stats 方法且带旧插件回退', () {
       final src = File(
-              'android/app/src/main/kotlin/com/hongmeng/player/PyPluginBridge.kt')
+              'android/app/src/main/kotlin/com/duoyuan/heying/PyPluginBridge.kt')
           .readAsStringSync();
       expect(src, contains('"stats" ->'));
       expect(src, contains('requireService().stats()'));

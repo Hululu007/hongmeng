@@ -6,7 +6,7 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/site_thumb_service.dart';
 
-/// 站点透视缩图（鸿蒙规格单第四节）：选站弹层透视卡里 16:9 的封面区。
+/// 站点透视缩图（多源合映规格单第四节）：选站弹层透视卡里 16:9 的封面区。
 /// 形态照凡人 SiteThumbImage 现行口径移植，按 DS 结构改三处：
 /// ①图片渲染走 DS 的 T4Image（防盗链尾缀＋磁盘缓存＋失败占位），
 /// 不引 cached_network_image；②可见性判定用**最近**的 Scrollable

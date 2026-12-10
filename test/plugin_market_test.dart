@@ -340,7 +340,7 @@ void main() {
   });
 
   group('MarketManager.officialMarketUrl', () {
-    // 鸿蒙口径（规格单：市场克隆、地址用我方仓库）：officialMarketUrl
+    // 多源合映口径（规格单：市场克隆、地址用我方仓库）：officialMarketUrl
     // = fxpRepoIndexUrl，指向凡人 APK 站点插件仓库，不是 DS 官方址
     // （DS 基线旧期望与换址口径冲突，Run 3 CI 实败，2026-12-02 改）。
     test('官方市场 URL 指向我方仓库 fanren-apk-plugins', () {

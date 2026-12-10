@@ -1,4 +1,4 @@
-/// legado 引擎的 T4 适配层（鸿蒙 legado 批·件4 消费闭环）：
+/// legado 引擎的 T4 适配层（多源合映 legado 批·件4 消费闭环）：
 /// 把 [LegadoContentClient] 的中性结果包成 DS 消费端认识的 T4
 /// 形状（T4Client 的第六个引擎分发目标，与 py/qjs/drpy3/cms/web
 /// 同范式）。不另起平行阅读器——详情产出的 playUrl 走 DS 既有

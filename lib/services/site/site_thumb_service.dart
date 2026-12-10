@@ -36,7 +36,7 @@ Future<String?> fetchSiteHomeCover(T4Site site) async {
   }
 }
 
-/// 站点透视封面地址服务（鸿蒙规格单第四节，2026-12-01）：只存
+/// 站点透视封面地址服务（多源合映规格单第四节，2026-12-01）：只存
 /// 「站 key → 封面 URL」映射，不存图片本体（图片走 T4Image 自己的
 /// 磁盘缓存）。形态照凡人 SiteThumbCache 现行口径逐项对齐——
 ///

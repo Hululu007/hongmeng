@@ -1,4 +1,4 @@
-/// XBPQ 原生引擎的执行客户端（鸿蒙 XBPQ 原生引擎批，清单 J6）：
+/// XBPQ 原生引擎的执行客户端（多源合映 XBPQ 原生引擎批，清单 J6）：
 /// 按 [XbpqRule] 取页并把 HTML/JSON 文本截取成中性结果（首页/
 /// 分类/详情/搜索/播放五链），产出形状与 legado 引擎同范式，
 /// T4 适配在 xbpq_engine_client.dart。

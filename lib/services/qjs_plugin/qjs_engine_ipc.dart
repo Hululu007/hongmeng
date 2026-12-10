@@ -24,7 +24,7 @@ import 'package:ds_player/utils/storage_pref.dart';
 /// 哲学，非兼容层）。
 abstract final class QjsEngineIpc {
   /// 通道（会话层 QjsIpcSession 与主机共用；同一 MethodChannel 名）
-  static const channel = MethodChannel('com.hongmeng/qjs_engine');
+  static const channel = MethodChannel('com.duoyuan.heying/qjs_engine');
   static const _channel = channel;
 
   /// 引擎进程 pid（null = 未绑定/未就绪）

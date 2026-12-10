@@ -1,6 +1,6 @@
 import 'package:ds_player/models/t4/t4.dart';
 
-/// 选站弹层分区与透视卡的共享常量/纯函数（鸿蒙规格单第四节，
+/// 选站弹层分区与透视卡的共享常量/纯函数（多源合映规格单第四节，
 /// 2026-12-01 第三批）：弹层本体（site_picker_sheet）与列表区组件
 /// （site_picker_list_area）共用，单测直接对本文件断言。
 

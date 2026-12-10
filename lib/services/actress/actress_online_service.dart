@@ -20,7 +20,7 @@ import 'mounted_library.dart';
 /// export 保旧引用路径。
 export 'actress_models.dart' show actressEpisodeIsWebPage;
 
-/// 演员库在线取数主链（鸿蒙规格单第八节，用户 19:23 定版）：
+/// 演员库在线取数主链（多源合映规格单第八节，用户 19:23 定版）：
 /// **主走 1wk 网站、JavDB 只兜底**——分类/名单/作品信息/剧照/
 /// 磁力关联先问 1wk（经 1wk 站的蜘蛛链取数：站点表里认出 1wk
 /// 站 → T4Client 搜索/详情），模块包自带的 py 源（MissAV/潮流

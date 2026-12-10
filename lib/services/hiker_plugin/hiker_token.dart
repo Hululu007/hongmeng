@@ -7,7 +7,7 @@ import 'package:ds_player/utils/json_utils.dart';
 
 import 'hiker_rule.dart';
 
-/// 海阔口令编解码与剪切板候选扫描（鸿蒙海阔对齐批·件1/件6）：
+/// 海阔口令编解码与剪切板候选扫描（多源合映海阔对齐批·件1/件6）：
 /// 番茄 HaikuoCodec / HaikuoClipboardScan 的口令面移植并对本壳
 /// 规则模型收口——口令只认 JSON 文本规则（gzip/zip 是小程序包
 /// 形态、本壳规则口令不收）；JSON 解析走 JsonUtils（仓规矩，

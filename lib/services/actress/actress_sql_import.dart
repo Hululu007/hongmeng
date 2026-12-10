@@ -11,7 +11,7 @@ import 'actress_derived_tables.dart';
 import 'actress_generic_db.dart';
 import 'actress_library_version.dart';
 
-/// 女优库 .sql 导入器（鸿蒙规格单第八节，自凡人同名文件移植）：
+/// 女优库 .sql 导入器（多源合映规格单第八节，自凡人同名文件移植）：
 /// 流式读 SQL（整文件不进内存）→ 临时库分批执行（每批 INSERT
 /// 一个事务：条数上限 2000、字节上限 512KB，先到先 flush）→
 /// 字段归一化（标准库直接过；瘦身库认标记不重建；字段不一样
@@ -22,7 +22,7 @@ import 'actress_library_version.dart';
 /// 取消/执行出错都在换库之前停下：原库一字不动，临时文件删掉。
 ///
 /// 与凡人的差异（有意，报告登记）：不建导入期名册汇总表——
-/// 鸿蒙读层名单走读时按名字聚合查询（actress_library_db），
+/// 多源合映读层名单走读时按名字聚合查询（actress_library_db），
 /// 口径一致、省一份导入期全量聚合。
 
 /// SQL 文本行流：字节层切行（byteLines）+ 首行 BOM 剥离。
@@ -588,7 +588,7 @@ class ActressSqlImporter {
   /// 准表先改名成 <名>_source（数据不动），再建标准表。
   /// 女优库四表齐时作品表以 videos 为准（杂表/站点段残表不许
   /// 抢判定）；播放地址不在作品表而在副表时按外键标量子查询
-  /// 取址（鸿蒙补强，凡人同形库在此会失败）。
+  /// 取址（多源合映补强，凡人同形库在此会失败）。
   Future<int> _normalizeToStandard(
     SqlImportExecutor executor,
     Set<String> tables,

@@ -44,7 +44,7 @@ class _MarketTabState extends State<MarketTab> {
   bool _loading = true;
   String _filter = 'all'; // all / update / installed / notinst
   // 类别默认选中：DS 原口径是「环境」（2026-09-20 拍板，其官方市场
-  // 主体是引擎/运行时）；鸿蒙预置市场已换我们仓库（主体是四档 .exe
+  // 主体是引擎/运行时）；多源合映预置市场已换我们仓库（主体是四档 .exe
   // 条目），默认落「全部」，避免首开市场停在空的环境档（2026-12-01
   // 市场接线批）
   String _category = 'all'; // all / env（环境）/ app（应用）/ site（站点插件）/ book（小说源）/ audio（听书源）/ comic（漫画源）/ live（直播）/ hiker（海阔规则）/ core（核心）
@@ -189,7 +189,7 @@ class _MarketTabState extends State<MarketTab> {
     final shown = visible.where((m) {
       final (_, installed, up, _) = _localState(m.id, byId);
       // 类别维度（todo4#9）：env=环境（默认归类）/ app=应用（整合包、电视源包）；
-      // 鸿蒙四档（2026-12-01）：site=站点插件 / book=小说源 / audio=听书源 / comic=漫画源
+      // 多源合映四档（2026-12-01）：site=站点插件 / book=小说源 / audio=听书源 / comic=漫画源
       final byCategory = switch (_category) {
         'env' => m.best.entry.isEnvCategory,
         'app' => m.best.entry.isAppCategory,
@@ -320,7 +320,7 @@ class _MarketTabState extends State<MarketTab> {
       final up = ver != null && (m0?.hasUpdate(ver) ?? false);
       return (ver ?? '', ver != null, up, null);
     }
-    // .exe 站点插件特判（鸿蒙市场批）：安装态 = 装载器账（probeLocal
+    // .exe 站点插件特判（多源合映市场批）：安装态 = 装载器账（probeLocal
     // 已回填 local）；新版由启动静默对账处理，市场面对这类条目不
     // 显示任何「更新」字样（up 恒 false、不进可更新计数）；idj 分流
     // 条目恒未装，点装在安装链给中文原因，此处不置灰
@@ -573,7 +573,7 @@ class _MarketTabState extends State<MarketTab> {
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => _detailSheet(context, m),
-          // .exe 已装条目长按卸载（鸿蒙市场批，凡人口径老规矩②）；
+          // .exe 已装条目长按卸载（多源合映市场批，凡人口径老规矩②）；
           // 女优库数据库包/索引数据包没有装载器安装记录可卸，
           // 长按改给说明（数据已进演员库，删除/更换走演员库侧）；
           // 其余条目无长按动作
@@ -715,7 +715,7 @@ class _MarketTabState extends State<MarketTab> {
                       child: Text(
                         [
                           e.type,
-                          // 类别徽标（todo4#9 + 鸿蒙四档）：文案走 model 层
+                          // 类别徽标（todo4#9 + 多源合映四档）：文案走 model 层
                           // 单一来源 marketCategoryLabel（环境/应用/站点插件/
                           // 小说源/听书源/漫画源）
                           marketCategoryLabel(e.category),
@@ -1817,7 +1817,7 @@ class _MarketTabState extends State<MarketTab> {
     );
   }
 
-  /// .exe 条目长按卸载（鸿蒙市场批，凡人口径老规矩②③）：确认 → 走
+  /// .exe 条目长按卸载（多源合映市场批，凡人口径老规矩②③）：确认 → 走
   /// 装载器卸载路 → 记已卸载版本（同版本在市场隐藏、仓库出更高版
   /// 才重现，merged 单点过滤）→ 本包带直播条目时通知电视页失效
   /// （正播放的插件直播源被卸载立即失效，第四批遗留接线）→ 刷新

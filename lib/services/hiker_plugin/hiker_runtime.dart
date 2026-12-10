@@ -9,7 +9,7 @@ import 'hiker_prelude.dart';
 import 'hiker_rule.dart';
 import 'hiker_text_clean.dart';
 
-/// 海阔运行时（鸿蒙海阔批·件1）：把一条海阔规则的某个操作
+/// 海阔运行时（多源合映海阔批·件1）：把一条海阔规则的某个操作
 /// （home/category/detail/search/play）组装成驱动脚本，交
 /// [HikerQjsEval] 在 QuickJS 里跑，再把 setResult 捕获的条目
 /// 转成中性形状给引擎适配层。

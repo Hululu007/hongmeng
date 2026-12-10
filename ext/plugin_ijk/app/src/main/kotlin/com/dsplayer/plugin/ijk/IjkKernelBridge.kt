@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
-import com.hongmeng.player.kernel_bridge.IKernelBridge
-import com.hongmeng.player.kernel_bridge.IKernelEventSink
+import com.duoyuan.heying.kernel_bridge.IKernelBridge
+import com.duoyuan.heying.kernel_bridge.IKernelEventSink
 import tv.danmaku.ijk.media.player.IMediaPlayer
 import tv.danmaku.ijk.media.player.IjkLibLoader
 import tv.danmaku.ijk.media.player.IjkMediaPlayer

@@ -22,7 +22,7 @@ class SourceScanPage extends StatefulWidget {
 }
 
 class _SourceScanPageState extends State<SourceScanPage> {
-  static const _channel = MethodChannel('com.hongmeng/py_plugin');
+  static const _channel = MethodChannel('com.duoyuan.heying/py_plugin');
 
   late final Map _args = Get.arguments as Map;
   String get _path => _args['path']?.toString() ?? '';

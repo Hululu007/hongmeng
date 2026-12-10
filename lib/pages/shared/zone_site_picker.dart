@@ -6,7 +6,7 @@ import 'package:ds_player/pages/shared/site_picker_sheet.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/site_zone.dart';
 
-/// 按区域打开选站弹层（鸿蒙「源按区分显示」批，规格单第三之二节）：
+/// 按区域打开选站弹层（多源合映「源按区分显示」批，规格单第三之二节）：
 /// 在 [showSitePicker] 之上收口两条定版口径，各选源入口共用，不许
 /// 入口自拼过滤——
 /// 1. **按区过滤**：弹层只出 [zone] 区域的源（判据 site_zone 单点），

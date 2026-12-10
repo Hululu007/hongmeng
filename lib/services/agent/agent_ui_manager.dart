@@ -17,7 +17,7 @@ class AgentUiManager {
   static final AgentUiManager instance = AgentUiManager._();
 
   static const pluginPackage = AgentUiPluginDescriptor.pkg;
-  static const _channel = MethodChannel('com.hongmeng/kernel_plugin');
+  static const _channel = MethodChannel('com.duoyuan.heying/kernel_plugin');
 
   Map<String, dynamic>? _apkInfo;
   bool _filesInstalled = false;

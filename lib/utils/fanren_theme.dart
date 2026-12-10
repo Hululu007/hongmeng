@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 凡人主题（鸿蒙主题批，规格单第二节）：凡人 AppTheme.createTheme 的
+/// 凡人主题（多源合映主题批，规格单第二节）：凡人 AppTheme.createTheme 的
 /// 配色层与 AppStyleTokens 密度层落 DS 的形态——
 ///
 /// - 配色：[FanrenTheme.scheme] 逐字复刻凡人 ColorScheme（金种子

@@ -6,7 +6,7 @@ import 'package:ds_player/http/app_http_client.dart';
 
 import 'actress_models.dart';
 
-/// JavDB 网页兜底链（鸿蒙规格单第八节，用户 19:23 定版：在线
+/// JavDB 网页兜底链（多源合映规格单第八节，用户 19:23 定版：在线
 /// 取数主走 1wk，JavDB 只兜底）：jar 版口径——**不用登录**、
 /// javdb580 镜像轮换、网页抓取。卡片解析与演员页判定逐字沿
 /// 凡人 javdb_api 的 jar 版移植段；作品详情页解析是本批按

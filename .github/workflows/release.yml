@@ -1,7 +1,7 @@
 # 发版流水线：推 tag v*（须与 pubspec version 一致）或手动 workflow_dispatch。
 # 产物与 docs/RELEASE.md 手工出包完全同参：APK×3 ABI + MPV 插件 APK + Windows 7z + SHA256SUMS。
-# 鸿蒙追加：android job 内含番茄 Rust 核心构建步（编双 ABI .so → CI 工作区翻
-# hongmengRustEnabled 开关 → gradle verifyFqapiCore 校验），缺核心不出包。
+# 多源合映追加：android job 内含番茄 Rust 核心构建步（编双 ABI .so → CI 工作区翻
+# duoyuanRustEnabled 开关 → gradle verifyFqapiCore 校验），缺核心不出包。
 # 回归门禁（analyze/test）在 windows job——测试套件是 Windows 原生（QJS 桥/平台语义用例），
 # OS 时区经 Set-TimeZone 钉 +08:00（EPG 时区用例按开发机口径；勿用 TZ 环境变量，CRT 不认 IANA 名）。
 # build/symbols*（混淆符号映射表）只留在 runner，绝不进 artifact / Release（RELEASE.md 铁律）。
@@ -63,9 +63,9 @@ jobs:
       - name: flutter pub get（--no-pub 构建依赖 .dart_tool，缺这步 gradle 内 flutter 调用直接挂）
         run: flutter pub get
 
-      # ===== 鸿蒙：番茄 Rust 核心（fqapi_core）构建步 =====
+      # ===== 多源合映：番茄 Rust 核心（fqapi_core）构建步 =====
       # 顺序铁律：先编出双 ABI libfqapi_core.so 落 jniLibs，再翻
-      # hongmengRustEnabled 开关，最后才走 gradle 构建——开关开着而
+      # duoyuanRustEnabled 开关，最后才走 gradle 构建——开关开着而
       # .so 缺失时 verifyFqapiCore 会直接中断构建（防静默出无核心包）。
       - name: 安装 Rust 工具链（双 Android target）
         uses: dtolnay/rust-toolchain@stable
@@ -180,13 +180,13 @@ jobs:
           echo "has_rotation_signing=true" >> "$GITHUB_OUTPUT"
           echo "轮换新钥就位，证书指纹对钉：$actual"
 
-      - name: 放开 Gradle 离线开关 + 翻开鸿蒙 Rust 开关（均仅 CI 工作区，不入库）
+      - name: 放开 Gradle 离线开关 + 翻开多源合映 Rust 开关（均仅 CI 工作区，不入库）
         run: |
           sed -i 's/^org.gradle.offline=true/org.gradle.offline=false/' android/gradle.properties ext/plugin_mpv/gradle.properties
-          # hongmengRustEnabled 入库默认 false（无 Rust 工具链的开发机照常构建）；
+          # duoyuanRustEnabled 入库默认 false（无 Rust 工具链的开发机照常构建）；
           # CI 已在前序步编好双 ABI .so，此处翻开使 verifyFqapiCore 生效。
-          sed -i 's/^hongmengRustEnabled=false/hongmengRustEnabled=true/' android/gradle.properties
-          grep -q '^hongmengRustEnabled=true' android/gradle.properties
+          sed -i 's/^duoyuanRustEnabled=false/duoyuanRustEnabled=true/' android/gradle.properties
+          grep -q '^duoyuanRustEnabled=true' android/gradle.properties
 
       - name: 构建本体 APK ×3 ABI（与 dev.ps1 build-release 同参）
         run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols --no-pub
@@ -265,10 +265,10 @@ jobs:
       - name: 收集产物（命名同 dev.ps1 build-release + RELEASE.md）
         run: |
           mkdir -p pack/dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk   "pack/dist/Hongmeng-${{ steps.ver.outputs.ver }}-arm64.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "pack/dist/Hongmeng-${{ steps.ver.outputs.ver }}-arm32.apk"
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk      "pack/dist/Hongmeng-${{ steps.ver.outputs.ver }}-x86_64.apk"
-          cp ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk "pack/dist/Hongmeng-MPV-kernel-plugin-${{ steps.ver.outputs.mpv_ver }}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk   "pack/dist/DuoyuanHeying-${{ steps.ver.outputs.ver }}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "pack/dist/DuoyuanHeying-${{ steps.ver.outputs.ver }}-arm32.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk      "pack/dist/DuoyuanHeying-${{ steps.ver.outputs.ver }}-x86_64.apk"
+          cp ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk "pack/dist/DuoyuanHeying-MPV-kernel-plugin-${{ steps.ver.outputs.mpv_ver }}-arm64.apk"
           ls -l pack/dist
 
       - uses: actions/upload-artifact@v4
@@ -374,7 +374,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force pack/dist | Out-Null
           & "C:\Program Files\7-Zip\7z.exe" a -t7z -mx=9 -mmt=on `
-            "pack/dist/Hongmeng-${{ steps.ver.outputs.ver }}-windows-x64.7z" `
+            "pack/dist/DuoyuanHeying-${{ steps.ver.outputs.ver }}-windows-x64.7z" `
             "./build/windows/x64/runner/Release/*" -bso0 -bsp0
 
       - uses: actions/upload-artifact@v4
@@ -422,8 +422,8 @@ jobs:
             gh release upload "$TAG" pack/dist/* --clobber
           else
             if [ -f "$notes" ]; then
-              gh release create "$TAG" pack/dist/* --title "鸿蒙 Hongmeng $TAG" --notes-file "$notes"
+              gh release create "$TAG" pack/dist/* --title "多源合映 DuoyuanHeying $TAG" --notes-file "$notes"
             else
-              gh release create "$TAG" pack/dist/* --title "鸿蒙 Hongmeng $TAG" --generate-notes
+              gh release create "$TAG" pack/dist/* --title "多源合映 DuoyuanHeying $TAG" --generate-notes
             fi
           fi

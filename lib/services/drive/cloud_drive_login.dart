@@ -1723,7 +1723,7 @@ class CloudSmsLoginDialogState extends State<CloudSmsLoginDialog> {
   }
 }
 
-/// 滑块验证内嵌页：最小 WebView（鸿蒙换 DS 的 flutter_inappwebview，
+/// 滑块验证内嵌页：最小 WebView（多源合映换 DS 的 flutter_inappwebview，
 /// 不复用清关页——那页绑的是 cf_clearance 回填逻辑，与滑块无关）。
 ///
 /// 滑块完成没有可监听的可靠信号（源头前端也是 iframe + 用户自行返回

@@ -7,7 +7,7 @@ import 'package:ds_player/pages/shared/py_import_flows.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/automation/ui_actions.dart';
 
-/// 源管理「本地 py 源」区块（鸿蒙「py 导入」批）：两条新进口
+/// 源管理「本地 py 源」区块（多源合映「py 导入」批）：两条新进口
 /// （导入 py 文件 / 挂载 py 文件夹）+ py 源管理页跳转。
 ///
 /// 流程本体在 [PyImportFlows]（无上下文共用流程）——本区块只摆行，

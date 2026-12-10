@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 
-/// 音频旁路端口（鸿蒙 aisub 批 P1）：对**同一条播流**另起一路
+/// 音频旁路端口（多源合映 aisub 批 P1）：对**同一条播流**另起一路
 /// 只解音频，输出 16kHz 单声道 s16le PCM 喂 ASR。旁路与在播内
 /// 核完全独立——不动内核、不抢解码器，旁路失败只停字幕不扰
 /// 播放（会话层口径：onError 后静默收尾）。

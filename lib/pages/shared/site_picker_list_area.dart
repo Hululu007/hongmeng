@@ -10,7 +10,7 @@ import 'package:ds_player/pages/shared/site_repair_chip.dart';
 import 'package:ds_player/pages/shared/site_thumb_image.dart';
 import 'package:ds_player/services/site/site_thumb_service.dart';
 
-/// 选站弹层「分区列表区」（鸿蒙规格单第四节，2026-12-01 第三批）：
+/// 选站弹层「分区列表区」（多源合映规格单第四节，2026-12-01 第三批）：
 /// 只占弹层固定头三行**下方**的列表区——区位指示条是列表区自带
 /// 的首行，不动标题/搜索/tag 三行与弹层骨架。
 ///

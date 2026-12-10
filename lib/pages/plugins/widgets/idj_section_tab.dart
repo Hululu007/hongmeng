@@ -9,7 +9,7 @@ import 'package:ds_player/services/idj_plugin/idj_manifest.dart';
 import 'package:ds_player/services/idj_plugin/idj_store.dart';
 import 'package:ds_player/common/widgets/xp_dialog.dart';
 
-/// 插件中心 idj 区段（鸿蒙 idj 批·件3）：idj 插件单列一类
+/// 插件中心 idj 区段（多源合映 idj 批·件3）：idj 插件单列一类
 /// （用户 2026-12-01 18:05 定版），不进市场四档——市场里的 idj
 /// 条目只做分流引导，来这里装。区段承接三件事：
 /// - 待装账：打开方式收到的 .idjplugin 在这里正式安装；

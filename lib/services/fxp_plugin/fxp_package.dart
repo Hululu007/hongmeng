@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:ds_player/utils/json_utils.dart';
 
-/// .exe 站点插件包（FXPK/fxp1）格式层（鸿蒙规格单第三节）：自凡人
+/// .exe 站点插件包（FXPK/fxp1）格式层（多源合映规格单第三节）：自凡人
 /// apk_plugin_stations.dart 的格式层移植，接缝按 DS 换——JSON 统一走
 /// JsonUtils（本仓纪律）、登记表/存储不在本层（见 fxp_loader.dart）。
 ///
@@ -48,14 +48,14 @@ const String fxpIconDir = 'assets/stations/icons';
 /// 直播载荷（包内 m3u 内容）在 files 映射里的目录（规格单第五节）。
 const String fxpLiveDir = 'assets/stations/live';
 
-/// 海阔规则载荷（规则 JSON）在 files 映射里的目录（鸿蒙海阔批，
+/// 海阔规则载荷（规则 JSON）在 files 映射里的目录（多源合映海阔批，
 /// 规格单第六之二节）：海阔包与站点包同一套 .exe/FXPK 格式，类别
 /// 字段 = hiker、载荷类型 = 'hiker'、载荷内容 = 规则 JSON 原文；
 /// 至多一段，不建普通站行——解包后登记进海阔引擎账，由引擎账
 /// 对账建站（见 fxp_loader 的 hikers 账段与 HikerStore）。
 const String fxpHikerDir = 'assets/stations/hiker';
 
-/// 模块载荷在 files 映射里的目录（鸿蒙演员库模块批，规格单第八节）：
+/// 模块载荷在 files 映射里的目录（多源合映演员库模块批，规格单第八节）：
 /// 与海阔同为「非站行载荷」扩展，但模块是**多文件**形态——清单
 /// module.json + py/*.py 源 + data/*.json 数据同目录分发；头部须带
 /// module 声明（{"module": {"id": "actress", ...}}），id 决定壳里
@@ -63,7 +63,7 @@ const String fxpHikerDir = 'assets/stations/hiker';
 /// 也是死模块，不如当场说清）。
 const String fxpModuleDir = 'assets/stations/module';
 
-/// idj 载荷（.idjplugin 包原文）在 files 映射里的目录（鸿蒙四区
+/// idj 载荷（.idjplugin 包原文）在 files 映射里的目录（多源合映四区
 /// 站点适配批）：与海阔同为「非站行载荷」扩展——载荷内容是一整份
 /// .idjplugin（manifest＋files 的 JSON 包），至多一段，不建普通
 /// 站行；解包后由装载器分流进 IdjPluginStore 引擎账、由引擎账对账
@@ -299,11 +299,11 @@ FxpManifest parseFxpManifest(Map<String, dynamic> decoded) {
       final jarFile = '${row['jarFile'] ?? ''}'.trim();
       final className = '${row['className'] ?? ''}'.trim();
       if (isJar) {
-        // jar 行校验：zone=live 的 jar 行 = 蜘蛛直播，鸿蒙直播只认
+        // jar 行校验：zone=live 的 jar 行 = 蜘蛛直播，多源合映直播只认
         // 地址形态（规格单第五节），拒；其余 zone 必须可装分区。
         if (zone == 'live') {
           throw FormatException(
-              '站「$id」是 jar 蜘蛛直播行，鸿蒙直播只认地址形态，已拒装整包');
+              '站「$id」是 jar 蜘蛛直播行，多源合映直播只认地址形态，已拒装整包');
         }
         if (!fxpInstallableZones.contains(zone)) {
           throw FormatException('站「$id」的分区不支持：$zone');
@@ -328,7 +328,7 @@ FxpManifest parseFxpManifest(Map<String, dynamic> decoded) {
         // 解析一条路、没有蜘蛛直播通道，不做（规格单第五节）。
         if (zone == 'live') {
           throw FormatException(
-              '站「$id」是 py 蜘蛛直播行，鸿蒙直播只认地址形态'
+              '站「$id」是 py 蜘蛛直播行，多源合映直播只认地址形态'
               '（kind=liveM3u/livePlatform），已拒装整包');
         }
         if (!fxpInstallableZones.contains(zone)) {

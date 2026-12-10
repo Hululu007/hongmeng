@@ -5,7 +5,7 @@ import 'transform_pack.dart';
 /// 市场归属族口径（与 plugin_market/market_model.dart 的
 /// kMarketFamilyHome/kMarketFamilyCommon/kMarketFamilyForeign 同值，
 /// 契约测试钉住逐字相等——本文件不反向依赖市场域，常量在此镜像）：
-/// 'home'＝鸿蒙（DS 系）本家、'common'＝通用、'foreign'＝凡人系。
+/// 'home'＝多源合映（DS 系）本家、'common'＝通用、'foreign'＝凡人系。
 
 /// 变身包市场段的归属范围：该包市场里能装的条目族集合。
 /// 本壳索引无物理段（S1 的 section 在其线是索引物理段），section

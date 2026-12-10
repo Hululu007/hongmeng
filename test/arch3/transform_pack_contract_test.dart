@@ -15,7 +15,7 @@ void main() {
     test('内置包 encode→decode 逐段等值', () {
       final back = TransformPackManifest.decode(builtinPackManifest.encode());
       expect(back.id, builtinPackId);
-      expect(back.name, '鸿蒙');
+      expect(back.name, '多源合映');
       expect(back.kernel.protocol, TransformKernelProtocol.dsNative);
       expect(back.kernel.bridgeApi, kDsBridgeApiLevel);
       expect(back.market.section, 'ds');

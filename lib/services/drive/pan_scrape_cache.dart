@@ -471,7 +471,7 @@ class PanScrapeMemoryCache implements PanScrapeCache {
   }
 }
 
-/// 文件式实现（鸿蒙生产默认，V5 对账落盘口径：按火蚁文件
+/// 文件式实现（多源合映生产默认，V5 对账落盘口径：按火蚁文件
 /// 式＋保留凡人按番号/识别钥匙二次索引）：全部记录落一个
 /// JSON 文件（应用文档目录 pan_scrape/pan_scrape_store.json，
 /// 结构 {gen, count, items}），内存里维护条目表＋识别钥匙索引

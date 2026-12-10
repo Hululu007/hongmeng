@@ -837,14 +837,14 @@ abstract final class Pref {
 
   static set showLabTab(bool v) => _setting.put(SettingBoxKey.showLabTab, v);
 
-  /// 底部导航常驻网盘 tab（默认开；鸿蒙网盘批）
+  /// 底部导航常驻网盘 tab（默认开；多源合映网盘批）
   static bool get showDriveTab =>
       _setting.get(SettingBoxKey.showDriveTab, defaultValue: true);
 
   static set showDriveTab(bool v) =>
       _setting.put(SettingBoxKey.showDriveTab, v);
 
-  /// 实验室网盘管理成站露出开关（默认开；ds.netdisks 批——鸿蒙底栏
+  /// 实验室网盘管理成站露出开关（默认开；ds.netdisks 批——多源合映底栏
   /// 无网盘管理页签，本开关管「实验室网盘账号是否注册为片库站点」，
   /// 对应官方 showNetdiskTab 键名）
   static bool get showNetdiskTab =>

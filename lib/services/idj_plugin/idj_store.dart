@@ -17,7 +17,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'idj_manifest.dart';
 import 'idj_runtime.dart';
 
-/// idj 插件仓库（鸿蒙 idj 批·件2）：安装链（解析 → 校验 →
+/// idj 插件仓库（多源合映 idj 批·件2）：安装链（解析 → 校验 →
 /// integrity → probe → 写盘 → 落账 → 站行对账）、待装账消费、
 /// 启停/卸载、看门狗、订阅（拉取/逐个安装/静默自动更新）、
 /// 下载器、输入解释器。口径与凡人 IdjPluginStore 逐条一致；
@@ -808,7 +808,7 @@ class IdjPluginStore {
         request.followRedirects = false;
         request.headers.set(
           HttpHeaders.userAgentHeader,
-          'Hongmeng plugin-installer',
+          'DuoyuanHeying plugin-installer',
         );
         final response = await request.close().timeout(
           const Duration(seconds: 20),

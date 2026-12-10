@@ -42,7 +42,7 @@ class MpvPluginInfo {
 abstract final class KernelPluginManager {
   static const String pluginPackage = MpvPluginDescriptor.pkg;
   static const MethodChannel _channel = MethodChannel(
-    'com.hongmeng/kernel_plugin',
+    'com.duoyuan.heying/kernel_plugin',
   );
 
   static MpvPluginInfo? _info;

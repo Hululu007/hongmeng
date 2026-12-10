@@ -1,0 +1,58 @@
+package com.duoyuan.heying
+
+import android.app.Activity
+import android.content.Intent
+import java.io.File
+
+/**
+ * 插件/服务进程统一清算（单点入口，MainActivity.onDestroy 调用）。
+ *
+ * 清算面按「进程形态」划分，不按插件点名——新增插件自动被覆盖：
+ * 1. bind 会话类（py 引擎，唯一有跨包 bind 的形态）：PyPluginBridge.shutdown
+ *    解绑 + stopService → 插件端 onUnbind stopSelf → onDestroy killProcess 自灭
+ * 2. 服务子进程类（node24/php/mediaProxy 及未来一切 ServiceManager 拉起的
+ *    服务，含市场 type=server 条目）：files/services 下以 .pid 结尾的文件
+ *    目录全扫（不点名服务类型），cmdline 含本宿主包名才杀——宿主 spawn
+ *    的二进制/脚本路径必含包名段，他进程 cmdline 不会含，防 pid 复用
+ *    误杀同时天然全量
+ * 3. 宿主内常驻组件（音乐 AudioService）
+ *
+ * 无进程形态的插件（mpv/qjs/ffmpeg/ijk 纯 so 载体、agent 资源壳、bundle
+ * 安装器）随宿主进程消灭，无需注册。运行期优雅停止走 Dart 侧
+ * BinaryPluginManager/ServiceManager.stopAll（退出按钮路径），本入口是
+ * Activity 销毁时的原生兜底，两者互补。
+ */
+object PluginShutdown {
+
+    fun shutdownAll(act: Activity) {
+        // 1. bind 会话类（py）：解绑 + stopService（started 状态必须显式清，
+        //    WakeActivity 绕行是裸 startService 拉起的）
+        PyPluginBridge.shutdown(act)
+
+        // 2. 服务子进程全量清杀：pid 目录扫描 + cmdline 含本宿主包名校验
+        try {
+            val hostPkg = act.packageName
+            File(act.filesDir, "services")
+                .listFiles { f -> f.name.endsWith(".pid") }
+                ?.forEach { f ->
+                    val pid = f.readText().trim().toIntOrNull() ?: return@forEach
+                    val cmd = runCatching {
+                        File("/proc/$pid/cmdline").readText().trimEnd('\u0000')
+                    }.getOrNull() ?: return@forEach
+                    if (cmd.contains(hostPkg)) {
+                        android.os.Process.killProcess(pid)
+                    }
+                }
+        } catch (_: Exception) {
+        }
+
+        // 3. 宿主内常驻组件：音乐前台服务（Dart 退出清算已 stopAndClear，
+        //    此处防 engine 销毁竞态漏网——2026-09-13 实锤）
+        try {
+            act.stopService(
+                Intent(act, com.ryanheise.audioservice.AudioService::class.java)
+            )
+        } catch (_: Exception) {
+        }
+    }
+}

@@ -9,14 +9,14 @@ import 'package:ds_player/utils/storage_pref.dart';
 /// 「不允许」即永不重弹（重装才重置）；媒体通知虽被 AOSP 豁免此权限，
 /// MagicOS 等国产 ROM 的通知管理层未必放行豁免（荣耀 Android 16 无系统通知
 /// 栏的排查主 suspect）。Manifest 已声明权限，此处经原生通道
-/// `com.hongmeng/media_notif`（MainActivity 注册）探测/申请。
+/// `com.duoyuan.heying/media_notif`（MainActivity 注册）探测/申请。
 ///
 /// 触发点 = MusicController._publishTrack（媒体通知发布的唯一咽喉，换轨/
 /// 恢复/封面就绪全经过）；每次安装只主动弹一次（Pref.musicNotifAsked），
 /// 已拒过的会话内首个轨道 toast 指路系统设置，不反复骚扰。全部异常静默
 /// （桌面 MissingPluginException / 未 init，同 IslandOverlay 口径）。
 abstract final class MediaNotif {
-  static const _ch = MethodChannel('com.hongmeng/media_notif');
+  static const _ch = MethodChannel('com.duoyuan.heying/media_notif');
 
   /// 并发重入守卫（同帧多路径触发：换轨 + 封面回填重发布）
   static bool _busy = false;

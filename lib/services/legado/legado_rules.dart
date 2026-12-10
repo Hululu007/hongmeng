@@ -1,4 +1,4 @@
-/// legado 规则求值层（鸿蒙 legado 批）：自凡人 legado_content.dart
+/// legado 规则求值层（多源合映 legado 批）：自凡人 legado_content.dart
 /// 的求值段与 xbpq_content.dart 的两个文本助手原样移植，覆盖面照
 /// 凡人引擎现状，不扩写新语法（逐项清单见 REPORT_LEGADO.md）。
 ///

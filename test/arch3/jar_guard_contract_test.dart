@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// - enumerate 不接 Guard 加载器（枚举只读类表、不触发初始化）
 void main() {
   final bridge = File(
-    'android/app/src/main/kotlin/com/hongmeng/player/JarBridge.kt',
+    'android/app/src/main/kotlin/com/duoyuan/heying/JarBridge.kt',
   ).readAsStringSync();
 
   /// 与 Kotlin isGuardJar 等价的口径镜像（类名集合 → 是否加固），

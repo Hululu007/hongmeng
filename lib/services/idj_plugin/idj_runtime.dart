@@ -12,7 +12,7 @@ import 'idj_manifest.dart';
 import 'idj_prelude.dart';
 import 'idj_store.dart';
 
-/// idj 插件运行时（鸿蒙 idj 批·件1/2）：一次调用 = 读 storage →
+/// idj 插件运行时（多源合映 idj 批·件1/2）：一次调用 = 读 storage →
 /// 组装脚本（注入变量 + host 垫片 + 插件脚本 + 驱动）→ 经 DS 的
 /// idj eval 端口（qjs_plugin/idj_eval）求值 → 解析 setResult
 /// 信封 → 回写 storage。每次调用全新引擎（与规格一致）。

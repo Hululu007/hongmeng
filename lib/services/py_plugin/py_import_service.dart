@@ -7,7 +7,7 @@ import 'package:ds_player/services/py_plugin/py_binary_source.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/utils/recursive_list.dart';
 
-/// py 文件/文件夹批量导入服务（鸿蒙「py 导入」批，2026-12-02 用户令）。
+/// py 文件/文件夹批量导入服务（多源合映「py 导入」批，2026-12-02 用户令）。
 ///
 /// 两条新进口（源管理「导入 py 文件」/「挂载 py 文件夹」，及导入区
 /// 共用导入面板同名行）共用本服务：逐个校验 → 写进 sdcard 本地源目录

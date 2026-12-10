@@ -9,7 +9,7 @@ import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
 
-/// AI 实时字幕模块管理器（鸿蒙 aisub 批，用户 2026-12-02 令「自研」
+/// AI 实时字幕模块管理器（多源合映 aisub 批，用户 2026-12-02 令「自研」
 /// 等效移植魔改 FongMi TV 的 AI 实时字幕/实时翻译）：「可安装模块」
 /// 的字幕侧收口，与 ActressModuleManager / HikerModuleManager 同账
 /// 法——页面（插件中心模块区条目＋模块主页＋字幕面板 AI 段）预埋在

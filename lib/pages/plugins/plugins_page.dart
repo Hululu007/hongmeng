@@ -1046,10 +1046,10 @@ class _PluginsPageState extends State<PluginsPage>
           ServicesTab(focusServiceId: _focusSvcId),
           // —— Tab 3：市场（PC-PLUGIN-DESIGN §4.3：桌面与 Android 同构）——
           const MarketTab(),
-          // —— Tab 4：idj 插件区段（鸿蒙 idj 批：idj 单列一类，
+          // —— Tab 4：idj 插件区段（多源合映 idj 批：idj 单列一类，
           // 不进市场四档；待装账/已装管理/订阅都在区段内）——
           const IdjSectionTab(),
-          // —— Tab 5：书源区段（鸿蒙四区站点适配批：legado 阅读
+          // —— Tab 5：书源区段（多源合映四区站点适配批：legado 阅读
           // 书源的管理面——已导入列表/文件导入/逐条卸载；此前
           // 只有吸入与引擎账、没有任何管理页面）——
           const LegadoSectionTab(),
@@ -1765,7 +1765,7 @@ class _PluginsPageState extends State<PluginsPage>
           _pinWrap(context, c.$1, c.$3),
           const SizedBox(height: 8),
         ],
-        // 功能模块区（鸿蒙模块制度扩例）：海阔小程序模块卡——已装
+        // 功能模块区（多源合映模块制度扩例）：海阔小程序模块卡——已装
         // 才出现（组件自理显隐，未装整区不渲染），演员库模块的露出
         // 在底栏＋外观开关、不在本区重复列。
         const HikerModuleSection(),
@@ -2172,7 +2172,7 @@ class _PluginsPageState extends State<PluginsPage>
     if (_importingBinary) return;
     setState(() => _importingBinary = true);
     try {
-      final res = await const MethodChannel('com.hongmeng/kernel_plugin')
+      final res = await const MethodChannel('com.duoyuan.heying/kernel_plugin')
           .invokeMethod<Map>('queryApkSourceDir', {
             'package': bundlePluginIdentity.package,
           });

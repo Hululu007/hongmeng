@@ -8,7 +8,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart' show SettingBoxKey;
 
-/// 演员库模块管理器（鸿蒙规格单第八节，2026-12-01 演员库模块批）：
+/// 演员库模块管理器（多源合映规格单第八节，2026-12-01 演员库模块批）：
 /// 「可安装模块」的壳侧收口——页面预埋在壳里、插件包（.exe 的
 /// module 载荷）只带数据与激活凭据，装上才在导航出现、卸掉消失。
 ///
