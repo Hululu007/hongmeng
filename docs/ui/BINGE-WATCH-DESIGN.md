@@ -93,13 +93,14 @@ DsPlayer 已经具备第 2、3 项的全部底层能力（`swipeSwitchEpisode`�
 
 ## 三、入口、切换与退出
 
-### 3.1 三个入口（全部受总开关控制）
+### 3.1 四个入口（全部受总开关控制）
 
 | 入口 | 位置 | 显示条件 | 说明 |
 |---|---|---|---|
 | A 详情页胶囊 | 竖屏详情页头部「操作行」右侧空位（**已核对：竖屏 `_header` 视频源分支此位置为空**，图标钮只在横屏 `_tvMetaColumn`） | `Pref.bingeEnabled && 视频源 && lines 非空 && 竖屏形态` | 26dp `PillButton`，文案「刷剧」，trailing 播放图标 |
 | B 播放器面板条目 | 三点面板「播放器」节底部 | `Pref.bingeEnabled && 视频源 && lines 非空`，且按当前形态三态 | 内嵌态显示「进入刷剧模式」；**标准全屏内不显示**（全屏里再叠一层刷剧=两级形态，拒绝）；刷剧中显示「退出刷剧模式」——判定不引入全局状态：`showPlayerSettingsSheet` 增加 `bool binge = false` 入参，由刷剧 chrome 传 true |
 | C 自动化通道 | DebugAutomation `action binge` | 同上 | 供真机脚本验收，不面向用户 |
+| D 短剧/漫剧详情页按钮（2026-12-10 刷剧批） | 短剧/漫剧详情页头部按钮行，播放按钮右侧 | `Pref.bingeEnabled && 有集数 && 竖屏形态`（非 TV；纯函数 `dramaBingeEntryVisible`，`lib/pages/fanqie/drama_binge.dart`） | 棕色 FilledButton「刷剧 ▶」（`0xFF9C4A2F`，与视界同色同文案），与播放按钮同 padding、同高；未起播点入走 pending（先按续播集起播，再 200ms 轮询入口注册、15s 超时，见下方注）；chrome 复用 `BingeChromeLayer`，动作列只留分享（收藏/弹幕/更多无路可接，传 null 隐藏）；切集经 `dramaSwipeTarget`（边界 toast）；倍速面板走会话内核 `speedList`；分享只发「《剧名》 第N集」文本；自动化 `drama.binge`。短剧/漫剧同页（`FanqieDramaDetailPage`，kind=video/manju）同一份接线；成人档不进流；首页/短剧区/漫剧区零改动 |
 
 > 入口只做「进入」一件事；进入动作统一收口到 `BingeMode.enter(context, c)`（§八）。
 > **未起播时**（内核视图还没挂、`onEnterBingeRequest` 为 null）：点胶囊先 `playEpisode(当前集)`，并用一次性 pending 标记在视图注册入口后的下一帧自动进入（15s 超时/页面 dispose 清理）；实现成本高则可退化为 toast「请先选集起播」，但**不得**凭空 `triggerFullScreen` 绕过内核视图（会丢掉 chrome 与方向续体绑定）。

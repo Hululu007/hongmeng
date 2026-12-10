@@ -36,11 +36,11 @@ class BingeChromeLayer extends StatefulWidget {
     required this.episodesLabel,
     required this.onBack,
     required this.onSpeedTap,
-    required this.onMoreTap,
-    required this.onFavTap,
-    required this.isFavorite,
-    required this.danmakuState,
-    required this.onShareTap,
+    this.onMoreTap,
+    this.onFavTap,
+    this.isFavorite,
+    this.danmakuState,
+    this.onShareTap,
     required this.onEpisodesTap,
     required this.onPrev,
     required this.onNext,
@@ -71,16 +71,26 @@ class BingeChromeLayer extends StatefulWidget {
   /// 退出（= KernelFullscreenPage._exitFullScreen，含防抖/锁定语义）
   final VoidCallback onBack;
   final VoidCallback onSpeedTap;
-  final VoidCallback onMoreTap;
-  final VoidCallback onFavTap;
+
+  /// 更多/收藏/弹幕/分享（2026-12-10 刷剧批：五路全改为可空）。
+  ///
+  /// 点播详情页五路全传非空，行为不变；短剧/漫剧详情页无收藏/
+  /// 弹幕/更多三路（无站 key 做不成收藏、弹幕层不在全屏栈、
+  /// 更多面板无短剧适用项），只传分享——传 null 的那路不绑
+  /// UiActions、不渲染按钮。`onSpeedTap`/`onEpisodesTap`/
+  /// `onPrev`/`onNext`/`onFullscreenTap`/`onBack` 仍必填：
+  /// 速度（走会话内核 `speedList`）、选集、切集、退出是刷剧
+  /// 流的必备动作，短剧/漫剧同样有。
+  final VoidCallback? onMoreTap;
+  final VoidCallback? onFavTap;
 
   /// 收藏态 getter（防快照：详情页收藏按钮与 chrome 双向一致）
-  final bool Function() isFavorite;
+  final bool Function()? isFavorite;
 
   /// 弹幕三态 getter：null=当前源无弹幕（按钮隐藏）、true=开、false=关
-  final bool? Function() danmakuState;
+  final bool? Function()? danmakuState;
 
-  final VoidCallback onShareTap;
+  final VoidCallback? onShareTap;
   final VoidCallback onEpisodesTap;
   final VoidCallback onPrev;
   final VoidCallback onNext;
@@ -143,14 +153,18 @@ class _BingeChromeLayerState extends State<BingeChromeLayer> {
         });
       },
     );
+    // 动作回调为 null 的路不绑定（短剧/漫剧只传分享，收藏/弹幕/
+    // 更多不注册——自动化 tap 到不存在的 id 应报无此控件，
+    // 不能绑一个空回调冒充）。
     UiActions.bindScope('binge', {
       'binge.back': widget.onBack,
       'binge.title': () => SmartDialog.showToast(widget.title()),
       'binge.speed': widget.onSpeedTap,
-      'binge.fav': widget.onFavTap,
-      'binge.danmaku': () => toggleDanmakuOf(_kernel),
-      'binge.share': widget.onShareTap,
-      'binge.more': widget.onMoreTap,
+      if (widget.onFavTap != null) 'binge.fav': widget.onFavTap!,
+      if (widget.danmakuState != null)
+        'binge.danmaku': () => toggleDanmakuOf(_kernel),
+      if (widget.onShareTap != null) 'binge.share': widget.onShareTap!,
+      if (widget.onMoreTap != null) 'binge.more': widget.onMoreTap!,
       'binge.episodes': widget.onEpisodesTap,
       // 全屏观看（仅横屏视频显示；自动化恒注册，竖屏点它无入口）
       'binge.fullscreen': widget.onFullscreenTap,
@@ -407,8 +421,12 @@ class _BingeChromeLayerState extends State<BingeChromeLayer> {
                 ),
                 Ds.gapH8,
                 _speedPill(k),
-                Ds.gapH8,
-                _tapBox(Icons.more_vert, widget.onMoreTap),
+                // 更多钮：onMoreTap 为 null（短剧/漫剧）时连同前置间距
+                // 一起不渲染，顶栏只剩返回/集数/倍速。
+                if (widget.onMoreTap != null) ...[
+                  Ds.gapH8,
+                  _tapBox(Icons.more_vert, widget.onMoreTap!),
+                ],
               ],
             ),
           ),
@@ -578,19 +596,30 @@ class _BingeChromeLayerState extends State<BingeChromeLayer> {
     );
   }
 
+  /// 右侧动作列（2026-12-10 刷剧批：按回调是否为空组装）。
+  ///
+  /// 点播页五路全在，输出与改前逐项一致（收藏、间距、弹幕、
+  /// 间距、分享、间距、更多）；短剧/漫剧只剩分享一枚。按钮
+  /// 间用 `Ds.gapV6` 连接，首尾不留多余间距。
   Widget _actionColumn(PlayerKernel k) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
+    final buttons = <Widget>[];
+    final favTap = widget.onFavTap;
+    final isFavorite = widget.isFavorite;
+    if (favTap != null && isFavorite != null) {
+      buttons.add(
         Obx(
           () => _actionButton(
-            widget.isFavorite() ? Icons.favorite : Icons.favorite_border,
-            widget.onFavTap,
+            isFavorite() ? Icons.favorite : Icons.favorite_border,
+            favTap,
           ),
         ),
-        Ds.gapV6,
+      );
+    }
+    final danmakuState = widget.danmakuState;
+    if (danmakuState != null) {
+      buttons.add(
         Obx(() {
-          final state = widget.danmakuState();
+          final state = danmakuState();
           if (state == null) return const SizedBox.shrink();
           return _actionButton(
             Icons.subtitles,
@@ -598,10 +627,24 @@ class _BingeChromeLayerState extends State<BingeChromeLayer> {
             on: state,
           );
         }),
-        Ds.gapV6,
-        _actionButton(Icons.share, widget.onShareTap),
-        Ds.gapV6,
-        _actionButton(Icons.more_horiz, widget.onMoreTap),
+      );
+    }
+    final shareTap = widget.onShareTap;
+    if (shareTap != null) {
+      buttons.add(_actionButton(Icons.share, shareTap));
+    }
+    final moreTap = widget.onMoreTap;
+    if (moreTap != null) {
+      buttons.add(_actionButton(Icons.more_horiz, moreTap));
+    }
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < buttons.length; i++) ...[
+          if (i > 0) Ds.gapV6,
+          buttons[i],
+        ],
         // 不再有「上一集/下一集」小钮（2026-10-18 用户拍板删除）：
         // 切集已有中区上滑 + 选集胶囊两条路，动作列只留真实动作；
         // 且 isVertical 在部分竖屏源会被误判为 false，横屏兜底钮反而
