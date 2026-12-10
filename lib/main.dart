@@ -190,6 +190,19 @@ void main() {
   });
 }
 
+/// 番茄 Rust 核心后台启动（SOURCE-COMPAT #61）：与 `_bootstrap` 内
+/// 的发起点配对——只发起、不 await，首帧不等它。失败只记日志，不挡
+/// App 本体启动（首页番茄档会走错误态＋重试）。
+Future<void> _startFanqieBackend() async {
+  try {
+    await BackendService.instance.start().timeout(
+      const Duration(seconds: 20),
+    );
+  } catch (e) {
+    debugPrint('[fanqie] Rust 核心启动失败（不挡本体）：$e');
+  }
+}
+
 Future<void> _bootstrap() async {
   GatewayHome.startedAt = DateTime.now();
   FlutterError.onError = (details) {
@@ -555,16 +568,15 @@ Future<void> _bootstrap() async {
     await MyApp.initPlatformState();
   }
 
-  // 番茄 Rust 核心（fqapi_core）启动：部署资产并拉起回环服务。
-  // 失败不挡 App 本体启动（.so 未编出/开关未开时首页番茄档会走
-  // 错误态＋重试），退出清理由 AppShutdown 的 fanqie-backend 步承担。
-  try {
-    await BackendService.instance.start().timeout(
-      const Duration(seconds: 20),
-    );
-  } catch (e) {
-    debugPrint('[fanqie] Rust 核心启动失败（不挡本体）：$e');
-  }
+  // 番茄 Rust 核心（fqapi_core）后台启动：部署资产并拉起回环服务。
+  // 启动去切换批（SOURCE-COMPAT #61）：此处只发起、不 await——
+  // 核心启动是首帧前最长的一段可变等待（资产部署＋回环拉起，死线
+  // 20 秒），首帧前等它就是开屏盖首页、再切一次的根因。发起后首帧
+  // 立刻画骨架，首页首个请求经传输层就绪门等核心（不等出错误页），
+  // 上游同步的落盘配置推送（installCached 的 _push）同样经该门。
+  // 失败不挡 App 本体启动（首页番茄档会走错误态＋重试），退出清理
+  // 由 AppShutdown 的 fanqie-backend 步承担。
+  unawaited(_startFanqieBackend());
   // 红果上游同步（线路＋协议常量）：装入上次落盘的同步配置推给核心；
   // 无可用缓存时补拉一次。全程静默，失败时核心保留内置基线。
   unawaited(HongguoUpstreamSync.instance.installCached());
