@@ -10,11 +10,13 @@ import 'package:ds_player/pages/shared/hiker_token_dialogs.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/fxp_plugin/fxp_loader.dart';
 import 'package:ds_player/services/fxp_plugin/plugin_intake_service.dart';
+import 'package:ds_player/services/hiker_plugin/hiker_core_eval.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_module_manager.dart';
 import 'package:ds_player/services/hiker_plugin/hiker_store.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 
 /// 海阔小程序模块主页（鸿蒙海阔模块批）：插件中心「功能模块」区
 /// 海阔卡的落点，与演员库模块的管理页同格——模块状态/启停、带入
@@ -23,9 +25,12 @@ import 'package:ds_player/services/site/site_service.dart';
 /// 规则口径：清单 = HikerStore 全量账（模块带入 / 规则包装入 /
 /// 裸导入三路同列，来源逐行标注）；点行进其站点（设为当前站回
 /// 壳首页）；模块带入的规则随模块启停/卸载联动，不在本页逐条删，
-/// 其余两路可逐条移除。规则运行依赖 QJS 引擎——未装时本页顶部
-/// 给中文引导（去市场→环境装 QJS 引擎），点规则也先拦引导，
-/// 不让用户撞引擎层的技术原文报错。
+/// 其余两路可逐条移除。规则运行依赖求值引擎——核心路（随包
+/// Rust 核心内嵌 QuickJS，默认开启）与 QJS 插件是两条并行的
+/// 求值路，任一可用即放行（SOURCE-COMPAT #61 缺口 1）：未装
+/// QJS 插件时规则仍可经核心路打开，不再只认 QJS 一扇门。
+/// 两路都不可用时本页顶部给中文引导（去市场→环境装 QJS
+/// 引擎），点规则也先拦引导，不让用户撞引擎层的技术原文报错。
 class HikerModulePage extends StatefulWidget {
   const HikerModulePage({super.key});
 
@@ -39,8 +44,9 @@ class _HikerModulePageState extends State<HikerModulePage> {
   var _loading = true;
   var _rules = <HikerImportedRule>[];
 
-  /// QJS 引擎可用性：null = 探测中（不渲染引导，防闪烁误报）。
-  bool? _qjsAvailable;
+  /// 运行引擎可用性：null = 探测中（不渲染引导，防闪烁误报）。
+  /// 核心路开启或 QJS 插件可用，任一即 true（缺口 1）。
+  bool? _engineAvailable;
 
   @override
   void initState() {
@@ -54,7 +60,10 @@ class _HikerModulePageState extends State<HikerModulePage> {
     if (!mounted) return;
     setState(() {
       _rules = rows;
-      _qjsAvailable = qjs;
+      _engineAvailable = hikerEngineAvailable(
+        coreEnabled: Pref.hikerCoreEnabled,
+        qjsAvailable: qjs,
+      );
       _loading = false;
     });
   }
@@ -66,8 +75,10 @@ class _HikerModulePageState extends State<HikerModulePage> {
       };
 
   Future<void> _openRule(HikerImportedRule row) async {
-    if (_qjsAvailable == false) {
-      SmartDialog.showToast('海阔规则需要 QJS 引擎：请先到市场「环境」里安装 QJS 引擎');
+    if (_engineAvailable == false) {
+      SmartDialog.showToast(
+          '海阔规则打不开：内置核心未开启、也未安装 QJS 引擎，'
+          '请到市场「环境」安装 QJS 引擎后回来');
       return;
     }
     if (!Get.isRegistered<SiteController>()) return;
@@ -182,8 +193,8 @@ class _HikerModulePageState extends State<HikerModulePage> {
                 ],
               ),
             ),
-            // —— QJS 引擎引导（缺引擎时中文说明 + 去向，不抛技术原文） ——
-            if (_qjsAvailable == false) ...[
+            // —— 运行引擎引导（两路都不可用时中文说明 + 去向，不抛技术原文） ——
+            if (_engineAvailable == false) ...[
               const SizedBox(height: 12),
               Card(
                 margin: EdgeInsets.zero,
@@ -192,12 +203,13 @@ class _HikerModulePageState extends State<HikerModulePage> {
                   leading: Icon(Icons.warning_amber_outlined,
                       color: cs.onErrorContainer),
                   title: const Text(
-                    '海阔规则需要 QJS 引擎才能打开',
+                    '海阔规则需要运行引擎才能打开',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   subtitle: const Text(
-                    '当前未安装 QJS 引擎，规则能装能列、点开会无法运行。'
-                    '请到插件中心「市场 → 环境」安装「QJS 引擎」后回来。',
+                    '当前内置核心未开启、也未安装 QJS 引擎，规则能装能列、'
+                    '点开会无法运行。请到插件中心「市场 → 环境」安装'
+                    '「QJS 引擎」后回来。',
                     style: TextStyle(fontSize: 12),
                   ),
                   trailing: TextButton(

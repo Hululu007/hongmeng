@@ -13,6 +13,17 @@ import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart'
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
+/// 海阔运行引擎门（SOURCE-COMPAT #61 缺口 1）：核心路开启或
+/// QJS 插件可用，任一即放行——未装 QJS 插件时核心路仍可跑规则，
+/// 模块页不再只认 QJS 一扇门。核心在运行时不可用时求值路由
+/// 自行闩锁回落 QJS（见 [HikerEvalRouter]），本门只判「有没
+/// 有路可走」，不探核心存活。
+bool hikerEngineAvailable({
+  required bool coreEnabled,
+  required bool qjsAvailable,
+}) =>
+    coreEnabled || qjsAvailable;
+
 /// 海阔规则「核心路」不可用（旧核心没有 eval 路由 / 核心未启动 /
 /// 传输层失败）。与 JS 执行错误严格区分：脚本根本没跑，才允许
 /// 回落 Dart 路；脚本跑了并抛错属执行结果，照原样上抛不回落
