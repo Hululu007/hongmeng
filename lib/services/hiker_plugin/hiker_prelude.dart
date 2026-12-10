@@ -57,12 +57,16 @@ function __hkReqRaw(url, o) {
 }
 function __hkFetchRaw(url, options, pc) {
   options = options || {};
-  // ##分类##页 是壳内分段标记，永远不许发给服务器（SOURCE-
-  // COMPAT #53）：规则 fetch(MY_URL) 或 fetch(带分段尾巴的
-  // 地址) 时剥掉尾巴，否则站方对 ## 地址一律回首页，每个
-  // 分类列表都一样。只剥 http(s) 地址的尾段，hiker:// 等
-  // 壳内地址原样。
   url = String(url);
+  // hiker://empty 是壳内空页、不是可取地址：规则取它只应得空串，
+  // 不应抛错（无 search_url 的搜索回落址、详情空址都走这里；
+  // 此前 req() 对非 http(s) 抛错，整段求值跟着失败）。
+  if (/^hiker:\/\/empty/i.test(url)) {
+    return { code: 200, headers: {}, content: '' };
+  }
+  // ##分类##页 是壳内分段标记，永远不许发给服务器（SOURCE-
+  // COMPAT #53）：只剥 http(s) 地址的尾段，hiker:// 等壳内
+  // 地址原样。
   if (/^https?:\/\//i.test(url)) {
     var segAt = url.indexOf('##');
     if (segAt > 0) url = url.substring(0, segAt);
@@ -253,6 +257,12 @@ var storage0 = {
 };
 
 // ============ 结果回传 ============
+// setError 记录式（材料 prelude/运行时口径：只记错、不抛错；
+// setResult 仍可出条目；无结果时 Dart 侧以所记错误收口——
+// `return setError(...)` 的 lazy 惯用法靠返回入参本身。捕获
+// 通道的 'error' 种与 'result' 种互斥：有条目时 result 胜、
+// 无条目时 error 种出信，见 hiker_eval 的 __hikerCapture 收口）。
+var __hikerError = '';
 function setResult(items) {
   __hikerCapture('result', JSON.stringify(items || []));
 }
@@ -261,7 +271,12 @@ function setSearchResult(items) { setResult(items); }
 function setPreResult(items) {
   __hikerCapture('preresult', JSON.stringify(items || []));
 }
-function setError(msg) { throw new Error(String(msg || '规则报错')); }
+function setError(msg) {
+  __hikerError = String(msg == null ? '' : msg);
+  __hikerCapture('error', __hikerError);
+  return msg;
+}
+error = setError;
 
 // ============ HTML 解析（parseDom 家族，转调原生垫片 pdfa/pdfh/pd） ============
 function parseDom(html, rule) {
@@ -1017,5 +1032,119 @@ function __hkParseListRule(html, ruleStr, baseUrl, isSearch) {
       url: detail || link,
     };
   });
+}
+
+// ============ 声明式详情规则（详情模式） ============
+// 形态与列表规则同源（选择器链;字段链…），段义按材料
+// site_client 的详情位置表：['', title, pic, desc, url,
+// content, col_type]；段首 `名&&链` 具名优先（title/pic/
+// img/cover/desc/remarks/note/url/link/content/col_type）；
+// 段内 `.js:` 为取值后变换；整段 `*` 为链接继承（取当前页
+// 址）；`==>` 逐层嵌套、详情模式只在最后一层生效；单链规则
+// 整页取值算一个条目；详情模式下带址条目无版式时补 text_2
+// （材料 __hkEvalDeclLevel 详情分支同口径）。
+var __HK_DECL_FIELDS = {
+  title: 'title', pic: 'pic', pic_url: 'pic', img: 'pic',
+  cover: 'pic', desc: 'desc', remarks: 'desc', note: 'desc',
+  url: 'url', link: 'url', content: 'content',
+  col_type: 'col_type', coltype: 'col_type'
+};
+var __HK_DECL_POSITIONAL_DETAIL = ['', 'title', 'pic', 'desc', 'url', 'content', 'col_type'];
+function __hkParseDetailRule(html, ruleStr, baseUrl) {
+  var text = String(ruleStr || '').trim();
+  if (!text || text === '*') return [];
+  function selOf(s) {
+    return String(s || '').split('&&').map(function (x) { return x.trim(); })
+      .filter(function (x) { return x.length > 0; }).join(' ');
+  }
+  function level(srcHtml, ruleText, isDetail) {
+    var segments = String(ruleText || '').split(';');
+    var listChain = segments[0].trim();
+    var nodes = [];
+    if (listChain === '' || listChain === '*') {
+      nodes = [srcHtml];
+    } else {
+      try { nodes = JSON.parse(pdfa(srcHtml, selOf(listChain)) || '[]'); } catch (e) { nodes = []; }
+    }
+    if (segments.length === 1) {
+      var single = '';
+      try { single = pdfh(srcHtml, listChain) || ''; } catch (e) { single = ''; }
+      if (!single) return [];
+      return [{ item: { title: single, url: baseUrl || '', col_type: 'text_1' }, node: srcHtml }];
+    }
+    var fields = [];
+    for (var s = 1; s < segments.length; s++) {
+      var seg = segments[s].trim();
+      if (!seg) continue;
+      var jsAt = seg.indexOf('.js:');
+      var transform = '';
+      var chainPart = seg;
+      if (jsAt >= 0) {
+        transform = seg.substring(jsAt + 4);
+        chainPart = seg.substring(0, jsAt);
+      }
+      var segParts = chainPart.split('&&')
+        .map(function (x) { return x.trim(); })
+        .filter(function (x) { return x !== ''; });
+      if (!segParts.length) continue;
+      var name = '';
+      if (segParts.length > 1) {
+        var mapped = __HK_DECL_FIELDS[segParts[0].toLowerCase()];
+        if (mapped) {
+          name = mapped;
+          segParts = segParts.slice(1);
+        }
+      }
+      if (seg === '*') name = 'url';
+      if (!name) name = __HK_DECL_POSITIONAL_DETAIL[s] || '';
+      if (!name) continue;
+      fields.push({ name: name, chain: segParts.join('&&'), js: transform, raw: seg });
+    }
+    var pairs = [];
+    for (var n = 0; n < nodes.length; n++) {
+      var node = String(nodes[n]);
+      var item = {};
+      var anyValue = false;
+      for (var f = 0; f < fields.length; f++) {
+        var field = fields[f];
+        var value = '';
+        try { value = pdfh(node, field.chain) || ''; } catch (e) { value = ''; }
+        value = String(value == null ? '' : value);
+        if (field.js) {
+          try {
+            value = String((0, eval)('(function(input){ ' + field.js + ' })')(value) || '');
+          } catch (e) { value = ''; }
+        }
+        if (value) anyValue = true;
+        if (field.name === 'pic') {
+          item.pic_url = __hkAbsolutize(baseUrl || '', value);
+          item.pic = item.pic_url;
+        } else if (field.name === 'url') {
+          item.url = field.raw === '*'
+            ? (baseUrl || '')
+            : __hkAbsolutize(baseUrl || '', value);
+        } else {
+          item[field.name] = value;
+        }
+      }
+      if (isDetail && item.url && !item.col_type) item.col_type = 'text_2';
+      if (anyValue || item.title || item.url) pairs.push({ item: item, node: node });
+    }
+    return pairs;
+  }
+  var levels = text.split('==>')
+    .map(function (x) { return x.trim(); })
+    .filter(function (x) { return x !== ''; });
+  if (!levels.length) return [];
+  var pairs = level(html, levels[0], levels.length === 1);
+  for (var li = 1; li < levels.length; li++) {
+    var next = [];
+    for (var pi = 0; pi < pairs.length; pi++) {
+      var sub = level(pairs[pi].node, levels[li], li === levels.length - 1);
+      for (var si = 0; si < sub.length; si++) next.push(sub[si]);
+    }
+    pairs = next;
+  }
+  return pairs.map(function (p) { return p.item; });
 }
 ''';

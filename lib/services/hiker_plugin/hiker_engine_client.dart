@@ -82,10 +82,14 @@ class HikerSpiderClient {
   /// 永不作内容卡——卡片资格不只看单一型字段：导航身份先行。
   static bool isNavItem(HikerListItem item) => item.colType == 'scroll_button';
 
-  /// 版式件判别：搜索框/空白段/分隔线是排版件；text* 在列表
-  /// 语境里是段头/翻页控件/空态文案；无真详情/播放址的条目
-  /// 出卡只会是占位图＋标题的假卡，一并挡下。
+  /// 版式件判别：搜索框/空白段/分隔线是排版件；无真详情/播放址
+  /// 的条目出卡只会是占位图＋标题的假卡，一并挡下。text 行是
+  /// 例外（SOURCE-COMPAT #61 缺口 9）：text_1..5/list_1/
+  /// line_1 混排中带可播址的文本行承接为列表项（详情 text 行
+  /// 入集的同口径）；翻页控件（下一页/上一页/加载更多）与
+  /// refreshPage 控件仍是版式件；降级说明项（isNote）放行。
   static bool isListChrome(HikerListItem item) {
+    if (item.isNote) return false;
     final ct = item.colType;
     if (ct == 'input' ||
         ct == 'line_blank' ||
@@ -93,9 +97,33 @@ class HikerSpiderClient {
         ct == 'blank_block') {
       return true;
     }
-    if (ct.startsWith('text')) return true;
+    if (ct.startsWith('text') || ct == 'list_1' || ct == 'line_1') {
+      if (_isTextListRow(ct) &&
+          HikerRuntime.isPlayableItemUrl(item.url) &&
+          !_isListPagerOrControl(item)) {
+        return false;
+      }
+      return true;
+    }
     if (item.url.isEmpty || item.url == 'hiker://empty') return true;
     return false;
+  }
+
+  /// 可承接为列表项的文本行版式：text_1..5、list_1、line_1
+  /// （text_center_1 是详情选集版式，不在列表承接集内）。
+  static bool _isTextListRow(String ct) {
+    if (ct == 'list_1' || ct == 'line_1') return true;
+    return RegExp(r'^text_[1-5]$').hasMatch(ct);
+  }
+
+  /// 列表里的翻页/刷新控件：标题是翻页词，或链接是
+  /// refreshPage 刷新链——点按只换页/刷新，不出内容卡。
+  static bool _isListPagerOrControl(HikerListItem item) {
+    final t = item.title;
+    if (t.contains('下一页') || t.contains('上一页') || t.contains('加载更多')) {
+      return true;
+    }
+    return item.url.contains('refreshPage');
   }
 
   /// 内容卡判别：非导航、非版式件、带真链接才成卡。
@@ -121,11 +149,37 @@ class HikerSpiderClient {
     return out;
   }
 
+  /// 筛选组（SOURCE-COMPAT #61 缺口 4，材料 site_client
+  /// filterGroups 口径）：规则声明了地区/年份/排序哪件就出
+  /// 哪件，每组首项是壳筛选行惯例的「全部」（空值）；未声明
+  /// 的组不出。键与 UI 回传的 ext 键同名（area/year/sort）。
+  static List<T4FilterGroup> hikerFilterGroups(HikerRule rule) {
+    List<T4FilterOption> options(List<({String id, String name})> pairs) => [
+          const T4FilterOption(value: '', label: '全部'),
+          for (final p in pairs)
+            T4FilterOption(value: p.id, label: p.name),
+        ];
+    return [
+      if (rule.areas.isNotEmpty)
+        T4FilterGroup(
+            key: 'area', name: '地区', options: options(rule.areas)),
+      if (rule.years.isNotEmpty)
+        T4FilterGroup(
+            key: 'year', name: '年份', options: options(rule.years)),
+      if (rule.sorts.isNotEmpty)
+        T4FilterGroup(
+            key: 'sort', name: '排序', options: options(rule.sorts)),
+    ];
+  }
+
   /// 首页：分类 = 规则 class_name/class_url 声明优先；无声明时
   /// 由首页结果的导航项派生（pages 子页框架型规则的分类全在
   /// 子页表里下发）；推荐列表只收内容卡，导航/版式件不入列。
   /// 规则 pages 有两页以上可当 tab 的小程序页时，顶部多 tab
   /// 分类（`page:<path>`）排在最前（移植：番茄 12.50，76de4a0）。
+  /// 筛选组按声明分类 id 分发（UI 按 typeId 取组、选值经 ext
+  /// 回传 category）；只有声明分类才有筛选组——派生分类与多页
+  /// tab 各有状态机，不套模板筛选。
   Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
       List<T4Vod> list})?> home() async {
     final rt = await _rt();
@@ -146,9 +200,14 @@ class HikerSpiderClient {
       else
         ...derivedClasses(items),
     ];
+    final groups = hikerFilterGroups(rt.rule);
+    final filters = <String, List<T4FilterGroup>>{
+      if (groups.isNotEmpty)
+        for (final c in declared) c.id: groups,
+    };
     return (
       classes: classes,
-      filters: const <String, List<T4FilterGroup>>{},
+      filters: filters,
       list: _contentVods(items),
     );
   }
@@ -184,7 +243,7 @@ class HikerSpiderClient {
       final list = _contentVods(items);
       return T4Page(list: list, page: pg, hasNext: list.isNotEmpty);
     }
-    final items = await rt.category(tid, pg);
+    final items = await rt.category(tid, pg, filters: ext);
     final list = _contentVods(items);
     return T4Page(
       list: list,
@@ -285,13 +344,19 @@ class HikerSpiderClient {
     );
   }
 
+  /// 搜索翻页可达性（SOURCE-COMPAT #61 缺口 10）：UI 侧
+  /// SiteSearchState.loadMore 以 hasNext 决定是否请求下一页，
+  /// 恒 false 等于搜索只能看第一页。hasNext 按分类页同口径
+  /// 诚实返回（本页有货可翻、空页停；重复页由 UI 的零新增
+  /// 守卫判停，与 #55 未知总页数口径一致）。
   Future<T4Page> search(String keyword, {int pg = 1}) async {
     final rt = await _rt();
     final items = await rt.search(keyword, pg);
+    final list = _contentVods(items);
     return T4Page(
-      list: _contentVods(items),
+      list: list,
       page: pg,
-      hasNext: false,
+      hasNext: list.isNotEmpty,
     );
   }
 

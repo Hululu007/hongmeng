@@ -41,6 +41,7 @@ class HikerListItem {
     this.kind = '',
     this.folderId = '',
     this.category = '',
+    this.isNote = false,
   });
   final String title;
   final String pic;
@@ -53,6 +54,11 @@ class HikerListItem {
   /// 适配层分段判别的依据（SOURCE-COMPAT #39）——导航/版式件与
   /// 内容卡靠它分开，丢了它分类就会被摊平进视频列表。
   final String colType;
+
+  /// 子页失败降级说明（SOURCE-COMPAT #61 缺口 8）：catalogForPage
+  /// 求值失败时回的单项中文说明，不是内容卡——适配层 [isNote]
+  /// 判别放行，点开以 toast:// 口径出中文错，不进详情取数。
+  final bool isNote;
 
   /// 目录卡元信息（SOURCE-COMPAT #56，移植番茄 12.68 folder
   /// 下钻）：规则以 kind/vod_tag/extra.kind=folder 声明的女优/
@@ -278,13 +284,41 @@ class HikerRuntime {
   /// 不变）；声明式规则由宿主取数时去 ## 标记拼真实地址
   /// （见垫片 getResCode 与声明式操作体），JS 规则 fetch 时
   /// 垫片剥 ## 尾巴（见 hiker_prelude __hkFetchRaw）。
-  String urlFor(String classId, int page) =>
-      substituteTemplate(rule.url, cls: classId, page: page);
+  String urlFor(
+    String classId,
+    int page, {
+    String area = '',
+    String year = '',
+    String sort = '',
+  }) =>
+      substituteTemplate(
+        rule.url,
+        cls: classId,
+        page: page,
+        area: area,
+        year: year,
+        sort: sort,
+      );
+
+  /// 筛选值归一（SOURCE-COMPAT #61 缺口 4，材料 site_client
+  /// catalogFiltered 口径）：area/year 取传入值；sort 未选且
+  /// 规则声明了排序时缺省取第一个排序值（运行时口径）。
+  ({String area, String year, String sort}) _filterValues(
+    Map<String, String> filters,
+  ) {
+    final area = filters['area'] ?? '';
+    final year = filters['year'] ?? '';
+    var sort = filters['sort'] ?? '';
+    if (sort.isEmpty && rule.sorts.isNotEmpty) {
+      sort = rule.sorts.first.id;
+    }
+    return (area: area, year: year, sort: sort);
+  }
 
   /// 海阔 url 模板整条代入（纯函数）：[firstPage=…]、
   /// fypage@起值@*步长@、fypage@偏移、裸占位
   /// fyclass/fypage/fyarea/fyyear/fysort/fyAll、%%→**→关键词。
-  /// DS 无筛选值下发，fyarea/fyyear/fysort 代入空串（与上游
+  /// fyarea/fyyear/fysort 按传入筛选值代入（缺省空串，与上游
   /// 无筛选时同口径）。js:/data:/file:/blob: 与非
   /// hiker://empty## 的 hiker:// 地址不是模板，原样返回。
   static String substituteTemplate(
@@ -292,6 +326,9 @@ class HikerRuntime {
     required String cls,
     required int page,
     String keyword = '',
+    String area = '',
+    String year = '',
+    String sort = '',
   }) {
     var out = template;
     if (RegExp(r'^(js|data|file|blob):', caseSensitive: false)
@@ -321,9 +358,9 @@ class HikerRuntime {
     );
     out = out.replaceAll(RegExp(r'\bfypage\b'), '$page');
     out = out.replaceAll(RegExp(r'\bfyclass\b'), cls);
-    out = out.replaceAll(RegExp(r'\bfyarea\b'), '');
-    out = out.replaceAll(RegExp(r'\bfyyear\b'), '');
-    out = out.replaceAll(RegExp(r'\bfysort\b'), '');
+    out = out.replaceAll(RegExp(r'\bfyarea\b'), area);
+    out = out.replaceAll(RegExp(r'\bfyyear\b'), year);
+    out = out.replaceAll(RegExp(r'\bfysort\b'), sort);
     out = out.replaceAll('fyAll', cls);
     out = out.replaceAll('%%', '**');
     if (out.contains('**')) out = out.split('**').join(keyword);
@@ -335,6 +372,10 @@ class HikerRuntime {
     required String myType,
     int page = 1,
     String keyword = '',
+    String cls = '',
+    String area = '',
+    String year = '',
+    String sort = '',
     required String opBody,
   }) {
     final b = StringBuffer();
@@ -351,6 +392,14 @@ class HikerRuntime {
     b.writeln('var MY_TYPE = ${JsonUtils.encode(myType)};');
     b.writeln('var MY_KEYWORD = ${JsonUtils.encode(keyword)};');
     b.writeln('var MY_NAME = ${JsonUtils.encode(rule.title)};');
+    // 筛选四注入（SOURCE-COMPAT #61 缺口 4，材料 _runScript
+    // 口径）：MY_CLASS_URL/MY_AREA_URL/MY_YEAR_URL/MY_SORT_URL
+    // 就是当前选中的分类/地区/年份/排序值本身（模块 home()
+    // 里 cls = MY_CLASS_URL 后 abs(cls) 的写法靠它）。
+    b.writeln('var MY_CLASS_URL = ${JsonUtils.encode(cls)};');
+    b.writeln('var MY_AREA_URL = ${JsonUtils.encode(area)};');
+    b.writeln('var MY_YEAR_URL = ${JsonUtils.encode(year)};');
+    b.writeln('var MY_SORT_URL = ${JsonUtils.encode(sort)};');
     b.writeln('var MY_PARAMS = ${JsonUtils.encode(_paramsOf(myUrl))};');
     b.writeln(
         'var MOBILE_UA = ${JsonUtils.encode(rule.ua.isNotEmpty ? rule.ua : _mobileUa)};');
@@ -411,16 +460,45 @@ class HikerRuntime {
   }
 })();''';
 
+  /// setError 记录式收口（SOURCE-COMPAT #61 缺口 5，材料口径）：
+  /// 垫片只记错（`__hikerError`）、不抛错；列表/详情求值以尾
+  /// 表达式把所记错误带回——有条目时结果胜出，无条目（或根本
+  /// 没调 setResult）时以规则自己的话收口，不再吞成通用文案。
+  static const _errorTail =
+      "(typeof __hikerError === 'undefined' ? '' : __hikerError)";
+
+  static String _recordedError(HikerEvalOutcome outcome) =>
+      (outcome.tailValue ?? '').trim();
+
   Future<List<HikerListItem>> _runList(
     String script, {
     required Duration timeout,
   }) async {
-    final outcome = await _evalFn(script, timeout: timeout);
-    return itemsFromOutcome(outcome);
+    final outcome =
+        await _evalFn(script, tail: _errorTail, timeout: timeout);
+    late final List<HikerListItem> items;
+    try {
+      items = itemsFromOutcome(outcome);
+    } on StateError {
+      final err = _recordedError(outcome);
+      if (err.isNotEmpty) throw StateError(err);
+      rethrow;
+    }
+    if (items.isEmpty) {
+      final err = _recordedError(outcome);
+      if (err.isNotEmpty) throw StateError(err);
+    }
+    return items;
   }
 
   /// setResult 捕获 → 中性条目（标题/描述去 HTML 残留）。
+  /// kind=='error'（规则只调了 setError、没出条目）时以规则
+  /// 自己的话抛错，不吞成「没有返回结果」。
   static List<HikerListItem> itemsFromOutcome(HikerEvalOutcome outcome) {
+    if (outcome.kind == 'error') {
+      final msg = (outcome.payload ?? '').trim();
+      throw StateError(msg.isEmpty ? '规则报错' : msg);
+    }
     if (outcome.kind == null || outcome.payload == null) {
       throw StateError('海阔规则没有返回结果（setResult 未调用）');
     }
@@ -689,26 +767,43 @@ class HikerRuntime {
   static String _cleanText(String s) => cleanHikerText(s);
 
   /// 首页推荐（第一分类第一页；无分类时直接 url 模板）。
+  /// 排序有声明时缺省取第一个排序值（与分类页同口径，材料
+  /// catalogFiltered 的运行时口径）。
   Future<List<HikerListItem>> homeList() {
     final classes = rule.classes;
     final firstId = classes.isEmpty ? '' : classes.first.id;
+    final f = _filterValues(const {});
     return _runList(
       _driver(
-        myUrl: urlFor(firstId, 1),
+        myUrl: urlFor(firstId, 1, sort: f.sort),
         myType: 'home',
+        cls: firstId,
+        sort: f.sort,
         opBody: _findRuleBody,
       ),
       timeout: _listTimeout,
     );
   }
 
-  /// 分类页（tid = class_url 段原文）。
-  Future<List<HikerListItem>> category(String tid, int pg) {
+  /// 分类页（tid = class_url 段原文）。[filters] 是 UI 筛选行
+  /// 回传的 area/year/sort 值（键见适配层 hikerFilterGroups）：
+  /// 进 url 模板代入与 MY_AREA/YEAR/SORT_URL 注入；派生分类
+  /// （hnav:）与多页 tab（page:）不走这条（各有状态机）。
+  Future<List<HikerListItem>> category(
+    String tid,
+    int pg, {
+    Map<String, String> filters = const {},
+  }) {
+    final f = _filterValues(filters);
     return _runList(
       _driver(
-        myUrl: urlFor(tid, pg),
+        myUrl: urlFor(tid, pg, area: f.area, year: f.year, sort: f.sort),
         myType: 'category',
         page: pg,
+        cls: tid,
+        area: f.area,
+        year: f.year,
+        sort: f.sort,
         opBody: _findRuleBody,
       ),
       timeout: _listTimeout,
@@ -719,8 +814,10 @@ class HikerRuntime {
   /// 的脚本，条目仍走同一套映射。
   ///
   /// 页脚本是模块（写了 `$.exports`）时取它的 home/index 方法；是纯
-  /// 脚本页就整页直跑。跑不出条目返回空页（不抛，页面显示"暂无内容"
-  /// 比一句规则报错友好）。
+  /// 脚本页就整页直跑。求值失败不再静默空页：回一条带中文说明的
+  /// 降级项（材料 haikuoFormNote 模式——单项降级、站点本体照常
+  /// 打开），点开以 toast:// 口径出中文错；页代码为空仍回空页
+  /// （无页可跑不是失败）。
   Future<List<HikerListItem>> catalogForPage(String pagePath, int page) async {
     final code = rule.pages[pagePath] ?? '';
     if (code.trim().isEmpty) return const [];
@@ -734,8 +831,24 @@ class HikerRuntime {
         ),
         timeout: _listTimeout,
       );
-    } catch (_) {
-      return const [];
+    } catch (e) {
+      final reason = '$e'.split('\n').first.trim();
+      final short = reason.length > 60
+          ? '${reason.substring(0, 60)}…'
+          : reason;
+      final note = short.isEmpty
+          ? '该子页暂时打不开，请稍后重试或换一页试试'
+          : '该子页暂时打不开（$short），请稍后重试或换一页试试';
+      return [
+        HikerListItem(
+          title: note,
+          pic: '',
+          desc: '',
+          url: 'toast://$note',
+          colType: 'text_1',
+          isNote: true,
+        ),
+      ];
     }
   }
 
@@ -815,20 +928,21 @@ class HikerRuntime {
   /// 搜索：search_url 的 ** 换关键词（URL 编码）。searchFind
   /// 有值走其操作体；缺省或 '*'（官方「同 find_rule」哨兵）时
   /// 先走 input 条目驱动的规则自带搜索路，无 input 条目才回落
-  /// find_rule（SOURCE-COMPAT #41）。
+  /// find_rule（SOURCE-COMPAT #41）。无 search_url 时不再直接
+  /// 抛错（SOURCE-COMPAT #61 缺口 3，材料 haikuoSearchUrl
+  /// 口径）：回落 `hiker://empty?word=<词>&page=<页>` 作 MY_URL，
+  /// searchFind/input 自带搜索路仍可跑（关键词经 MY_KEYWORD
+  /// 下发）；垫片取空页回空串不抛错，find_rule 路无 input 时
+  /// 回空结果不冒充分类列表。
   Future<List<HikerListItem>> search(String keyword, int pg) {
-    if (rule.searchUrl.isEmpty) {
-      throw StateError('该海阔规则没有搜索地址（search_url 为空）');
-    }
-    // 搜索址同模板口径整条代入（#53）：** 换编码后关键词，
-    // 裸 fypage/fyclass 一并代入（此前只认 ##fypage 分段形态，
-    // 路径模板搜索址的 fypage 原样发服务器、翻页恒第一页）。
-    final myUrl = substituteTemplate(
-      rule.searchUrl,
-      cls: '',
-      page: pg,
-      keyword: Uri.encodeComponent(keyword),
-    );
+    final myUrl = rule.searchUrl.isEmpty
+        ? 'hiker://empty?word=${Uri.encodeComponent(keyword)}&page=$pg'
+        : substituteTemplate(
+            rule.searchUrl,
+            cls: '',
+            page: pg,
+            keyword: Uri.encodeComponent(keyword),
+          );
     final searchFind = rule.searchFind;
     if (searchFind.isNotEmpty && searchFind != '*') {
       return _runList(
@@ -937,8 +1051,21 @@ class HikerRuntime {
 
   /// 详情：vodId 含 @rule= 时是二级页链接（拆 input 与规则代码
   /// 单独求值）；否则跑 detail_find_rule（搜索来源优先
-  /// sdetail_find_rule）。声明式详情规则暂不支持（报错明示）。
+  /// sdetail_find_rule）。声明式详情规则走垫片
+  /// __hkParseDetailRule（材料 haikuoMapDetailItems/detailColType
+  /// 口径：详情位置表＋具名段＋`*` 继承＋无版式补 text_2）；
+  /// 详情规则为 '*'（官方「同列表」哨兵）时用 find_rule 以详情
+  /// 地址重跑；`toast://` 是降级说明卡的点开约定，只出中文错。
   Future<HikerDetailData> detail(String vodId, {bool fromSearch = false}) async {
+    if (vodId.startsWith('toast://')) {
+      throw StateError(vodId.substring('toast://'.length));
+    }
+    // 详情条目默认版式（材料 detailColType/sdetailColType 口径）：
+    // 搜索来路优先 sdetail_col_type，未声明回落 detail_col_type。
+    final defaultColType =
+        (fromSearch && rule.sdetailColType.isNotEmpty)
+            ? rule.sdetailColType
+            : rule.detailColType;
     final ruleIdx = vodId.indexOf('@rule=');
     if (ruleIdx >= 0) {
       final input = vodId.substring(0, ruleIdx);
@@ -949,29 +1076,80 @@ class HikerRuntime {
           myType: 'detail',
           opBody: _subpageBody(rest),
         ),
+        tail: _errorTail,
         timeout: _listTimeout,
       );
-      return detailFromItems(itemsFromOutcomeRaw(outcome), fallbackName: '');
+      return _detailFromOutcome(
+        outcome,
+        fallbackName: '',
+        defaultColType: defaultColType,
+      );
     }
-    final ruleText =
+    var ruleText =
         (fromSearch && rule.searchDetailFindRule.isNotEmpty)
             ? rule.searchDetailFindRule
             : rule.detailFindRule;
+    if (ruleText == '*') {
+      // '*' = 官方「同列表」哨兵：用 find_rule 以详情地址重跑，
+      // 结果按详情形态解读（材料无详情脚本时的同口径回落）。
+      ruleText = rule.findRule;
+    }
     if (ruleText.isEmpty) {
       throw StateError('该海阔规则没有详情规则（detail_find_rule 为空）');
     }
-    if (!ruleText.startsWith('js:')) {
-      throw StateError('声明式详情规则暂不支持（仅支持 js: 详情规则）');
-    }
+    final opBody = ruleText.startsWith('js:')
+        ? ';(function () { eval(${JsonUtils.encode(ruleText.slice(3))}); })();'
+        : _detailRuleBody(ruleText);
     final outcome = await _evalFn(
       _driver(
         myUrl: vodId,
         myType: 'detail',
-        opBody: ';(function () { eval(${JsonUtils.encode(ruleText.slice(3))}); })();',
+        opBody: opBody,
       ),
+      tail: _errorTail,
       timeout: _listTimeout,
     );
-    return detailFromItems(itemsFromOutcomeRaw(outcome), fallbackName: '');
+    return _detailFromOutcome(
+      outcome,
+      fallbackName: '',
+      defaultColType: defaultColType,
+    );
+  }
+
+  /// 声明式详情规则操作体（宿主取数：MY_URL 去 ## 分段标记拼
+  /// 真实地址再 fetch，垫片 __hkParseDetailRule 按详情段序解析）。
+  String _detailRuleBody(String ruleText) => '''
+;(function () {
+  var __fetchUrl = MY_URL.replace(/##/g, '');
+  var __html = fetch(__fetchUrl);
+  setResult(__hkParseDetailRule(__html, ${JsonUtils.encode(ruleText)}, __fetchUrl));
+})();''';
+
+  /// 求值结果 → 详情数据：无结果/空选集时以规则所记错误收口
+  /// （setError 记录式，见 _errorTail）；否则按详情形态映射。
+  HikerDetailData _detailFromOutcome(
+    HikerEvalOutcome outcome, {
+    required String fallbackName,
+    String defaultColType = '',
+  }) {
+    late final List<Map<dynamic, dynamic>> items;
+    try {
+      items = itemsFromOutcomeRaw(outcome);
+    } on StateError {
+      final err = _recordedError(outcome);
+      if (err.isNotEmpty) throw StateError(err);
+      rethrow;
+    }
+    final data = detailFromItems(
+      items,
+      fallbackName: fallbackName,
+      defaultColType: defaultColType,
+    );
+    if (data.lines.every((line) => line.episodes.isEmpty)) {
+      final err = _recordedError(outcome);
+      if (err.isNotEmpty) throw StateError(err);
+    }
+    return data;
   }
 
   /// @rule= 余段 → 操作体：js:/.js: 形态直跑序列化调用；
@@ -1010,8 +1188,14 @@ class HikerRuntime {
   }
 
   /// setResult 捕获 → 原始条目表（详情转换用，保留 col_type）。
+  /// kind=='error'（规则只调了 setError、没出条目）时以规则
+  /// 自己的话抛错，不吞成「没有返回结果」。
   static List<Map<dynamic, dynamic>> itemsFromOutcomeRaw(
       HikerEvalOutcome outcome) {
+    if (outcome.kind == 'error') {
+      final msg = (outcome.payload ?? '').trim();
+      throw StateError(msg.isEmpty ? '规则报错' : msg);
+    }
     if (outcome.kind == null || outcome.payload == null) {
       throw StateError('海阔规则没有返回结果（setResult 未调用）');
     }
@@ -1049,10 +1233,13 @@ class HikerRuntime {
   /// text_* 条目带可播址的即选集（瓜子 text_2..5、杏色吧
   /// text_3、草榴 text_center_1 三规则实证），只带「线路」字样
   /// 的才是线路段头；头图兜底只认 @lazyRule=/@rule= 播放入口，
-  /// 裸海报地址不再冒充正片。
+  /// 裸海报地址不再冒充正片。[defaultColType] 是规则声明的
+  /// 详情默认版式（detail_col_type/sdetail_col_type）：条目
+  /// 自身无 col_type 时继承它。
   static HikerDetailData detailFromItems(
     List<Map<dynamic, dynamic>> items, {
     required String fallbackName,
+    String defaultColType = '',
   }) {
     var name = fallbackName;
     var pic = '';
@@ -1073,8 +1260,17 @@ class HikerRuntime {
           (raw['pic_url'] ?? raw['img'] ?? raw['pic'])?.toString().trim() ??
               '');
       final url = raw['url']?.toString().trim() ?? '';
-      final colType = raw['col_type']?.toString() ?? '';
+      final rawColType = raw['col_type']?.toString().trim() ?? '';
+      final colType = rawColType.isEmpty ? defaultColType : rawColType;
       final playable = isPlayableItemUrl(url);
+      // 声明式详情的 content 段（详情位置表第 5 段）：条目自带
+      // 的正文，没有它时简介为空；rich_text 分支后到仍优先。
+      if (content.isEmpty) {
+        final rawContent = raw['content']?.toString() ?? '';
+        if (rawContent.trim().isNotEmpty) {
+          content = cleanHikerRichText(rawContent);
+        }
+      }
       if (colType == 'pic_1') {
         if (itemPic.isNotEmpty) pics.add(itemPic);
         continue;

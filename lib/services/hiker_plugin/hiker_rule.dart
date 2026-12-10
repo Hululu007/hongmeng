@@ -78,6 +78,45 @@ class HikerRule {
   String get ua => _str('ua');
   String get colType => _str('col_type');
 
+  /// 详情页条目默认版式（材料 site_client haikuoMapDetailItems
+  /// 口径：detail_col_type / sdetail_col_type 是详情面条目的默认
+  /// col_type，条目自带 col_type 时不覆盖）。
+  String get detailColType => _str('detail_col_type');
+  String get sdetailColType => _str('sdetail_col_type');
+
+  /// 名称/地址 `&` 分隔配对表（class_name/class_url 同口径）：
+  /// 名称数多于地址数时多余名称以自身为 id。
+  List<({String id, String name})> _pairs(String nameKey, String urlKey) {
+    final names = _str(nameKey)
+        .split('&')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final urls = _str(urlKey)
+        .split('&')
+        .map((e) => e.trim())
+        .toList();
+    return [
+      for (var i = 0; i < names.length; i++)
+        (id: i < urls.length ? urls[i] : names[i], name: names[i]),
+    ];
+  }
+
+  /// 分类表：class_name/class_url 以 & 分隔配对（海阔口径）。
+  /// 无分类声明时返回空表（首页直接跑 find_rule）。
+  List<({String id, String name})> get classes =>
+      _pairs('class_name', 'class_url');
+
+  /// 筛选三件（材料 site_client filterPairs 口径）：
+  /// area_name/area_url、year_name/year_url、sort_name/sort_url
+  /// 各自 & 分隔配对；未声明回空表（筛选行不出现该组）。
+  List<({String id, String name})> get areas =>
+      _pairs('area_name', 'area_url');
+  List<({String id, String name})> get years =>
+      _pairs('year_name', 'year_url');
+  List<({String id, String name})> get sorts =>
+      _pairs('sort_name', 'sort_url');
+
   /// DS 站行 category（显式映射，见文件头口径）。
   String get category => hikerCategoryForType(type);
 
@@ -95,24 +134,6 @@ class HikerRule {
       if (m != null) return m.group(1)!;
     }
     return '';
-  }
-
-  /// 分类表：class_name/class_url 以 & 分隔配对（海阔口径）。
-  /// 无分类声明时返回空表（首页直接跑 find_rule）。
-  List<({String id, String name})> get classes {
-    final names = _str('class_name')
-        .split('&')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-    final urls = _str('class_url')
-        .split('&')
-        .map((e) => e.trim())
-        .toList();
-    return [
-      for (var i = 0; i < names.length; i++)
-        (id: i < urls.length ? urls[i] : names[i], name: names[i]),
-    ];
   }
 
   /// pages 三页模块（架构 B）：pages 是 JSON 串，逐页
