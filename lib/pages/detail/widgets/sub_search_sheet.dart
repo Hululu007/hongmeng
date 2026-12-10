@@ -1,5 +1,7 @@
 // material_ui fork 的 Theme 是独立 InheritedWidget：flutter/material 的
 // Theme.of 拿不到主题会回落 M3 默认紫，主题相关组件必须走 material_ui
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
@@ -16,6 +18,13 @@ import 'package:ds_player/utils/vod_name_text.dart' show cleanTitleForMatch;
 /// 关键词（默认片名）→ 结果列表 → 无直链先 detail 拉文件 → 下载（zip
 /// 自动解压为候选单选）→ 应用为外挂轨。token 在设置页配置，未配时面板
 /// 内置引导文案。双形态与轨道面板同构。
+///
+/// 2026-12-10 字幕弹层自动搜挂（SOURCE-COMPAT #60，移植番茄
+/// `fanqie-subtitle-sheet-auto-1280` a076d12）：打开即自动搜（此前
+/// 只在点搜索按钮时才搜，打开时结果区空白）；有结果默认挂首条（assrt
+/// 按相关度排序，首条即最佳）并激活显示（挂载即显示，DS 无独立显示
+/// 开关）；已挂字幕不重搜；关键词为空不发空请求；搜过无结果给明确
+/// 空态。只在打开时试一次自动挂载，手动点选仍可用。
 bool _subSearchOpen = false;
 
 Future<void> showSubSearchSheet(
@@ -35,6 +44,48 @@ Future<void> showSubSearchSheet(
   var hasMore = false;
   String? error;
 
+  /// 是否已完成至少一次搜索（区分「还没搜」与「搜过但无结果」，
+  /// 无结果时给明确空态而不是空白）。
+  var searched = false;
+
+  /// 本次打开是否已尝试自动搜挂（只试一次；用户卸载后不再自动
+  /// 重挂回来，手动点选仍可用）。
+  var autoSearchTried = false;
+
+  /// 打开即自动搜：已挂同片不重搜；关键词为空不发空请求，直接给
+  /// 明确空态；未配 token 不搜（面板内已有引导文案）。首帧后再搜，
+  /// 避免 build 期内 setState。
+  void triggerAutoSearch(StateSetter setState, BuildContext context) {
+    if (autoSearchTried) return;
+    autoSearchTried = true;
+    if (c.subtitle.hasActiveSub) return;
+    if (keywordCtrl.text.trim().isEmpty) return;
+    if (Pref.subtitleSearchToken.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_doSearch(
+        c,
+        keywordCtrl,
+        setState,
+        setSearching: (v) => searching = v,
+        setResults: (r, more) {
+          results = r;
+          hasMore = more;
+        },
+        setError: (e) => error = e,
+        setPos: (p) => pos = p,
+        markSearched: () => searched = true,
+        autoMount: true,
+        autoApply: (item) => _apply(
+          context,
+          c,
+          item,
+          setState,
+          setApplying: (v) => applying = v,
+        ),
+      ));
+    });
+  }
+
   try {
     // 横屏全屏 = 右侧滑入面板；竖屏全屏/非全屏 = 底部弹层（同口径）
     if ((c.player?.isFullScreen.value ?? false) &&
@@ -42,44 +93,49 @@ Future<void> showSubSearchSheet(
       await showSidePanel(
         context,
         builder: (panelContext) => StatefulBuilder(
-          builder: (panelContext, setState) => _searchList(
-            panelContext,
-            c,
-            keywordCtrl,
-            setState: setState,
-            searching: searching,
-            loadingMore: loadingMore,
-            applying: applying,
-            results: results,
-            hasMore: hasMore,
-            error: error,
-            onSearch: () => _doSearch(
-              c, keywordCtrl, setState,
-              setSearching: (v) => searching = v,
-              setResults: (r, more) {
-                results = r;
-                hasMore = more;
-              },
-              setError: (e) => error = e,
-              setPos: (p) => pos = p,
-            ),
-            onLoadMore: () => _loadMore(
-              c, keywordCtrl, pos, setState,
-              setLoading: (v) => loadingMore = v,
-              append: (r, more) {
-                results = [...results, ...r];
-                hasMore = more;
-              },
-              setError: (e) => error = e,
-              setPos: (p) => pos = p,
-            ),
-            // apply 的收尾 pop/_pickOne 必须用本面板自己的 context：
-            // 入口 context（上一层面板）在「pop+开新」链上早已 deactivated
-            onApply: (item) => _apply(
-              panelContext, c, item, setState,
-              setApplying: (v) => applying = v,
-            ),
-          ),
+          builder: (panelContext, setState) {
+            triggerAutoSearch(setState, panelContext);
+            return _searchList(
+              panelContext,
+              c,
+              keywordCtrl,
+              setState: setState,
+              searching: searching,
+              loadingMore: loadingMore,
+              applying: applying,
+              results: results,
+              hasMore: hasMore,
+              error: error,
+              searched: searched,
+              onSearch: () => _doSearch(
+                c, keywordCtrl, setState,
+                setSearching: (v) => searching = v,
+                setResults: (r, more) {
+                  results = r;
+                  hasMore = more;
+                },
+                setError: (e) => error = e,
+                setPos: (p) => pos = p,
+                markSearched: () => searched = true,
+              ),
+              onLoadMore: () => _loadMore(
+                c, keywordCtrl, pos, setState,
+                setLoading: (v) => loadingMore = v,
+                append: (r, more) {
+                  results = [...results, ...r];
+                  hasMore = more;
+                },
+                setError: (e) => error = e,
+                setPos: (p) => pos = p,
+              ),
+              // apply 的收尾 pop/_pickOne 必须用本面板自己的 context：
+              // 入口 context（上一层面板）在「pop+开新」链上早已 deactivated
+              onApply: (item) => _apply(
+                panelContext, c, item, setState,
+                setApplying: (v) => applying = v,
+              ),
+            );
+          },
         ),
       );
     } else {
@@ -91,42 +147,47 @@ Future<void> showSubSearchSheet(
               maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65,
             ),
             child: StatefulBuilder(
-              builder: (sheetContext, setState) => _searchList(
-                sheetContext,
-                c,
-                keywordCtrl,
-                setState: setState,
-                searching: searching,
-                loadingMore: loadingMore,
-                applying: applying,
-                results: results,
-                hasMore: hasMore,
-                error: error,
-                onSearch: () => _doSearch(
-                  c, keywordCtrl, setState,
-                  setSearching: (v) => searching = v,
-                  setResults: (r, more) {
-                    results = r;
-                    hasMore = more;
-                  },
-                  setError: (e) => error = e,
-                  setPos: (p) => pos = p,
-                ),
-                onLoadMore: () => _loadMore(
-                  c, keywordCtrl, pos, setState,
-                  setLoading: (v) => loadingMore = v,
-                  append: (r, more) {
-                    results = [...results, ...r];
-                    hasMore = more;
-                  },
-                  setError: (e) => error = e,
-                  setPos: (p) => pos = p,
-                ),
-                onApply: (item) => _apply(
-                  sheetContext, c, item, setState,
-                  setApplying: (v) => applying = v,
-                ),
-              ),
+              builder: (sheetContext, setState) {
+                triggerAutoSearch(setState, sheetContext);
+                return _searchList(
+                  sheetContext,
+                  c,
+                  keywordCtrl,
+                  setState: setState,
+                  searching: searching,
+                  loadingMore: loadingMore,
+                  applying: applying,
+                  results: results,
+                  hasMore: hasMore,
+                  error: error,
+                  searched: searched,
+                  onSearch: () => _doSearch(
+                    c, keywordCtrl, setState,
+                    setSearching: (v) => searching = v,
+                    setResults: (r, more) {
+                      results = r;
+                      hasMore = more;
+                    },
+                    setError: (e) => error = e,
+                    setPos: (p) => pos = p,
+                    markSearched: () => searched = true,
+                  ),
+                  onLoadMore: () => _loadMore(
+                    c, keywordCtrl, pos, setState,
+                    setLoading: (v) => loadingMore = v,
+                    append: (r, more) {
+                      results = [...results, ...r];
+                      hasMore = more;
+                    },
+                    setError: (e) => error = e,
+                    setPos: (p) => pos = p,
+                  ),
+                  onApply: (item) => _apply(
+                    sheetContext, c, item, setState,
+                    setApplying: (v) => applying = v,
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -137,6 +198,9 @@ Future<void> showSubSearchSheet(
   }
 }
 
+/// 打开即自动搜（autoMount 时）：有结果且尚未挂字幕时默认挂首条（assrt
+/// 按相关度排序，首条即最佳）；挂载失败留结果列表给手动点选并给提示。
+/// 手动点搜索不自动挂（autoMount 默认 false）。
 Future<void> _doSearch(
   DetailController c,
   TextEditingController keywordCtrl,
@@ -145,6 +209,9 @@ Future<void> _doSearch(
   required void Function(List<SubSearchItem>, bool) setResults,
   required ValueChanged<String?> setError,
   required ValueChanged<int> setPos,
+  required VoidCallback markSearched,
+  bool autoMount = false,
+  Future<bool> Function(SubSearchItem item)? autoApply,
 }) async {
   final kw = keywordCtrl.text.trim();
   if (kw.isEmpty) {
@@ -152,6 +219,7 @@ Future<void> _doSearch(
     return;
   }
   setSearching(true);
+  markSearched();
   setState(() {});
   try {
     final page = await SubSearchService.search(
@@ -161,6 +229,13 @@ Future<void> _doSearch(
     setResults(page.items, page.items.length >= SubSearchService.pageSize);
     setPos(SubSearchService.pageSize);
     setError(null);
+    if (autoMount &&
+        page.items.isNotEmpty &&
+        !c.subtitle.hasActiveSub &&
+        autoApply != null) {
+      final ok = await autoApply(page.items.first);
+      if (!ok) setError('自动挂载失败，请手动点选一条字幕');
+    }
   } catch (e) {
     setResults(const [], false);
     setError(e.toString());
@@ -199,8 +274,9 @@ Future<void> _loadMore(
 }
 
 /// 应用搜索结果：无直链先 detail 拉文件列表（多候选弹单选）→ 下载
-/// （zip 解压多文件弹单选）→ 挂载激活
-Future<void> _apply(
+/// （zip 解压多文件弹单选）→ 挂载激活。返回是否成功挂载（自动搜挂
+/// 用它判断失败后是否留提示给手动点选）。
+Future<bool> _apply(
   BuildContext context,
   DetailController c,
   SubSearchItem item,
@@ -216,7 +292,7 @@ Future<void> _apply(
     // 无直链：先 detail 拉文件列表
     if (url.isEmpty) {
       final files = await SubSearchService.detail(token: token, id: item.id);
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       final picked = files.length == 1
           ? 0
           : await _pickOne(
@@ -224,7 +300,7 @@ Future<void> _apply(
               '选择字幕文件',
               [for (final f in files) f.name],
             );
-      if (picked == null || !context.mounted) return;
+      if (picked == null || !context.mounted) return false;
       url = files[picked].url;
       name = files[picked].name;
     }
@@ -232,11 +308,11 @@ Future<void> _apply(
     final paths = await SubSearchService.download(url, name);
     String path = paths.first;
     if (paths.length > 1) {
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       final picked = await _pickOne(context, '压缩包内有 ${paths.length} 个字幕', [
         for (final p in paths) p.split(RegExp(r'[\\/]')).last,
       ]);
-      if (picked == null || !context.mounted) return;
+      if (picked == null || !context.mounted) return false;
       path = paths[picked];
     }
     final entry = await c.subtitle.addExternal(SubEntry(
@@ -249,8 +325,10 @@ Future<void> _apply(
     await c.selectSubtitle(entry);
     SmartDialog.showToast('已挂载：$name');
     if (context.mounted) Navigator.of(context).pop();
+    return true;
   } catch (e) {
     SmartDialog.showToast('字幕应用失败：$e');
+    return false;
   } finally {
     setApplying(false);
     setState(() {});
@@ -301,6 +379,8 @@ Widget _searchList(
   required List<SubSearchItem> results,
   required bool hasMore,
   required String? error,
+  /// 是否已完成至少一次搜索（区分「还没搜」与「搜过但无结果」）。
+  required bool searched,
   required VoidCallback onSearch,
   required VoidCallback onLoadMore,
   required ValueChanged<SubSearchItem> onApply,
@@ -340,6 +420,9 @@ Widget _searchList(
               child: ClearableTextField(
                 controller: keywordCtrl,
                 autofocus: false,
+                // 长片名（如番号长标题）单行会被截断，允许折到 3 行。
+                minLines: 1,
+                maxLines: 3,
                 style: const TextStyle(fontSize: 13.5),
                 decoration: const InputDecoration(
                   hintText: '影片名 / 关键词',
@@ -385,12 +468,42 @@ Widget _searchList(
       Expanded(
         child: results.isEmpty
             ? Center(
-                child: Text(
-                  searching ? '搜索中…' : (hasToken ? '暂无结果' : '请先配置 Token'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      searching
+                          ? '搜索中…'
+                          : !hasToken
+                              ? '请先配置 Token'
+                              : keywordCtrl.text.trim().isEmpty
+                                  ? '无片名，请输入片名或番号搜索在线字幕'
+                                  : searched
+                                      ? '暂无在线字幕：换个关键词试试'
+                                      : '暂无结果',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (searched &&
+                        !searching &&
+                        hasToken &&
+                        keywordCtrl.text.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          '可修改上方关键词再搜，或回字幕面板加载本地字幕',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               )
             : ListView.builder(

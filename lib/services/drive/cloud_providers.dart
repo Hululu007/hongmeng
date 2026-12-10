@@ -10,6 +10,15 @@
 ///
 /// 所有请求都走注入的 [http.Client]，便于单测用假客户端替换。
 /// 凭证只存在 [CloudCredentialStore] 里，不进日志、不出本机。
+///
+/// 115 登录（2026-12-10 补五种登入，见 [Pan115Provider] 内各方法注释，
+/// SOURCE-COMPAT #58）：扫码（QR token + 轮询 + 换凭证）、账号密码
+/// （115 官网 login-api.js 的 getKey RSA + /login/login）、手机号
+/// 验证码（/code/sms/login 发码 + /login/vip 校验）、开放平台 OAuth
+/// （PKCE 设备码 + refresh_token 粘贴）、电视端登录码（tv token +
+/// 轮询 + tv 换凭证）。协议出处：115 官网 login-api.js
+/// （cdnassets.115.com）、p115client（ChenyangGao）、115-sdk-go
+/// （xhofe）。密码/短信/登录码/开放令牌的真账号全链仍待真机验。
 library;
 
 import 'dart:convert';
@@ -26,6 +35,7 @@ import 'cloud_credential_store.dart';
 import 'cloud_drive_types.dart';
 import 'cloud_m115_crypto.dart';
 import 'cloud_provider_139.dart';
+import 'pan115_login_crypto.dart';
 
 part 'cloud_provider_115.dart';
 part 'cloud_provider_115_upload.dart';
@@ -538,6 +548,11 @@ enum Pan115CookieVerdict {
 
   /// 网络/限频/服务端问题，Cookie 可能没事。
   networkError,
+}
+
+/// 开放接口 401/令牌过期信号（内部用，开放调用模板捕获后刷新重试）。
+class _OpenUnauthorized implements Exception {
+  const _OpenUnauthorized();
 }
 
 /// 解析 "a=1; b=2" 形式的 Cookie 文本（键名统一大写；浏览器复制时

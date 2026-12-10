@@ -131,8 +131,13 @@ class _TouchGestureLayerState extends State<TouchGestureLayer> {
   }
 
   _SlideMode _lockHorizontal() {
-    // 电视无时长概念，横滑 seek 整条禁用（§3.6）
-    if (widget.ctr.isLive) return _SlideMode.none;
+    // 电视无时长概念，横滑 seek 整条禁用（§3.6）；2026-12-10 直播控制批
+    // （SOURCE-COMPAT #59）：有回看窗口的直播流（duration>0）放行横滑
+    // seek，目标由 _applySeek 按窗口夹取；纯直播流 duration==0 时
+    // _applySeek 仍会 early-return，本处只放行、不改那层守卫。
+    if (widget.ctr.isLive && widget.ctr.durationInMilliseconds <= 0) {
+      return _SlideMode.none;
+    }
     _posStartMs = widget.ctr.positionInMilliseconds;
     return _SlideMode.seek;
   }
@@ -328,8 +333,22 @@ class _TouchGestureLayerState extends State<TouchGestureLayer> {
 
   void _onDoubleTapDown(Offset local) {
     final ctr = widget.ctr;
-    // 电视快进快退无意义（MPV 同款守卫）；锁定时双击忽略
-    if (ctr.isLive || ctr.controlsLock.value) return;
+    // 锁定时双击忽略。
+    if (ctr.controlsLock.value) return;
+    // 电视：双击不做快进快退（窗口内才有 seek 语义，且与全屏手势
+    // 冲突），2026-12-10 直播控制批（SOURCE-COMPAT #59）改双击切
+    // 全屏（与全屏按钮同一动作；进全屏优先走宿主注册的
+    // onEnterFullScreenRequest，退全屏走 triggerFullScreen）。
+    if (ctr.isLive) {
+      if (ctr.isFullScreen.value) {
+        unawaited(ctr.triggerFullScreen(status: false));
+      } else if (ctr.onEnterFullScreenRequest != null) {
+        ctr.onEnterFullScreenRequest!.call();
+      } else {
+        unawaited(ctr.triggerFullScreen(status: true));
+      }
+      return;
+    }
     final zone = TouchGestureMath.doubleTapZoneOf(local.dx, _size.width);
     ctr
       ..doubleTapFuc(zone)

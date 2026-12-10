@@ -16,6 +16,11 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// `scene == live && duration == 0`（真电视）整行不渲染（无 seek 语义），
 /// LIVE 标识由底栏时间位徽标独占（旧中央胶囊与底栏双红点同屏已删）。
+///
+/// 移植番茄 `fanqie-live-player-controls-1280`（f14121f）：纯直播流
+/// （无可回看窗口）进度行不再整行隐藏，改显「● 直播 + 置灰满格条」
+/// （ProgressBar 无回调时不接手势，见 audio_video_progress_bar 的
+/// `_hitTestSelf`）；有窗口时走正常可拖进度条。SOURCE-COMPAT #59。
 class KernelProgressBar extends StatelessWidget {
   const KernelProgressBar({
     super.key,
@@ -62,8 +67,48 @@ class KernelProgressBar extends StatelessWidget {
         // 真电视整行隐藏（无 seek 语义，LIVE 占位交给底栏时间位）——
         // 旧「中央黑底胶囊 LIVE」与底栏 compact LIVE 同屏双红点，纯噪音
         //（用户实锤「两个完全没意义」，2026-10-07）
+        //
+        // 2026-12-10 直播控制批（SOURCE-COMPAT #59）：纯直播流改显
+        // 「● 直播 + 置灰满格条」，不再整行隐藏——与上游同口径，用户
+        // 能一眼看到「在直播、无回看窗口」而不是空白。
         if (scene == PlayerScene.live && !hasDuration) {
-          return const SizedBox.shrink();
+          return Row(
+            children: [
+              Container(
+                width: 6.0,
+                height: 6.0,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE24B4A),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              const Text(
+                '直播',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ProgressBar(
+                  progress: 1,
+                  buffered: 1,
+                  total: 1,
+                  progressBarColor: const Color(0x61FFFFFF),
+                  baseBarColor: const Color(0x3DFFFFFF),
+                  bufferedBarColor: const Color(0x61FFFFFF),
+                  thumbColor: Colors.white,
+                  thumbGlowColor: Colors.transparent,
+                  barHeight: 3.5,
+                  thumbRadius: 5.5,
+                  thumbGlowRadius: 0,
+                ),
+              ),
+            ],
+          );
         }
         return Row(
           children: [

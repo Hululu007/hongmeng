@@ -13,7 +13,9 @@ import 'package:ds_player/plugin/player_kernel/player_scene.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_icons.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_progress_bar.dart'
     show KernelTimeLabel;
+import 'package:ds_player/services/live_player_controls.dart';
 import 'package:ds_player/utils/platform_utils.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart' show Obx;
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +37,9 @@ import 'package:material_ui/material_ui.dart';
 /// （桌面恒 MPV 只显示不可点）。
 ///
 /// scene == live 时场景专属钮（选集/画质/循环/解析）裁掉（D10）；
+/// 直播专属钮（2026-12-10 直播控制批，SOURCE-COMPAT #59）：有回看
+/// 窗口时左组加 ±10 秒快进快退 + 落后时「回到直播」，目标由
+/// LiveSeekState 算、经内核 onForward/onBackward 落 seek。
 
 /// 时间标签按 duration>0 运行时判定，真电视回落 LIVE 徽标；倍速恒显
 /// （电视倍速与 MPV 假电视形态对齐，追帧行为内核自理）。
@@ -132,6 +137,8 @@ class KernelBottomBar extends StatelessWidget {
         focusNode: firstButtonFocusNode,
       ),
       KernelTimeLabel(kernel: kernel, scene: scene),
+      // 直播专属：±10 秒 + 回到直播（SOURCE-COMPAT #59，见 _liveSeekControls）
+      if (scene == PlayerScene.live) _liveSeekControls(),
       if (onPrev != null || onNext != null) ...[
         _BarBtn(
           tooltip: scene == PlayerScene.live ? '上一台' : '上一集',
@@ -191,6 +198,72 @@ class KernelBottomBar extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  // ===== 直播专属 seek 钮（SOURCE-COMPAT #59）=====
+
+  /// 直播 ±10 秒 + 回到直播：纯直播流（duration==0）按钮置灰只给
+  /// 提示、不发 seek；有窗口且落后直播点时才出「回到直播」。
+  /// 目标由 LiveSeekState 算，内核 onForward/onBackward 执行
+  /// （内含夹取 [0, duration] + seek 后续播）。
+  Widget _liveSeekControls() => Obx(() {
+        final state = LiveSeekState(
+          position: Duration(seconds: kernel.position.value),
+          duration: Duration(seconds: kernel.duration.value),
+        );
+        final seekable = state.isSeekable;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _BarBtn(
+              tooltip: '快退 10 秒',
+              onTap: seekable ? () => _liveSeekBy(state, -1) : null,
+              child: const Icon(
+                Icons.replay_10_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
+            ),
+            _BarBtn(
+              tooltip: '快进 10 秒',
+              onTap: seekable ? () => _liveSeekBy(state, 1) : null,
+              child: const Icon(
+                Icons.forward_10_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
+            ),
+            if (seekable && !state.isAtLiveEdge)
+              _BarBtn(
+                tooltip: '回到直播',
+                onTap: () => _liveBackToLive(state),
+                child: const Text(
+                  '回到直播',
+                  style: TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ),
+          ],
+        );
+      });
+
+  void _liveSeekBy(LiveSeekState state, int direction) {
+    final from = state.position;
+    final target = state.step(direction);
+    if (direction < 0) {
+      kernel.onBackward(
+        const Duration(seconds: LiveSeekState.seekStepSeconds),
+      );
+    } else {
+      kernel.onForward(
+        const Duration(seconds: LiveSeekState.seekStepSeconds),
+      );
+    }
+    SmartDialog.showToast(LiveSeekState.seekHint(from, target));
+  }
+
+  void _liveBackToLive(LiveSeekState state) {
+    kernel.seekTo(state.liveEdge, isSeek: false);
+    SmartDialog.showToast('已回到直播');
   }
 
   // ===== 按钮壳与组合（mockup .bbtn：36 高/min 36/padding 0 8/radius 8） =====

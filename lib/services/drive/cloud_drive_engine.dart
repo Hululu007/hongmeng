@@ -275,16 +275,33 @@ class CloudDriveEngine {
   }
 
   /// 115 按关键词搜文件（根目录搜索即全盘范围）。
+  ///
+  /// 开放令牌（OAuth）凭证没有站方搜索接口：provider.search 抛
+  /// UnsupportedError 时退到浏览后按名过滤（与引擎目录的同口径
+  /// 兜底一致），不把英文异常抛到界面。
   Future<List<CloudDriveFile>> searchPan115Files(String keyword) async {
     final provider = _provider('pan115');
     if (provider == null) return const [];
     final credentials = _credentials('pan115');
-    return provider.search(
-      _httpClient,
-      credentials,
-      keyword,
-      provider.rootFolderId,
-    );
+    try {
+      return await provider.search(
+        _httpClient,
+        credentials,
+        keyword,
+        provider.rootFolderId,
+      );
+    } on UnsupportedError {
+      final result = await provider.listFolder(
+        _httpClient,
+        credentials,
+        provider.rootFolderId,
+        1,
+      );
+      final lower = keyword.toLowerCase();
+      return result.files
+          .where((f) => f.name.toLowerCase().contains(lower))
+          .toList();
+    }
   }
 
   /// 115 账号信息（昵称/VIP 到期等）：未登录、provider 不
