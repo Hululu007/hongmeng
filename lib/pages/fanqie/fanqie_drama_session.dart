@@ -21,6 +21,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, VoidCallback;
+import 'package:flutter/widgets.dart' show BuildContext, Widget;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 import 'package:ds_player/models/t4/t4.dart' show T4Quality;
@@ -613,9 +614,15 @@ class FanqieDramaSession extends ChangeNotifier {
   /// 这批回调——切集/切档在全屏里照常打到同一会话、同一内核。
   /// 标题只给剧名不带集数：全屏实例的配置在进屏时被复制冻结，
   /// 带集数会在全屏切集后停在旧集数误导用户（DS 详情页同病已避）。
+  /// 刷剧 chrome 注入点（2026-12-10 刷剧批）：宿主详情页把
+  /// `BingeChromeLayer` 构造器经此参传进内核视图配置，全屏刷剧
+  /// 时内核视图用它替代标准控制层；不传则走标准全屏 chrome。
+  /// 只加可选参，不改既有调用（`FanqieDramaDetailPage` 传，
+  /// 其余调用点不受影响）。
   KernelViewConfig buildViewConfig({
     required VoidCallback onClose,
     required VoidCallback onShowEpisodes,
+    Widget Function(BuildContext, PlayerKernel)? customChromeBuilder,
   }) {
     final source = _source;
     return KernelViewConfig(
@@ -639,6 +646,7 @@ class FanqieDramaSession extends ChangeNotifier {
       onQualityChanged: onQualityChanged,
       onKernelPick: _switchKernel,
       onHostBackRequest: onClose,
+      customChromeBuilder: customChromeBuilder,
     );
   }
 

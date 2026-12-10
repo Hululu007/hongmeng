@@ -18,9 +18,19 @@ library;
 import 'dart:async';
 
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
+import 'package:ds_player/common/widgets/app_sheet.dart';
+import 'package:ds_player/pages/detail/binge_mode.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view.dart';
+import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
+import 'package:ds_player/plugin/player_kernel/widgets/binge_chrome_layer.dart';
+import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/utils/platform_utils.dart';
+import 'package:ds_player/utils/vod_name_text.dart';
+import 'package:ds_player/utils/wide_layout.dart';
 
 import '../../models/fanqie/media_item.dart';
 import '../../models/fanqie/series_detail.dart';
@@ -35,6 +45,7 @@ import '../../utils/storage.dart';
 import '../../utils/storage_pref.dart';
 import '../danmaku/danmaku_view.dart';
 import '../shared/pinned_stage_body.dart';
+import 'drama_binge.dart';
 import 'fanqie_drama_session.dart';
 import 'widgets/home_design.dart';
 import 'widgets/home_media_card.dart';
@@ -93,16 +104,36 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
   /// 播放区是否挂在页首（点播置真；关闭播放/返回键关播放置假）。
   bool _playerActive = false;
 
+  // ---------- 刷剧（2026-12-10 刷剧批，入口 D） ----------
+
+  /// 刷剧 pending 进入：未起播时点「刷剧 ▶」先按续播集起播，
+  /// 再 200ms 轮询内核入口注册、15s 超时（与点播详情页
+  /// BingeMode.enter 的 pending 路径同口径）。
+  bool _bingePending = false;
+  Timer? _bingePendingPoll;
+  Timer? _bingePendingTimeout;
+
+  /// 刷剧 chrome 的集数响应式镜像：会话 index 是普通 int，
+  /// 全屏路由内的 BingeChromeLayer Obx 读不到——切集时这里
+  /// 同步，供 chrome 的标题/副标题/计数 getter 在 Obx 同步
+  /// 段读取以注册依赖（见 BINGE-WATCH-DESIGN.md §4.2）。
+  final _bingeEpisode = 0.obs;
+
   final ScrollController _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    UiActions.bindScope('drama', {
+      'drama.binge': () => unawaited(_enterBinge()),
+    });
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _cancelBingePending();
+    UiActions.unbindOwner('drama');
     _danmakuHeartbeat?.cancel();
     _danmakuLoader.cancel();
     _session?.removeListener(_onSessionChanged);
@@ -168,7 +199,222 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
 
   void _onSessionChanged() {
     _syncDanmaku();
+    // 切集时同步刷剧集数镜像（值不变时 Rx 短路不通知，
+    // 不会多一次 chrome 重建）。
+    final session = _session;
+    if (session != null && session.index != _bingeEpisode.value) {
+      _bingeEpisode.value = session.index;
+    }
     if (mounted) setState(() {});
+  }
+
+  // ---------- 刷剧（入口 D） ----------
+
+  /// 续播集下标（历史当前集，越界回 0；与 `_body` 内联口径同一份，
+  /// 抽出来供刷剧进入与分享共用）。
+  int get _resumeIndex {
+    final history = DramaHistory.entryOf(widget.seriesId);
+    if (history != null &&
+        history.episodeIndex >= 0 &&
+        history.episodeIndex < _episodes.length) {
+      return history.episodeIndex;
+    }
+    return 0;
+  }
+
+  /// 刷剧入口显隐（短剧/漫剧详情口径）：开关开 + 非 TV + 非横屏/
+  /// 桌面形态 + 有集数。未起播也显示——点入走 pending（先起播
+  /// 再自动进），不是「必须先播」（与点播详情页 `_showBingePill`
+  /// 同口径）。短剧/漫剧同页（kind=video/manju），同一份判定。
+  bool get _showBingeButton => dramaBingeEntryVisible(
+        bingeEnabled: Pref.bingeEnabled,
+        isTv: PlatformUtils.isTv,
+        isLandscape: isLandscapeUiForm,
+        hasEpisodes: _episodes.isNotEmpty,
+      );
+
+  /// 刷剧进入（详情页唯一入口，UiActions `drama.binge` 与按钮
+  /// 共用此路）：已起播且内核入口已注册 → 直接进；未起播 →
+  /// 先按续播集起播，再 200ms 轮询入口注册、15s 超时（与点播
+  /// 详情页 `BingeMode.enter` 的 pending 路径同口径；超时
+  /// toast「请先选集起播」）。
+  Future<void> _enterBinge() async {
+    if (_episodes.isEmpty) return;
+    final request = _session?.kernel?.onEnterBingeRequest;
+    if (request != null) {
+      request();
+      return;
+    }
+    if (_bingePending) return;
+    _bingePending = true;
+    _openPlayer(_resumeIndex);
+    _bingePendingPoll =
+        Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final req = _session?.kernel?.onEnterBingeRequest;
+      if (req == null) return;
+      _cancelBingePending();
+      req();
+    });
+    _bingePendingTimeout = Timer(const Duration(seconds: 15), () {
+      _cancelBingePending();
+      SmartDialog.showToast('请先选集起播');
+    });
+  }
+
+  void _cancelBingePending() {
+    _bingePending = false;
+    _bingePendingPoll?.cancel();
+    _bingePendingPoll = null;
+    _bingePendingTimeout?.cancel();
+    _bingePendingTimeout = null;
+  }
+
+  /// 刷剧 chrome 构造（宿主注入内核层）：数据/动作全从这里进，
+  /// 内核层不 import 宿主。复用点播详情页同款 `BingeChromeLayer`；
+  /// 短剧/漫剧无收藏/弹幕/更多三路——动作列只留分享，其余传
+  /// null 隐藏（chrome 动作回调已改为可空）。
+  ///
+  /// 集数标题/副行/计数走 `binge_*` 纯函数（§4.7 同款）：
+  /// 标题取集名（`Chapter.title`）、副行取 `episodeLabel`
+  /// （`episode_right_text`，如「全N集」/「更新至第X集」），
+  /// 计数 `当前/总数`。`_bingeEpisode.value` 必须在每个
+  /// getter 内先读——chrome 的 Obx 在同步段调用本 getter，
+  /// 读 Rx 才注册依赖，切集才刷新标题（§4.2）。
+  Widget _buildDramaBingeChrome(BuildContext context, PlayerKernel kernel) {
+    void exitBinge() {
+      final exit = _session?.kernel?.onExitFullScreenRequest;
+      if (exit != null) {
+        exit();
+        return;
+      }
+      Navigator.of(context).maybePop();
+    }
+
+    int currentIndex() {
+      final _ = _bingeEpisode.value;
+      final s = _session;
+      if (s == null) return _resumeIndex;
+      if (s.index < 0 || s.index >= _episodes.length) return _resumeIndex;
+      return s.index;
+    }
+
+    return BingeChromeLayer(
+      kernel: kernel,
+      kernelHolder: null,
+      movieTitle: () => stripNameHtml(_title),
+      title: () {
+        final index = currentIndex();
+        if (_episodes.isEmpty) return '第1集';
+        return bingeEpisodeTitle(_episodes[index].title, index);
+      },
+      subtitle: () {
+        final index = currentIndex();
+        if (_episodes.isEmpty) return '第1集 · 全1集';
+        // 短剧/漫剧无线路概念：lineName 留空、lineCount=1，
+        // 副行只剩「第N集 · 全M集 [· 已完结]」。
+        return bingeSubtitle(
+          episodeNumber: index + 1,
+          total: _episodes.length,
+          lineName: '',
+          lineCount: 1,
+          vodRemarks: _detail.episodeLabel,
+        );
+      },
+      episodesLabel: () {
+        final _ = _bingeEpisode.value;
+        return bingeEpisodesLabel(
+          finished: bingeIsFinished(_detail.episodeLabel, _episodes.length),
+          total: _episodes.length,
+        );
+      },
+      onBack: exitBinge,
+      onSpeedTap: () => unawaited(_showDramaBingeSpeedSheet(context)),
+      onEpisodesTap: _showEpisodesSheet,
+      onFullscreenTap: exitBinge,
+      onPrev: () {
+        final target = dramaSwipeTarget(
+          index: currentIndex(),
+          episodeCount: _episodes.length,
+          up: false,
+        );
+        if (target.target == null) {
+          SmartDialog.showToast(target.boundaryTip!);
+          return;
+        }
+        final session = _session;
+        if (session != null) unawaited(session.playEpisode(target.target!));
+      },
+      onNext: () {
+        final target = dramaSwipeTarget(
+          index: currentIndex(),
+          episodeCount: _episodes.length,
+          up: true,
+        );
+        if (target.target == null) {
+          SmartDialog.showToast(target.boundaryTip!);
+          return;
+        }
+        final session = _session;
+        if (session != null) unawaited(session.playEpisode(target.target!));
+      },
+      onShareTap: _shareDrama,
+      headSkip: 0,
+      tailSkip: 0,
+    );
+  }
+
+  /// 刷剧倍速面板（短剧/漫剧版）：档位取会话内核 `speedList`，
+  /// 当前值取 `playbackSpeed` 快照（面板是瞬态，不必 Obx 跟随）；
+  /// 点档即 `setPlaybackSpeed`，不落盘（点播页的 `persistSpeed`
+  /// 是 DetailController 侧账，短剧无此账）。
+  Future<void> _showDramaBingeSpeedSheet(BuildContext context) async {
+    final k = _session?.kernel;
+    if (k == null) return;
+    final current = k.playbackSpeed;
+    await showAppSheetBox<void>(
+      context,
+      builder: (ctx) => SafeArea(
+        child: sheetScrollBody(
+          ctx,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                dense: true,
+                title: Text(
+                  '播放倍速',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              for (final speed in k.speedList)
+                ListTile(
+                  dense: true,
+                  title: Text(
+                    '${speed}x',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  trailing: speed == current
+                      ? const Icon(Icons.check, size: 18)
+                      : null,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    unawaited(k.setPlaybackSpeed(speed));
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 刷剧分享：流地址是签名临时链，不可外发——只分享
+  /// 「《剧名》 第N集」文本（与点播页刷剧分享同口径）。
+  Future<void> _shareDrama() async {
+    final index = _session?.index ?? _resumeIndex;
+    await SharePlus.instance.share(
+      ShareParams(text: '《$_title》 第${index + 1}集'),
+    );
   }
 
   /// 点播放/点集数：不跳页——页首挂播放区原地起播（已在播则页内
@@ -552,6 +798,7 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
                   session.buildViewConfig(
                     onClose: _closePlayer,
                     onShowEpisodes: _showEpisodesSheet,
+                    customChromeBuilder: _buildDramaBingeChrome,
                   ),
                 ),
               ),
@@ -685,11 +932,8 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
       );
     }
     final history = DramaHistory.entryOf(widget.seriesId);
-    final resumeIndex = history != null &&
-            history.episodeIndex >= 0 &&
-            history.episodeIndex < _episodes.length
-        ? history.episodeIndex
-        : 0;
+    // 续播集下标与刷剧进入/分享共用同一份 `_resumeIndex`。
+    final resumeIndex = _resumeIndex;
     final sessionIndex = _playerActive ? _session?.index : null;
     final metaLine = [
       if (_detail.episodeLabel.isNotEmpty)
@@ -804,32 +1048,57 @@ class _FanqieDramaDetailPageState extends State<FanqieDramaDetailPage> {
                           ),
                         ],
                         const SizedBox(height: 14),
-                        FilledButton.icon(
-                          onPressed: _episodes.isEmpty
-                              ? null
-                              : () {
-                                  if (_playerActive) {
-                                    _scrollToTop();
-                                  } else {
-                                    _openPlayer(resumeIndex);
-                                  }
-                                },
-                          icon: const Icon(Icons.play_arrow, size: 20),
-                          label: Text(
-                            _playerActive && _session != null
-                                ? '播放中 · 第 ${_session!.index + 1} 集'
-                                : history != null && resumeIndex > 0
-                                ? '续播第 ${resumeIndex + 1} 集'
-                                : '播放',
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: HomePalette.accentStrong,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
-                              vertical: 12,
+                        // 播放 + 刷剧按钮行（2026-12-10 刷剧批，入口 D）：
+                        // 刷剧是棕色 FilledButton「刷剧 ▶」（0xFF9C4A2F，
+                        // 与视界同色同文案），与播放按钮同 padding、
+                        // 同高（成对按钮行两侧必须同高）；仅入口条件
+                        // 成立时出现，未起播点入走 pending。
+                        Row(
+                          children: [
+                            FilledButton.icon(
+                              onPressed: _episodes.isEmpty
+                                  ? null
+                                  : () {
+                                      if (_playerActive) {
+                                        _scrollToTop();
+                                      } else {
+                                        _openPlayer(resumeIndex);
+                                      }
+                                    },
+                              icon: const Icon(Icons.play_arrow, size: 20),
+                              label: Text(
+                                _playerActive && _session != null
+                                    ? '播放中 · 第 ${_session!.index + 1} 集'
+                                    : history != null && resumeIndex > 0
+                                    ? '续播第 ${resumeIndex + 1} 集'
+                                    : '播放',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: HomePalette.accentStrong,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 12,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (_showBingeButton) ...[
+                              const SizedBox(width: 10),
+                              FilledButton(
+                                onPressed: () =>
+                                    unawaited(_enterBinge()),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF9C4A2F),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 22,
+                                    vertical: 12,
+                                  ),
+                                ),
+                                child: const Text('刷剧 ▶'),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ),
