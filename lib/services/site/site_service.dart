@@ -1226,9 +1226,13 @@ class SiteController extends GetxController {
   }
 
   void _saveProfileSites(String id, List<T4Site> list) {
+    // 写时收拢（SOURCE-COMPAT #57）：同一 key 只留一条（留较全者），
+    // 存量重复对在此一次收净；位置取首次出现位。refreshProfile /
+    // importConfigJson / 恢复回写等所有写路共用此点。
+    final deduped = dedupSiteRowsByKey(list);
     GStorage.site.put(
       _profileSitesKey(id),
-      list.map((s) => s.toDbMap()).toList(),
+      deduped.map((s) => s.toDbMap()).toList(),
     );
   }
 
@@ -1356,20 +1360,31 @@ class SiteController extends GetxController {
       // 自愈过滤：旧持久化数据里 type=3 全量收录期的 py-online 条目可能
       // api 为 .js（drpy2/catvod，非 py 脚本）——过滤防止误走 py 链路；
       // qjs-online 对称校验 api 必须含 .js
+      // profile 侧收拢（SOURCE-COMPAT #57）：配置里同一站列两遍
+      // （同 key）只留一条，合成视图永不出现同 key 两行。
       merged.addAll(
-        _loadProfileSites(active.id).where(
-          (s) =>
-              (s.sourceType != 'py-online' || s.api.contains('.py')) &&
-              (s.sourceType != 'qjs-online' || s.api.contains('.js')),
+        dedupSiteRowsByKey(
+          _loadProfileSites(active.id)
+              .where(
+                (s) =>
+                    (s.sourceType != 'py-online' || s.api.contains('.py')) &&
+                    (s.sourceType != 'qjs-online' || s.api.contains('.js')),
+              )
+              .toList(),
         ),
       );
     }
     // 手动/本地源：运行中沿用内存（改动即时生效）；启动首帧内存为空，
     // 从持久化快照播种（否则手动源重启即丢）。只认 isManualOrLocalSite，
     // 快照里的接口配置源不再播种（见 isManualOrLocalSite 注释）
+    // 播种前同样收拢（SOURCE-COMPAT #57）：存量快照里的重复对
+    // 在此一次收净，位置取首次出现位。
     final manualSource = sites.isNotEmpty ? sites : _loadPersistedSites();
-    for (final s in manualSource) {
-      if (isManualOrLocalSite(s) && !merged.any((m) => m.key == s.key)) {
+    final manualDeduped = dedupSiteRowsByKey(
+      manualSource.where(isManualOrLocalSite).toList(),
+    );
+    for (final s in manualDeduped) {
+      if (!merged.any((m) => m.key == s.key)) {
         merged.add(s);
       }
     }
@@ -2040,8 +2055,61 @@ class SiteController extends GetxController {
     }
   }
 
+  /// 站点行按 key 收拢（导入去重单点，SOURCE-COMPAT #57）：
+  /// 同一 key 只留一条。留行规则：字段更全者胜（api/ext/icon/
+  /// name/category 非空计数），平手留先出现的（位置稳定）。
+  /// 启用/收藏态是 key 级账（disabledKeys/favoriteSiteKeys），
+  /// 无论留哪条都不变。空 key 无身份，不参与收拢、原样保留。
+  /// 注意：不同 key 即不同站——`local_py_missav` 与
+  /// `local_py_MissAV TVBox源 v4` 是两个文件、两个实现，
+  /// 只比显示名/域名会误判，此处只比 key。
+  static int siteRowCompleteness(T4Site s) =>
+      [s.api, s.ext, s.icon, s.name, s.category]
+          .where((v) => v.isNotEmpty)
+          .length;
+
+  static List<T4Site> dedupSiteRowsByKey(List<T4Site> rows) {
+    final slots = <T4Site?>[];
+    final indexByKey = <String, int>{};
+    for (final s in rows) {
+      if (s.key.isEmpty) {
+        slots.add(s);
+        continue;
+      }
+      final at = indexByKey[s.key];
+      if (at == null) {
+        indexByKey[s.key] = slots.length;
+        slots.add(s);
+      } else if (siteRowCompleteness(s) >
+          siteRowCompleteness(slots[at]!)) {
+        slots[at] = s;
+      }
+    }
+    return slots.cast<T4Site>();
+  }
+
   void addSite(T4Site site) {
-    sites.removeWhere((s) => s.key == site.key);
+    // 同 key 原位替换（位置保留）：再导同站不追加、不移尾——
+    // 与海阔同名原位替换同口径（HikerStore.installRule 取被
+    // 替换行中最靠前的位置）。空 key 无身份，走追加。
+    if (site.key.isNotEmpty) {
+      final idx = sites.indexWhere((s) => s.key == site.key);
+      if (idx >= 0) {
+        sites[idx] = site;
+        // 存量重份兜底：同 key 残留行一并清掉（正常路径不该有，
+        // 见 _rebuildSites 与 _saveProfileSites 的收拢）
+        var j = idx + 1;
+        while (j < sites.length) {
+          if (sites[j].key == site.key) {
+            sites.removeAt(j);
+          } else {
+            j++;
+          }
+        }
+        _persistSites();
+        return;
+      }
+    }
     sites.add(site);
     _persistSites();
   }
