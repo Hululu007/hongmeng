@@ -8,7 +8,8 @@
 ///   find_rule 扫 input 条目 → 绑 input 求值提交函数 → 返回
 ///   @rule 按列表口径跑规则自带 search()）；无 input 条目回落
 ///   find_rule 结果；searchFind 有值仍走其操作体；
-/// ③图片收口——cleanPicUrl 五种 @Xxx= 头后缀全剥；
+/// ③图片收口——cleanPicUrl 三头重编码为 @K=V（Referer/User-Agent/Cookie），
+///   @js 忽略、@headers 空表剥（cc23b57 后口径，见 SOURCE-COMPAT #41）；
 /// ④垫片面锚点——EvpKDF/PBKDF2/Salted__/urljoin 与缺失别名
 ///   在垫片源码在位（行为实证在工地 sim：OpenSSL -P 对照、
 ///   RFC 6070 向量、四真规则全链，报告 REPORT_HIKER_DOC_ALIGN.md）。
@@ -185,13 +186,13 @@ void main() {
   });
 
   group('图片收口（cleanPicUrl）', () {
-    test('五种头后缀全剥、裸址与旗标口径不变', () {
+    test('三头重编码为 @K=V、@js/@headers 剥、裸址与旗标口径不变', () {
       expect(HikerRuntime.cleanPicUrl('http://i/x.jpg@Referer=http://r/'),
-          'http://i/x.jpg');
+          'http://i/x.jpg@Referer=http://r/');
       expect(HikerRuntime.cleanPicUrl('http://i/x.jpg@User-Agent=Mozilla'),
-          'http://i/x.jpg');
+          'http://i/x.jpg@User-Agent=Mozilla');
       expect(HikerRuntime.cleanPicUrl('http://i/x.jpg@Cookie=a=b'),
-          'http://i/x.jpg');
+          'http://i/x.jpg@Cookie=a=b');
       expect(HikerRuntime.cleanPicUrl('http://i/x.jpg@js=code()'),
           'http://i/x.jpg');
       expect(HikerRuntime.cleanPicUrl('http://i/x.jpg@headers={}'),
